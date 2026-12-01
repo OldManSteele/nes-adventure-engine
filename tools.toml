@@ -1,0 +1,24 @@
+# Pinned tool versions. The build command prints these and fails on a mismatch (R2.9).
+[python]
+minimum = "3.11"
+
+[cc65]
+version = "2.18"          # cc65, ca65 and ld65 must all report this version
+
+[famistudio]
+version = "unpinned"      # pinned in task 3.2 (R46.8)
+
+[mesen]
+version = "2.1.1"         # Mesen 2, headless test runner (R49.1). Install with: nesbuild setup-tools
+
+[mesen.platforms.darwin-arm64]
+download = "https://github.com/SourMesen/Mesen2/releases/download/2.1.1/Mesen_2.1.1_macOS_ARM64_AppleSilicon.zip"
+download_sha256 = "c16068b3d934f7b993b782a0652b8f0e7fc0cde7464862fea91d5e76b68a813f"
+executable = "tools/mesen/darwin-arm64/Mesen.app/Contents/MacOS/Mesen"
+sha256 = "bddfea2fb864f4613314a6f2f4b93f3f0de2ca1d0a044e27e83555b4048e1b09"       # of the executable
+
+[mesen.platforms.linux-x64]
+download = "https://github.com/SourMesen/Mesen2/releases/download/2.1.1/Mesen_2.1.1_Linux_x64.zip"
+download_sha256 = "7a9947575cc198209f743fef83fb2b702b786ea705506bdf3f2aea01ab7c1ce9"
+executable = "tools/mesen/linux-x64/Mesen"
+sha256 = "ae43f1438282aaaff90a009aa8ada648bc5d631b070656285d7de9cbff513b41"

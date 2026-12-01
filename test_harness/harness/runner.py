@@ -1,0 +1,60 @@
+"""Run one ROM with one Lua test body in headless Mesen and collect the results."""
+
+from __future__ import annotations
+
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from nesbuild.tools import load_pins, mesen_executable
+
+LIB = Path(__file__).resolve().parents[1] / "lua" / "lib.lua"
+PREFIX = "HARNESS "
+
+
+@dataclass
+class RunResult:
+    exit_code: int
+    passed: list[str] = field(default_factory=list)
+    failed: list[str] = field(default_factory=list)
+    info: dict[str, str] = field(default_factory=dict)
+    output: str = ""
+
+    @property
+    def ok(self) -> bool:
+        return self.exit_code == 0 and not self.failed and bool(self.passed)
+
+
+def _lua_symbols(symbols: dict[str, int]) -> str:
+    items = ",".join(f'["{k}"]={v}' for k, v in sorted(symbols.items()))
+    return f"SYM = {{{items}}}\n"
+
+
+def run_rom(rom: Path, symbols: dict[str, int], body: str, *, timeout_s: int = 60) -> RunResult:
+    """Run `body` (a Lua test using lib.lua) against `rom`. A test fails on any FAIL line or non-zero exit."""
+    script = _lua_symbols(symbols) + LIB.read_text() + "\n" + body
+    exe = mesen_executable()
+    with tempfile.TemporaryDirectory() as tmp:
+        script_path = Path(tmp) / "test.lua"
+        script_path.write_text(script)
+        try:
+            proc = subprocess.run(
+                [str(exe), "--testRunner", "--enableStdout", f"--timeout={timeout_s}",
+                 "--doNotSaveSettings", str(rom), str(script_path)],
+                capture_output=True, text=True, timeout=timeout_s + 30)
+        except subprocess.TimeoutExpired as e:
+            return RunResult(124, failed=[f"timeout after {timeout_s}s"], output=str(e.stdout or ""))
+    result = RunResult(proc.returncode, output=proc.stdout + proc.stderr)
+    for line in proc.stdout.splitlines():
+        if not line.startswith(PREFIX):
+            continue
+        kind, _, rest = line[len(PREFIX):].partition(" ")
+        if kind == "PASS":
+            result.passed.append(rest)
+        elif kind == "FAIL":
+            result.failed.append(rest)
+        elif kind == "INFO":
+            key, _, value = rest.partition("=")
+            result.info[key] = value
+    return result

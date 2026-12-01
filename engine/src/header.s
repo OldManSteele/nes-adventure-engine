@@ -1,0 +1,10 @@
+; iNES 1.0 header: mapper 4 (MMC3), battery-backed PRG-RAM, 8 KB PRG-RAM (R9.5).
+; The mirroring bit is ignored by the MMC3; the Engine sets mirroring through $A000.
+.segment "HEADER"
+    .byte "NES", $1A
+    .byte 4                 ; PRG-ROM size in 16 KB units (64 KB)
+    .byte 1                 ; CHR-ROM size in 8 KB units
+    .byte $42               ; flags 6: mapper low nibble 4, battery present
+    .byte $00               ; flags 7: mapper high nibble 0
+    .byte 1                 ; PRG-RAM size in 8 KB units
+    .byte 0, 0, 0, 0, 0, 0, 0

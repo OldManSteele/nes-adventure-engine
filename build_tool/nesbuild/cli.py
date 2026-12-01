@@ -1,0 +1,71 @@
+"""Command line entry point. The build command itself arrives in task 1.3 and task 6.1."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+from pathlib import Path
+
+from . import __version__
+from .spike import BuildError, build_spike, check_determinism
+from .tools import check_tools, format_report, setup_mesen
+
+
+def cmd_versions(_args: argparse.Namespace) -> int:
+    statuses = check_tools()
+    print(format_report(statuses))
+    return 0 if all(s.ok for s in statuses) else 1
+
+
+def cmd_build_spike(args: argparse.Namespace) -> int:
+    try:
+        out = build_spike(Path(args.out))
+    except BuildError as e:
+        print(f"build failed at stage '{e.stage}': {e.reason}", file=sys.stderr)
+        return 1
+    print(f"wrote {out.rom}")
+    return 0
+
+
+def cmd_check_determinism(args: argparse.Namespace) -> int:
+    try:
+        same, a, b = check_determinism(Path(args.out))
+    except BuildError as e:
+        print(f"build failed at stage '{e.stage}': {e.reason}", file=sys.stderr)
+        return 1
+    if same:
+        print(f"deterministic: sha256 {a}")
+        return 0
+    print(f"NOT deterministic:\n  run1 {a}\n  run2 {b}", file=sys.stderr)
+    return 1
+
+
+def cmd_setup_tools(_args: argparse.Namespace) -> int:
+    try:
+        exe = setup_mesen()
+    except (RuntimeError, OSError) as e:
+        print(f"setup failed: {e}", file=sys.stderr)
+        return 1
+    print(f"Mesen ready: {exe}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="nesbuild", description="NES Adventure Engine Build_Tool")
+    parser.add_argument("--version", action="version", version=f"nesbuild {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("versions", help="print pinned and installed tool versions").set_defaults(func=cmd_versions)
+    bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
+    bs.add_argument("--out", default="build/spike", help="output directory")
+    bs.set_defaults(func=cmd_build_spike)
+    sub.add_parser("setup-tools", help="download and verify the pinned Mesen build").set_defaults(func=cmd_setup_tools)
+    cd = sub.add_parser("check-determinism", help="build twice and compare ROM hashes")
+    cd.add_argument("--out", default="build/determinism", help="work directory")
+    cd.set_defaults(func=cmd_check_determinism)
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

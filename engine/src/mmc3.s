@@ -1,0 +1,74 @@
+; MMC3 bank switching and the cc65 wrapped-call trampoline (design 3.1, decision D4).
+;
+; Rules:
+;  - The RAM copy of the $8000 bank-select value is updated BEFORE the register is written, so an NMI
+;    that restores $8000 from the copy can never leave a stale register number behind.
+;  - Bank R6 maps the $8000 window (code window). R7 maps the $A000 window (data window).
+;  - _call_bank is the wrapper for #pragma wrapped-call: tmp4 holds the bank, ptr4 the target address.
+
+.export _mmc3_set_r6, _mmc3_set_r7, mmc3_set_r6, mmc3_set_r7, _call_bank
+.exportzp _bank_r6, _bank_r7, _mmc3_select
+.importzp tmp1, tmp2, tmp3, tmp4, ptr4
+
+MMC3_SELECT = $8000
+MMC3_DATA   = $8001
+PRG_MODE0   = $00           ; bit 6 clear: R6 at $8000, fixed bank at $C000
+SEL_R6      = PRG_MODE0 | $06
+SEL_R7      = PRG_MODE0 | $07
+
+.segment "ZEROPAGE"
+_mmc3_select: .res 1        ; copy of the last value written to $8000
+_bank_r6:     .res 1        ; bank currently mapped at $8000
+_bank_r7:     .res 1        ; bank currently mapped at $A000
+
+.segment "LOWCODE"
+
+; A = bank number. Preserves X and Y.
+mmc3_set_r6:
+_mmc3_set_r6:
+    sta _bank_r6
+    lda #SEL_R6
+    sta _mmc3_select
+    sta MMC3_SELECT
+    lda _bank_r6
+    sta MMC3_DATA
+    rts
+
+; A = bank number. Preserves X and Y.
+mmc3_set_r7:
+_mmc3_set_r7:
+    sta _bank_r7
+    lda #SEL_R7
+    sta _mmc3_select
+    sta MMC3_SELECT
+    lda _bank_r7
+    sta MMC3_DATA
+    rts
+
+; Wrapper for calls into the $8000 window. Arguments in A and X pass through to the callee.
+; Return values in A, X (and sreg) survive; the previous bank is restored on return.
+_call_bank:
+    pha                     ; original A
+    txa
+    pha                     ; original X
+    lda _bank_r6
+    pha                     ; previous bank
+    lda tmp4
+    jsr mmc3_set_r6
+    tsx
+    lda $0102,x             ; original X
+    sta tmp3
+    lda $0103,x             ; original A
+    ldx tmp3
+    jsr @call
+    sta tmp1                ; keep return value
+    stx tmp2
+    pla                     ; previous bank
+    jsr mmc3_set_r6
+    pla                     ; discard saved X
+    pla                     ; discard saved A
+    ldx tmp2
+    lda tmp1
+    rts
+@call:
+    jmp (ptr4)
