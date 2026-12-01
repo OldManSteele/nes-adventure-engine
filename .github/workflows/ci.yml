@@ -24,6 +24,15 @@ jobs:
         with:
           path: tools/mesen
           key: mesen-${{ hashFiles('tools.toml') }}
+      - name: Diagnose Mesen
+        continue-on-error: true
+        env:
+          PY: python
+        run: |
+          xvfb-run -a sh scripts/diagnose_mesen.sh > diag.log 2>&1
+          cat diag.log
+          msg=$(tail -c 3500 diag.log | python3 -c "import sys; print(sys.stdin.read().replace('%','%25').replace('\r','%0D').replace('\n','%0A'))")
+          echo "::warning title=mesen diagnosis::$msg"
       - name: Run CI script
         env:
           PY: python

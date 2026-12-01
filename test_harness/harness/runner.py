@@ -44,7 +44,9 @@ def run_rom(rom: Path, symbols: dict[str, int], body: str, *, timeout_s: int = 6
                  "--doNotSaveSettings", str(rom), str(script_path)],
                 capture_output=True, text=True, timeout=timeout_s + 30)
         except subprocess.TimeoutExpired as e:
-            return RunResult(124, failed=[f"timeout after {timeout_s}s"], output=str(e.stdout or ""))
+            def text(b):
+                return b.decode(errors="replace") if isinstance(b, bytes) else (b or "")
+            return RunResult(124, failed=[f"timeout after {timeout_s}s"], output=text(e.stdout) + text(e.stderr))
     result = RunResult(proc.returncode, output=proc.stdout + proc.stderr)
     for line in proc.stdout.splitlines():
         if not line.startswith(PREFIX):
