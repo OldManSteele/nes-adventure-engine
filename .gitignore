@@ -9,3 +9,6 @@ build/
 tools/mesen/
 tools/downloads/
 *.egg-info/
+
+# Kiro task tool metadata
+.kiro/specs/nes-adventure-engine/tasks.meta.json

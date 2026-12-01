@@ -82,7 +82,7 @@ Decisions that the Milestone 1 spike makes. The spike writes the outcome here.
 | ID | Decision | Options | Decided by | Outcome |
 |---|---|---|---|---|
 | DR1 | Vertical Room second split (D8, R45.17) | Second IRQ or timed delay, depending on the distance to the wrap. Fallback: four-screen VRAM board. | M1 exit test 4 | Pending |
-| DR2 | HUD CHR handling (R45.12) | Switch BG banks in the split IRQ. Fallback: reserve 64 HUD tiles and background palette 3 in every Area bank. | M1 timing measurements | Pending |
+| DR2 | HUD CHR handling (R45.12) | Switch only BG bank R0 in the split IRQ; R1 (Area bank) is set in the NMI; HUD has 128 tiles. Fallback: reserve 64 HUD tiles and background palette 3 in every Area bank. | M1 timing measurements | Chosen (task 2.3, emulator). Confirm on hardware at checkpoint 5. |
 | DR3 | Audio conversion (R46.8) | FamiStudio command line on the text export or `.fms`, or a Build_Tool converter. | M1 exit test 5 | Pending |
 | DR4 | Sprite size (D7, R9.27) | 8×8 (chosen). 8×16 halves OAM entries but needs odd tile bases for MMC3 A12 timing. | Revisit if OAM build time exceeds budget | 8×8 |
 | DR5 | Fixed-bank fit (§3.1) | Move Boss and Save code behind trampolines if the fixed banks overflow. | M1 link map | Pending |
