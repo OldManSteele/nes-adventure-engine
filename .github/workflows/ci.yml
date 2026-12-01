@@ -27,4 +27,14 @@ jobs:
       - name: Run CI script
         env:
           PY: python
-        run: xvfb-run -a sh scripts/ci.sh
+        run: |
+          set +e
+          xvfb-run -a sh scripts/ci.sh > ci.log 2>&1
+          code=$?
+          cat ci.log
+          if [ $code -ne 0 ]; then
+            # Put the end of the log into an annotation so a failure can be read without opening the log.
+            msg=$(tail -c 3500 ci.log | python3 -c "import sys; print(sys.stdin.read().replace('%','%25').replace('\r','%0D').replace('\n','%0A'))")
+            echo "::error title=ci.sh failed::$msg"
+          fi
+          exit $code
