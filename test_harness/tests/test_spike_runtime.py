@@ -4,6 +4,9 @@ import shutil
 
 import pytest
 
+# Every test here runs ROMs in headless Mesen. CI on Linux skips them for now (see tasks.md, task 1.3).
+pytestmark = pytest.mark.emulator
+
 from harness import load_symbols, run_rom
 from nesbuild import spike as spike_mod
 from nesbuild.spike import build_spike

@@ -20,3 +20,4 @@ packages = ["nesbuild"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["emulator: runs a ROM in headless Mesen"]
