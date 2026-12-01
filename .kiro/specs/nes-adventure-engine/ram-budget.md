@@ -54,18 +54,18 @@ Task 2.2 turned the estimate into limits that the build checks. `build_tool/test
 | oam_size | 256 | OAM_Shadow_Buffer at $0200. The OAM segment must be exactly this size. |
 | reserve_min | 205 | R9.26: 10 percent of 2048. Computed as (254 - zero page used) + (1152 - RAM used), where 254 and 1152 are the sizes of the ZP and RAM regions in `engine/cfg/mmc3_spike.cfg`. |
 
-## Measured (spike ROM, task 2.2)
+## Measured (spike ROM, task 2.3)
 
 These are the figures from the link map of the spike ROM. The same test fails when they differ from the build, so any change to the Engine RAM updates this table in the same commit. The spike has little of the final Engine in it, so these figures are small; the allocation table above is the plan they must stay under.
 
 | Item | Bytes |
 |---|---|
-| zeropage_used | 51 |
-| ram_used | 203 |
+| zeropage_used | 64 |
+| ram_used | 204 |
 | oam_size | 256 |
-| reserve | 1152 |
+| reserve | 1138 |
 
-Breakdown of `ram_used` (DATA 37, BSS 166): PPU update buffer 128, cc65 library data 37, probe pool 12, and the spike test variables (about 24).
+Breakdown of `ram_used` (DATA 37, BSS 167): PPU update buffer 128, cc65 library data 37, probe pool 12, and the spike test variables (about 25). Task 2.3 added 13 zero-page bytes for the Scroll_Split (Camera x, y and nametable, enable, latch, wait count, Area banks R0 and R1, four values latched for the IRQ, IRQ counter) and 1 byte of test control.
 
 ## Allocation policy
 

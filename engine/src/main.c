@@ -2,6 +2,7 @@
 #include "spike.h"
 #include "frame.h"
 #include "oam.h"
+#include "split.h"
 
 extern unsigned char nmi_frames;
 extern unsigned char nmi_flag;
@@ -35,6 +36,7 @@ volatile unsigned char t_q_req;         /* number of PPU writes to queue in the 
 volatile unsigned char t_q_len;         /* data bytes per write, 1 to 16; 0 means 16 */
 unsigned char t_q_queued;               /* how many of them the buffer accepted */
 volatile unsigned char t_oam_clear;     /* non-zero: call oam_clear() in the next frame (task 2.2) */
+volatile unsigned char t_split_mode;    /* non-zero: start the Scroll_Split when the frame loop starts (task 2.3) */
 unsigned int  t_logic_frames;           /* frames of logic run in the frame loop */
 
 static void spin(unsigned int n)
@@ -100,6 +102,9 @@ void main(void)
     }
 
     /* Frame loop: one iteration of logic per NMI, handed over through wait_frame(). */
+    if (t_split_mode) {
+        split_setup();
+    }
     lag_count = 0;
     lag_flag = 0;
     for (;;) {

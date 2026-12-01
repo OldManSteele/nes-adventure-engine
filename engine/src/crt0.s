@@ -9,6 +9,7 @@
 .importzp sp
 .importzp _mmc3_select
 .import ppu_flush, ppu_set_registers
+.import split_nmi, irq             ; split.s: Scroll_Split NMI part and the IRQ handler
 .import _oam_buf
 .importzp _lag_flag, _lag_count, _frame_ready, _main_waiting, _ppu_ctrl, _ppu_last_bytes
 
@@ -122,6 +123,7 @@ nmi_lag:
     beq nmi_banks
     inc _lag_count
 nmi_banks:
+    jsr split_nmi           ; HUD scroll, HUD CHR pair and the IRQ, every frame (task 2.3)
     lda _mmc3_select
     pha                     ; select value of the interrupted code
     lda _bank_r7
@@ -150,13 +152,6 @@ nmi_banks:
     tay
     pla
     tax
-    pla
-    rti
-
-irq:
-    pha
-    lda _mmc3_select
-    sta $8000
     pla
     rti
 

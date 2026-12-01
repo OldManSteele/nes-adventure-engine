@@ -69,11 +69,11 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-02/2.2-zero-page-pools-oam.md
     - _Requirements: R9.2, R9.6, R9.27_
     - _Design: 3.2_
-  - [ ] 2.3 Implement the first Scroll_Split with the MMC3 IRQ
+  - [x] 2.3 Implement the first Scroll_Split with the MMC3 IRQ
     - Set latch, reload and enable once per frame, acknowledge in the handler
     - Write scroll values and CHR banks inside the handler window and find the latch constant empirically
     - Verify: Harness reads PPU scroll on 3600 frames and checks HUD scroll (0,0) and Playfield scroll equal the Camera on every frame; Mesen event viewer screenshot of the split line is stored; the same ROM runs on real hardware at checkpoint 5.
-    - Docs: docs/task-guides/task-02/2.3-.md
+    - Docs: docs/task-guides/task-02/2.3-mmc3-irq-scroll-split.md
     - _Requirements: R45.10, R45.11, R45.12_
     - _Design: 4.2_
   - [ ] 2.4 Build one Horizontal_Scrolling spike Room with Streaming

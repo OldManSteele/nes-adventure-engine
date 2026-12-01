@@ -16,8 +16,8 @@ from .tools import REPO_ROOT, check_tools, format_report
 
 ENGINE = REPO_ROOT / "engine"
 C_SOURCES = ["banksig", "main", "bank0", "bank2", "bank3_data", "ppu_queue", "oam", "ram"]   # banksig first: signatures start each window
-ASM_SOURCES = ["header", "crt0", "mmc3", "frame"]          # link order matters: header first, crt0 before the rest
-LINK_ORDER_ASM = ["header", "crt0", "mmc3", "frame"]
+ASM_SOURCES = ["header", "crt0", "mmc3", "frame", "split", "chr"]          # link order matters: header first, crt0 before the rest
+LINK_ORDER_ASM = ["header", "crt0", "mmc3", "frame", "split", "chr"]
 
 
 class BuildError(Exception):
