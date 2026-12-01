@@ -164,6 +164,9 @@ Streaming is a pure function of the Camera position and the Room map in ROM. It 
 3. Each Attribute_Table byte is **recomputed from the Room map** for the 2×2 Metatile group, so no read-modify-write is needed. Writing the byte early only touches the neighbor column that is not yet visible, so the result is the same as a later write.
 4. Cost per column (planning): 52 tile bytes plus 7 attribute bytes, about 700 cycles. A row costs about 800.
 5. Streaming runs ahead of the visible edge by one Metatile.
+6. The stream entry uses its own buffer, `stream_buf`, separate from the generic PPU update queue (decision DR7). The generic entry format holds short runs written with increment 1. It cannot hold the two increment-32 runs of 26 tiles that a column needs. The stream entry still counts as the one queue entry of the frame (item 1), and the NMI writes it first (§3.3, rule 2).
+7. Budget sharing. In a frame that carries a stream entry, the generic queue is limited to 40 of its 80 budget units. Measured in task 2.4: `stream_flush` takes 701 cycles, and the worst NMI (one column plus a full generic buffer) takes 1970 of the 2273 vblank cycles.
+8. Size of `stream_buf`. The buffer must hold the larger of a column entry and a row entry. A column entry is 61 bytes: 2 address bytes, 52 tile bytes, 7 attribute bytes. A row entry (task 2.5, Vertical_Scrolling) is 74 bytes: 2 address bytes, 2 tile rows × 32 tiles = 64 tile bytes, and 8 attribute bytes (one attribute row across the 32-tile width, recomputed from the map as in item 3, using the physical slot pairing of §4.3). The buffer is therefore sized to 74 bytes when task 2.5 adds rows, 13 more than the 61 bytes of task 2.4.
 
 ### 4.5 Transition_Scroll (R12)
 

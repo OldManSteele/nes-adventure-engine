@@ -87,6 +87,7 @@ Decisions that the Milestone 1 spike makes. The spike writes the outcome here.
 | DR4 | Sprite size (D7, R9.27) | 8×8 (chosen). 8×16 halves OAM entries but needs odd tile bases for MMC3 A12 timing. | Revisit if OAM build time exceeds budget | 8×8 |
 | DR5 | Fixed-bank fit (§3.1) | Move Boss and Save code behind trampolines if the fixed banks overflow. | M1 link map | Pending |
 | DR6 | RAM reserve (R9.26) | Current estimate 336 bytes. Re-measure. | M1 exit test 3 | Pending |
+| DR7 | Stream entry buffer (R9.18, R10.19) | Dedicated `stream_buf` slot, separate from the generic PPU queue; generic queue limited to 40 of 80 units in a frame with a stream entry. Buffer sized for the larger of a column and a row. Fallback: add an increment-32 entry type to the generic queue. | Task 2.4 measurements | Chosen (task 2.4, emulator). Resize for rows in task 2.5. Confirm on hardware at checkpoint 5. |
 
 ---
 
