@@ -1,0 +1,148 @@
+# Design Document: NES Adventure Engine
+
+Companion to [requirements.md](requirements.md) and the files under `requirements/`. Requirement references use the form "R23.8" (Requirement 23, criterion 8). Terms in `Capitalized_Snake_Case` are defined in the glossary.
+
+Numbers marked **(planning)** are estimates that the Milestone 1 spike replaces with measurements (R50.2). Section 11 lists the problems found in the requirements while designing and how each was resolved.
+
+---
+
+## 1. Overview
+
+The system has two halves.
+
+- **Host side.** A Python **Build_Tool** validates a Game_Project, converts it into ROM_Data_Tables, drives cc65 and writes one deterministic `.nes` file. An **Emulator_Test_Harness** (Mesen, Lua) tests the ROM.
+- **Target side.** A C99/cc65 **Engine** with assembly hot paths runs on an MMC3 cartridge with 2 KB of RAM. The Engine reads only ROM tables. It never parses text (R5.2).
+
+### 1.1 Key design decisions
+
+| # | Decision | Reason | Reversible? |
+|---|---|---|---|
+| D1 | Build_Tool is Python 3.11+, with `jsonschema`, a line-number-preserving YAML loader, and Pillow for PNG. | Best library fit for YAML, JSON Schema, PNG and property tests (Hypothesis). Speed is not a concern. | Yes, it is host-only. |
+| D2 | Schemas are JSON Schema files stored as YAML or JSON in `engine/schema/`. | R3.6 needs one Schema file per Game_Config file type. The same files drive validation and documentation. | Yes |
+| D3 | All content dispatch (Archetype, hook, state) uses generated C `switch` statements. There are no function-pointer tables. | R31.18 to R31.20. The switch also works with cc65 bank trampolines. | No, it is required. |
+| D4 | Banked code is called through cc65 `#pragma wrapped-call` trampolines that live in the fixed bank. | cc65 has no native banking. This restores the previous bank after each call (R28.14, R37.13). | Yes |
+| D5 | Data layout is structure-of-arrays for every pool. Hot variables are in zero page. | Policy in ram-budget.md. cc65 indexes byte arrays much faster than struct arrays. | Yes |
+| D6 | Collision, Streaming, OAM build and the PPU flush are hand-written 6502 assembly with C-callable interfaces. | R9.23. Documented in `docs/asm-routines.md`. | Yes |
+| D7 | Sprites are 8×8. Background pattern table is `$0000`, sprite pattern table is `$1000`. | Gives clean A12 edges for the MMC3 scanline counter. | Revisit in M1 if 8×16 saves OAM. |
+| D8 | Vertical Rooms use a **second IRQ split** where the scroll ring wraps over the HUD rows (§4.3). | A 2 KB VRAM ring cannot hold a static HUD and a wrapping Playfield otherwise. This is the highest technical risk. | M1 spike proves or kills it. |
+| D9 | The Build_Tool emits per-Room Metatile "twins" for Metatiles that can change at run time (§5.3). | Keeps the collision lookup constant-time and the Room map read-only in ROM. | Yes |
+| D10 | Music is converted with a pinned FamiStudio CLI call, unless M1 shows that it cannot read the text export (§11, item 9). | The FamiStudio binary data format is large to reimplement. | Yes |
+
+### 1.2 Assumptions made in this design
+
+1. Controller mapping: A is jump, B is attack, Select cycles Weapons (R23.16), Start pauses. R14.7 implies a pause button but no requirement defines the pause behavior. Pause freezes gameplay, keeps music and HUD running, and shows a configurable text string.
+2. Player Health, maximum Health, Ammo and maximum Ammo are unsigned 8-bit values. Config_Error above 255. The requirements do not state a width.
+3. NES 2.0 or iNES 1.0 header: mapper 4, battery bit set, 8 KB PRG-RAM.
+4. Modes without a HUD are the title screen and the boot sequence only. Every other mode keeps the HUD_Band (R45.2).
+
+---
+
+## Design parts
+
+| File | Sections | Contents |
+|---|---|---|
+| [design/01-architecture-and-build.md](design/01-architecture-and-build.md) | 2, 6, 7 | Repository, build flow, Build_Tool, Limit_Report, ROM tables, Room blob, error handling |
+| [design/02-runtime-and-video.md](design/02-runtime-and-video.md) | 3, 4 | Bank layout, RAM, frame loop, CPU budget, game modes, nametable layout, HUD split, Streaming, transitions |
+| [design/03-player-and-world.md](design/03-player-and-world.md) | 5.1 to 5.4, 5.15, 5.19 | Fixed-point, collision, dynamic Metatiles, Player state machine and movement, Camera, Doorways |
+| [design/04-combat-enemies-bosses.md](design/04-combat-enemies-bosses.md) | 5.5 to 5.7, 5.16 to 5.18 | Combat, Enemy pool and spawning, Boss framework, built-in Archetypes, hit reactions, Items and Minibosses |
+| [design/05-progression-saves-presentation.md](design/05-progression-saves-presentation.md) | 5.8 to 5.14, 5.21 | Flags and drops, Save system, HUD, sprites and OAM, audio, text, hooks, cross-component flows |
+| [design/06-verification.md](design/06-verification.md) | 5.20, 8, 9, 10, 14 | Reference_Game and Build_Tool checks, correctness properties, test strategy, milestones, documentation deliverables |
+
+Section numbers are unique across all parts. Cross-references such as "§5.9" name the section, and this table gives its file.
+
+---
+
+## 11. Issues Found in the Requirements
+
+The requirement changes that resolve these issues are listed in the Resolution column. Items 1 and 9 stay open until the Milestone 1 spike measures them.
+
+| # | Issue | Resolution | Status |
+|---|---|---|---|
+| 1 | HUD and vertical scrolling cannot share a 2 KB nametable ring. | R45.11 limits the fixed scanline to the first split. R45.17 adds the second scroll write. | Open until M1 proves it on hardware. Fallback is four-screen VRAM. |
+| 2 | Segmented Boss history exceeds the 32-byte Boss_State. | R36.20 limits `(part_count - 1) x follow_lag` to 24. | Resolved |
+| 3 | Placement flag array sized for 32 but R29.27 allows 256. | R6.36, R29.29. | Resolved |
+| 4 | Saved_Flag_State shadow and override list were not counted, which put the RAM reserve at 188 bytes against 205. | R6.35 removes the shadow (death re-reads SRAM). R48.19 fixes Max_Active_Enemies at 5. ram-budget.md now estimates 336 bytes of reserve. | Resolved. M1 re-measures. |
+| 5 | Minimap had no Room coordinates. | R45.18, R45.19. | Resolved |
+| 6 | HUD palette and Ammo flash. | R45.12, R45.15 reserve background palette 3. | Resolved |
+| 7 | Dynamic Metatiles needed a limit. | R6.33, R6.34. | Resolved |
+| 8 | No Fade_Transition duration check. | R13.5. | Resolved |
+| 9 | FamiStudio text export is not the engine format. | R46.8, R50.2. | Open until M1 selects the method. |
+| 10 | Gate geometry unknown. | R39.3, R39.12, R39.13, R4.9. | Resolved |
+| 11 | Default `Max_Active_Enemies` 5 versus budget 8. | ram-budget.md sizes the pool for 5. | Resolved |
+| 12 | Milestone order conflict. | R48.38 reworded. | Resolved |
+| 13 | Pause undefined. | R22.12, R22.13. | Resolved |
+| 14 | Health width undefined. | R40.9. | Resolved |
+
+---
+
+## 12. Decision Record
+
+Decisions that the Milestone 1 spike makes. The spike writes the outcome here.
+
+| ID | Decision | Options | Decided by | Outcome |
+|---|---|---|---|---|
+| DR1 | Vertical Room second split (D8, R45.17) | Second IRQ or timed delay, depending on the distance to the wrap. Fallback: four-screen VRAM board. | M1 exit test 4 | Pending |
+| DR2 | HUD CHR handling (R45.12) | Switch BG banks in the split IRQ. Fallback: reserve 64 HUD tiles and background palette 3 in every Area bank. | M1 timing measurements | Pending |
+| DR3 | Audio conversion (R46.8) | FamiStudio command line on the text export or `.fms`, or a Build_Tool converter. | M1 exit test 5 | Pending |
+| DR4 | Sprite size (D7, R9.27) | 8×8 (chosen). 8×16 halves OAM entries but needs odd tile bases for MMC3 A12 timing. | Revisit if OAM build time exceeds budget | 8×8 |
+| DR5 | Fixed-bank fit (§3.1) | Move Boss and Save code behind trampolines if the fixed banks overflow. | M1 link map | Pending |
+| DR6 | RAM reserve (R9.26) | Current estimate 336 bytes. Re-measure. | M1 exit test 3 | Pending |
+
+---
+
+## 13. Requirement Coverage Matrix
+
+Every requirement appears in at least one design section. Section numbers refer to this document.
+
+| Req | Topic | Design sections |
+|---|---|---|
+| 1 | Engine and Game_Project separation | 2.1, 2.3, 5.20 |
+| 2 | Layout and build | 2.1, 2.2, 5.20 |
+| 3 | Game_Config formats | 2.4, 6.5, 8 (P1, P2) |
+| 4 | Validation and errors | 2.2, 2.5, 5.20 |
+| 5 | Deterministic conversion | 2.2, 2.3, 6.1, 6.2 |
+| 6 | Limit checks | 2.6, 3.2, 5.3, 6.4 |
+| 7 | Behavior archetypes | 5.6, 5.14, 5.16 |
+| 8 | Game_Hooks | 5.14, 9.4 |
+| 9 | Technical constraints, Metatiles, determinism | 2.3, 3.1 to 3.4, 4.4, 5.2, 9.4, 8 (P4, P21) |
+| 10 | World map and Rooms | 4.1, 4.4, 5.19 |
+| 11 | Doorways | 5.19, 6.3 |
+| 12 | Transition_Scroll | 4.5 |
+| 13 | Fade_Transition | 4.6 |
+| 14 | Transition rules and Direct_Load | 4.5 to 4.7, 5.19 |
+| 15 | Physics units and ranges | 2.4, 5.1, 5.15 |
+| 16 | Ground movement and jumping | 5.15 |
+| 17 | Collision and Physics_Step | 5.2, 5.4 |
+| 18 | Ability movement | 5.15 |
+| 19 | Damage, Knockback, hazards, pits | 5.15 |
+| 20 | Ladders | 5.15 |
+| 21 | Swimming and breath | 5.15 |
+| 22 | Player state machine | 3.5, 5.4 |
+| 23 | Combat | 5.5, 5.21 |
+| 24 | Shared Enemy parameters | 5.6, 5.17 |
+| 25 | Built-in Enemy_Archetypes | 5.16 |
+| 26 | Hit reactions | 5.17 |
+| 27 | Enemy runtime state and randomness | 5.6, 5.17 |
+| 28 | Custom Enemy_Archetypes | 5.6, 5.14 |
+| 29 | Spawning and despawning | 5.6, 5.19 |
+| 30 | Sprite budget and flicker | 5.11 |
+| 31 | Lifecycle state machine | 5.6, 5.7, 5.17 |
+| 32 | Boss encounters | 5.7, 5.19, 5.21 |
+| 33 | Boss framework | 5.7 |
+| 34 | Phase_Runner and Duelist | 5.7 |
+| 35 | Arena_Hazard and Weak_Point | 5.3, 5.7 |
+| 36 | Segmented and Summoner | 5.7 |
+| 37 | Custom Boss_Archetypes | 5.7, 5.14 |
+| 38 | Minibosses | 5.18 |
+| 39 | Abilities and progression | 5.3, 5.8, 5.21 |
+| 40 | Health, Ammo, breath | 5.18 |
+| 41 | Items and classification | 5.18 |
+| 42 | Drops and eviction | 5.8, 5.21 |
+| 43 | Placed_Items and flags | 5.8, 5.19, 5.21 |
+| 44 | Save and Checkpoint | 5.9, 5.21 |
+| 45 | HUD and Minimap | 4.1 to 4.3, 5.10 |
+| 46 | Audio | 5.12, 5.21 |
+| 47 | Text and Starting_State | 3.5, 5.13, 5.21, 6.5 |
+| 48 | Reference_Game | 5.20 |
+| 49 | Harness and hardware tests | 9 |
+| 50 | Milestones and vertical slice | 10, 12 |

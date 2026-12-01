@@ -1,0 +1,191 @@
+# Requirements Document
+
+## Introduction
+
+This document defines the requirements for a reusable **NES Adventure Engine** written in C and compiled with cc65. The Engine lets developers create any number of Metroidvania games for the NES (6502 CPU, 2KB RAM, PPU, MMC3 cartridge). Everything specific to one game (theme, Abilities, Enemies, Bosses, Areas, Room layouts, Item values, audio assignments, HUD layout, text, and starting state) lives in a Game_Project as external Game_Config files and assets. The Engine consumes those files through a host-side Build_Tool, which validates them and converts them into ROM data tables at build time. The NES never parses configuration at runtime.
+
+The Engine supports classic Metroid-style play: the Player acquires Abilities that unlock previously inaccessible regions, fights Enemies and Bosses, and progresses through a non-linear World_Map.
+
+The repository also includes **Dust & Iron**, a western-themed Game_Project (desert canyons, frontier towns, abandoned mines, saloons). Dust & Iron is the Reference_Game that proves the Engine works. It is an example Game_Project and not part of the Engine.
+
+This version of the Engine supports only the Metatile collision types empty, solid, platform, hazard, ladder, and water. Sloped collision, moving platforms, elevators, dash, and roll are out of scope. Ladder climbing and swimming are always available to the Player and are not gated by an Ability.
+
+---
+
+## Glossary
+
+- **Engine**: The reusable core C codebase (runtime library, linker configuration, and ROM bank layout) that targets the NES/Famicom through the cc65 toolchain and contains no content specific to any one game.
+- **Game_Project**: A self-contained directory holding one game's Game_Config, assets, and optional Game_Hook source files. Multiple Game_Projects can share one Engine.
+- **Game_Config**: The set of human-editable text files in a Game_Project that define the game's content and parameters.
+- **Schema**: The formal definition of the structure, field types, and value ranges that a Game_Config file must satisfy.
+- **Build_Tool**: The host-side tooling that validates a Game_Project, runs the Content_Pipeline, checks Engine_Limits, and drives compilation and linking into a ROM.
+- **Content_Pipeline**: The Build_Tool stage that converts Game_Config files and assets (maps, graphics, audio) into ROM_Data_Tables and CHR data.
+- **ROM_Data_Table**: A constant binary or C data structure stored in cartridge ROM that the Engine reads at runtime in place of parsing any text file.
+- **Tiled_Map**: A Room map authored in the Tiled map editor and exported as Tiled JSON.
+- **Config_Error**: A Build_Tool diagnostic that names the file, the field path, and the reason for a problem in a Game_Project.
+- **Engine_Limits**: The documented maximum quantities the Engine supports (for example Rooms, Areas, Abilities, Enemy definitions, Boss definitions, Miniboss definitions, Metatiles) and the NES hardware budgets (ROM size, 2KB RAM).
+- **Limit_Report**: The Build_Tool output listing each Engine_Limit with the used amount and the maximum amount for a Game_Project.
+- **Archetype**: An Engine-provided, documented behavior that Game_Config references by name and parameterizes. Archetype kinds are Enemy_Archetype, Projectile_Archetype, Boss_Archetype, and Ability_Effect_Archetype.
+- **Enemy_Archetype**: An Archetype that defines Enemy movement and attack logic (for example patrol, shooter, sine-wave flyer).
+- **Built_In_Enemy_Archetype**: One of the eight Enemy_Archetypes that the Engine provides: Patrol, Shooter, Sine_Flyer, Hopper, Charger, Dropper, Turret, and Chaser.
+- **Custom_Enemy_Archetype**: An Enemy_Archetype that a Game_Project implements in C in its hooks directory and registers in the Archetypes_File.
+- **Archetypes_File**: The Game_Config file that registers each Custom_Enemy_Archetype with its unique name, declared parameters, state size, and C function names. The Archetypes_File also registers each Custom_Boss_Archetype in a separate boss section, as specified in Requirement 37.
+- **Archetype_Interface**: The documented C interface that a Custom_Enemy_Archetype implements, consisting of an init function, an update function, an on-hit function, and a state size declaration.
+- **Archetype_State**: The per-Enemy runtime bytes that an Enemy_Archetype owns, declared as a state size of 0 to 8 bytes, stored in the Enemy's Enemy_Pool entry in addition to the shared Enemy runtime fields (state byte, timer, and Hit_Reaction timers).
+- **Shared_Enemy_Parameters**: The parameters that every Enemy definition carries regardless of Enemy_Archetype: Health, contact damage, speed, sprite reference, drop settings, Movement_Class, Solid_Collision_Flag, and the Hit_Reaction settings.
+- **Movement_Class**: The Enemy parameter with the value grounded (affected by gravity, limited by the terminal fall velocity) or flying (not affected by gravity).
+- **Solid_Collision_Flag**: The Enemy parameter that, when true, makes the Collision_System stop the Enemy at solid Metatiles.
+- **Hit_Reaction**: The Enemy parameter that selects what happens to a surviving Enemy that takes damage: none, knockback, stun, or both.
+- **Knockback**: A Hit_Reaction effect that moves the Enemy away from the hit source by the configured knockback distance at the configured knockback speed.
+- **Stun**: A Hit_Reaction effect that suspends the Enemy's Enemy_Archetype update for the configured number of frames.
+- **Invulnerable_Flag**: The Enemy parameter that, when true, makes the Enemy take no damage from any weapon.
+- **Weapon**: A Player attack defined in Game_Config with a Weapon_Kind, a damage value, an Ammo cost, an Armor_Piercing_Level, and an optional Ability_ID requirement.
+- **Weapon_Kind**: The value ranged (the weapon fires a projectile) or melee (the weapon swings a Melee_Hitbox and creates no projectile).
+- **Melee_Hitbox**: The rectangle, defined by width, height, and offset from the attacker's position in the attacker's facing direction, that damages a target it overlaps during the active frames of a melee attack.
+- **Swing**: One execution of a melee Weapon by the Player, consisting of the startup, active, and recovery phases.
+- **Armor_Level**: The Enemy or Boss parameter, 0 to 3, that gives the minimum Armor_Piercing_Level a weapon needs to damage the Enemy or Boss. The value 0 means the Enemy has no armor.
+- **Armor_Piercing_Level**: The Weapon parameter, 0 to 3, that gives the highest Armor_Level the weapon can damage.
+- **Aim_Direction**: The direction in which a ranged Weapon fires, one of forward (the facing direction), up-forward, up, and down-forward. The Engine provides no straight-down Aim_Direction.
+- **Ammo_Warning**: The feedback that the Engine gives when the Player presses attack without enough Ammo: a flash of the Ammo counter and an assigned sound effect.
+- **Enemy_Weapon**: The single optional attack of an Enemy definition, of Weapon_Kind melee or ranged, with its own damage value. Contact damage is the Enemy's body damage and is not an Enemy_Weapon.
+- **Hit_Source**: The entity or detonation (a Player projectile, a Melee_Hitbox, an area-damage detonation, or another damaging effect) whose center position determines the Knockback direction.
+- **Enemy_Random**: The Engine's seeded deterministic 16-bit pseudo-random generator used by Enemy_Archetypes and drop rolls.
+- **Random_Seed**: The Game_Config physics value, 1 to 65535, from which the Engine seeds Enemy_Random.
+- **Projectile_Archetype**: An Archetype that defines projectile motion and impact behavior (for example straight and arcing timed-explosion).
+- **Boss_Archetype**: An Archetype that defines how a Boss or Miniboss moves, attacks, changes phase, and accepts damage. Each Boss_Archetype owns its movement, its phases, and its Boss_State. Boss_Archetypes are either Built_In_Boss_Archetypes or Custom_Boss_Archetypes.
+- **Ability_Effect_Archetype**: An Archetype that defines the traversal or combat effect granted by an Ability (for example extra airborne jump, wall grab, thrown projectile, crawl).
+- **Game_Hook**: A C function authored in a Game_Project and registered with the Engine through the Hook_Table to run at a defined Engine event.
+- **Hook_Table**: The ROM_Data_Table generated by the Build_Tool that lists the Game_Hooks registered by a Game_Project, indexed by hook event.
+- **Reference_Game**: The Game_Project named Dust & Iron included in the repository to demonstrate the Engine.
+- **Player**: The controllable protagonist.
+- **World_Map**: The collection of all interconnected Rooms and Areas that form a game's world.
+- **Room**: A single area within the World_Map. Every Room is exactly one Room_Type.
+- **Room_Type**: The classification of a Room as Non_Scrolling, Horizontal_Scrolling, or Vertical_Scrolling.
+- **Non_Scrolling**: A Room_Type consisting of a single Playfield screen of 32×26 Tiles (16×13 Metatiles, 256×208 pixels) with a fixed Camera.
+- **Horizontal_Scrolling**: A Room_Type wider than one screen in which the Camera moves only along the horizontal axis.
+- **Vertical_Scrolling**: A Room_Type taller than one screen in which the Camera moves only along the vertical axis.
+- **Scroll_Axis**: The single axis (none, horizontal, or vertical) along which a Room's Camera may move, fixed by the Room_Type.
+- **Room_Header**: The ROM record for a Room holding its Room_Type, dimensions in Metatiles, entry position, and a reference to its Metatile_Map.
+- **Doorway**: A rectangular trigger region on one edge of a Room, defined in the Room's Tiled_Map, that connects the Room to a destination Room named in the Game_Config Room connections file. Each Doorway has an identifier, a Transition_Direction, a destination Room, a destination Doorway, an Entry_Position, and an optional one-way flag.
+- **Transition_Direction**: The direction (left, right, up, or down) in which the Player must move to use a Doorway. A Doorway with direction left lies on the left Room edge, right on the right edge, up on the top edge, and down on the bottom edge.
+- **Transition_Axis**: The axis of a Room_Transition: horizontal for the left and right Transition_Directions, vertical for the up and down Transition_Directions.
+- **Room_Transition**: The Engine sequence that moves the Player from the current Room to the Room connected through a Doorway. A Room_Transition is performed either as a Transition_Scroll or, where Requirement 11, criteria 6 to 8 require, as a Fade_Transition.
+- **Transition_Scroll**: The scroll of exactly one screen (256 pixels on the horizontal Transition_Axis, 208 pixels on the vertical Transition_Axis) from the outgoing Room to the destination Room at the constant Transition_Speed, during which the Player is carried along with the scroll.
+- **Transition_Speed**: The number of pixels per frame by which the screen scrolls during a Transition_Scroll, defined in Game_Config.
+- **Fade_Transition**: The fallback Room_Transition that fades the playfield to black, swaps nametable mirroring and scroll registers while the playfield is black, and fades the destination Room in, without a Transition_Scroll.
+- **Entry_Position**: The screen position, defined per Doorway in the Tiled_Map, at which the Player stands in the destination Room when a Room_Transition completes. The Room_Header entry position serves as the default Entry_Position for a Direct_Load that does not arrive through a Doorway.
+- **Direct_Load**: Loading a Room and placing the Player in a single step with no Transition_Scroll and no Fade_Transition.
+- **Metatile_Map**: The ROM array of Metatile indices (one byte per Metatile) describing a Room's layout.
+- **Metatile_Table**: The ROM table that defines each Metatile's four Tile indices, palette attribute, and collision type.
+- **Area**: A named thematic zone defined in Game_Config containing multiple Rooms, with its own tileset, palette, and music assignment.
+- **Ability**: A gameplay power-up defined in Game_Config that the Player acquires to expand traversal or combat options. Each Ability has an Ability_ID.
+- **Ability_ID**: A unique integer index (0 to the Engine's maximum Ability count minus one) that identifies an Ability and selects one bit of the Ability_Mask.
+- **Ability_Mask**: The bitmask whose bit N is set when the Player holds the Ability with Ability_ID N.
+- **Ability_Gate**: A section of a Room that is inaccessible until the Player holds the Ability named by the gate's required Ability_ID.
+- **Enemy**: A non-player hostile character defined in Game_Config by an Enemy_Archetype plus parameters (Health, contact damage, speed, range, and drop settings).
+- **Boss**: A powerful Enemy defined in Game_Config by a Boss_Archetype, its parameters, and a reward, which guards an Area progression point.
+- **Built_In_Boss_Archetype**: One of the six Boss_Archetypes that the Engine provides: Phase_Runner, Arena_Hazard, Weak_Point, Segmented, Summoner, and Duelist.
+- **Custom_Boss_Archetype**: A Boss_Archetype that a Game_Project implements in C in its hooks directory and registers in the boss section of the Archetypes_File.
+- **Boss_Archetype_Interface**: The documented C interface that a Custom_Boss_Archetype implements, consisting of an init function, an update function, an on-hit function, and a Boss_State size declaration.
+- **Boss_State**: The per-Boss runtime bytes that a Boss_Archetype owns, declared as a state size of 0 to 32 bytes, stored in the Boss_Slot in addition to the shared Boss runtime fields.
+- **Boss_Slot**: The single statically allocated runtime entry that holds the active Boss or Miniboss. A Room holds at most one Boss or Miniboss placement, so the Engine holds at most one active Boss or Miniboss at a time.
+- **Boss_Vulnerable_Flag**: The Boss_Slot runtime flag that, when set, lets a hit reduce the Boss's or Miniboss's Health and, when clear, makes the Engine reject the hit with deflect feedback. The flag is set on spawn.
+- **State_Byte**: A single RAM byte that holds the current state number of a state machine and is the only value on which the Engine's state dispatch switches.
+- **Player_State**: The value of the Player's State_Byte, which names one state of the Player state machine. The Player_State categories are grounded, airborne, crawling, climbing, swimming, knocked back, dead, in Room_Transition, and frozen.
+- **Player_State_Flags**: The Player's one-bit state qualifiers (for example facing direction and invincibility active) that are stored beside the State_Byte and that are not Player_States.
+- **State_Transition_Table**: The documented table that lists, for one state machine, every state, every permitted transition between states, the condition that causes each transition, and each Blocked_Transition with the condition that blocks it.
+- **Blocked_Transition**: A transition that an input, event, or condition would request and that the State_Transition_Table forbids in the current state, together with the blocking condition (for example a solid Metatile above the Crawl_State hitbox).
+- **Lifecycle_State**: The state of the Engine-owned outer layer of an Enemy, Miniboss, or Boss, with the values spawning, active, stunned, knocked_back, dying, and despawned.
+- **Behavior_State**: The state of the archetype-owned inner layer of an Enemy, Miniboss, or Boss (for example idle, charge, and recovery for the Charger), meaningful only while the Lifecycle_State is active.
+- **Behavior_State_Count**: The number of Behavior_States, 1 to 32, that an Archetype uses.
+- **Phase_Runner**: The Built_In_Boss_Archetype that executes a Game_Config phase list in which each phase defines a Health threshold, an attack pattern selection, and a movement speed.
+- **Arena_Hazard**: The Built_In_Boss_Archetype whose Boss stays at its spawn position while the Room attacks the Player with falling debris, rising floor hazards, or timed platform removal.
+- **Weak_Point**: The Built_In_Boss_Archetype whose Boss takes damage only through a Weak_Point_Box while the Weak_Point_Box is exposed.
+- **Weak_Point_Box**: The square region at the configured offset from the Boss's position in which hits damage a Weak_Point Boss while the box is exposed.
+- **Segmented**: The Built_In_Boss_Archetype whose Boss consists of linked Boss_Parts that each have their own Health.
+- **Boss_Part**: One linked body part of a Segmented Boss. Part index 0 is the head.
+- **Summoner**: The Built_In_Boss_Archetype whose Boss spawns Minions and is vulnerable only while no Minion remains.
+- **Minion**: An Enemy, defined as an Enemy definition in Game_Config, that a Summoner Boss spawns into the Enemy_Pool.
+- **Duelist**: The Built_In_Boss_Archetype whose Boss fights one-on-one with telegraphed attacks on a fixed rhythm of telegraph, attack, and recovery.
+- **Hazard_Marker**: A numbered rectangular marker in a Room's Tiled_Map that locates one hazard of an Arena_Hazard Boss.
+- **Miniboss**: A tougher named enemy that guards a Room and is not tied to an Area boss progression point. A Miniboss is defined in Game_Config as a Miniboss definition that uses any Enemy_Archetype or Boss_Archetype, built-in or custom. Compared with a Boss, a Miniboss has a configurable smaller Health bar or none, no title card by default, optional music, and a configurable seal-exits flag with the default TRUE.
+- **Max_Defeated_Flags**: The Engine_Limit on the combined number of Bosses and Minibosses, with the value 32, which equals the number of Defeated_Flags.
+- **Health**: A numeric value representing the Player's or an Enemy's remaining life force.
+- **Ammo**: A consumable resource spent when the Player uses weapons that Game_Config marks as consuming Ammo.
+- **Item**: A collectible object defined in Game_Config that restores or increases Health, Ammo, or maximum breath, or grants an Ability.
+- **Starting_State**: The Game_Config record listing the Player's initial Room, entry position, maximum Health, maximum Ammo, base maximum breath, held Abilities, and equipped weapon.
+- **HUD**: The on-screen display whose elements (Health bar, Ammo counter, weapon icon, Minimap, Boss Health bar, and optional breath meter) and positions within the HUD_Band are defined in Game_Config.
+- **HUD_Band**: The fixed 32-pixel (2 Metatile) tall, 256-pixel wide strip at the top of the screen that holds the HUD. The Engine keeps the HUD_Band unscrolled and visible in every gameplay mode, using a mid-frame scroll split generated by the MMC3 scanline IRQ.
+- **Playfield**: The 256×208 pixel (16×13 Metatile) screen area below the HUD_Band in which Rooms, Sprites, and Room transitions are shown.
+- **Scroll_Split**: The MMC3 scanline IRQ event that, at the bottom edge of the HUD_Band, switches the PPU scroll registers from the fixed HUD values to the Camera values.
+- **Minimap**: A small map on the HUD showing explored Rooms and the Player's current position.
+- **Save_Point**: A Room fixture defined in Game_Config where the Player's progress is written to battery-backed SRAM.
+- **Checkpoint**: A mid-area respawn location that resets upon Player death but does not persist across power cycles. A Checkpoint does not write the Flag_Bitfield or any other progress to SRAM.
+- **Collision_System**: The Engine subsystem responsible for detecting and resolving physical interactions between entities and the tile-based world.
+- **Collision_Type**: The Metatile_Table field that gives a Metatile exactly one of the values empty (passable), solid (blocks movement from every direction), platform (Platform_Metatile, blocks movement only from above), hazard (damages the Player and does not block movement), ladder (Ladder Metatile, which does not block movement except for the Ladder_Top rule of Requirement 20, criterion 1), or water (does not block movement and puts the Player in the swimming state).
+- **Ladder_Top**: A Metatile whose Collision_Type is ladder and whose Metatile directly above is not a Metatile whose Collision_Type is ladder.
+- **Bottomless_Pit**: A gap in the bottom row of a Room, outside every down Doorway trigger region, through which the Player_Hitbox can fall below the bottom edge of the Room.
+- **Breath_Timer**: The Player's remaining breath in frames, from 0 to the Maximum_Breath.
+- **Maximum_Breath**: The Player's current maximum breath in frames, starting at the base maximum breath of the Starting_State and raised by raise-maximum-breath Items and Ability breath bonuses.
+- **Drowning_Interval_Timer**: The Player's frame counter that counts the frames between two drowning damage applications.
+- **Platform_Metatile**: A Metatile whose Collision_Type is platform.
+- **Fixed_Point_8_8**: The signed 16-bit two's-complement number format with 8 integer bits and 8 fraction bits, with a resolution of 1/256 pixel (or 1/256 pixel per frame, or 1/256 pixel per frame squared) and a range of -128 to 127.99609375.
+- **Player_Position**: The Player's position on each axis, stored as a 16-bit integer pixel part (to cover Room coordinates up to 4096 pixels) and an 8-bit fraction part (1/256 pixel).
+- **Physics_Step**: The single execution of the Player's movement and collision logic that the Engine performs once per frame.
+- **Physics_Report**: The Build_Tool output, printed with the Limit_Report, that lists the Player physics values derived from the physics file (jump heights, jump distance, and extra-jump heights).
+- **Initial_Jump_Velocity**: The upward velocity, in pixels per frame, that the Player receives when a jump starts.
+- **Gravity**: The downward acceleration, in pixels per frame squared, that the Engine adds to the Player's vertical velocity once per frame while the Player is airborne.
+- **Release_Gravity_Multiplier**: The factor, from 1.0 to 8.0, by which the Engine multiplies Gravity while the Player is rising and the jump button is not held.
+- **Full_Jump**: A jump during which the jump button stays held until the Player's vertical velocity is no longer upward.
+- **Tap_Jump**: A jump during which the jump button is held for exactly one frame, the frame on which the jump starts.
+- **Player_Hitbox**: The rectangle, defined in the physics file by width, height, and offset from the Player's position, that the Collision_System uses for the Player in the standing state. The Crawl_State uses the crawl hitbox of the Crawl Ability.
+- **Coyote_Time**: The number of frames after the Player loses ground support without jumping during which a jump is still allowed.
+- **Jump_Buffer**: The number of frames before landing during which a jump press that could not execute is remembered and executed on landing.
+- **Drop_Through**: The action in which the Player, standing on a Platform_Metatile, presses down together with jump to pass downward through the Platform_Metatile.
+- **Crawl**: The built-in Ability_Effect_Archetype that lets the holder switch the Player to the Crawl_State.
+- **Crawl_State**: The Player state in which the Player uses the smaller crawl hitbox and the crawl speed defined by the Crawl Ability.
+- **Player_Knockback**: The velocity impulse, defined by a horizontal velocity, a vertical velocity, and a duration in frames in the physics file, that the Engine applies to the Player when the Player takes damage from an Enemy, an enemy projectile, or a hazard Metatile.
+- **Camera**: The Engine subsystem controlling which portion of the current Room is rendered on screen.
+- **Tile**: The fundamental 8×8 pixel building block of Room geometry, stored in CHR ROM.
+- **Metatile**: A 16×16 pixel block composed of a 2×2 arrangement of 8×8 Tiles, treated as a single logical block for layout, collision, and palette assignment.
+- **Attribute_Table**: The NES per-nametable table that assigns one of four background palettes to each 16×16 pixel region.
+- **Streaming**: Writing a newly visible column or row of Metatiles (and matching Attribute_Table bytes) into the PPU nametable as the Camera scrolls.
+- **Sprite**: An NES hardware sprite (8×8 or 8×16 pixels) used to render moving entities.
+- **OAM**: The NES PPU Object Attribute Memory, which holds 64 hardware Sprite entries of 4 bytes each, written each frame by OAM DMA from the OAM_Shadow_Buffer.
+- **OAM_Shadow_Buffer**: The 256-byte statically allocated RAM copy of OAM that the Engine fills each frame and transfers to OAM by DMA during vertical blank.
+- **Camera_View**: The visible 16×13 Metatile area (256×208 pixels), the Playfield, of the current Room at the Camera's current position.
+- **Enemy_Placement**: An Enemy entry in a Room's Tiled_Map that defines the Enemy definition and the original position at which the Enemy spawns.
+- **Spawn_Margin**: The distance, in Metatiles, beyond the Camera_View edge within which an Enemy_Placement becomes eligible to spawn, defined in Game_Config.
+- **Despawn_Margin**: The distance, in Metatiles, beyond the Camera_View edge outside which an active Enemy is despawned, defined in Game_Config. The Despawn_Margin is larger than the Spawn_Margin.
+- **Max_Active_Enemies**: The Game_Config cap on the number of Enemies active at one time, which also sets the size of the Enemy_Pool.
+- **Enemy_Pool**: The statically allocated array of Max_Active_Enemies entries holding the active Enemies.
+- **Spawn_Queue**: The statically allocated queue of Enemy_Placements that are eligible to spawn and await a free Enemy_Pool entry, Sprite_Budget capacity, or spawn-rate capacity.
+- **Max_Spawns_Per_Frame**: The Game_Config cap on the number of Enemies the Engine spawns in one frame.
+- **Sprite_Budget**: The allocation, defined in Game_Config, of the 64 OAM entries among the Sprite categories Player, Player projectiles and weapons, Bosses, Enemies, Enemy projectiles, drops and Items, and effects, listed here in descending priority order.
+- **Flicker_Policy**: The Engine rule that rotates, each frame, the OAM write order of the Sprites of each non-exempt Sprite category so that Sprites dropped by the hardware limit of 8 Sprites per scanline vary from frame to frame.
+- **Drop**: An Item instance that the Engine creates from an Enemy's drop settings when the Enemy is defeated.
+- **Placed_Item**: An Item that a Room's Tiled_Map places at a fixed position. A Placed_Item persists across Room unloads until the Player collects it.
+- **Protected_Item**: An Item instance that the Engine never expires and never evicts. Protected_Items are Placed_Items, Boss rewards, Miniboss rewards, and Items whose effect type is grant Ability, raise maximum Health, raise maximum Ammo, or raise maximum breath.
+- **Evictable_Drop**: A Drop that is not a Protected_Item and that the Engine may remove to free Sprites in the drops and Items category of the Sprite_Budget.
+- **Drop_Lifetime**: The Game_Config number of frames after which an Evictable_Drop disappears, with a default of 480 frames (8 seconds).
+- **Drop_Blink_Period**: The Game_Config number of final frames of the Drop_Lifetime during which an Evictable_Drop blinks, with a default of 120 frames (2 seconds).
+- **Drop_Eviction**: The removal of the Evictable_Drop with the earliest spawn order to free Sprites for a new Drop or a Protected_Item.
+- **Collected_Flag**: A one-bit flag, one per Placed_Item, one per Boss reward, and one per Miniboss reward, that is set when the Player collects that Item and is clear until then.
+- **Defeated_Flag**: A one-bit flag, one per Boss and one per Miniboss, that is set when the Player defeats that Boss or Miniboss.
+- **Flag_Index**: The build-time number that identifies one Collected_Flag within the Collected_Flag portion of the Flag_Bitfield. Each Placed_Item, each Boss reward, and each Miniboss reward has exactly one Flag_Index.
+- **Flag_Bitfield**: The bitfield that holds every Collected_Flag and every Defeated_Flag. The Flag_Bitfield resides in RAM, is written to SRAM at each Save_Point, and is included in the Save_Record.
+- **Max_Flagged_Items**: The Engine_Limit on the number of Placed_Items plus Boss rewards plus Miniboss rewards, with the value 256.
+- **Reward_Position**: The Game_Config field of a Boss or Miniboss that gives the screen position at which the reward Item of that Boss or Miniboss is created.
+- **Save_Record**: The SRAM record written at a Save_Point or an Auto_Save, consisting of the game identifier, the Game_Config version number, the Sequence_Counter, the saved progress, the Flag_Bitfield, and the checksum.
+- **Save_Slot**: One of two identical SRAM regions (slot A and slot B), each holding one Save_Record. The Engine alternates writes between the two Save_Slots.
+- **Sequence_Counter**: The 16-bit Save_Record field that increases by one with every save write and identifies the newer of two valid Save_Records.
+- **Auto_Save**: A Save_Record write that the Engine performs without a Save_Point interaction when the Player acquires an Ability.
+- **Valid_Save_Record**: A Save_Record whose game identifier, Game_Config version number, size, and checksum all match the ROM.
+- **Saved_Flag_State**: The values of the Flag_Bitfield and of the other saved progress most recently written to SRAM at a Save_Point or an Auto_Save, or most recently loaded from SRAM by "Continue" (the Starting_State values with all flags clear after "New Game").
+- **PPU**: The NES Picture Processing Unit responsible for rendering Tiles and Sprites.
+- **APU**: The NES Audio Processing Unit.
+- **SRAM**: The 8 KB battery-backed MMC3 PRG-RAM on the cartridge used to persist Save_Records. The Engine write-enables the SRAM only while it writes a Save_Record.
+- **Emulator_Test_Harness**: The Engine's host-side test tool that runs a built ROM headlessly in a scriptable emulator, feeds recorded input sequences, and reads and compares RAM and PPU state.
+- **Hardware_Test_Checklist**: The documented list of tests that a release candidate ROM must pass on real NES or Famicom hardware.
+- **Sound_Engine**: The FamiStudio sound engine, with its music data and sound-effect data exported by FamiStudio, that the Engine links to drive the APU.
+- **cc65**: The C cross-compiler and toolchain used to compile the Engine and Game_Hooks for the 6502 CPU.

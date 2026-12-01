@@ -1,0 +1,190 @@
+# Design Part 2: Target Runtime and Video
+
+Part of the NES Adventure Engine design. The overview, key decisions, issues, decision record and coverage matrix are in [../design.md](../design.md). Terms are defined in [../requirements/00-introduction-and-glossary.md](../requirements/00-introduction-and-glossary.md). Requirement references use the form "R23.8".
+
+---
+
+## 3. Target Runtime
+
+### 3.1 MMC3 bank layout (R9.5)
+
+PRG mode 0 is used. The last two 8 KB banks are fixed at `$C000` and `$E000`. Registers R6 and R7 map the windows at `$8000` and `$A000`.
+
+| Window | Contents |
+|---|---|
+| `$C000-$DFFF` (fixed) | cc65 runtime, Collision_System, Player physics and state machine, OAM builder, Streaming, PPU flush, Metatile_Table, generated dispatch and trampolines, enemy and projectile pool loops, Save code |
+| `$E000-$FFFF` (fixed) | Reset, NMI and IRQ handlers, bank-switch routines, Sound_Engine code, vectors, Hook_Table, small ROM tables (Weapon, Ability, Item, Enemy definition tables) |
+| `$8000` (switchable, "code window") | One of: built-in Enemy_Archetype bank, built-in Boss_Archetype bank, Game_Project hook bank (custom Archetypes and Game_Hooks) |
+| `$A000` (switchable, "data window") | One of: Room data bank (current Room), music bank, text bank, graphics/animation data bank |
+
+**Window rules.**
+
+1. During gameplay `$A000` holds the current Room's bank. Collision and Streaming read the Room map straight from ROM (R10.20).
+2. The NMI handler maps the music bank at `$A000`, runs the Sound_Engine, then restores the previous value. Any code that writes `$8000`/`$8001` must be safe against the NMI. The Engine keeps a RAM copy of the `$8000` bank-select value. NMI and IRQ save and restore it, which closes the classic MMC3 race between the select write and the data write.
+3. Code in the `$8000` window may call fixed-bank API functions and functions in its own bank only (R28.15). It cannot call into `$A000`-window code, because that window holds data only.
+4. The Build_Tool places Room blobs in Room-index order. A Room never spans two banks. The largest Room is under 4 KB (256×13 or 16×240), so any Room fits one 8 KB bank.
+5. A fixed `room_dir` table (3 bytes per Room, 768 bytes for 256 Rooms) gives each Room's bank and address.
+
+**Fixed-bank pressure.** The fixed banks hold 16 KB. The Sound_Engine (about 3 to 4 KB with sound effects), the cc65 runtime, the assembly hot paths and the Metatile_Table (1280 bytes) all live there. The spike must report the fixed-bank size. If it overflows, the first things to move out are the Boss logic and the Save code, behind trampolines.
+
+### 3.2 CPU RAM
+
+The allocation in [ram-budget.md](../ram-budget.md) stands as the baseline. This design adds the following decisions. Sizes are **(planning)**.
+
+| Region | Decision |
+|---|---|
+| Zero page | `#pragma bss-name("ZEROPAGE")` for input, frame counter, Player position and velocity, State_Byte, scroll and Camera values, Room map pointer, loop temporaries. 120 bytes stay free for assembly. |
+| `$0100` stack | 64 bytes of hardware stack reserved. The harness measures peak use (R49.9). |
+| `$0200` | OAM_Shadow_Buffer. |
+| General RAM | Pools as structure-of-arrays (§4). The cc65 software stack is 128 bytes until measured. |
+| Reserve | At least 205 bytes over zero page plus general RAM in the Reference_Game build (R9.26, R48.37). |
+
+The Build_Tool computes the RAM total from the formulas of R6.10 to R6.32. The fixed Engine part comes from the linker map of the previous build step. The Game_Config-sized part is `Max_Active_Enemies × entry_size`, `Boss_Slot`, the placement flag array, and so on. The tool therefore links twice: once with a placeholder size to learn the fixed part, then once for the final ROM.
+
+### 3.3 Frame structure
+
+One iteration of the main loop is one frame. The NMI only moves data and ticks audio. Game logic runs in the main loop after the NMI hands over a "frame ready" flag.
+
+```mermaid
+sequenceDiagram
+  participant HW as PPU/NMI
+  participant N as NMI handler (fixed)
+  participant M as Main loop
+  participant I as IRQ handler (fixed)
+  HW->>N: vblank start
+  N->>N: OAM DMA (513 cycles)
+  N->>N: flush PPU update buffer (Streaming, HUD, palette)
+  N->>N: set HUD scroll, HUD CHR banks, IRQ latch
+  N->>N: Sound_Engine update (bank swap and restore)
+  N->>M: frame_ready = 1
+  M->>M: input, state dispatch, physics, enemies, boss, spawn
+  M->>M: build OAM_Shadow_Buffer, build PPU update buffer
+  M->>M: wait for next NMI
+  HW->>I: scanline 31 IRQ
+  I->>I: write Camera scroll, Area CHR banks, acknowledge
+```
+
+Rules:
+
+1. The main loop checks for a lag frame. If logic is still running when the NMI fires, the NMI sets `lag_flag` and skips the buffer flush. The harness fails any frame with `lag_flag` set (R9.25).
+2. Spawn processing runs after Streaming has been queued for the frame (R29.23). The PPU update buffer is built in a fixed order: Streaming first, then palette, then HUD with whatever bytes remain (R45.13).
+3. Vblank has about 2273 CPU cycles. After OAM DMA about 1700 remain for PPU writes, which is roughly 200 bytes with unrolled `$2007` writes. The buffer builder enforces this cap. It defers HUD writes to the next frame when the cap is reached.
+
+### 3.4 Per-frame CPU budget (R9.24) **(planning)**
+
+NTSC gives about 29,780 CPU cycles per frame.
+
+| Item | Cycles |
+|---|---|
+| NMI: DMA, PPU flush, register setup | 1,900 |
+| Sound_Engine update | 2,000 |
+| IRQ handler(s) | 200 |
+| Input | 200 |
+| Player physics, state and collision | 3,500 |
+| Enemy_Pool update (8 entries, avg 700) | 5,500 |
+| Projectiles (4 + 8) and hit tests | 1,500 |
+| Boss update | 2,000 |
+| Spawn processing and Spawn_Queue | 800 |
+| OAM build (64 entries, flicker rotation) | 3,500 |
+| Streaming build | 1,500 |
+| HUD build | 800 |
+| Game_Hooks (per-frame) | 1,000 |
+| **Subtotal** | **24,400** |
+| 10 percent reserve (R9.24) | 2,978 |
+| Unassigned | 2,400 |
+
+The documented budget lives in `engine/docs/cpu-budget.md`. The harness reads the cycle counter per frame and compares against it.
+
+### 3.5 Game modes
+
+A `game_mode` State_Byte dispatched by `switch` controls the outer loop.
+
+| Mode | HUD_Band | Notes |
+|---|---|---|
+| BOOT, TITLE | No | Title music. "Continue" shown when a Valid_Save_Record exists (R44.2). |
+| PLAY | Yes | Physics_Step each frame. |
+| TRANSITION_SCROLL, TRANSITION_FADE | Yes | Gameplay input and entity updates stopped (R14.2 to R14.7). Audio and Scroll_Split continue. |
+| FROZEN sub-modes | Yes | Ability message, Save_Point interaction, title card (R22.8). Player_State is frozen. |
+| PAUSE | Yes | Assumption 1. |
+| DEATH, RESPAWN | Yes | Death animation, then Direct_Load. |
+
+The Ability-acquired "full-screen display" (R39.4) uses a **Message_Screen**. It blanks the Playfield rows (a nametable fill during several frames) and switches the Playfield CHR banks to a Game_Project message bank that carries the font. The HUD stays. The Area tilesets do not carry a font.
+
+---
+
+## 4. Video: nametable layout, HUD split, Streaming, transitions
+
+### 4.1 Nametable layout
+
+The HUD_Band occupies tile rows 0 to 3 (one Attribute_Table row). The Playfield occupies tile rows 4 to 29 (26 rows, 13 Metatile rows).
+
+| Room_Type | Mirroring | Layout |
+|---|---|---|
+| Non_Scrolling | Either (set at load) | Playfield in rows 4-29 of the first nametable. HUD in rows 0-3. |
+| Horizontal_Scrolling | Vertical mirroring (R10.18): NT0 left, NT1 right | Playfield rows 4-29 of both nametables form a ring of 32 Metatile columns. HUD rows 0-3 of NT0 only. |
+| Vertical_Scrolling | Horizontal mirroring: page A (NT0) over page B (NT2) | Ring of 28 Metatile rows. See §4.3. |
+
+Because the HUD band is exactly one Attribute_Table row, HUD and Playfield never share an attribute byte.
+
+### 4.2 Scroll_Split and registers (R45.10 to R45.12)
+
+Each frame:
+
+1. **NMI** sets PPU scroll to (0, 0) in NT0, the HUD base. It writes CHR registers R0 and R1 to the **HUD bank pair** (256 background tiles for font, HUD graphics and Minimap tiles). It loads the MMC3 IRQ latch with `split_line`, reloads the counter and enables the IRQ. All of this happens once per frame.
+2. **IRQ** (fixed bank, assembly) acknowledges with `$E000` then re-enables with `$E001`. It writes the Area's R0 and R1 banks, then writes `$2006`/`$2005` to start the Playfield at the Camera position. The `$2006` second write lands after dot 257 of the split scanline, so the horizontal copy at dot 257 has already happened and the new address holds for the next scanline.
+3. A CHR bank write inside the IRQ adds cycles to a tight window. If M1 shows that it does not fit, the fallback is to reserve HUD tiles and palette entries in every Area bank instead of switching banks. That would change R45.12.
+4. The latch value that puts the split on the last HUD scanline is found empirically in M1 and then fixed as a constant. The IRQ handler has a budget of roughly 25 CPU cycles between dot 258 and the first tile fetch of the next line. Handler code is cycle-counted and tested in the harness (R45.14) and on hardware (R49.13).
+
+**HUD palette.** The four background palettes are global. HUD "own palettes" (R45.12) is implemented by reserving **background palette 3** for the HUD in every Area. Fade_Transition never touches it. The Area palette set therefore supplies palettes 0 to 2. See §11, item 6.
+
+### 4.3 Vertical rooms: the wrap problem and the second split (D8)
+
+Horizontal mirroring gives a 60-row ring (page A rows 0-29, page B rows 0-29). Rows 0-3 of page A hold the HUD. The Playfield window is 26 rows, so as the Camera moves it passes over page A rows 0-3 when the ring wraps from page B row 29 to page A row 0.
+
+Design: the content ring skips the HUD rows. Content ring = page A rows 4-29 followed by page B rows 0-29 = 56 tile rows = **28 Metatile slots** (0 to 12 in page A, 13 to 27 in page B). A Room row `r` lives in slot `(r + ring_origin) mod 28`.
+
+When the window of 13 slots straddles the point where slot 27 is followed by slot 0, the PPU would show page A rows 0-3 (the HUD) instead of slot 0. To prevent it:
+
+1. The IRQ handler, after the first split, **reloads the IRQ counter** with the scanline distance to the wrap point and leaves the IRQ enabled.
+2. The second IRQ writes `$2006` to point at page A row 4 (slot 0), so slot 0 follows slot 27 without a seam.
+3. When the window does not straddle the wrap, the handler disables the IRQ after the first split.
+
+Cost: about 60 extra cycles on the straddling frames. The second split moves from frame to frame by design, so R45.11 ("same scanline every frame") applies to the first split only. See §11, item 1 for the requirement change this needs.
+
+Attribute pairing in this ring follows the **physical** slot, not the Room row parity. Slots 0-11 pair as (0,1), (2,3) and so on, slot 12 pairs with nothing. Slots 13-26 pair as (13,14), (15,16) and so on, and slot 27 pairs with nothing. The partner-row function is generated into a 28-byte ROM table.
+
+**Fallback if the spike fails:** an MMC3 board with four-screen VRAM (extra 2 KB on the cartridge) removes the problem. It changes the hardware target in R9.5, so it needs a requirements decision.
+
+### 4.4 Streaming (R10.19, R9.18)
+
+Streaming is a pure function of the Camera position and the Room map in ROM. It keeps no shadow of the nametable.
+
+1. When the Camera crosses a 16-pixel boundary on the Scroll_Axis, the main loop queues one Metatile column (Horizontal) or row (Vertical). Camera speed on the Scroll_Axis is clamped to 16 pixels per frame, which guarantees at most one queue entry per frame. The Player moves at most 16 pixels per frame (R17.6).
+2. A column entry is written as two vertical runs using PPU increment-32 mode: 2 tile columns × 26 tiles. If the run crosses the NT0/NT1 boundary, the builder emits two segments.
+3. Each Attribute_Table byte is **recomputed from the Room map** for the 2×2 Metatile group, so no read-modify-write is needed. Writing the byte early only touches the neighbor column that is not yet visible, so the result is the same as a later write.
+4. Cost per column (planning): 52 tile bytes plus 7 attribute bytes, about 700 cycles. A row costs about 800.
+5. Streaming runs ahead of the visible edge by one Metatile.
+
+### 4.5 Transition_Scroll (R12)
+
+The state is a 16-bit pixel counter, a direction, a speed and the exit and entry positions. All of it is statically allocated (R14.22).
+
+1. Before frame 1, the mirroring and nametable base are set to match the Transition_Axis (R12.12, R12.13). For a Non_Scrolling start, mirroring is switched in the same vblank as the base nametable select and scroll values, so the picture does not change.
+2. Each frame: advance the scroll by `Transition_Speed`, stream a column or row of the destination Room each time a 16-pixel boundary is crossed (R12.11), and move the Player sprite linearly. The sprite position is `exit + (entry − exit) × n / N`, computed with an incremental Bresenham step so it is exact on the last frame (R12.10, R12.17).
+3. The outgoing Room's Enemy and projectile sprites are drawn at their world positions minus the scroll, so they scroll out (R12.7). They are not updated.
+4. The Playfield scrolls. The HUD split runs unchanged.
+5. At the end, the Camera is set to the destination bound (R12.16). The Engine fires the Room enter hook, spawns Enemies and starts new Area music if the Area changed (R14.12 to R14.14).
+
+For a vertical Transition_Scroll the ring origin of the destination Room is chosen so that its first row follows the last row of the outgoing Room. `ring_origin` is stored in the Room runtime state.
+
+### 4.6 Fade_Transition (R13)
+
+1. **Fade out.** Background palettes 0 to 2 and all sprite palettes step toward black by lowering the NES color luma in 4 steps. The step length is `fade_frames / 4`. Palette 3 (HUD) is untouched.
+2. **Load while black.** Rendering stays on so the HUD stays visible. The Playfield is already black, so the destination nametable is written during the black frames at a rate of one Metatile row per frame (about 800 cycles of PPU writes). The Engine sets mirroring, Area CHR banks, Camera and the Player position here (R13.3).
+3. **Fade in** with the destination palettes.
+
+Total length is `2 × fade_frames + 13` load frames. R14.9 requires this to fit in the maximum Room_Transition duration. The Build_Tool therefore adds a check that `2 × fade_frames + 13 ≤ max_transition_frames`, with the default values giving 45 of 64 frames. See §11, item 8.
+
+### 4.7 Direct_Load (R14.18 to R14.21)
+
+Direct_Load turns rendering off, writes the whole Playfield in one pass, sets mirroring, scroll, CHR and palettes, places the Player standing with zero velocity, resets the Breath_Timer, then turns rendering on. The HUD rows are rewritten in the same pass. This is allowed to show a blank screen for a few frames.
