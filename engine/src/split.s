@@ -31,7 +31,7 @@
 ; RAM copy _mmc3_select, which the main code updates before it writes the register.
 
 .export split_nmi, split_nmi_done, irq, irq_window_start, irq_v_written, irq_window_end, irq_exit
-.export split_const_latch, split_const_delay, _split_setup
+.export split_const_latch, split_const_delay, _split_setup, _split_start
 .exportzp _camera_x, _camera_y, _camera_nt, _split_enable, _split_latch, _split_delay
 .exportzp _area_r0, _area_r1, _spl_hi, _spl_y, _spl_x, _spl_lo, _irq_count
 .importzp _mmc3_select, _ppu_ctrl, _ppu_mask
@@ -194,6 +194,13 @@ _split_setup:
     jsr fill_nametable      ; NT0
     lda #$24
     jsr fill_nametable      ; NT1
+    lda #0
+    sta _camera_x
+    sta _camera_nt
+    lda #32
+    sta _camera_y
+    ; falls through: the Room load (task 2.4) sets its own Camera and joins here
+_split_start:
     lda #SPLIT_LATCH
     sta _split_latch
     lda #SPLIT_DELAY
@@ -202,11 +209,6 @@ _split_setup:
     sta _area_r0
     lda #AREA_R1_DEFAULT
     sta _area_r1
-    lda #0
-    sta _camera_x
-    sta _camera_nt
-    lda #32
-    sta _camera_y
     lda #1
     sta _split_enable
     lda #$1E                ; background and sprites on, left column shown

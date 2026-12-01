@@ -14,6 +14,10 @@
  * flush and the register setup end inside the 2273 cycles of vblank; task 2.1 measures this. */
 #define PPU_ENTRY_OVERHEAD  6
 #define PPU_FLUSH_BUDGET    80
+/* A Streaming column (room.h) is written before the generic entries and takes PPU_STREAM_COST of the budget units
+ * (frame.s), so on a frame with a column the generic entries have 40 units. An entry of more than 34 data bytes
+ * cannot fit then; with Camera speed 16 there is a column on every frame (task 2.4 guide, open items). */
+#define PPU_STREAM_COST     40
 
 extern unsigned char ppu_buf[PPU_BUF_SIZE];
 

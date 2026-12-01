@@ -76,11 +76,11 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-02/2.3-mmc3-irq-scroll-split.md
     - _Requirements: R45.10, R45.11, R45.12_
     - _Design: 4.2_
-  - [ ] 2.4 Build one Horizontal_Scrolling spike Room with Streaming
+  - [x] 2.4 Build one Horizontal_Scrolling spike Room with Streaming
     - Ring of 32 Metatile columns, per-column attribute recomputation from the map, one queue entry per frame
     - Camera follow with central-third rule and clamping
     - Verify: Harness scrolls the whole Room left and right and compares the nametable to the decoded map at every camera step (round-trip P4); a test with Camera speed 8 and 16 checks one queue entry per frame.
-    - Docs: docs/task-guides/task-02/2.4-.md
+    - Docs: docs/task-guides/task-02/2.4-horizontal-streaming-room.md
     - _Requirements: R10.12 to R10.20, R9.15 to R9.18_
     - _Design: 4.1, 4.4, 5.19_
   - [ ] 2.5 Build one Vertical_Scrolling spike Room with the HUD rows excluded from the ring

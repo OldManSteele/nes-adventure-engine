@@ -12,6 +12,7 @@
 ;   logic cycles of a frame = cycles(frame_end) - cycles(frame_begin)
 ;   vblank work of the NMI  = cycles(nmi_ppu_done) - cycles(nmi)
 
+.import stream_flush
 .export _wait_frame, frame_begin, frame_end, ppu_flush, ppu_set_registers
 .export _ppu_buf
 .exportzp _lag_flag, _lag_count, _frame_ready, _main_waiting
@@ -21,6 +22,7 @@
 PPU_BUF_MASK       = $7F
 PPU_ENTRY_OVERHEAD = 6
 PPU_FLUSH_BUDGET   = 80
+PPU_STREAM_COST    = 40         ; budget units that one Streaming column takes (task 2.4, about 720 cycles)
 PPUADDR            = $2006
 PPUDATA            = $2007
 PPUSCROLL          = $2005
@@ -70,6 +72,11 @@ ppu_flush:
     sta _ppu_last_bytes
     lda #PPU_FLUSH_BUDGET
     sta flush_budget
+    jsr stream_flush        ; Streaming goes first (design 3.3, rule 2); carry set if it wrote a column
+    bcc @nostream
+    lda #(PPU_FLUSH_BUDGET - PPU_STREAM_COST)
+    sta flush_budget        ; the generic entries get what is left of the vblank
+@nostream:
     bit PPUSTATUS           ; reset the PPUADDR/PPUSCROLL write latch
 @next:
     ldx _ppu_head

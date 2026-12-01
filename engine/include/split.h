@@ -36,4 +36,7 @@ extern unsigned char irq_count;
 /* Spike only: loads the test palette and nametables with rendering off, sets the Camera to (0, 32) and the
  * default constants, turns rendering on and starts the split. Call once from the main loop. */
 void split_setup(void);
+/* Second half of split_setup(): default constants and Area banks, split on, rendering on, NMI on, interrupts enabled.
+ * The caller has loaded the nametables and set the Camera (the Room load of task 2.4 does). */
+void split_start(void);
 #endif
