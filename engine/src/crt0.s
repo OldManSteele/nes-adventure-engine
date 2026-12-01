@@ -1,12 +1,16 @@
 ; Startup for the spike ROM: reset, MMC3 initialisation, cc65 runtime initialisation, NMI and IRQ stubs.
 .export __STARTUP__ : absolute = 1
 .export _nmi_frames, _nmi_flag, _nmi_errors
+.export nmi, nmi_ppu_done              ; cycle counter hook (see frame.s)
 .import _main, zerobss, copydata, initlib
 .import __RAM_START__, __RAM_SIZE__
 .import mmc3_set_r6, mmc3_set_r7
 .importzp _bank_r7
 .importzp sp
 .importzp _mmc3_select
+.import ppu_flush, ppu_set_registers
+.import _oam_buf
+.importzp _lag_flag, _lag_count, _frame_ready, _main_waiting, _ppu_ctrl, _ppu_last_bytes
 
 .segment "ZEROPAGE"
 _nmi_frames: .res 1
@@ -77,7 +81,8 @@ reset:
     jsr zerobss
     jsr copydata
     jsr initlib
-    lda #$80
+    lda #$88                ; NMI on, background table $0000, sprite table $1000, 8x8 sprites (R9.27)
+    sta _ppu_ctrl
     sta $2000               ; enable NMI (rendering stays off in the spike)
     jsr _main
 @halt:
@@ -95,6 +100,28 @@ nmi:
     pha
     tya
     pha
+    lda _main_waiting
+    beq nmi_lag                ; main loop still busy: this is a lag frame
+    lda #0
+    sta _main_waiting       ; the NMI owns the buffers from here on
+    sta _lag_flag
+    sta $2003
+    lda #>_oam_buf
+    sta $4014               ; OAM DMA first, while vblank is longest
+    jsr ppu_flush           ; then the PPU update buffer, capped at the vblank budget
+    jsr ppu_set_registers   ; then scroll, control and mask
+nmi_ppu_done:
+    jmp nmi_banks
+nmi_lag:
+    lda #1
+    sta _lag_flag
+    lda #0
+    sta _ppu_last_bytes
+    lda _lag_count
+    cmp #$FF
+    beq nmi_banks
+    inc _lag_count
+nmi_banks:
     lda _mmc3_select
     pha                     ; select value of the interrupted code
     lda _bank_r7
@@ -114,6 +141,11 @@ nmi:
     inc _nmi_frames
     lda #1
     sta _nmi_flag
+    lda _lag_flag
+    bne @no_handoff         ; lag frame: nothing was handed over
+    lda #1
+    sta _frame_ready        ; release wait_frame
+@no_handoff:
     pla
     tay
     pla

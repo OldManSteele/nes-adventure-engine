@@ -43,6 +43,30 @@ This is a hand estimate for the 2048-byte CPU RAM of the NES, written before any
 
 General RAM ($0300-$07FF) estimate: 1064 of 1280 bytes allocated, leaving 216 bytes (the earlier 1108 plus the 28-byte override list, minus 72 bytes for an Enemy_Pool of 5 entries instead of 8). Zero page keeps 120 bytes free. The reserve that Requirement 9, criterion 26 requires is 205 bytes (10 percent of 2048), counted over zero page and general RAM and excluding the unused part of the stack page. The estimate gives 216 + 120 = 336 bytes of reserve. A Room with 256 Enemy_Placements adds 28 bytes of flags (308 bytes). A Game_Project that raises Max_Active_Enemies to 8 adds 72 bytes (236 bytes at most). The target of 205 bytes holds in all three cases. The spike re-measures it.
 
+## Link-map limits
+
+Task 2.2 turned the estimate into limits that the build checks. `build_tool/tests/test_memory_layout.py` reads this table and fails if the ld65 map of the spike ROM exceeds a limit. The table rows must keep the form `| key | number |`.
+
+| Limit | Bytes | Derived from |
+|---|---|---|
+| zeropage_max | 136 | Zero page rows above: cc65 runtime 26 + Engine hot variables 110. The ZEROPAGE segment of the map must not exceed it. |
+| ram_max | 936 | General RAM rows above: 1064 bytes allocated, minus the 128-byte software stack, which the linker config places above the RAM region. The DATA plus BSS segments of the map must not exceed it. |
+| oam_size | 256 | OAM_Shadow_Buffer at $0200. The OAM segment must be exactly this size. |
+| reserve_min | 205 | R9.26: 10 percent of 2048. Computed as (254 - zero page used) + (1152 - RAM used), where 254 and 1152 are the sizes of the ZP and RAM regions in `engine/cfg/mmc3_spike.cfg`. |
+
+## Measured (spike ROM, task 2.2)
+
+These are the figures from the link map of the spike ROM. The same test fails when they differ from the build, so any change to the Engine RAM updates this table in the same commit. The spike has little of the final Engine in it, so these figures are small; the allocation table above is the plan they must stay under.
+
+| Item | Bytes |
+|---|---|
+| zeropage_used | 51 |
+| ram_used | 203 |
+| oam_size | 256 |
+| reserve | 1152 |
+
+Breakdown of `ram_used` (DATA 37, BSS 166): PPU update buffer 128, cc65 library data 37, probe pool 12, and the spike test variables (about 24).
+
 ## Allocation policy
 
 1. Put the most-used variables in zero page with `#pragma bss-name("ZEROPAGE")`. Access to zero page is faster and smaller in cc65 output.

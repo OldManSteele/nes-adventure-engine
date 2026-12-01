@@ -23,6 +23,28 @@ function rd16(name_or_addr)
   return emu.read(a, CPU) + emu.read(a + 1, CPU) * 256
 end
 
+function wr8(name_or_addr, value)
+  local a = type(name_or_addr) == "string" and sym(name_or_addr) or name_or_addr
+  emu.write(a, value, CPU)
+end
+
+function wr16(name_or_addr, value)
+  local a = type(name_or_addr) == "string" and sym(name_or_addr) or name_or_addr
+  emu.write(a, value % 256, CPU)
+  emu.write(a + 1, math.floor(value / 256) % 256, CPU)
+end
+
+-- Read a byte of PPU memory (nametables, pattern tables, palettes).
+function ppu_read(addr) return emu.read(addr, emu.memType.nesPpuMemory) end
+
+-- CPU cycles since power on.
+function cycles() return emu.getState()["cpu.cycleCount"] end
+
+-- Call fn() every time the CPU is about to execute the instruction at the symbol (the cycle counter hook).
+function on_exec(name, fn)
+  emu.addMemoryCallback(fn, emu.callbackType.exec, sym(name))
+end
+
 function info(key, value) print("HARNESS INFO " .. key .. "=" .. tostring(value)) end
 
 function expect_eq(name, got, want)

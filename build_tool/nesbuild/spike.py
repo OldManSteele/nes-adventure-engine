@@ -15,9 +15,9 @@ from pathlib import Path
 from .tools import REPO_ROOT, check_tools, format_report
 
 ENGINE = REPO_ROOT / "engine"
-C_SOURCES = ["banksig", "main", "bank0", "bank2", "bank3_data"]   # banksig first: signatures start each window
-ASM_SOURCES = ["header", "crt0", "mmc3"]          # link order matters: header first, crt0 before the rest
-LINK_ORDER_ASM = ["header", "crt0", "mmc3"]
+C_SOURCES = ["banksig", "main", "bank0", "bank2", "bank3_data", "ppu_queue", "oam", "ram"]   # banksig first: signatures start each window
+ASM_SOURCES = ["header", "crt0", "mmc3", "frame"]          # link order matters: header first, crt0 before the rest
+LINK_ORDER_ASM = ["header", "crt0", "mmc3", "frame"]
 
 
 class BuildError(Exception):
@@ -69,7 +69,7 @@ def build_spike(out_dir: Path) -> SpikeOutput:
         src = ENGINE / "src" / f"{name}.c"
         asm = obj_dir / f"{name}.s"
         _run(f"compile {name}.c",
-             ["cc65", "-t", "nes", "-O", "-I", str(ENGINE / "include"), "-o", str(asm), str(src)], out_dir)
+             ["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(ENGINE / "include"), "-o", str(asm), str(src)], out_dir)
         _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-o", str(obj_dir / f"{name}.o"), str(asm)], out_dir)
     for name in ASM_SOURCES:
         src = ENGINE / "src" / f"{name}.s"
