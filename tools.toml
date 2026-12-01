@@ -3,7 +3,8 @@
 minimum = "3.11"
 
 [cc65]
-version = "2.18"          # cc65, ca65 and ld65 must all report this version
+release = "2.19"          # the release that we build with (Homebrew "cc65 2.19", Ubuntu "cc65 2.19")
+reported_version = "2.18" # the 2.19 release still reports "V2.18" from --version; cc65, ca65 and ld65 must all report this
 
 [famistudio]
 version = "unpinned"      # pinned in task 3.2 (R46.8)

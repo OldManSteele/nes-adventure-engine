@@ -1,0 +1,30 @@
+# CI runs scripts/ci.sh and nothing else, so the same command works locally and on any other CI service (R49.10).
+# Not yet run: the first push will show whether the Linux Mesen build needs more system libraries.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cc65 xvfb libsdl2-2.0-0
+          python -m pip install -e "build_tool[dev]"
+      - name: Cache Mesen
+        uses: actions/cache@v4
+        with:
+          path: tools/mesen
+          key: mesen-${{ hashFiles('tools.toml') }}
+      - name: Run CI script
+        env:
+          PY: python
+        run: xvfb-run -a sh scripts/ci.sh

@@ -51,10 +51,12 @@ def check_tools(pins: dict | None = None) -> list[ToolStatus]:
     need = tuple(int(x) for x in minimum.split("."))
     result.append(ToolStatus("python", f">={minimum}", have, sys.version_info[:2] >= need))
 
-    pinned = pins["cc65"]["version"]
+    release = pins["cc65"]["release"]
+    reported = pins["cc65"]["reported_version"]
     for tool in ("cc65", "ca65", "ld65"):
         found = installed_cc65_tool(tool)
-        result.append(ToolStatus(tool, pinned, found, found == pinned))
+        # The 2.19 release reports 2.18, so the check compares the reported string and shows both.
+        result.append(ToolStatus(tool, f"{release} (reports {reported})", found, found == reported))
 
     fami = pins["famistudio"]["version"]
     # FamiStudio stays unpinned until task 3.2 and does not fail the check before then.

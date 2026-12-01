@@ -71,7 +71,7 @@ def test_cc65_family_is_pinned_together():
 
 def test_version_mismatch_is_reported():
     pins = load_pins()
-    pins["cc65"]["version"] = "0.0"
+    pins["cc65"]["reported_version"] = "0.0"
     statuses = check_tools(pins)
     assert any(s.name == "cc65" and not s.ok for s in statuses)
 
@@ -82,7 +82,7 @@ def test_versions_command_exit_status(monkeypatch, capsys):
     assert "cc65" in out and "pinned" in out
 
     pins = load_pins()
-    pins["cc65"]["version"] = "0.0"
+    pins["cc65"]["reported_version"] = "0.0"
     monkeypatch.setattr(cli, "check_tools", lambda: __import__("nesbuild.tools", fromlist=["x"]).check_tools(pins))
     assert cli.main(["versions"]) == 1
     assert "MISMATCH" in capsys.readouterr().out

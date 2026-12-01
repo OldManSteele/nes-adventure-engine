@@ -42,7 +42,7 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - _Requirements: R9.1, R9.5, R9.6_
     - _Design: 3.1, D4_
   - [-] 1.3 Add a CI job that builds the spike ROM twice and compares hashes
-    - Status: `nesbuild check-determinism`, `scripts/ci.sh` and the tests (including one that proves an injected difference is caught) pass. Still open: wiring `scripts/ci.sh` into a hosted CI service. This needs a git identity and a remote.
+    - Status: `nesbuild check-determinism`, `scripts/ci.sh` and the tests (including one that proves an injected difference is caught) pass. The cc65 pin is release 2.19, which reports itself as 2.18. `.github/workflows/ci.yml` is written but has not run. Still open: push to a GitHub remote and get the first CI run green (the Ubuntu cc65 package and the Linux Mesen build are untested).
     - Verify: CI job fails when two builds differ; deliberately inject a timestamp and confirm the job fails, then remove it.
     - _Requirements: R2.4, R5.3, R49.10_
     - _Design: 2.3, 8 (P5)_
