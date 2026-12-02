@@ -54,18 +54,18 @@ Task 2.2 turned the estimate into limits that the build checks. `build_tool/test
 | oam_size | 256 | OAM_Shadow_Buffer at $0200. The OAM segment must be exactly this size. |
 | reserve_min | 205 | R9.26: 10 percent of 2048. Computed as (254 - zero page used) + (1152 - RAM used), where 254 and 1152 are the sizes of the ZP and RAM regions in `engine/cfg/mmc3_spike.cfg`. |
 
-## Measured (spike ROM, task 2.4)
+## Measured (spike ROM, task 2.5)
 
 These are the figures from the link map of the spike ROM. The same test fails when they differ from the build, so any change to the Engine RAM updates this table in the same commit. The spike has little of the final Engine in it, so these figures are small; the allocation table above is the plan they must stay under.
 
 | Item | Bytes |
 |---|---|
-| zeropage_used | 81 |
-| ram_used | 274 |
+| zeropage_used | 98 |
+| ram_used | 295 |
 | oam_size | 256 |
-| reserve | 1051 |
+| reserve | 1013 |
 
-Breakdown of `ram_used` (DATA 37, BSS 237): PPU update buffer 128, Streaming entry buffer 61, cc65 library data 37, probe pool 12, Player and Camera position 4, Room-ready flag 1, and the spike test variables (about 31). Task 2.3 added 13 zero-page bytes for the Scroll_Split (Camera x, y and nametable, enable, latch, wait count, Area banks R0 and R1, four values latched for the IRQ, IRQ counter) and 1 byte of test control. Task 2.4 added 17 zero-page bytes for Streaming (six state and Camera staging bytes, map pointer, Room width, six builder temporaries, one writer temporary) and 70 bytes of RAM.
+Breakdown of `ram_used` (DATA 37, BSS 258): PPU update buffer 128, Streaming entry buffer 74, cc65 library data 37, probe pool 12, Player and Camera position 4 (horizontal Room), Vertical_Scrolling Room state 7 (Player row, Camera row, ring position, ring origin), Room-ready flag 1, and the spike test variables (about 32). Task 2.3 added 13 zero-page bytes for the Scroll_Split (Camera x, y and nametable, enable, latch, wait count, Area banks R0 and R1, four values latched for the IRQ, IRQ counter) and 1 byte of test control. Task 2.4 added 17 zero-page bytes for Streaming (six state and Camera staging bytes, map pointer, Room width, six builder temporaries, one writer temporary) and 70 bytes of RAM. Task 2.5 added 17 zero-page bytes: 9 for the second split (vertical-Room flag, latch for the second IRQ, enable, distance-1 flag, distance, IRQ phase, second-split counter, two wait counts) and 8 for row Streaming (staged Camera Y, entry kind, two row pointers, two flags; the row builder borrows three temporaries of the column builder). It added 21 bytes of RAM: 13 more for the Streaming entry buffer, which DR7 sizes to the larger of a column (61 bytes) and a row (74 bytes: 2 address, 64 Tiles, 8 attribute bytes, because a Vertical_Scrolling Room is 16 Metatiles wide, R10.11), 7 for the vertical Room state and 1 test control. The vertical Room has no copy of the nametable and no per-row RAM table: the partner-slot table (28 bytes) and the map are in ROM.
 
 ## Allocation policy
 

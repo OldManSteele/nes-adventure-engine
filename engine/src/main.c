@@ -38,7 +38,8 @@ volatile unsigned char t_q_len;         /* data bytes per write, 1 to 16; 0 mean
 unsigned char t_q_queued;               /* how many of them the buffer accepted */
 volatile unsigned char t_oam_clear;     /* non-zero: call oam_clear() in the next frame (task 2.2) */
 volatile unsigned char t_split_mode;    /* non-zero: start the Scroll_Split when the frame loop starts (task 2.3) */
-volatile unsigned char t_room_mode;     /* non-zero: load the Horizontal_Scrolling spike Room instead of the test picture (task 2.4) */
+volatile unsigned char t_room_mode;     /* 1: load the Horizontal_Scrolling spike Room (task 2.4), 2: the Vertical_Scrolling spike Room (task 2.5) */
+volatile unsigned char t_ring_origin;   /* slot of Room row 0 in the vertical Room, 0 to 27 */
 volatile unsigned int  t_room_start;    /* Player start position in the Room, pixels */
 volatile signed char   t_player_dx;     /* Player movement requested for the next frame, pixels (limited to 16) */
 unsigned int  t_logic_frames;           /* frames of logic run in the frame loop */
@@ -106,7 +107,9 @@ void main(void)
     }
 
     /* Frame loop: one iteration of logic per NMI, handed over through wait_frame(). */
-    if (t_room_mode) {
+    if (t_room_mode == 2) {
+        vroom_setup(t_room_start, t_ring_origin);
+    } else if (t_room_mode) {
         room_setup(t_room_start);
     } else if (t_split_mode) {
         split_setup();
@@ -122,7 +125,9 @@ void main(void)
             t_oam_clear = 0;
             oam_clear();
         }
-        if (t_room_mode) {
+        if (t_room_mode == 2) {
+            vroom_frame(t_player_dx);
+        } else if (t_room_mode) {
             room_frame(t_player_dx);
         }
         if (t_q_req) {

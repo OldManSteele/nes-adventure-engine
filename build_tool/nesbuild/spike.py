@@ -15,7 +15,7 @@ from pathlib import Path
 from .tools import REPO_ROOT, check_tools, format_report
 
 ENGINE = REPO_ROOT / "engine"
-C_SOURCES = ["banksig", "main", "bank0", "bank2", "bank3_data", "ppu_queue", "oam", "ram", "room_spike", "room"]   # banksig first: signatures start each window
+C_SOURCES = ["banksig", "main", "bank0", "bank2", "bank3_data", "ppu_queue", "oam", "ram", "room_spike", "room_vspike", "room", "vroom"]   # banksig first: signatures start each window
 ASM_SOURCES = ["header", "crt0", "mmc3", "frame", "stream", "split", "chr"]          # link order matters: header first, crt0 before the rest
 LINK_ORDER_ASM = ["header", "crt0", "mmc3", "frame", "stream", "split", "chr"]
 

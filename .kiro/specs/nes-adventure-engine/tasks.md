@@ -83,11 +83,11 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-02/2.4-horizontal-streaming-room.md
     - _Requirements: R10.12 to R10.20, R9.15 to R9.18_
     - _Design: 4.1, 4.4, 5.19_
-  - [ ] 2.5 Build one Vertical_Scrolling spike Room with the HUD rows excluded from the ring
+  - [x] 2.5 Build one Vertical_Scrolling spike Room with the HUD rows excluded from the ring
     - Implement the 28-slot ring, slot-based attribute pairing and the second scroll write at the wrap point
     - Cover every distance to the wrap from 1 to 207 scanlines
     - Verify: Harness drives the Camera through every distance to the wrap point (1 to 207 scanlines) and compares the screen against the expected rows; PPU scroll check (2.6) passes for every case; no HUD row appears in the Playfield.
-    - Docs: docs/task-guides/task-02/2.5-.md
+    - Docs: docs/task-guides/task-02/2.5-vertical-room-second-split.md
     - _Requirements: R45.17, R45.20, R10.18, R10.19_
     - _Design: 4.3_
   - [ ] 2.6 Write the PPU scroll check (HUD unscrolled, Playfield scrolled on every frame) as a Lua test

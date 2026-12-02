@@ -21,7 +21,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 11. THE Engine SHALL define each Vertical_Scrolling Room as 16 Metatiles wide and between 26 and 240 Metatiles tall.
 12. WHILE a Non_Scrolling Room is active, THE Camera SHALL hold a fixed position showing the entire Room.
 13. WHILE a Horizontal_Scrolling Room is active, THE Camera SHALL change only its horizontal position and keep the Player within the central third of the screen width.
-14. WHILE a Vertical_Scrolling Room is active, THE Camera SHALL change only its vertical position and keep the Player within the central third of the screen height.
+14. WHILE a Vertical_Scrolling Room is active, THE Camera SHALL change only its vertical position and keep the Player within the central third of the Playfield height, measured against the 208-scanline Playfield (the visible area below the HUD_Band) and not against the full 240-scanline screen.
 15. WHILE the Camera is at the left or top bound of a scrolling Room, THE Camera SHALL hold position at 0 on the Scroll_Axis even if the Player moves toward that bound.
 16. WHILE the Camera is at the right or bottom bound of a scrolling Room, THE Camera SHALL hold position at the Room's extent minus one screen on the Scroll_Axis even if the Player moves toward that bound.
 17. WHEN the Player reaches a Room bound where the Camera is clamped, THE Player SHALL continue moving until reaching the Room edge or a doorway.

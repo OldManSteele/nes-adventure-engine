@@ -145,11 +145,14 @@ Design: the content ring skips the HUD rows. Content ring = page A rows 4-29 fol
 
 When the window of 13 slots straddles the point where slot 27 is followed by slot 0, the PPU would show page A rows 0-3 (the HUD) instead of slot 0. To prevent it:
 
-1. The IRQ handler, after the first split, **reloads the IRQ counter** with the scanline distance to the wrap point and leaves the IRQ enabled.
+1. For a distance d of 2 to 207 scanlines to the wrap point, the IRQ handler, after the first split, **reloads the IRQ counter** (latch d − 1) and leaves the IRQ enabled. The second IRQ fires on scanline 30 + d.
 2. The second IRQ writes `$2006` to point at page A row 4 (slot 0), so slot 0 follows slot 27 without a seam.
-3. When the window does not straddle the wrap, the handler disables the IRQ after the first split.
+3. For d = 1 the wrap is one scanline after the first split, too close for a second IRQ. The first IRQ handler waits one scanline and makes the second write itself. A latch of 0 is avoided because MMC3 revisions behave differently with it.
+4. When the window does not straddle the wrap, the handler disables the IRQ after the first split.
 
-Cost: about 60 extra cycles on the straddling frames. The second split moves from frame to frame by design, so R45.11 ("same scanline every frame") applies to the first split only. See §11, item 1 for the requirement change this needs.
+A fixed delay for every distance is not used: it would cost up to about 23,000 of the 29,780 cycles of a frame. This is decision DR1 (§12 of design.md).
+
+Cost, measured in task 2.5 (Mesen 2.1.1): about 145 cycles per straddling frame (second handler 132 cycles, about 145 with interrupt entry and `rti`), and about 100 more cycles at d = 1. The second write starts at dots 265 to 279 and its window ends by dot 297, against a legal start band of about 244 to 303 measured by picture, which leaves 21 dots of margin early and 24 late. The second split moves from frame to frame by design, so R45.11 ("same scanline every frame") applies to the first split only. See §11, item 1 for the requirement change this needs.
 
 Attribute pairing in this ring follows the **physical** slot, not the Room row parity. Slots 0-11 pair as (0,1), (2,3) and so on, slot 12 pairs with nothing. Slots 13-26 pair as (13,14), (15,16) and so on, and slot 27 pairs with nothing. The partner-row function is generated into a 28-byte ROM table.
 

@@ -27,13 +27,32 @@
 ; HUD bank) and uses no tile from R1 ($80-$FF); R1 holds the Area bank for the whole frame and is written in the
 ; NMI. This is a change to design 4.2 (HUD bank pair of 256 tiles); see the task 2.3 guide, open items.
 ;
+; Second split (task 2.5, design 4.3, R45.17): in a Vertical_Scrolling Room the window of 13 Metatile rows can reach the
+; end of the content ring (page B, Y = 239) before it ends. The PPU would go on to page A rows 0 to 3, the HUD. At the
+; wrap point the handler must point the PPU at page A row 4 (v = $0080), in the horizontal blank of the last line before
+; the wrap, exactly like the first split. The distance d (1 to 207 Playfield scanlines before the wrap) comes from the
+; Camera, which the NMI turns into three values for the handler:
+;   d = 0      no second split. The IRQ stays off after the first one.
+;   d >= 2     second IRQ. The first handler writes the latch d - 1 while the counter is still 0 (it reloads on the
+;              next scanline) and enables the IRQ again. The second IRQ fires on line 30 + d, one line before the window
+;              (line 31 + d), like the first one. The same dispatch handles both: _irq_phase is 0 in the first IRQ.
+;   d = 1      the window is one scanline after the first one, too close for a second IRQ (a latch of 0 behaves
+;              differently on the two MMC3 revisions). The first handler waits one scanline with a counted loop
+;              (split_delay_d1) and writes. R45.17 allows "a second MMC3 scanline IRQ or a fixed delay".
+; A Vertical_Scrolling Room is 16 Metatiles (one screen) wide, so the X scroll is 0 and the second split writes v = $0080
+; without regard to X. The first $2006 write only changes t and can come early; the second must land after dot 256.
+;
 ; Interrupt safety (design rule 2): every write to $8000 in the NMI or the IRQ is followed by a restore from the
 ; RAM copy _mmc3_select, which the main code updates before it writes the register.
 
 .export split_nmi, split_nmi_done, irq, irq_window_start, irq_v_written, irq_window_end, irq_exit
 .export split_const_latch, split_const_delay, _split_setup, _split_start
 .exportzp _camera_x, _camera_y, _camera_nt, _split_enable, _split_latch, _split_delay
+.export irq_second, irq2_window_start, irq2_window_end, irqd1_window_start, irqd1_window_end
+.export split_const_delay2, split_const_delay_d1
 .exportzp _area_r0, _area_r1, _spl_hi, _spl_y, _spl_x, _spl_lo, _irq_count
+.exportzp _split_vertical, _spl_n, _spl_en, _spl_d1, _spl_d, _irq_phase, _irq2_count
+.exportzp _split_delay2, _split_delay_d1
 .importzp _mmc3_select, _ppu_ctrl, _ppu_mask
 
 PPUCTRL   = $2000
@@ -55,8 +74,14 @@ AREA_R1_DEFAULT = 6
 
 ; Empirical constants (see the sweep in test_harness/tests/test_scroll_split.py).
 SPLIT_LATCH = 31            ; IRQ on scanline 30
-SPLIT_DELAY = 10            ; wait loops
+SPLIT_DELAY = 5             ; wait loops (the second-split dispatch in the handler took 5 of the old 10)
 SPLIT_PAD   = 1             ; extra NOPs (2 cycles each) after the loop to line the first write up
+SPLIT_DELAY2 = 13           ; second split by IRQ: wait loops before the write (found with the sweep, task 2.5)
+SPLIT_PAD2   = 2
+SPLIT_DELAY_D1 = 16         ; second split at distance 1: wait loops after the first window
+SPLIT_PAD_D1   = 1
+SECOND_V_HI = $00           ; v = $0080: page A, coarse Y 4, fine Y 0, X 0 (first Playfield row of the ring)
+SECOND_V_LO = $80
 
 .segment "ZEROPAGE"
 _camera_x:      .res 1      ; Camera, written by the main loop
@@ -72,16 +97,29 @@ _spl_y:         .res 1      ;   Y scroll,
 _spl_x:         .res 1      ;   X scroll,
 _spl_lo:        .res 1      ;   second $2006 write
 _irq_count:     .res 1
+_split_vertical: .res 1     ; non-zero in a Vertical_Scrolling Room: the NMI works out the second split
+_spl_n:         .res 1      ; latch the first handler writes: d - 1 when a second IRQ follows, else the normal latch
+_spl_en:        .res 1      ; 1: the first handler enables a second IRQ
+_spl_d1:        .res 1      ; 1: distance 1, the first handler does the second write itself
+_spl_d:         .res 1      ; distance to the wrap point in scanlines, 0 if none (read by the tests)
+_irq_phase:     .res 1      ; 0 until the first IRQ of the frame has started, then 1
+_irq2_count:    .res 1      ; second splits done (wraps)
+_split_delay2:  .res 1      ; wait loops of the second IRQ
+_split_delay_d1: .res 1     ; wait loops of the distance-1 path
 
 .segment "LOWCODE"
 
 split_const_latch: .byte SPLIT_LATCH
 split_const_delay: .byte SPLIT_DELAY
+split_const_delay2: .byte SPLIT_DELAY2
+split_const_delay_d1: .byte SPLIT_DELAY_D1
 
 ; Called by the NMI on every frame, lag frames included (a lag frame must still put the HUD scroll back).
 split_nmi:
     lda _split_enable
-    beq split_nmi_off
+    bne :+
+    rts                     ; split not started
+:
     ; latch the Camera for this frame's IRQ
     lda _camera_x
     sta _spl_x
@@ -117,6 +155,39 @@ split_nmi:
     sta MMC3_SEL
     lda _area_r1
     sta MMC3_DATA
+    ; second split values for the handler (vertical Rooms): the window starts in page B and Y >= 33, so it reaches the
+    ; wrap point after d = 240 - Y scanlines (1 to 207)
+    lda #0
+    sta _spl_en
+    sta _spl_d1
+    sta _spl_d
+    sta _irq_phase
+    lda _split_latch
+    sta _spl_n              ; no second IRQ: the handler writes the normal latch again
+    lda _split_vertical
+    beq @no_second
+    lda _camera_nt
+    and #2
+    beq @no_second
+    lda _camera_y
+    cmp #33
+    bcc @no_second
+    sec
+    lda #240
+    sbc _camera_y
+    sta _spl_d
+    cmp #1
+    beq @distance_one
+    sec
+    sbc #1
+    sta _spl_n              ; latch d - 1: the counter reloads on the line after the first IRQ
+    lda #1
+    sta _spl_en
+    bne @no_second
+@distance_one:
+    lda #1
+    sta _spl_d1
+@no_second:
     ; IRQ: acknowledge, load the latch, reload the counter, enable. Once per frame.
     sta IRQ_OFF
     lda _split_latch
@@ -124,8 +195,6 @@ split_nmi:
     sta IRQ_RELOAD
     sta IRQ_ON
 split_nmi_done:
-    rts
-split_nmi_off:
     rts
 
 ; IRQ handler (fixed bank). The interrupted code may be in the middle of a bank-select sequence, so the last
@@ -136,7 +205,14 @@ irq:
     pha
     tya
     pha
-    sta IRQ_OFF             ; acknowledge; the IRQ stays off until the next NMI (once per frame)
+    sta IRQ_OFF             ; acknowledge; the IRQ stays off until the next NMI unless a second split follows
+    lda _irq_phase
+    bne irq_second          ; the second IRQ of the frame
+    inc _irq_phase
+    ldx _spl_en             ; second split: latch d - 1 while the counter is 0, then enable (X = 1 gives $E001);
+    lda _spl_n              ; otherwise the same latch again and $E000 (stay off). Same cycles either way.
+    sta IRQ_LATCH
+    sta IRQ_OFF,x
     inc _irq_count
     lda _spl_hi
     sta PPUADDR
@@ -162,6 +238,25 @@ irq_v_written:
 irq_window_end:
     lda _mmc3_select
     sta MMC3_SEL
+    lda _spl_d1
+    beq irq_pop
+    ; Distance 1: the wrap is on the next scanline. Wait one scanline from the first window, then write.
+    lda #SECOND_V_HI
+    sta PPUADDR             ; first write: t only
+    ldy #SECOND_V_LO
+    ldx _split_delay_d1
+@wait_d1:
+    dex
+    bne @wait_d1
+.repeat SPLIT_PAD_D1
+    nop
+.endrepeat
+irqd1_window_start:
+    sty PPUADDR             ; v = $0080
+    nop
+irqd1_window_end:
+    nop                     ; keeps irqd1_window_end at an address of its own: irq_pop is shared by every path
+irq_pop:
     pla
     tay
     pla
@@ -170,12 +265,33 @@ irq_window_end:
 irq_exit:
     rti
 
+; Second IRQ of a frame (line 30 + d). Registers are saved and the IRQ is acknowledged. Waits for the horizontal blank
+; of line 31 + d, the last line before the wrap, and points the PPU at the first Playfield row of the ring.
+irq_second:
+    inc _irq2_count
+    lda #SECOND_V_HI
+    sta PPUADDR             ; first write: t only
+    ldy #SECOND_V_LO
+    ldx _split_delay2
+@wait2:
+    dex
+    bne @wait2
+.repeat SPLIT_PAD2
+    nop
+.endrepeat
+irq2_window_start:
+    sty PPUADDR             ; v = $0080, after dot 256 and before dot 321
+    nop
+irq2_window_end:
+    jmp irq_pop
+
 ; ---------------------------------------------------------------------------------------------------------
 ; Spike set-up: test palette and nametables, written with rendering off and the NMI disabled so that the
 ; NMI cannot move the PPU address in the middle of the writes.
 .segment "LOWCODE"
 _split_setup:
     lda #0
+    sta _split_vertical     ; the spike picture and the horizontal Room have no second split
     sta PPUCTRL             ; NMI off
     sta PPUMASK
     bit PPUSTATUS
@@ -205,6 +321,10 @@ _split_start:
     sta _split_latch
     lda #SPLIT_DELAY
     sta _split_delay
+    lda #SPLIT_DELAY2
+    sta _split_delay2
+    lda #SPLIT_DELAY_D1
+    sta _split_delay_d1
     lda #AREA_R0_DEFAULT
     sta _area_r0
     lda #AREA_R1_DEFAULT

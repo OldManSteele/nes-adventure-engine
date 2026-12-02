@@ -11,7 +11,7 @@ unsigned int cam_x;         /* Room pixel position of the left edge of the scree
 unsigned char room_ready;
 
 /* Background palettes. Palettes 0 to 2 colour the Metatiles; palette 3 is the HUD's (design 4.2). */
-static const unsigned char room_palette[16] = {
+const unsigned char room_palette[16] = {
     0x0F, 0x16, 0x2A, 0x30,
     0x0F, 0x12, 0x28, 0x20,
     0x0F, 0x19, 0x27, 0x10,
@@ -43,6 +43,7 @@ static void stage_camera(void)
 {
     stream_cam_x = (unsigned char)cam_x;
     stream_cam_nt = (unsigned char)((cam_x >> 8) & 1);      /* the ring is 512 pixels: bit 8 selects the nametable */
+    stream_cam_y = CAMERA_Y;
 }
 
 static void fill_nametables(void)
@@ -83,6 +84,7 @@ void room_setup(unsigned int start_x)
     stream_queued = 0;
     stream_flushed = 0;
     stream_active = 0;
+    split_vertical = 0;                 /* no second split in a horizontal Room */
     stream_map = room_map;
     stream_w = room_width;
 

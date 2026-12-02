@@ -32,6 +32,15 @@ extern unsigned char irq_count;
 #pragma zpsym("area_r1")
 #pragma zpsym("split_enable")
 #pragma zpsym("irq_count")
+/* Second split (task 2.5, design 4.3): non-zero in a Vertical_Scrolling Room. The NMI then works out, from camera_y and
+ * camera_nt, the distance spl_d to the wrap point of the ring (1 to 207 scanlines, 0 if the window does not reach it)
+ * and the handler points the PPU at page A row 4 there. irq2_count counts the second writes (wraps). */
+extern unsigned char split_vertical;
+extern unsigned char spl_d;
+extern unsigned char irq2_count;
+#pragma zpsym("split_vertical")
+#pragma zpsym("spl_d")
+#pragma zpsym("irq2_count")
 
 /* Spike only: loads the test palette and nametables with rendering off, sets the Camera to (0, 32) and the
  * default constants, turns rendering on and starts the split. Call once from the main loop. */

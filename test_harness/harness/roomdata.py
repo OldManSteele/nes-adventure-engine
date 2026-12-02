@@ -10,8 +10,11 @@ from pathlib import Path
 from nesbuild.tools import REPO_ROOT
 
 ROOM_SOURCE = REPO_ROOT / "engine" / "src" / "room_spike.c"
+VROOM_SOURCE = REPO_ROOT / "engine" / "src" / "room_vspike.c"
 ROOM_HEIGHT = 13                # Horizontal_Scrolling Rooms are 13 Metatiles tall (R10.10)
 MIN_WIDTH, MAX_WIDTH = 32, 256  # and 32 to 256 wide
+VROOM_WIDTH = 16               # Vertical_Scrolling Rooms are one screen wide (R10.11)
+VROOM_MIN_HEIGHT, VROOM_MAX_HEIGHT = 26, 240
 PALETTES_FOR_ROOMS = 3          # palettes 0 to 2; palette 3 belongs to the HUD (design 4.2)
 
 
@@ -33,6 +36,11 @@ class Room:
     def max_camera(self) -> int:
         return self.width * 16 - 256
 
+    @property
+    def max_camera_y(self) -> int:
+        """Vertical_Scrolling Room: the Room's extent minus one Playfield (13 Metatile rows, 208 pixels), R10.16."""
+        return self.height * 16 - 208
+
 
 def _strip_comments(text: str) -> str:
     text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
@@ -53,6 +61,18 @@ def _scalar(text: str, name: str) -> int:
     return int(m.group(1), 0)
 
 
+def load_vroom(path: Path = VROOM_SOURCE, tables: Path = ROOM_SOURCE) -> Room:
+    """The spike Vertical_Scrolling Room (16 wide) with the Metatile_Table of the horizontal spike Room."""
+    text = _strip_comments(Path(path).read_text())
+    t = _strip_comments(Path(tables).read_text())
+    return Room(_scalar(text, "VROOM_WIDTH"), _scalar(text, "VROOM_HEIGHT"), _array(text, "vroom_map"),
+                _array(t, "mt_tl"), _array(t, "mt_tr"), _array(t, "mt_bl"), _array(t, "mt_br"), _array(t, "mt_pal"))
+
+
+def load_partner_table(path: Path = VROOM_SOURCE) -> tuple[int, ...]:
+    return _array(_strip_comments(Path(path).read_text()), "ring_partner")
+
+
 def load_room(path: Path = ROOM_SOURCE) -> Room:
     text = _strip_comments(Path(path).read_text())
     return Room(_scalar(text, "ROOM_WIDTH"), _scalar(text, "ROOM_HEIGHT"), _array(text, "room_map"),
@@ -67,6 +87,21 @@ def validate_room(room: Room) -> list[str]:
         errors.append(f"room width {room.width} is outside {MIN_WIDTH} to {MAX_WIDTH} Metatiles")
     if room.height != ROOM_HEIGHT:
         errors.append(f"room height {room.height} must be {ROOM_HEIGHT} Metatiles")
+    return errors + _validate_map_and_table(room)
+
+
+def validate_vroom(room: Room) -> list[str]:
+    """The rules of R10.11 (16 wide, 26 to 240 tall) and R9.10 to R9.13 for a Vertical_Scrolling Room."""
+    errors = []
+    if room.width != VROOM_WIDTH:
+        errors.append(f"vertical room width {room.width} must be {VROOM_WIDTH} Metatiles")
+    if not VROOM_MIN_HEIGHT <= room.height <= VROOM_MAX_HEIGHT:
+        errors.append(f"vertical room height {room.height} is outside {VROOM_MIN_HEIGHT} to {VROOM_MAX_HEIGHT} Metatiles")
+    return errors + _validate_map_and_table(room)
+
+
+def _validate_map_and_table(room: Room) -> list[str]:
+    errors = []
     if len(room.map) != room.width * room.height:
         errors.append(f"room map has {len(room.map)} bytes, expected {room.width} x {room.height} = "
                       f"{room.width * room.height}")
