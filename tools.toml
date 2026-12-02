@@ -8,7 +8,7 @@ reported_version = "2.18" # the 2.19 release still reports "V2.18" from --versio
 
 [famistudio]
 # Task 3.1 owns this pin (R46.8): FamiStudio 4.5.4, release https://github.com/BleuBleu/FamiStudio/releases/tag/4.5.4
-# (commit 07b8c22c6c84e568ee405301737056fd53998ca5). Task 3.2 decides the conversion method (DR3) and does not change the pin.
+# (commit 07b8c22c6c84e568ee405301737056fd53998ca5). Task 3.2 chose the command line of the application as the converter (DR3); the pin is unchanged.
 # The ca65 sound engine is vendored from the source tree at the tag (not from the app zip). The build verifies every
 # vendored file against the sha256 below, so a changed file fails `nesbuild versions` and every build.
 version = "4.5.4"
@@ -31,8 +31,8 @@ sha256 = "b917b0ebbe96945bbf6237bf2c59c9d1cf35f64e4e8183bece0f45d32486ee41"
 path = "NoteTables/famistudio_note_table_msb.bin"
 url = "https://raw.githubusercontent.com/BleuBleu/FamiStudio/4.5.4/SoundEngine/NoteTables/famistudio_note_table_msb.bin"
 sha256 = "b52e4924c607af3369e3de8da5ea9001dc013e67b515d3b3b09dab17601169fb"
-# The FamiStudio application, for task 3.2 (command line test). Not needed by the build; `nesbuild setup-tools` downloads
-# and verifies it. The sha256 is the digest that GitHub publishes for the release asset.
+# The FamiStudio application: task 3.2 chose its command line as the audio converter (DR3), so builds that have music need it.
+# `nesbuild setup-tools` downloads and verifies it. The sha256 is the digest that GitHub publishes for the release asset.
 [famistudio.app.darwin-arm64]
 download = "https://github.com/BleuBleu/FamiStudio/releases/download/4.5.4/FamiStudio454-MacOS.zip"
 download_sha256 = "b4e61459115592b926a3b21cdef1e978d2c928e68dcdc33943144de2d451bfee"
@@ -40,6 +40,16 @@ download_sha256 = "b4e61459115592b926a3b21cdef1e978d2c928e68dcdc33943144de2d451b
 download = "https://github.com/BleuBleu/FamiStudio/releases/download/4.5.4/FamiStudio454-LinuxAMD64.zip"
 download_sha256 = "35da2c4e1b4955db855008fc36c99595c07281bfff3231b6024ab1ec45ab8660"
 
+# Task 3.2 (DR3): the Build_Tool converts FamiStudio text exports with the command line of this application. The application is a
+# .NET 8 program (FamiStudio.runtimeconfig.json asks for Microsoft.NETCore.App 8.0.0), so the .NET 8 runtime is pinned too and
+# `nesbuild setup-tools` unpacks it into tools/dotnet/<platform>. The sha256 values were computed on the downloaded files and
+# agree with the sha512 values that Microsoft publishes in https://builds.dotnet.microsoft.com/dotnet/release-metadata/8.0/releases.json.
+[famistudio.dotnet.darwin-arm64]
+download = "https://builds.dotnet.microsoft.com/dotnet/Runtime/8.0.34/dotnet-runtime-8.0.34-osx-arm64.tar.gz"
+download_sha256 = "000fdfe324acbc9175577fbf2b8f57f6e38334546dacdd3ceaf41e94caf1de9c"
+[famistudio.dotnet.linux-x64]
+download = "https://builds.dotnet.microsoft.com/dotnet/Runtime/8.0.34/dotnet-runtime-8.0.34-linux-x64.tar.gz"
+download_sha256 = "eeeccf584ed7f114294eb8feec068f995573c9c2fe058294b5f46df46bbbd10c"
 [mesen]
 version = "2.1.1"         # Mesen 2, headless test runner (R49.1). Install with: nesbuild setup-tools
 

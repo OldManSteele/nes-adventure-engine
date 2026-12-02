@@ -1,0 +1,210 @@
+"""Audio conversion (task 3.2, decision DR3, R46.8, R46.12): FamiStudio text export -> ca65 music and sound-effect data.
+
+The converter is the command line of the pinned FamiStudio application (4.5.4), run headless through the pinned .NET 8 runtime:
+
+    dotnet FamiStudio.dll <export.txt> famistudio-asm-export     music.s -famistudio-asm-format:ca65 -export-songs:<n,..>
+    dotnet FamiStudio.dll <export.txt> famistudio-asm-sfx-export sfx.s   -famistudio-asm-format:ca65 -export-songs:<n,..>
+
+What the command line does not do, and this module does instead:
+  * It exits with code 0 on every error (a bad input file, a bad song index). The result is judged from its output text and from
+    the files that it wrote.
+  * It exports a note that names an unknown instrument silently, without an instrument. The export text is checked first.
+  * It writes the features that a song needs into the header of the music file ("; FAMISTUDIO_USE_VIBRATO = 1"). The list is
+    compared with the defines that engine/src/audio.s turns on, so a song that needs a feature that is off is a build error here
+    and not a BRK at run time (R46.12). DPCM data (a .dmc file) is refused the same way while the DPCM option is off.
+"""
+from __future__ import annotations
+import os
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable
+from .spike import BuildError
+from .tools import REPO_ROOT, platform_key
+CLI_TIMEOUT_S = 120
+_ENGINE_CONFIG = object()        # "check against engine/src/audio.s" (the default of convert_export)
+class AudioError(BuildError):
+    def __init__(self, reason: str):
+        super().__init__("audio", reason)
+@dataclass(frozen=True)
+class AudioConversion:
+    music_s: Path
+    sfx_s: Path | None
+    music_label: str                 # the exported label of the music data, music_data_<project name>
+    required_flags: list[str]        # the FAMISTUDIO_* defines that the songs need, in the order that FamiStudio lists them
+    log: str                         # what the command line printed
+# ---- finding the runtime and the application ----
+def find_dotnet() -> Path:
+    """The .NET 8 runtime: the one that setup-tools unpacked, else DOTNET_ROOT, else `dotnet` on the PATH."""
+    candidates = [REPO_ROOT / "tools" / "dotnet" / platform_key() / "dotnet"]
+    if os.environ.get("DOTNET_ROOT"):
+        candidates.append(Path(os.environ["DOTNET_ROOT"]) / "dotnet")
+    found = shutil.which("dotnet")
+    if found:
+        candidates.append(Path(found))
+    for c in candidates:
+        if c.is_file():
+            return c
+    raise AudioError("the .NET 8 runtime that the FamiStudio application needs was not found. "
+                     "Run `python -m nesbuild setup-tools` (it unpacks the pinned runtime into tools/dotnet), or install .NET 8 "
+                     "and set DOTNET_ROOT")
+def find_famistudio_dll() -> Path:
+    base = REPO_ROOT / "tools" / "famistudio" / platform_key()
+    for rel in ("FamiStudio.dll", "FamiStudio.app/Contents/MacOS/FamiStudio.dll"):
+        if (base / rel).is_file():
+            return base / rel
+    raise AudioError(f"the FamiStudio application was not found in {base}. Run `python -m nesbuild setup-tools`")
+def _run_cli(args: list[str], cwd: Path) -> str:
+    dotnet, dll = find_dotnet(), find_famistudio_dll()
+    env = dict(os.environ, DOTNET_ROOT=str(dotnet.parent), DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_NOLOGO="1")
+    try:
+        out = subprocess.run([str(dotnet), str(dll), *args], cwd=cwd, env=env, capture_output=True, text=True,
+                             timeout=CLI_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        raise AudioError(f"the FamiStudio command line did not finish within {CLI_TIMEOUT_S} seconds") from None
+    except OSError as e:
+        raise AudioError(f"the FamiStudio command line could not be started: {e}") from None
+    return out.stdout + out.stderr
+def famistudio_cli_version() -> str:
+    """The version that the application's own help text names (the pin is checked against it)."""
+    text = _run_cli(["-help"], REPO_ROOT)
+    m = re.search(r"FamiStudio (\d+\.\d+\.\d+) Command-Line Usage", text)
+    if not m:
+        raise AudioError(f"the FamiStudio command line printed no version:\n{text.strip()[:400]}")
+    return m.group(1)
+# ---- the export text ----
+_NAME = re.compile(r'^\s*([^"=\s]+)\s*(.*?)\s*$')           # the two expressions that FamiStudio uses to read its text format
+_ATTR = re.compile(r'([^"=\s]+)\s*=\s*"((?:""|[^"])+)"')
+def _split(line: str) -> tuple[str, dict[str, str]] | None:
+    m = _NAME.match(line)
+    if not m:
+        return None
+    attrs = m.group(2)
+    if _ATTR.sub("", attrs).strip():
+        return None
+    return m.group(1), {k: v.replace('""', '"') for k, v in _ATTR.findall(attrs)}
+def check_export_text(text: str, name: str) -> None:
+    """Reject an export that FamiStudio would read wrongly without saying so: a first line that is not 'Project', and
+    references (instrument, arpeggio, DPCM sample, pattern instance) to names that are not defined."""
+    lines = text.splitlines()
+    first = _split(lines[0]) if lines else None
+    if first is None or first[0] != "Project":
+        raise AudioError(f"{name}: not a FamiStudio text export: the first line must be a 'Project' line")
+    parsed = [(i, _split(ln)) for i, ln in enumerate(lines, 1) if ln.strip()]
+    defined = {"Instrument": set(), "Arpeggio": set(), "DPCMSample": set()}
+    for _, p in parsed:
+        if p and p[0] in defined and "Name" in p[1]:
+            defined[p[0]].add(p[1]["Name"])
+    patterns: set[str] = set()
+    for i, p in parsed:
+        if p is None:
+            raise AudioError(f"{name}:{i}: line cannot be read as a FamiStudio text export line")
+        kind, a = p
+        if kind in ("Song", "Channel"):
+            patterns = set()
+        elif kind == "Pattern" and "Name" in a:
+            patterns.add(a["Name"])
+        elif kind == "PatternInstance" and a.get("Pattern") not in patterns:
+            raise AudioError(f"{name}:{i}: pattern '{a.get('Pattern')}' is not defined")
+        elif kind == "Note":
+            if "Instrument" in a and a["Instrument"] not in defined["Instrument"]:
+                raise AudioError(f"{name}:{i}: instrument '{a['Instrument']}' is not defined")
+            if "Arpeggio" in a and a["Arpeggio"] not in defined["Arpeggio"]:
+                raise AudioError(f"{name}:{i}: arpeggio '{a['Arpeggio']}' is not defined")
+        elif kind == "DPCMMapping" and a.get("Sample") not in defined["DPCMSample"]:
+            raise AudioError(f"{name}:{i}: DPCM sample '{a.get('Sample')}' is not defined")
+# ---- the features that the engine configuration has on ----
+_DEFINE = re.compile(r"^\s*(FAMISTUDIO_\w+)\s*=\s*(\d+)\s*(?:;.*)?$")
+def enabled_features(audio_s_text: str) -> set[str]:
+    """The FAMISTUDIO_* defines that a configuration file sets to a non-zero value (comments do not count)."""
+    return {m.group(1) for ln in audio_s_text.splitlines() if (m := _DEFINE.match(ln)) and int(m.group(2)) != 0}
+def engine_enabled_features(engine: Path | None = None) -> set[str]:
+    engine = Path(engine) if engine is not None else REPO_ROOT / "engine"
+    return enabled_features((engine / "src" / "audio.s").read_text())
+_FLAG = re.compile(r"^;\s*(FAMISTUDIO_\w+)\s*=\s*\d+\s*$")
+def required_flags(music_s_text: str) -> list[str]:
+    """The defines that FamiStudio lists in the header of the music file ('; Required flags for <project>:')."""
+    flags = []
+    for ln in music_s_text.splitlines():
+        if ln and not ln.startswith(";"):
+            break
+        if (m := _FLAG.match(ln)):
+            flags.append(m.group(1))
+    return flags
+def missing_features(required: Iterable[str], enabled: set[str], dpcm_bytes: int = 0) -> list[str]:
+    """The defines that the music needs and the engine configuration leaves off; DPCM data counts as FAMISTUDIO_CFG_DPCM_SUPPORT."""
+    missing = sorted(f for f in required if f not in enabled)
+    if dpcm_bytes and "FAMISTUDIO_CFG_DPCM_SUPPORT" not in enabled:
+        missing.append("FAMISTUDIO_CFG_DPCM_SUPPORT")
+    return missing
+def feature_error(export_name: str, per_track: list[tuple[str, list[str]]]) -> AudioError:
+    """The Config_Error of R46.12: the file, the track and the feature, one line per track."""
+    lines = [f"{export_name}: track '{track}' needs {', '.join(feats)}" + (" (DPCM samples)" if "FAMISTUDIO_CFG_DPCM_SUPPORT" in feats else "")
+             for track, feats in per_track]
+    return AudioError("\n".join(lines) + "\nengine/src/audio.s leaves these off. A song that uses a feature that is off would hit BRK at "
+                      "run time (R46.12). Enable the define (it costs ROM and RAM, see ram-budget.md) or remove the feature from the song")
+# ---- the conversion ----
+def _problems(log: str) -> list[str]:
+    return [ln.strip() for ln in log.splitlines() if re.match(r"\s*(Error|Warning)\b", ln)]
+def convert_export(export: Path, out_dir: Path, music_songs: Iterable[int], sfx_songs: Iterable[int] = (),
+                   enabled=_ENGINE_CONFIG) -> AudioConversion:
+    """Convert the songs of a FamiStudio text export. `music_songs` and `sfx_songs` are the zero-based song indices that go
+    into the music file and into the sound-effect file (FamiStudio keeps a sound effect as a song). `enabled` is the set of
+    FAMISTUDIO_* defines that the engine has on (default: read engine/src/audio.s); None skips the feature check."""
+    export, out_dir = Path(export).resolve(), Path(out_dir).resolve()
+    check_export_text(export.read_text(), export.name)
+    if enabled is _ENGINE_CONFIG:
+        enabled = engine_enabled_features()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    music_s, sfx_s, dmc = out_dir / "music.s", out_dir / "sfx.s", out_dir / "music.dmc"
+    for stale in (music_s, sfx_s, dmc):
+        stale.unlink(missing_ok=True)
+    def run(command: str, target: Path, songs: Iterable[int]) -> str:
+        args = [str(export), command, str(target), "-famistudio-asm-format:ca65",
+                "-export-songs:" + ",".join(str(int(s)) for s in songs)]
+        log = _run_cli(args, out_dir)
+        problems = _problems(log)
+        if problems:
+            raise AudioError(f"FamiStudio reported a problem with {export.name}:\n" + "\n".join(problems))
+        if not target.is_file():
+            raise AudioError(f"FamiStudio wrote no {target.name} for {export.name}. Its output:\n{log.strip()}")
+        return log
+    log = run("famistudio-asm-export", music_s, list(music_songs))
+    sfx_list = list(sfx_songs)
+    if sfx_list:
+        log += run("famistudio-asm-sfx-export", sfx_s, sfx_list)
+    music_text = music_s.read_text()
+    label = re.search(r"^(music_data_\w+):", music_text, re.M)
+    if not label:
+        raise AudioError(f"{music_s.name} has no music_data_<project> label")
+    flags = required_flags(music_text)
+    if enabled is not None and missing_features(flags, enabled, dmc.stat().st_size if dmc.is_file() else 0):
+        raise feature_error(export.name, _features_per_track(export, list(music_songs), enabled, out_dir))
+    return AudioConversion(music_s, sfx_s if sfx_list else None, label.group(1), flags, log)
+def _features_per_track(export: Path, songs: list[int], enabled: set[str], out_dir: Path) -> list[tuple[str, list[str]]]:
+    """Export each music song on its own to find which track needs which missing feature (the flags are per export)."""
+    names = song_names(export.read_text())
+    probe = out_dir / "probe"
+    probe.mkdir(exist_ok=True)
+    result = []
+    for song in songs:
+        target = probe / f"song{song}.s"
+        _run_cli([str(export), "famistudio-asm-export", str(target), "-famistudio-asm-format:ca65", f"-export-songs:{song}"], out_dir)
+        dmc = target.with_suffix(".dmc")
+        missing = missing_features(required_flags(target.read_text()), enabled, dmc.stat().st_size if dmc.is_file() else 0)
+        if missing:
+            result.append((names[song] if song < len(names) else f"song {song}", missing))
+    shutil.rmtree(probe)
+    return result
+def song_names(text: str) -> list[str]:
+    return [p[1].get("Name", "") for ln in text.splitlines() if (p := _split(ln)) and p[0] == "Song"]
+def audio_data_source(conv: AudioConversion, export_name: str) -> str:
+    """The assembler file that places the converted data in the music bank under the names that audio.s imports."""
+    lines = [f"; Generated by nesbuild from {export_name} (task 3.2, decision DR3). Do not edit.",
+             '.segment "BANK5"', f'.include "{conv.music_s.name}"']
+    if conv.sfx_s is not None:
+        lines.append(f'.include "{conv.sfx_s.name}"')
+    lines += [f"music_data = {conv.music_label}", ".export music_data"]
+    return "\n".join(lines) + "\n"

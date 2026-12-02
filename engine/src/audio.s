@@ -19,8 +19,11 @@
 ; and the select value back. The RAM copy of the select value is what the main code updated before it wrote the register, so
 ; restoring from the copy closes the race between the select write and the data write.
 ;
-; The NMI runs with IRQs masked (the interrupt sets the I flag and nothing here clears it), so the split IRQ cannot land inside the
-; update. The update must end before the split IRQ is due (scanline 30); the harness measures the margin.
+; The NMI does its PPU work with IRQs masked, then executes `cli` (crt0.s, label nmi_irq_on) and calls audio_nmi, so the split IRQ
+; (scanline 30) can interrupt the update (DR9). That is safe because the IRQ handler (split.s) saves A, X and Y, uses only its own
+; zero page (never the engine's), and restores $8000 from the RAM copy _mmc3_select. Every write to $8000 below (inside mmc3_set_r7
+; and the final restore) is preceded by the update of that copy, so an IRQ between `sta $8000` and `sta $8001` restores the right
+; select value. The update's cost is bounded by the frame, not by the split; the harness measures it.
 
 FAMISTUDIO_CFG_EXTERNAL     = 1
 FAMISTUDIO_CFG_NTSC_SUPPORT = 1
@@ -82,7 +85,8 @@ _audio_init:
     sta _audio_enabled
     rts
 
-; NMI part. Called after the OAM DMA, the PPU buffer flush, the PPU registers and the Scroll_Split set-up, so none of their writes waits for it.
+; NMI part. Called after the OAM DMA, the PPU buffer flush, the PPU registers and the Scroll_Split set-up, and after the `cli`: the split IRQ can
+; land anywhere in here. Keep this rule: update _mmc3_select BEFORE every write to $8000.
 audio_nmi:
     lda _audio_enabled
     beq audio_nmi_out

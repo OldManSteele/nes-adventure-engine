@@ -100,7 +100,7 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Run before starting the next task group
     - Docs: docs/task-guides/task-02/2.7-video-group-check.md
 
-- [ ] 3. Audio spike
+- [x] 3. Audio spike
   - Docs: docs/task-guides/task-03/README.md (overview, updated when the last sub-task completes)
   - [x] 3.1 Link the FamiStudio engine into the fixed bank and play one track and one sound effect from the NMI
     - Note: 3.1 pins FamiStudio 4.5.4 (the ca65 engine is vendored from the source tree at that tag; checksums in `tools.toml`); 3.2 decides only the conversion method (DR3).
@@ -110,11 +110,11 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-03/3.1-famistudio-sound-engine.md
     - _Requirements: R5.6, R46.4, R46.8, R46.10_
     - _Design: 5.12_
-  - [ ] 3.2 Decide the audio conversion method
+  - [x] 3.2 Decide the audio conversion method
     - Test whether the FamiStudio command line reads the text export, then pick the command line or a converter
     - Record the result in design.md section 12 (DR3)
     - Verify: A test converts the sample export, builds the ROM twice and compares hashes; the decision is recorded in design.md section 12 (DR3).
-    - Docs: docs/task-guides/task-03/3.2-.md
+    - Docs: docs/task-guides/task-03/3.2-audio-conversion-method.md
     - _Requirements: R46.8, R50.2_
     - _Design: 12_
 
@@ -144,9 +144,18 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-04/4.4-.md
     - _Requirements: R49.3, R49.4, R49.5, R49.6_
     - _Design: 9.1, 9.2_
+  - [ ] 4.5 Build the hardware test kit for the spike gate: a demo mode ROM, the spike Hardware_Test_Checklist and a results file
+    - Add a demo build of the spike ROM that runs with no harness: skip the bank stress loop, turn rendering on, and cycle on a timer through the split test, the Horizontal_Scrolling Room and the Vertical_Scrolling Room, with the Camera sweeping each Room end to end and the vertical Room passing every distance to the wrap point (1 to 207 scanlines); the music plays throughout
+    - Show the current mode and a frame or cycle counter in the HUD_Band so a phone video shows which test was on screen; let the controller pause and step to the next mode
+    - Keep the harness build unchanged; the demo is a build option of the same sources, and its ROM is the file copied to the flash cartridge
+    - Write `test_harness/hardware/checklist.md` with the spike items (boot, split stable in each mode, no HUD rows in the Playfield at the wrap point, smooth Streaming, steady music tempo), each with what the tester should see and what counts as a failure, and a results file template with the R49.16 fields (date, ROM build identifier, hardware, tester, pass or fail per item) plus console model, cartridge, firmware and mapper core version (R49.12)
+    - Verify: A harness test boots the demo ROM with no RAM writes from the script, checks that it reaches every mode in order and that the shared PPU scroll check passes in each, and checks that the HUD_Band shows the mode; the demo ROM builds byte-identical twice; the checklist and results template exist and name every spike item.
+    - Docs: docs/task-guides/task-04/4.5-hardware-test-kit.md
+    - _Requirements: R49.11, R49.12, R49.13, R49.16, R50.2_
+    - _Design: 9.3, 4.2, 4.3_
 
 - [ ] 5. Checkpoint: spike gate
-  - Run the spike ROM on real hardware and confirm a stable split in each Room_Type
+  - Run the demo ROM of task 4.5 on real hardware (NES-001 and Everdrive N8 Pro) with the checklist of 4.5, confirm a stable split in each Room_Type, and commit the filled-in results file
   - Record measured RAM, fixed-bank size and cycles in `ram-budget.md` and `engine/docs/cpu-budget.md`
   - Fill in decisions DR1, DR2, DR5 and DR6 in design.md section 12
   - Resolve any budget breach in the requirements before Milestone 2 (R50.5)

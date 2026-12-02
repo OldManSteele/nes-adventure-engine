@@ -17,7 +17,7 @@ The specification lives in `.kiro/specs/nes-adventure-engine/` (requirements, de
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -e build_tool[dev]
-.venv/bin/nesbuild setup-tools  # downloads the pinned Mesen build into tools/ and checks its checksum
+.venv/bin/nesbuild setup-tools  # downloads the pinned Mesen build, the FamiStudio application and the .NET 8 runtime into tools/ and checks their checksums
 .venv/bin/nesbuild versions     # prints pinned and installed tool versions
 .venv/bin/pytest build_tool test_harness/tests   # host tests and emulator tests
 sh scripts/ci.sh                # everything CI runs

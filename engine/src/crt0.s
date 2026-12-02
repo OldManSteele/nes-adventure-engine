@@ -2,7 +2,7 @@
 .export __STARTUP__ : absolute = 1
 .export _nmi_frames, _nmi_flag, _nmi_errors
 .export nmi, nmi_ppu_done              ; cycle counter hook (see frame.s)
-.export nmi_audio_call, nmi_audio_done, nmi_end   ; the sound update and the end of the NMI (task 3.1, see audio.s)
+.export nmi_irq_on, nmi_audio_call, nmi_audio_done, nmi_end   ; the cli, the sound update and the end of the NMI (tasks 3.1, 3.2, see audio.s)
 .import _main, zerobss, copydata, initlib
 .import __RAM_START__, __RAM_SIZE__
 .import mmc3_set_r6, mmc3_set_r7
@@ -95,10 +95,13 @@ chr_init:
     .byte 0, 2, 4, 5, 6, 7
 
 .segment "LOWCODE"
-; NMI order (design 3.3): OAM DMA, PPU buffer flush, PPU registers, Scroll_Split set-up, Sound_Engine update. The sound update is
-; last so that every PPU write ends inside vblank without waiting for it (task 3.1). It runs on lag frames too, so the music tempo does
-; not follow the main loop. The whole NMI runs with IRQs masked: the interrupt sets the I flag and nothing here clears it.
-; audio_nmi maps the music bank at $A000 and restores both the bank and the select value of the interrupted code (rule 2 of the design).
+; NMI order (design 3.3): OAM DMA, PPU buffer flush, PPU registers, Scroll_Split set-up, then `cli`, then the Sound_Engine update.
+; The PPU work (everything up to and including split_nmi) runs with IRQs masked: the interrupt sets the I flag, so the split IRQ cannot
+; start in the middle of a PPU write, and that part ends inside vblank. Then the NMI clears the I flag, so the split IRQ (scanline 30)
+; can interrupt the sound update (decision DR9, task 3.2): a long update, such as an instrument reload at a loop point, no longer delays
+; the split. The sound update runs on lag frames too, so the music tempo does not follow the main loop. The IRQ handler saves A, X and Y,
+; touches only its own zero page, and restores $8000 from the RAM copy _mmc3_select, so it is safe wherever it lands in audio_nmi (every
+; $8000 write in audio_nmi follows an update of the copy). rti restores the I flag of the interrupted code.
 nmi:
     pha
     txa
@@ -128,6 +131,8 @@ nmi_lag:
     inc _lag_count
 nmi_banks:
     jsr split_nmi           ; HUD scroll, HUD CHR pair and the IRQ, every frame (task 2.3)
+nmi_irq_on:
+    cli                     ; the PPU work is done: the split IRQ may now interrupt the sound update (DR9)
 nmi_audio_call:
     jsr audio_nmi           ; Sound_Engine update, music bank mapped and restored (task 3.1)
 nmi_audio_done:

@@ -185,6 +185,36 @@ def setup_famistudio_app(pins: dict | None = None, root: Path | None = None) -> 
     return install_dir
 
 
+def setup_dotnet(pins: dict | None = None, root: Path | None = None) -> Path | None:
+    """Download the pinned .NET runtime that the FamiStudio application needs (task 3.2, DR3), verify its sha256 and unpack it
+    into tools/dotnet/<platform>. Returns the install directory, or None when no runtime is pinned for this platform."""
+    import shutil
+    import tarfile
+    import urllib.request
+    pins = pins or load_pins()
+    root = Path(root) if root is not None else REPO_ROOT
+    plat = pins["famistudio"].get("dotnet", {}).get(platform_key())
+    if plat is None:
+        return None
+    install_dir = root / "tools" / "dotnet" / platform_key()
+    if (install_dir / "dotnet").is_file():
+        return install_dir
+    downloads = root / "tools" / "downloads"
+    downloads.mkdir(parents=True, exist_ok=True)
+    archive = downloads / Path(plat["download"]).name
+    if not archive.is_file() or _sha256(archive) != plat["download_sha256"]:
+        with urllib.request.urlopen(plat["download"], timeout=300) as r, archive.open("wb") as f:
+            shutil.copyfileobj(r, f)
+    if _sha256(archive) != plat["download_sha256"]:
+        archive.unlink()
+        raise RuntimeError(f"checksum mismatch for {archive.name}")
+    install_dir.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive) as t:
+        if hasattr(tarfile, "data_filter"):
+            t.extractall(install_dir, filter="data")
+        else:
+            t.extractall(install_dir)
+    return install_dir
 def _sha256(path: Path) -> str:
     import hashlib
     h = hashlib.sha256()

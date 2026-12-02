@@ -55,6 +55,7 @@ sequenceDiagram
   N->>N: OAM DMA (513 cycles)
   N->>N: flush PPU update buffer (Streaming, HUD, palette)
   N->>N: set HUD scroll, HUD CHR banks, IRQ latch
+  N->>N: cli, IRQs masked until here, the split IRQ may now interrupt the sound update (DR9)
   N->>N: Sound_Engine update (bank swap and restore)
   N->>M: frame_ready = 1
   M->>M: input, state dispatch, physics, enemies, boss, spawn
@@ -66,7 +67,7 @@ sequenceDiagram
 
 Rules:
 
-1. The main loop checks for a lag frame. If logic is still running when the NMI fires, the NMI sets `lag_flag` and skips the buffer flush, the OAM DMA and the PPU register setup (`ppu_ctrl`, `ppu_mask` and scroll are not written, so the previous frame's values stay in the PPU). The NMI still runs the Scroll_Split set-up (`split_nmi`: HUD scroll, HUD CHR pair, IRQ), the bank swap and restore that stands in for the Sound_Engine update, and the frame counters. It clears `ppu_last_bytes`, increments `lag_count` (saturating at 255) and does not set `frame_ready`. The harness fails any frame with `lag_flag` set (R9.25).
+1. The main loop checks for a lag frame. If logic is still running when the NMI fires, the NMI sets `lag_flag` and skips the buffer flush, the OAM DMA and the PPU register setup (`ppu_ctrl`, `ppu_mask` and scroll are not written, so the previous frame's values stay in the PPU). The NMI still runs the Scroll_Split set-up (`split_nmi`: HUD scroll, HUD CHR pair, IRQ), then the `cli`, then the Sound_Engine update (`audio_nmi`: maps the music bank at $A000, runs `famistudio_update`, restores the bank-select value and the $A000 bank), which also runs on lag frames, and the frame counters. It clears `ppu_last_bytes`, increments `lag_count` (saturating at 255) and does not set `frame_ready`. The harness fails any frame with `lag_flag` set (R9.25).
 2. Spawn processing runs after Streaming has been queued for the frame (R29.23). The PPU update buffer is built in a fixed order: Streaming first, then palette, then HUD with whatever bytes remain (R45.13).
 3. Vblank has about 2273 CPU cycles. The NMI flush has a budget of 80 units (`PPU_FLUSH_BUDGET`). Each entry costs its data length plus 6 units (`PPU_ENTRY_OVERHEAD`), and one unit is about 18 cycles with a plain copy loop. An entry carries at most 32 data bytes (`PPU_ENTRY_MAX`). The flush writes whole entries in order. An entry that does not fit in the remaining budget is deferred to the next frame and counted in `ppu_deferred`; entries are never split or reordered. This gives about 48 to 64 data bytes per frame. A frame with a Streaming entry spends 40 units on it first (`PPU_STREAM_COST`, DR7), which leaves 40 units for generic entries, about 34 data bytes (at most 32 in one entry). The measured worst NMI is 2010 of 2273 cycles. Unrolling the flush to raise throughput is deferred until a later task (HUD updates, palette fades or the Message_Screen fill) shows it is needed (DR8).
 
@@ -77,7 +78,7 @@ NTSC gives about 29,780 CPU cycles per frame.
 | Item | Cycles |
 |---|---|
 | NMI: DMA, PPU flush, register setup | 1,900 |
-| Sound_Engine update | 2,800 |
+| Sound_Engine update | 3,700 |
 | IRQ handler(s) | 200 |
 | Input | 200 |
 | Player physics, state and collision | 3,500 |
@@ -89,13 +90,13 @@ NTSC gives about 29,780 CPU cycles per frame.
 | Streaming build | 1,500 |
 | HUD build | 800 |
 | Game_Hooks (per-frame) | 1,000 |
-| **Subtotal** | **25,200** |
+| **Subtotal** | **26,100** |
 | 10 percent reserve (R9.24) | 2,978 |
-| Unassigned | 1,600 |
+| Unassigned | 700 |
 
 The documented budget lives in `engine/docs/cpu-budget.md`. The harness reads the cycle counter per frame and compares against it.
 
-The sound update runs in the NMI with IRQs masked, so it also counts against the time before the split IRQ, which is due about 5,870 cycles after the NMI starts. The measured margin is 877 cycles with two effects (task 3.1). This margin is the figure to watch as songs use more FamiStudio features and later tasks add NMI work. The harness test `test_nmi_with_sound_ends_before_the_split_irq_with_irqs_masked_and_the_split_unchanged` fails if the margin is gone. See DR9 in design.md section 12.
+The NMI keeps IRQs masked for its PPU work (OAM DMA, buffer flush, PPU registers, Scroll_Split set-up), which must end inside vblank (measured worst 2,010 of 2,273 cycles). It then executes `cli` and runs the sound update, so the split IRQ, due about 5,870 cycles after the NMI starts, can interrupt the update as it interrupts the main loop. Its latency is the instruction in progress (at most 7 cycles), and the split timing is unchanged. The sound update therefore does not count against the time before the split, only against the frame and the next NMI. With a converted FamiStudio export the update costs up to 3,437 cycles (3,629 with two effects) at a loop tick, because each instrument reload costs about 200 cycles, and the worst NMI is 5,822 cycles, leaving at least 23,958 cycles of the frame (task 3.2). The harness tests `test_irqs_are_masked_for_the_ppu_work_and_unmasked_for_the_sound_update_and_the_split_is_unchanged` and the padded tests in `test_audio.py`, where the IRQ lands in the sound update on every frame, fail if the PPU work runs with IRQs enabled, if the update runs with them masked, or if the split, the bank state or the tick count go wrong. See DR9 in design.md section 12.
 
 ### 3.5 Game modes
 

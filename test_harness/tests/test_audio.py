@@ -6,9 +6,11 @@ What is checked, all on the real APU writes and MMC3 registers that Mesen sees:
   * a sound effect takes over its own channel (pulse 2) only, and the music is where it would have been without the effect;
   * a lag frame neither skips nor doubles a sound tick;
   * after every NMI the bank-select value and both windows are as the interrupted code left them, while the main loop switches banks;
-  * the NMI runs with IRQs masked, ends before the split IRQ is due, and the PPU work still ends inside vblank, before the sound update.
-Negative controls: a sound update that does not restore the bank, one that does not restore the select value, one placed
-before the PPU flush, one that unmasks IRQs and one that runs twice must each be caught by the same checks.
+  * the NMI runs its PPU work with IRQs masked and ends it inside vblank; it then clears the I flag (`cli`) and runs the sound
+    update, which the split IRQ may interrupt (decision DR9, task 3.2); the split lands on scanline 30 whatever the update costs.
+Negative controls: a sound update that does not restore the bank, one that does not restore the select value, one that writes
+$8000 before it updates the RAM copy (with the split IRQ landing in that window), one placed before the PPU flush, a `cli`
+before the PPU work has finished, no `cli` at all, and one that runs twice must each be caught by the same checks.
 """
 import shutil
 from pathlib import Path
@@ -373,62 +375,175 @@ def test_a_sound_update_that_does_not_restore_the_select_value_is_caught(tmp_pat
     assert any("interrupted code left them" in f or "wrong bank" in f for f in result.failed), result.failed
 
 
-# ---- the NMI with the sound update: IRQs masked, PPU work first, ends before the split IRQ is due ----
+# ---- the same check with the split IRQ landing inside the sound update (DR9) ----
+# The stress ROM runs no split of its own, so the script starts one: it sets the split's variables as split_start does, switches
+# rendering on, and gives the IRQ a different scanline (2 to 21) in every frame. The Engine under test has a counted wait at the
+# start of the sound update (see pad_asm), so the IRQ lands in the wait, in famistudio_update and in the restore code at a
+# different instruction in each frame. The select value, R6 and R7 must still be the interrupted code's after every NMI.
+IRQ_IN_SOUND = r"""
+local in_sound, in_sound_irqs, lcg, window_irqs = false, 0, 7, 0
+on_exec("nmi_audio_call", function() in_sound = true end)
+on_exec("nmi_audio_done", function() in_sound = false end)
+on_exec("irq", function() if in_sound then in_sound_irqs = in_sound_irqs + 1 end end)
+at_frame(20, function()
+  wr8("area_r0", 4); wr8("area_r1", 6); wr8("split_delay", 5); wr8("split_delay2", 13); wr8("split_delay_d1", 16)
+  wr8("split_latch", 12); wr8("split_enable", 1)
+  emu.write(0x2001, 0x1E, emu.memType.nesMemory)                     -- background and sprites on: the MMC3 counter runs
+end)
+on_exec("nmi", function()
+  if frame_number() < 20 then return end
+  lcg = (lcg * 1103515245 + 12345) % 2147483648
+  wr8("split_latch", 2 + (lcg >> 8) % 20)
+end)
+at_frame(@FRAMES@ - 1, function()
+  expect_true("the split IRQ landed inside the sound update on many frames", in_sound_irqs >= @MIN_HITS@, "only " .. in_sound_irqs)
+  info("irqs_in_sound", in_sound_irqs)
+end)
+"""
+
+
+def run_banks_irq(rom_sym, frames=1200):
+    rom, sym = rom_sym
+    body = TICKS.replace("@APU@", APU_LOG) + IRQ_IN_SOUND.replace("@FRAMES@", str(frames)).replace("@MIN_HITS@", "200") \
+        + BANKS.replace("@FRAMES@", str(frames))
+    return run_rom(rom, sym, body, timeout_s=240)
+
+
+@pytest.fixture(scope="module")
+def padded_short(tmp_path_factory):
+    mp = pytest.MonkeyPatch()
+    try:
+        return build_padded(tmp_path_factory.mktemp("padded_short_banks"), mp, PAD_SHORT)
+    finally:
+        mp.undo()
+
+
+def test_bank_state_is_correct_after_every_nmi_when_the_split_irq_lands_in_the_sound_update(padded_short):
+    result = run_banks_irq(padded_short)
+    assert result.ok, (result.failed, result.info.get("first_problem"), result.output[-1500:])
+    print("NMIs during a bank switch:", result.info["nmis_during_a_switch"], "of", result.info["nmis"],
+          "| IRQs inside the sound update:", result.info["irqs_in_sound"])
+
+
+def test_a_sound_update_that_writes_8000_before_updating_the_select_copy_is_caught_with_the_split_irq_in_that_window(tmp_path, monkeypatch):
+    """audio_nmi's last step writes $8000 and then the copy. With an IRQ between the two, the handler restores the stale copy."""
+    rom_sym = build_with(tmp_path, monkeypatch, ("audio.s", "@bank_ok:\n", pad_asm(PAD_SHORT)),
+                         ("audio.s", "    sta _mmc3_select        ; restore the select value\n    sta $8000\n",
+                          "    sta $8000               ; fault: the copy is updated after the register\n"
+                          "    ldx #40\n@fault_wait:\n    dex\n    bne @fault_wait\n    sta _mmc3_select\n"))
+    result = run_banks_irq(rom_sym)
+    assert not result.ok
+    assert any("interrupted code left them" in f or "wrong bank" in f for f in result.failed), result.failed
+
+
+# ---- the NMI with the sound update: PPU work first with IRQs masked, then cli and the sound update (the split IRQ may land in it) ----
+NMI_SOUND_CALL = ("nmi_irq_on:\n    cli                     ; the PPU work is done: the split IRQ may now interrupt the sound update (DR9)\n"
+                  "nmi_audio_call:\n    jsr audio_nmi           ; Sound_Engine update, music bank mapped and restored (task 3.1)\nnmi_audio_done:\n")
 # The Lua below is added to the worst-case Room scripts of tasks 2.4 and 2.5 (a Streaming column or row and a full generic
 # PPU buffer in every frame). It also attaches the PPU scroll check (task 2.6), so the split still lands on scanline 30
 # with its write window unchanged.
-MARGIN_MIN = 400             # cycles that the NMI must end before the split IRQ is due, at least (measured margin: see the guide)
+NMI_FRAME_LEFT_MIN = 20000   # cycles of the 29,780 of a frame that the NMI, IRQs included, must leave to the main loop (DR9: the
+                             # budget of the sound update is the frame and the next NMI, not the split)
+FRAME_CYCLES = 29780
 NMI_TIMING = r"""
 @SCROLL@
 local SC = scroll_check{ irq_line = @LINE@, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols",
                         active = function() return frame_number() >= 30 end }
-local NT = { frames = 0, nmi_max = 0, ppu_end_max = 0, sound_max = 0, sound_min = 1e9, update_max = 0, update_min = 1e9,
-             margin_min = 1e9, due_min = 1e9, due_max = 0, ps_bad = 0, order_bad = 0, first_order = nil, stack_max = 0, upd_t0 = 0 }
+local NT = { frames = 0, nmi_max = 0, nmi_noirq_max = 0, ppu_end_max = 0, sound_max = 0, sound_min = 1e9, update_max = 0,
+             update_min = 1e9, margin_min = 1e9, due_min = 1e9, due_max = 0, ps_early = 0, ps_late = 0, first_ps = nil,
+             order_bad = 0, first_order = nil, stack_max = 0, upd_t0 = 0, irq_in_nmi = 0, irq_sound = 0, irq_update = 0,
+             irq_first = 0, irq_second = 0, irq_d1 = 0, irq_frames_in_sound = 0, irq_nmi_max = 0, last_lag = 0 }
 local t0, ppu_done, split_done, sound_t0 = 0, false, false, 0
+local in_nmi, in_sound, in_update = false, false, false
+local irq_t, irq_acc, irq_snd, irq_upd, irq_seen_sound = 0, 0, 0, 0, false
 local CPUMEM, paint = emu.memType.nesMemory, 0x5A
+local function iflag() return emu.getState()["cpu.ps"] & 4 end                       -- 4 = IRQs masked
+local function ps_fail(kind, where)
+  NT[kind] = NT[kind] + 1
+  NT.first_ps = NT.first_ps or (where .. " at cycle " .. (cycles() - t0))
+end
 on_exec("nmi", function()
   t0 = cycles(); ppu_done = false; split_done = false
+  in_nmi, in_sound, in_update = true, false, false
+  irq_acc, irq_snd, irq_upd, irq_seen_sound = 0, 0, 0, false
   -- paint the free part of the hardware stack, to find how deep the NMI (with the sound engine) goes
   paint = (paint == 0x5A) and 0xA5 or 0x5A
   local sp = emu.getState()["cpu.sp"]
   for a = 0x100, 0x100 + sp - 1 do emu.write(a, paint, CPUMEM) end
 end)
-on_exec("nmi_ppu_done", function() ppu_done = true end)
+-- interrupts taken inside the NMI: their cycles (handler + 7 for the entry and 6 for the rti) are counted apart
+on_exec("irq", function()
+  irq_t = cycles()
+  if not in_nmi or frame_number() < 30 then return end
+  NT.irq_in_nmi = NT.irq_in_nmi + 1
+  if in_sound then
+    NT.irq_sound = NT.irq_sound + 1; irq_seen_sound = true
+    if in_update then NT.irq_update = NT.irq_update + 1 end
+    if rd8("irq_phase") ~= 0 then NT.irq_second = NT.irq_second + 1
+    elseif rd8("spl_d1") ~= 0 then NT.irq_d1 = NT.irq_d1 + 1
+    else NT.irq_first = NT.irq_first + 1 end
+  end
+end)
+on_exec("irq_exit", function()
+  if not in_nmi then return end
+  local c = cycles() - irq_t + 13
+  irq_acc = irq_acc + c
+  if in_sound then irq_snd = irq_snd + c end
+  if in_update then irq_upd = irq_upd + c end
+end)
+on_exec("nmi_ppu_done", function()
+  ppu_done = true
+  if frame_number() >= 30 and iflag() == 0 then ps_fail("ps_early", "IRQs unmasked before the PPU work ended (nmi_ppu_done)") end
+end)
 on_exec("split_nmi_done", function()
   split_done = true
-  if frame_number() >= 30 then NT.ppu_end_max = math.max(NT.ppu_end_max, cycles() - t0) end
+  if frame_number() < 30 then return end
+  NT.ppu_end_max = math.max(NT.ppu_end_max, cycles() - t0)
+  if iflag() == 0 then ps_fail("ps_early", "IRQs unmasked before the PPU work ended (split_nmi_done)") end
 end)
 on_exec("nmi_audio_call", function()
-  sound_t0 = cycles()
+  sound_t0 = cycles(); in_sound = true
+  if rd8("lag_flag") ~= 0 then NT.last_lag = frame_number() end
   if frame_number() < 30 then return end
   -- the PPU writes (OAM DMA, flush, registers, HUD scroll, CHR, IRQ latch) come first
   if (rd8("lag_flag") == 0 and not ppu_done) or (rd8("split_enable") ~= 0 and not split_done) then
     NT.order_bad = NT.order_bad + 1
     NT.first_order = NT.first_order or ("sound update at cycle " .. (cycles() - t0))
   end
+  -- ... and then the NMI has cleared the I flag, so the split IRQ can interrupt the sound update
+  if iflag() ~= 0 then ps_fail("ps_late", "IRQs still masked when the sound update starts") end
 end)
-on_exec("audio_update_begin", function() NT.upd_t0 = cycles() end)
+on_exec("audio_update_begin", function()
+  NT.upd_t0 = cycles(); in_update = true; irq_upd = 0
+  if frame_number() >= 30 and iflag() ~= 0 then ps_fail("ps_late", "IRQs masked during the update (audio_update_begin)") end
+end)
 on_exec("audio_update_end", function()
+  in_update = false
   if frame_number() < 30 then return end
-  local d = cycles() - NT.upd_t0
+  local d = cycles() - NT.upd_t0 - irq_upd                                  -- the update's own cycles, without the IRQs it took
   NT.update_max, NT.update_min = math.max(NT.update_max, d), math.min(NT.update_min, d)
 end)
 on_exec("nmi_audio_done", function()
+  in_sound = false
   if frame_number() < 30 then return end
-  local d = cycles() - sound_t0
+  local d = cycles() - sound_t0 - irq_snd
   NT.sound_max, NT.sound_min = math.max(NT.sound_max, d), math.min(NT.sound_min, d)
+  if irq_seen_sound then NT.irq_frames_in_sound = NT.irq_frames_in_sound + 1 end
 end)
 on_exec("nmi_end", function()
+  in_nmi = false
   if frame_number() < 30 then return end
   local st = emu.getState()
   local low = 0x100
   while low < 0x200 and emu.read(low, CPUMEM) == paint do low = low + 1 end
   NT.stack_max = math.max(NT.stack_max, 0x200 - low)                       -- bytes of hardware stack used at the deepest point
   NT.frames = NT.frames + 1
-  if st["cpu.ps"] & 4 == 0 then NT.ps_bad = NT.ps_bad + 1 end              -- the I flag is set by the interrupt and never cleared
-  local len = cycles() - t0
+  local len = cycles() - t0                                                -- the whole NMI, the IRQs it took included
   NT.nmi_max = math.max(NT.nmi_max, len)
-  -- where the PPU is when the NMI ends, and how far that is from the dot where the split IRQ is due
+  NT.nmi_noirq_max = math.max(NT.nmi_noirq_max, len - irq_acc)
+  NT.irq_nmi_max = math.max(NT.irq_nmi_max, irq_acc)
+  -- where the PPU is when the NMI ends, and how far that is from the dot where the split IRQ is due (reported only: negative
+  -- when the NMI ends after the IRQ was taken)
   local s = st["ppu.scanline"]
   if s < 0 then s = s + 262 end
   local lin = (s >= 241) and (s - 262) or s                                -- lines relative to the start of the next frame
@@ -441,24 +556,32 @@ end)
 at_frame(399, function()
   SC.report(expect_true)
   expect_eq("the engine ran once per NMI, with no skipped or doubled tick", tick_errors, 0)
-  expect_eq("the NMI runs with IRQs masked from its first to its last instruction", NT.ps_bad, 0)
+  expect_true("IRQs are masked from the first instruction of the NMI until its PPU work is done", NT.ps_early == 0, NT.first_ps or "")
+  expect_true("IRQs are unmasked (cli) during the sound update", NT.ps_late == 0, NT.first_ps or "")
   expect_true("PPU writes and OAM DMA come before the sound update", NT.order_bad == 0, NT.first_order or "")
   expect_true("the PPU work of the NMI ends inside vblank (2273 cycles)", NT.ppu_end_max < 2273, "cycles " .. NT.ppu_end_max)
-  expect_true("the NMI ends before the split IRQ is due, with at least @MARGIN@ cycles to spare", NT.margin_min >= @MARGIN@,
-              "margin " .. NT.margin_min)
-  expect_eq("no lag frames", rd8("lag_count"), 0)
+  expect_true("the NMI, IRQs included, leaves @LEFT@ cycles of the frame to the main loop", NT.nmi_max <= @FRAME@ - @LEFT@,
+              "NMI " .. NT.nmi_max)
+  @LAGCHECK@
   expect_true("hardware stack stays within 64 bytes (design 3.2)", NT.stack_max <= 64, "bytes " .. NT.stack_max)
-  info("nmi_cycles_max", NT.nmi_max); info("ppu_work_cycles_max", NT.ppu_end_max)
+  info("lag_frames", rd8("lag_count")); info("last_lag_frame", NT.last_lag)
+  info("nmi_cycles_max", NT.nmi_max); info("nmi_cycles_without_irq_max", NT.nmi_noirq_max); info("ppu_work_cycles_max", NT.ppu_end_max)
+  info("irq_cycles_in_nmi_max", NT.irq_nmi_max)
   info("sound_call_cycles_max", NT.sound_max); info("sound_call_cycles_min", NT.sound_min)
   info("update_cycles_max", NT.update_max); info("update_cycles_min", NT.update_min)
   info("margin_min", NT.margin_min); info("irq_due_after_nmi_start_min", NT.due_min); info("irq_due_after_nmi_start_max", NT.due_max)
+  info("frame_left_min", @FRAME@ - NT.nmi_max)
+  info("irqs_in_nmi", NT.irq_in_nmi); info("irqs_in_sound", NT.irq_sound); info("irqs_in_update", NT.irq_update)
+  info("irq_first_in_sound", NT.irq_first); info("irq_second_in_sound", NT.irq_second); info("irq_d1_in_sound", NT.irq_d1)
+  info("frames_with_irq_in_sound", NT.irq_frames_in_sound)
   info("stack_bytes_max", NT.stack_max); info("frames_checked", NT.frames)
   info("window_first_dot_min", SC.stats.first_dot_min); info("window_first_dot_max", SC.stats.first_dot_max)
   info("second_dot_min", SC.stats.second_dot_min); info("second_dot_max", SC.stats.second_dot_max)
+  info("second_irq_frames", SC.stats.second_irq); info("second_d1_frames", SC.stats.second_d1)
   info("scroll_frames_checked", SC.stats.frames)
   info("split_latch", rd8("split_const_latch")); info("split_delay", rd8("split_const_delay"))
 end)
-""".replace("@LINE@", str(SPLIT_IRQ_LINE)).replace("@MARGIN@", str(MARGIN_MIN))
+""".replace("@LINE@", str(SPLIT_IRQ_LINE)).replace("@FRAME@", str(FRAME_CYCLES))
 
 
 # Two effects at once, one on each stream, running across the tick where all four music channels start a note (the loop
@@ -472,16 +595,27 @@ end)
 """
 
 
-def timing_script(room, effects=False):
+LAG_STRICT = 'expect_eq("no lag frames", rd8("lag_count"), 0)'
+LAG_IGNORED = ""
+# The padded builds make the NMI 2,500 to 5,100 cycles longer than any real one, so the harness's own late frames (the horizontal
+# script reaches the end of the Room around frame 245, where its main loop takes 22,500 cycles) lag. A lag frame is allowed there:
+# the sound tick count is still checked on every NMI.
+PAD_FRAME_LEFT_MIN = 10000
+
+
+def timing_script(room, effects=False, lag=LAG_STRICT, left_min=NMI_FRAME_LEFT_MIN):
     mod = horizontal if room == "horizontal" else vertical
     budget = mod.BUDGET.replace("@VBLANK@", str(VBLANK_CYCLES))
-    nmi = NMI_TIMING.replace("@SCROLL@", SCROLL_CHECK).replace("@SFX@", TWO_EFFECTS if effects else "")
+    if lag != LAG_STRICT:
+        budget = budget.replace(LAG_STRICT, "")
+    nmi = NMI_TIMING.replace("@SCROLL@", SCROLL_CHECK).replace("@SFX@", TWO_EFFECTS if effects else "").replace("@LAGCHECK@", lag)
+    nmi = nmi.replace("@LEFT@", str(left_min))
     return TICKS.replace("@APU@", APU_LOG) + nmi + budget
 
 
-def run_timing(rom_sym, room, effects=False):
+def run_timing(rom_sym, room, effects=False, lag=LAG_STRICT, left_min=NMI_FRAME_LEFT_MIN):
     rom, sym = rom_sym
-    return run_rom(rom, sym, timing_script(room, effects), timeout_s=180)
+    return run_rom(rom, sym, timing_script(room, effects, lag, left_min), timeout_s=180)
 
 
 @pytest.fixture(scope="module", params=[("horizontal", False), ("vertical", False), ("horizontal", True), ("vertical", True)],
@@ -493,24 +627,25 @@ def timing(request, built):
     return room, result
 
 
-def test_nmi_with_sound_ends_before_the_split_irq_with_irqs_masked_and_the_split_unchanged(timing):
+def test_irqs_are_masked_for_the_ppu_work_and_unmasked_for_the_sound_update_and_the_split_is_unchanged(timing):
     room, result = timing
     assert result.ok, (result.failed, result.output[-1500:])
     info = result.info
     assert int(info["frames_checked"]) >= 360
     assert int(info["scroll_frames_checked"]) >= 360
-    assert int(info["margin_min"]) >= MARGIN_MIN
+    assert int(info["ppu_work_cycles_max"]) < VBLANK_CYCLES
+    assert int(info["frame_left_min"]) >= NMI_FRAME_LEFT_MIN
     # the write window of the split: task 2.3 measured the first write on dots 259 to 270 and found it legal from dot 248 to dot 284.
-    # With the main loop running other code when the IRQ arrives the jitter is a few dots wider; the constants are unchanged.
+    # With the main loop or the sound update running other code when the IRQ arrives the jitter is a few dots wider (at most
+    # 7 cycles, 21 dots, of the instruction in progress); the constants are unchanged.
     assert 248 <= int(info["window_first_dot_min"]) and int(info["window_first_dot_max"]) <= 284
     assert (int(info["split_latch"]), int(info["split_delay"])) == (31, 5)
     if room == "vertical":
         assert 257 - 9 <= int(info["second_dot_min"]) and int(info["second_dot_max"]) + 12 < 321
     print(f"{info['case']}: worst NMI with a {'column' if room == 'horizontal' else 'row'} and a full generic queue:",
-          {k: info[k] for k in ("nmi_cycles_max", "ppu_work_cycles_max", "sound_call_cycles_max", "update_cycles_max",
-                                "update_cycles_min", "margin_min", "irq_due_after_nmi_start_min",
-                                "irq_due_after_nmi_start_max", "stack_bytes_max", "window_first_dot_min",
-                                "window_first_dot_max")})
+          {k: info[k] for k in ("nmi_cycles_max", "nmi_cycles_without_irq_max", "irq_cycles_in_nmi_max", "ppu_work_cycles_max",
+                                "sound_call_cycles_max", "update_cycles_max", "update_cycles_min", "frame_left_min",
+                                "margin_min", "irqs_in_sound", "stack_bytes_max", "window_first_dot_min", "window_first_dot_max")})
 
 
 def test_the_ppu_work_ends_inside_vblank_before_the_sound_update(timing):
@@ -518,7 +653,7 @@ def test_the_ppu_work_ends_inside_vblank_before_the_sound_update(timing):
     assert result.ok, result.failed
     assert int(result.info["ppu_work_cycles_max"]) < VBLANK_CYCLES
     # the sound call is the last thing the NMI does before its own bookkeeping, so it starts after the PPU work
-    assert int(result.info["nmi_cycles_max"]) > int(result.info["ppu_work_cycles_max"]) + int(result.info["update_cycles_min"])
+    assert int(result.info["nmi_cycles_without_irq_max"]) > int(result.info["ppu_work_cycles_max"]) + int(result.info["update_cycles_min"])
 
 
 def test_the_nmi_with_sound_replays_identically(built):
@@ -527,23 +662,180 @@ def test_the_nmi_with_sound_replays_identically(built):
         assert first.info[key] == second.info[key], key
 
 
+# ---- the split IRQ lands inside the sound update, on every frame, whatever the update costs (DR9) ----
+# A copy of the Engine with a counted wait at the start of the sound update (after the music bank is mapped): the sound call then
+# runs across the split IRQ in every frame, at a different instruction of famistudio_update as the update's own cost varies.
+# The split IRQ is due about 5,872 cycles after the NMI starts and the PPU work ends 1,500 to 2,050 cycles in.
+#   PAD_SHORT (about 2,570 cycles) for the bank-state check: its random IRQ lines 1 to 20 land in the wait, the update and the restore.
+#   PAD_TIMING (the same 2,570) puts the split IRQ inside famistudio_update on a third to a half of the frames, at a different
+#   instruction each time (a longer wait puts it in the wait instead).
+#   PAD_LONG (about 5,140) keeps the first IRQ inside the wait on every frame, whatever the PPU work costs (the sweep of every distance,
+#   distance 1 included: its write is done by the first handler).
+#   PAD_SECOND (about 9,000) keeps the NMI going past the second IRQ of the worst-case vertical script, whose shortest distance is 42
+#   (second IRQ on line 72, about 10,650 cycles after the NMI starts).
+def pad_asm(outer):
+    """About 1286 * outer cycles of counted wait, in audio_nmi (Y and X are free there: the NMI saved them)."""
+    return (f"@bank_ok:\n    ldy #{outer}\n@pad_outer:\n    ldx #0\n@pad_inner:\n    dex\n    bne @pad_inner\n    dey\n    bne @pad_outer\n")
+
+
+PAD_SHORT, PAD_TIMING, PAD_LONG, PAD_SECOND = 2, 2, 4, 7
+
+
+def build_padded(tmp_path, monkeypatch, outer):
+    return build_with(tmp_path, monkeypatch, ("audio.s", "@bank_ok:\n", pad_asm(outer)))
+
+
+@pytest.fixture(scope="module", params=[("horizontal", False), ("vertical", False), ("horizontal", True), ("vertical", True)],
+                ids=["horizontal", "vertical", "horizontal-two-effects", "vertical-two-effects"])
+def padded_timing(request, tmp_path_factory):
+    mp = pytest.MonkeyPatch()
+    try:
+        rom_sym = build_padded(tmp_path_factory.mktemp("padded_timing"), mp, PAD_TIMING)
+    finally:
+        mp.undo()
+    room, effects = request.param
+    result = run_timing(rom_sym, room, effects, LAG_IGNORED, PAD_FRAME_LEFT_MIN)
+    result.info["case"] = room + ("-two-effects" if effects else "")
+    return room, effects, result
+
+
+def test_the_split_lands_correctly_on_every_frame_when_it_interrupts_the_sound_update(padded_timing):
+    room, effects, result = padded_timing
+    assert result.ok, (result.failed, result.output[-1500:])     # scroll check (HUD, Playfield, scanline 30, window) on every frame
+    info = result.info
+    frames = int(info["frames_checked"])
+    assert frames >= 360 and int(info["scroll_frames_checked"]) >= 360
+    # the PPU work varies by about 1,200 cycles from frame to frame (a column is flushed one frame in 8 at speed 1), so a fixed wait
+    # cannot put the IRQ in the update on every frame: here it lands inside famistudio_update on 64 to 92 frames (measured), at a
+    # different instruction each time. The test below puts it in the sound call on every frame.
+    assert int(info["frames_with_irq_in_sound"]) >= 100, info["frames_with_irq_in_sound"]
+    assert int(info["irqs_in_update"]) >= 50, ("the split IRQ rarely landed inside famistudio_update", info["irqs_in_update"])
+    assert int(info["ppu_work_cycles_max"]) < VBLANK_CYCLES
+    assert 248 <= int(info["window_first_dot_min"]) and int(info["window_first_dot_max"]) <= 284
+    assert int(info["margin_min"]) < 0                                       # the NMI really ended after the split IRQ was due
+    assert int(info["frame_left_min"]) >= PAD_FRAME_LEFT_MIN
+    assert int(info["stack_bytes_max"]) <= 64
+    print(f"padded, {info['case']}:", {k: info[k] for k in ("nmi_cycles_max", "irqs_in_sound", "irqs_in_update", "irq_second_in_sound",
+                                                            "frames_with_irq_in_sound", "frame_left_min", "stack_bytes_max",
+                                                            "window_first_dot_min", "window_first_dot_max", "second_dot_min",
+                                                            "second_dot_max")})
+
+
+@pytest.fixture(scope="module")
+def padded_long(tmp_path_factory):
+    mp = pytest.MonkeyPatch()
+    try:
+        return build_padded(tmp_path_factory.mktemp("padded_long"), mp, PAD_LONG)
+    finally:
+        mp.undo()
+
+
+@pytest.mark.parametrize("room", ["horizontal", "vertical"])
+def test_the_split_lands_correctly_on_every_frame_when_the_sound_call_runs_across_it_on_every_frame(padded_long, room):
+    """PAD_LONG: the first IRQ lands in the sound call on every frame, whatever the PPU work and the update cost."""
+    result = run_timing(padded_long, room, lag=LAG_IGNORED, left_min=PAD_FRAME_LEFT_MIN)
+    assert result.ok, (result.failed, result.output[-1500:])     # scroll check (HUD, Playfield, scanline 30, window) on every frame
+    info = result.info
+    frames = int(info["frames_checked"])
+    assert frames >= 360 and int(info["scroll_frames_checked"]) >= 360
+    assert int(info["frames_with_irq_in_sound"]) == frames, (info["frames_with_irq_in_sound"], frames)
+    assert 248 <= int(info["window_first_dot_min"]) and int(info["window_first_dot_max"]) <= 284
+    print(f"padded long, {room}:", {k: info[k] for k in ("nmi_cycles_max", "frames_with_irq_in_sound", "frames_checked",
+                                                        "window_first_dot_min", "window_first_dot_max", "frame_left_min")})
+
+
+@pytest.fixture(scope="module")
+def padded_second(tmp_path_factory):
+    mp = pytest.MonkeyPatch()
+    try:
+        return build_padded(tmp_path_factory.mktemp("padded_second"), mp, PAD_SECOND)
+    finally:
+        mp.undo()
+
+
+def test_the_second_split_works_when_it_lands_during_the_sound_update(padded_second):
+    """Vertical Room, Camera moving 16 pixels a frame (distances 42 to 202): the first IRQ lands in the sound call on every frame,
+    and on the frames with the shorter distances the second IRQ (line 30 + d) lands in it too. The PPU scroll check of task 2.6
+    checks both splits on every frame."""
+    result = run_timing(padded_second, "vertical", lag=LAG_IGNORED, left_min=PAD_FRAME_LEFT_MIN)
+    assert result.ok, (result.failed, result.output[-1500:])
+    info = result.info
+    assert int(info["frames_with_irq_in_sound"]) >= int(info["frames_checked"]) - 5
+    assert int(info["irq_second_in_sound"]) >= 5, info["irq_second_in_sound"]
+    assert int(info["second_irq_frames"]) > 20
+    assert 257 - 9 <= int(info["second_dot_min"]) and int(info["second_dot_max"]) + 12 < 321
+    print("padded second, vertical:", {k: info[k] for k in ("nmi_cycles_max", "irq_first_in_sound", "irq_second_in_sound",
+                                                           "second_dot_min", "second_dot_max", "frame_left_min")})
+
+
+# Counts, in the sweep of every distance, the IRQs that start inside the sound call: first IRQs, the distance-1 path (the first
+# handler with _spl_d1 set) and second IRQs. Reported when the sweep script calls finish().
+SWEEP_IN_SOUND = r"""
+local SW = { first = 0, d1 = 0, second = 0, d1_frames = 0 }
+local sw_in_sound = false
+on_exec("nmi_audio_call", function() sw_in_sound = true end)
+on_exec("nmi_audio_done", function() sw_in_sound = false end)
+on_exec("irq", function()
+  if rd8("spl_d1") ~= 0 and rd8("irq_phase") == 0 then SW.d1_frames = SW.d1_frames + 1 end
+  if not sw_in_sound then return end
+  if rd8("irq_phase") ~= 0 then SW.second = SW.second + 1
+  elseif rd8("spl_d1") ~= 0 then SW.d1 = SW.d1 + 1
+  else SW.first = SW.first + 1 end
+end)
+local sw_finish = finish
+function finish()
+  info("sweep_first_in_sound", SW.first); info("sweep_d1_in_sound", SW.d1); info("sweep_second_in_sound", SW.second)
+  info("sweep_d1_frames", SW.d1_frames)
+  sw_finish()
+end
+"""
+
+
+def test_every_distance_to_the_wrap_point_works_when_the_split_lands_in_the_sound_update(padded_long):
+    """The full check of the vertical Room (task 2.5: the screen against the expected rows, the PPU scroll check, every distance
+    1 to 207 including distance 1, which the first handler writes itself) with the sound update running across the split IRQs."""
+    rom, sym = padded_long
+    info = vertical.ok(run_rom(rom, sym, SWEEP_IN_SOUND + vertical.body(plan="sweep", speed=2, origin=0), timeout_s=280))
+    assert int(info["distances_covered"]) == 207
+    assert int(info["split_d1_frames"]) >= 1 and int(info["split_irq_frames"]) >= 200
+    assert int(info["pixel_checks"]) >= 200
+    # the distance-1 path ran inside the sound call on every frame that had it, and the first IRQ of the other frames did too
+    assert int(info["sweep_d1_in_sound"]) == int(info["sweep_d1_frames"]) >= 1, (info["sweep_d1_in_sound"], info["sweep_d1_frames"])
+    assert int(info["sweep_first_in_sound"]) >= 200
+    print("padded long sweep:", {k: v for k, v in info.items() if k != "state_hash"})
+
+
 # ---- negative controls ----
 
 def test_a_sound_update_placed_before_the_ppu_flush_is_caught(tmp_path, monkeypatch):
     rom_sym = build_with(tmp_path, monkeypatch,
-                         ("crt0.s", "nmi_audio_call:\n    jsr audio_nmi           ; Sound_Engine update, music bank mapped and restored (task 3.1)\nnmi_audio_done:\n", ""),
-                         ("crt0.s", "    lda _main_waiting\n    beq nmi_lag",
-                          "nmi_audio_call:\n    jsr audio_nmi\nnmi_audio_done:\n    lda _main_waiting\n    beq nmi_lag"))
+                         ("crt0.s", NMI_SOUND_CALL, ""),
+                         ("crt0.s", "    lda _main_waiting\n    beq nmi_lag", NMI_SOUND_CALL + "    lda _main_waiting\n    beq nmi_lag"))
     result = run_timing(rom_sym, "horizontal")
     assert not result.ok
     assert any("PPU writes and OAM DMA come before the sound update" in f for f in result.failed), result.failed
 
 
-def test_an_nmi_that_unmasks_irqs_is_caught(tmp_path, monkeypatch):
-    rom_sym = build_with(tmp_path, monkeypatch, ("audio.s", "audio_update_begin:\n", "audio_update_begin:\n    cli\n"))
+def test_a_cli_before_the_ppu_work_has_finished_is_caught(tmp_path, monkeypatch):
+    rom_sym = build_with(tmp_path, monkeypatch, ("crt0.s", "    lda _main_waiting\n    beq nmi_lag", "    cli\n    lda _main_waiting\n    beq nmi_lag"))
     result = run_timing(rom_sym, "horizontal")
     assert not result.ok
-    assert any("IRQs masked" in f for f in result.failed), result.failed
+    assert any("masked from the first instruction of the NMI until its PPU work is done" in f for f in result.failed), result.failed
+
+
+def test_a_cli_in_the_middle_of_the_ppu_work_is_caught(tmp_path, monkeypatch):
+    rom_sym = build_with(tmp_path, monkeypatch, ("crt0.s", "    jsr ppu_set_registers   ; then scroll, control and mask\n",
+                                                 "    jsr ppu_set_registers   ; then scroll, control and mask\n    cli\n"))
+    result = run_timing(rom_sym, "horizontal")
+    assert not result.ok
+    assert any("masked from the first instruction of the NMI until its PPU work is done" in f for f in result.failed), result.failed
+
+
+def test_an_nmi_that_never_unmasks_irqs_during_the_sound_update_is_caught(tmp_path, monkeypatch):
+    rom_sym = build_with(tmp_path, monkeypatch, ("crt0.s", "    cli                     ; the PPU work is done", "    nop                     ; the PPU work is done"))
+    result = run_timing(rom_sym, "horizontal")
+    assert not result.ok
+    assert any("unmasked (cli) during the sound update" in f for f in result.failed), result.failed
 
 
 def test_a_sound_update_that_runs_twice_is_caught(tmp_path, monkeypatch):

@@ -76,9 +76,9 @@ The FamiStudio 4.5.4 sound engine and its glue (`engine/src/audio.s`), in the co
 | sound_engine_rom | 1972 |
 | sound_engine_glue_rom | 121 |
 | music_bank_used | 225 |
-| fixed_bank_e_used | 6949 |
+| fixed_bank_e_used | 6950 |
 | fixed_bank_c_used | 4118 |
-`sound_engine_ram` is 168 bytes of engine state plus 6 bytes of glue (the request mailbox, the enable flag and the tick counter). The plan above reserved 160 for the engine, so the measured figure is 14 bytes higher; the second effect stream costs 15 of them (one stream: 159 bytes). `sound_engine_rom` is the engine and the glue (1851 + 121 bytes) in the fixed bank at `$E000`; it includes the 194 bytes of NTSC note tables. `music_bank_used` is the signature byte, the test track and the test effect in bank 5. `fixed_bank_e_used` is the startup code, the low code (NMI, IRQ, bank switching, Streaming, Scroll_Split) and the Sound_Engine: 6949 of 8186 bytes (1237 free). `fixed_bank_c_used` is `ONCE`, `CODE`, `RODATA` and the load image of `DATA`: 4118 of 8192 bytes. Zero page is 106 of the 136 bytes in `zeropage_max`: 30 bytes remain for everything that is still to be written, and the engine took 8 of the 38 that were free before task 3.1.
+`sound_engine_ram` is 168 bytes of engine state plus 6 bytes of glue (the request mailbox, the enable flag and the tick counter). The plan above reserved 160 for the engine, so the measured figure is 14 bytes higher; the second effect stream costs 15 of them (one stream: 159 bytes). `sound_engine_rom` is the engine and the glue (1851 + 121 bytes) in the fixed bank at `$E000`; it includes the 194 bytes of NTSC note tables. `music_bank_used` is the signature byte, the test track and the test effect in bank 5. `fixed_bank_e_used` is the startup code, the low code (NMI, IRQ, bank switching, Streaming, Scroll_Split) and the Sound_Engine: 6950 of 8186 bytes (1236 free; the `cli` of DR9, task 3.2, added 1 byte). `fixed_bank_c_used` is `ONCE`, `CODE`, `RODATA` and the load image of `DATA`: 4118 of 8192 bytes. Zero page is 106 of the 136 bytes in `zeropage_max`: 30 bytes remain for everything that is still to be written, and the engine took 8 of the 38 that were free before task 3.1.
 
 Configuration options (task 3.1 measured each one on its own, relative to the chosen configuration of 1972 bytes of ROM, 174 of RAM and 8 of zero page):
 | Option | ROM | RAM | Zero page | Chosen |
@@ -100,7 +100,7 @@ Configuration options (task 3.1 measured each one on its own, relative to the ch
 | FamiTracker tempo instead of FamiStudio tempo | -79 | -2 | 0 | no: FamiStudio tempo is the default of the FamiStudio export |
 | Extended instrument range | +16 | 0 | 0 | off |
 | Release, volume track, slides, vibrato, arpeggio and pitch track together | +708 | +22 | 0 | the likely upper end for ordinary music: 2680 bytes of ROM, 196 of RAM |
-Expansion audio chips (VRC6, VRC7, FDS, MMC5, N163, S5B) need hardware that an MMC3 cartridge does not have, so none is enabled. The engine with every optional feature except the delta counter (no expansion, no PAL) does not fit the space left in the `$E000` bank by 39 bytes; the code would then move to the `$C000` bank, which has 4074 bytes free.
+Task 3.2: the table above is for the default spike build, which still links the hand-written data. A spike build from the converted sample export (`build_spike(..., audio_export=...)`, see the 3.2 guide) has the same engine, RAM and zero page; its music data is 186 bytes and its effect 19 bytes (FamiStudio's own size report), and the ROM is the same 73,744 bytes with a different hash. Expansion audio chips (VRC6, VRC7, FDS, MMC5, N163, S5B) need hardware that an MMC3 cartridge does not have, so none is enabled. The engine with every optional feature except the delta counter (no expansion, no PAL) does not fit the space left in the `$E000` bank by 39 bytes; the code would then move to the `$C000` bank, which has 4074 bytes free.
 ## Allocation policy
 
 1. Put the most-used variables in zero page with `#pragma bss-name("ZEROPAGE")`. Access to zero page is faster and smaller in cc65 output.

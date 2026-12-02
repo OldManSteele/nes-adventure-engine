@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import __version__
 from .spike import BuildError, build_spike, check_determinism
-from .tools import check_tools, format_report, setup_famistudio_app, setup_mesen
+from .tools import check_tools, format_report, setup_dotnet, setup_famistudio_app, setup_mesen
 
 
 def cmd_versions(_args: argparse.Namespace) -> int:
@@ -47,13 +47,18 @@ def cmd_setup_tools(_args: argparse.Namespace) -> int:
         exe = setup_mesen()
         print(f"Mesen ready: {exe}")
         app = setup_famistudio_app()
+        runtime = setup_dotnet()
     except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
         print(f"setup failed: {e}", file=sys.stderr)
         return 1
     if app is None:
-        print("FamiStudio application: none pinned for this platform (only task 3.2 needs it)")
+        print("FamiStudio application: none pinned for this platform (builds with music need it, DR3)")
     else:
         print(f"FamiStudio application ready: {app}")
+    if runtime is None:
+        print(".NET runtime: none pinned for this platform (install .NET 8 and set DOTNET_ROOT)")
+    else:
+        print(f".NET runtime ready: {runtime}")
     return 0
 
 

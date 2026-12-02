@@ -59,7 +59,9 @@ def _run(stage: str, cmd: list[str], cwd: Path) -> None:
         raise BuildError(stage, f"{cmd[0]} printed a warning (warnings are errors):\n{detail}")
 
 
-def build_spike(out_dir: Path) -> SpikeOutput:
+def build_spike(out_dir: Path, audio_export: Path | None = None) -> SpikeOutput:
+    """Build the spike ROM. With `audio_export` (a FamiStudio text export) the music bank holds the converted songs (song 0 is
+    the music, song 1 the sound effect; task 3.2) instead of the hand-written data of engine/src/audio_data.s."""
     statuses = check_tools()
     bad = [s for s in statuses if not s.ok]
     if bad:
@@ -77,9 +79,18 @@ def build_spike(out_dir: Path) -> SpikeOutput:
              ["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(ENGINE / "include"), "-o", str(asm), str(src)], out_dir)
         _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-o", str(obj_dir / f"{name}.o"), str(asm)], out_dir)
     famistudio = str(ENGINE / FAMISTUDIO_DIR)       # the vendored sound engine: .include and .incbin search here
+    audio_dir = out_dir / "audio"                   # the converted music and effect data (audio_export only)
+    if audio_export is not None:
+        from . import audio
+        export = Path(audio_export)
+        conv = audio.convert_export(export, audio_dir, music_songs=[0], sfx_songs=[1],
+                                    enabled=audio.engine_enabled_features(ENGINE))
+        (audio_dir / "audio_data.s").write_text(audio.audio_data_source(conv, export.name))
     for name in ASM_SOURCES:
         src = ENGINE / "src" / f"{name}.s"
-        _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-I", famistudio, "--bin-include-dir", famistudio,
+        if name == "audio_data" and audio_export is not None:
+            src = audio_dir / "audio_data.s"
+        _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-I", famistudio, "-I", str(audio_dir), "--bin-include-dir", famistudio,
                                     "-o", str(obj_dir / f"{name}.o"), str(src)], out_dir)
 
     objects = ([str(obj_dir / f"{n}.o") for n in LINK_ORDER_ASM] + [str(obj_dir / f"{n}.o") for n in C_SOURCES]

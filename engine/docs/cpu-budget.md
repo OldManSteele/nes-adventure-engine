@@ -64,25 +64,63 @@ should say about 150.
 
 FamiStudio 4.5.4 in the configuration of `engine/src/audio.s` (NTSC, 2 effect streams, no optional track features), playing the 4-channel test track
 (4 seconds, looping) and the test effect. The NMI now ends with the sound update: `split_nmi`, then `audio_nmi` (save the select value and R7, map the
-music bank at `$A000`, run the requests of the main loop, `famistudio_update`, restore R7 and the select value). It runs on every frame, lag frames included, with IRQs masked.
+music bank at `$A000`, run the requests of the main loop, `famistudio_update`, restore R7 and the select value). It runs on every frame, lag frames included. Since task 3.2 (DR9) the
+NMI executes `cli` between `split_nmi` and `audio_nmi`: the PPU work runs with IRQs masked, the sound update with IRQs enabled, so the split IRQ can interrupt it.
+The figures below were re-measured with the `cli` in place (2 cycles more per NMI than in task 3.1).
 All figures are cycles measured by the harness in `test_harness/tests/test_audio.py` (Mesen 2.1.1, NTSC).
 
 | Item | Cycles | Limit | Measured by |
 |---|---|---|---|
-| `famistudio_update`, music alone, over the 10-second run | 1095 min, 1213 mean, 2613 max (the max is the tick where all four channels start a note, tick 240 of the loop) | design 3.4 plans 2800 for the update (raised from 2000, DR9): the worst tick of 2613 is **187 under the plan** | `test_the_sound_update_cycles_with_and_without_an_effect` |
-| `famistudio_update` with an effect playing | +96 to +272 per effect and tick; 2805 max with two effects (one per stream) at the worst tick, **5 over the plan of 2800** | as above | `timing[...-two-effects]` in `test_audio.py` |
+| `famistudio_update`, music alone, over the 10-second run | 1095 min, 1213 mean, 2613 max (the max is the tick where all four channels start a note, tick 240 of the loop) | design 3.4 plans 3700 for the update (raised from 2000 to 2800, then to 3700 with the converted song, DR9): the worst tick of 2613 is **1087 under the plan** | `test_the_sound_update_cycles_with_and_without_an_effect` |
+| `famistudio_update` with an effect playing | +96 to +272 per effect and tick; 2805 max with two effects (one per stream) at the worst tick, **895 under the plan of 3700** | as above | `timing[...-two-effects]` in `test_audio.py` |
 | The whole sound call (`nmi_audio_call` to `nmi_audio_done`: bank save, map, check, requests, update, tick count, restore) | 2754 max, 2946 with two effects. The bank handling and the mailbox cost 141 cycles | part of the NMI total below | same |
-| PPU work of the NMI (OAM DMA, flush, registers, `split_nmi`), unchanged by the sound update | 2003 max with a Streaming column and a full generic queue (horizontal Room), 2010 with a row, a second split and a full generic queue (vertical Room) | 2273 (vblank) | `test_the_ppu_work_ends_inside_vblank_before_the_sound_update` |
-| The whole NMI (first instruction to the `rti`), worst case: Streaming and a full generic queue, music alone | 4798 (horizontal), 4804 (vertical). Without the sound update: 2065 and 2072 | 5872 (the split IRQ is due that many cycles after the NMI starts) | `test_nmi_with_sound_ends_before_the_split_irq...` |
-| The whole NMI with two effects at the worst tick | 4991 (horizontal), 4996 (vertical) | 5872 | same |
-| Margin from the end of the NMI to the split IRQ, at the worst frame | 1071 cycles (music alone), 877 cycles (two effects) | at least 400 (the test limit) | same |
-| Hardware stack, whole NMI including the sound engine | 20 bytes | 64 (design 3.2) | same |
-| Split write window (first write, dots) | 260 to 279 in the Rooms (task 2.3: 259 to 270 in the wait loop; without the sound update the same Room run gives 260 to 276); legal 248 to 284 | the PPU scroll check of task 2.6 passes on every frame | same |
+| PPU work of the NMI (OAM DMA, flush, registers, `split_nmi`), IRQs masked, unchanged by the sound update | 2003 max with a Streaming column and a full generic queue (horizontal Room), 2010 with a row, a second split and a full generic queue (vertical Room) | 2273 (vblank) | `test_the_ppu_work_ends_inside_vblank_before_the_sound_update` |
+| The whole NMI (first instruction to the `rti`, any IRQs it took included), worst case: Streaming and a full generic queue, music alone | 4800 (horizontal), 4806 (vertical). With this song the NMI ends before the split IRQ is due, so no IRQ lands in it | 29,780 less 20,000 left to the main loop (the test limit; DR9: the budget is the frame and the next NMI) | `test_irqs_are_masked_for_the_ppu_work_and_unmasked_for_the_sound_update_and_the_split_is_unchanged` |
+| The whole NMI with two effects at the worst tick | 4993 (horizontal), 4998 (vertical): 24,782 cycles of the frame left | as above | same |
+| Hardware stack, whole NMI including the sound engine | 20 bytes; 24 when the split IRQ lands in the sound update | 64 (design 3.2) | same, and the padded tests below |
+| Split write window (first write, dots) | 260 to 279 in the Rooms (task 2.3: 259 to 270 in the wait loop); legal 248 to 284 | the PPU scroll check of task 2.6 passes on every frame | same |
 
-The split IRQ is due on scanline 30, dot 260 of the PPU, 5872 to 5875 cycles after the NMI starts (the NMI starts at the first cycle of vblank). The NMI ends with
-IRQs masked, so an NMI that ran past that point would delay the split and the HUD would scroll with the Playfield; the test measures the dot where each NMI ends.
-The earlier figure of 1970 cycles for a column plus a full generic queue (task 2.4) was measured before task 2.5 added the second-split set-up to `split_nmi`; the same
-case now measures 2003.
+The split IRQ is due on scanline 30, dot 260 of the PPU, 5872 to 5875 cycles after the NMI starts (the NMI starts at the first cycle of vblank). In task 3.1 the NMI
+kept IRQs masked to its end, so an NMI that ran past that point would have delayed the split. Since task 3.2 the sound update runs with IRQs enabled and the split IRQ
+interrupts it like any main-loop code (latency: the instruction in progress, at most 7 cycles). The earlier figure of 1970 cycles for a column plus a full generic queue
+(task 2.4) was measured before task 2.5 added the second-split set-up to `split_nmi`; the same case now measures 2003.
 
-Cost to the main loop: the NMI takes about 1350 more cycles per frame than before on an average frame (1213 mean update plus 141 for the bank handling, 4.5 percent of 29,780) and up to 2754 at the worst tick (9.2 percent). Design 3.4 now plans 2,800 cycles for the update (DR9) and leaves 1,600 cycles unassigned. The worst tick of 2,613 is within the plan; the 2,805 with two effects is 5 cycles over it. The sound update is the reason the NMI will become the longest thing in a frame when later tasks add HUD updates and
-palette fades to the NMI; the margin to the split IRQ is 877 to 1071 cycles now.
+### The split IRQ inside the sound update (task 3.2, DR9)
+Measured with copies of the Engine that add a counted wait in `audio_nmi` after the music bank is mapped (`pad_asm` in `test_audio.py`), so that the sound call runs
+across the split IRQ. The PPU scroll check of task 2.6, the bank-state check and the tick count pass on every frame of every run.
+
+| Wait (cycles) | Run | IRQ in the sound call | IRQ inside `famistudio_update` | Worst NMI incl. IRQs | Split write window (dots) |
+|---|---|---|---|---|---|
+| about 2,570 | horizontal / vertical, with and without two effects | 122 to 199 of 369 frames | 64 to 92 frames | 7,724 | first 260 to 276; second 265 to 281 |
+| about 5,140 | horizontal / vertical | 369 of 369 frames | (in the wait) | 10,068 | first 260 to 279 |
+| about 5,140 | vertical sweep of every distance 1 to 207 | 723 of 723 frames, the distance-1 frame included | | | first 260 to 267; second 265 to 277 |
+| about 9,000 | vertical, Camera moving 16 pixels a frame (distances 42 to 202) | 369 of 369; the second IRQ on 39 frames | | 13,926 (15,854 of the frame left) | second 265 to 282 |
+| about 2,570 | bank state, IRQ on random lines 1 to 20 | 829 IRQs in 1,197 NMIs | | | |
+
+An IRQ in the NMI costs its handler (146 cycles, 245 to 250 on the distance-1 path, 132 for a second IRQ) plus 13 for the entry and `rti`: at most 159 measured in one NMI.
+
+Cost to the main loop: the NMI takes about 1350 more cycles per frame than before on an average frame (1213 mean update plus 141 for the bank handling, 4.5 percent of 29,780) and up to 2754 at the worst tick (9.2 percent). Design 3.4 plans 3,700 cycles for the update (DR9). The worst tick of 2,613 is within the plan, and so is the 2,805 with two effects (895 under); the converted song of task 3.2 is 263 under it (below).
+
+## Sound_Engine with a converted FamiStudio export (task 3.2)
+
+The same configuration and the same measurements as above, with the music and the effect converted by the FamiStudio 4.5.4 command line from
+`test_harness/fixtures/audio/spike_sample.txt` (4 channels, 240-frame loop, 5 instruments, no optional features). The default spike build still uses
+the hand-written data, so the figures above stay those of `test_audio.py`. Measured by `test_harness/tests/test_audio_converted_song.py` (Mesen 2.1.1, NTSC).
+
+| Item | Cycles | Limit | Measured by |
+|---|---|---|---|
+| `famistudio_update`, music alone | 1191 min, 1288 mean, **3437 max** at the loop tick (tick 240); 2418 at the pattern change of tick 120, where all four channels also start a note | 4000 (the test limit); design 3.4 plans 3700 (DR9), **263 under the plan** | `test_the_update_cycles_of_the_converted_song_per_tick` |
+| `famistudio_update` with two effects at the loop tick | **3629** | as above: **71 under the plan** | `timing[...-two-effects]` |
+| The whole sound call | 3578 max, 3770 with two effects | part of the NMI | same |
+| PPU work of the NMI | 2003 (horizontal), 2010 (vertical), unchanged | 2273 | same |
+| The whole NMI, worst case | 5625 (horizontal), 5630 (vertical); 5816 and 5822 with two effects | 20,000 cycles of the frame left (the test limit): **23,958** left at the worst frame | `test_the_converted_song_costs_what_it_costs_and_the_split_still_lands_on_every_frame` |
+| End of the NMI before the split IRQ is due (reported, no longer a limit) | 249 (horizontal), 245 (vertical); 57 and 53 with two effects. With IRQs masked for the whole NMI (task 3.1) this would have been the limit | none since DR9 | same |
+| Hardware stack | 20 bytes | 64 | same |
+| Split write window (dots) | first 260 to 279, second 265 to 280 | the scroll check passes on every frame | same |
+
+Why the loop tick costs more: FamiStudio puts an instrument change at the start of each channel's loop (it cannot know which instrument was playing
+before the jump) and a tempo-envelope reset on pulse 1. The hand-written song had those bytes before its loop labels. A build of the converted song
+with those five bytes moved in front of the loop labels (an experiment, not kept) measured 2610 at the loop tick, so the four instrument loads and the
+tempo reset cost 827 cycles together, about 200 per instrument load. Real songs change instruments at pattern starts too, so this is the cost to plan
+for, not an artefact of the test song. With IRQs masked for the whole NMI, the worst frame ended 53 cycles before the split IRQ was due; that is why DR9 now lets the
+split IRQ interrupt the sound update.
