@@ -135,3 +135,13 @@ Every `run_rom` run now measures the main-loop cycles of each frame (from `frame
 | Software stack peak | 14 bytes | 20 bytes | 128 (fails at 112) |
 
 The hardware stack figure is the true low-water mark (a write callback on the stack page), so it includes the NMI and IRQ pushes wherever they land. It agrees with the 20 bytes of the sound-engine section above.
+
+## Recorded session with the controller mapping (task 4.3)
+`main.c` reads the controller and maps it to the Player step (`pad_read`, `pad_step`) in every frame in which `t_pad_mode` is set. With `t_pad_mode` 0 (every test before 4.3) the cost is the one `if` of task 4.1, so the figures above are unchanged. The 897-frame session `test_harness/recordings/session_spike.txt`, measured by the 4.2 checks of the run itself:
+| Figure | Horizontal Room | Vertical Room | Limit |
+| --- | --- | --- | --- |
+| Main-loop cycles per frame, max (mean) | 3,821 (2,254) | 5,204 (2,317) | 29,780 |
+| Lag frames | 0 | 0 | 0 |
+| Hardware stack peak | 25 bytes | 25 bytes | 64 (fails at 48) |
+| Software stack peak | 14 bytes | 20 bytes | 128 (fails at 112) |
+The hardware stack peak is 5 bytes above the 20 of the random-plan runs: the controller read and `pad_step` are called from the main loop (two more calls deep) and the NMI or the IRQ can land inside them.

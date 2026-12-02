@@ -134,9 +134,9 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-04/4.2-cycle-and-stack-limits.md
     - _Requirements: R9.25, R49.8, R49.9_
     - _Design: 9.2_
-  - [ ] 4.3 Run one recorded session through the spike ROM
+  - [x] 4.3 Run one recorded session through the spike ROM
     - Verify: The recorded session replays twice and produces identical per-frame state hashes.
-    - Docs: docs/task-guides/task-04/4.3-.md
+    - Docs: docs/task-guides/task-04/4.3-recorded-session-replay.md
     - _Requirements: R50.2_
   - [ ] 4.4 Build the shared test infrastructure
     - Fixture library (Rooms, physics files, Game_Projects, input recordings), a seeded generator for random input sequences, a per-frame state-hash tool, and failure artifacts (the recording and a RAM dump) saved by CI
