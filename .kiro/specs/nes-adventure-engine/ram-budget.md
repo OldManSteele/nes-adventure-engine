@@ -60,10 +60,12 @@ These are the figures from the link map of the spike ROM. The same test fails wh
 
 | Item | Bytes |
 |---|---|
-| zeropage_used | 106 |
-| ram_used | 469 |
+| zeropage_used | 107 |
+| ram_used | 472 |
 | oam_size | 256 |
-| reserve | 831 |
+| reserve | 827 |
+
+Task 4.1 added the controller read (`pad_read` in `frame.s`, `t_pad_mode`, `t_pad`, `t_pad_reads` in `main.c`): 1 zero-page byte, 3 bytes of RAM, 28 bytes of fixed-bank code in `LOWCODE` and 14 bytes of `CODE`.
 
 Breakdown of `ram_used` (DATA 37, BSS 432): Sound_Engine 174 (task 3.1, see the next section), PPU update buffer 128, Streaming entry buffer 74, cc65 library data 37, probe pool 12, Player and Camera position 4 (horizontal Room), Vertical_Scrolling Room state 7 (Player row, Camera row, ring position, ring origin), Room-ready flag 1, and the spike test variables (about 32). Task 2.3 added 13 zero-page bytes for the Scroll_Split (Camera x, y and nametable, enable, latch, wait count, Area banks R0 and R1, four values latched for the IRQ, IRQ counter) and 1 byte of test control. Task 2.4 added 17 zero-page bytes for Streaming (six state and Camera staging bytes, map pointer, Room width, six builder temporaries, one writer temporary) and 70 bytes of RAM. Task 2.5 added 17 zero-page bytes: 9 for the second split (vertical-Room flag, latch for the second IRQ, enable, distance-1 flag, distance, IRQ phase, second-split counter, two wait counts) and 8 for row Streaming (staged Camera Y, entry kind, two row pointers, two flags; the row builder borrows three temporaries of the column builder). Task 3.1 added the Sound_Engine: 8 zero-page bytes (the engine's four temporaries and two pointers) and 174 bytes of RAM. It added 21 bytes of RAM in task 2.5: 13 more for the Streaming entry buffer, which DR7 sizes to the larger of a column (61 bytes) and a row (74 bytes: 2 address, 64 Tiles, 8 attribute bytes, because a Vertical_Scrolling Room is 16 Metatiles wide, R10.11), 7 for the vertical Room state and 1 test control. The vertical Room has no copy of the nametable and no per-row RAM table: the partner-slot table (28 bytes) and the map are in ROM.
 
@@ -76,9 +78,9 @@ The FamiStudio 4.5.4 sound engine and its glue (`engine/src/audio.s`), in the co
 | sound_engine_rom | 1972 |
 | sound_engine_glue_rom | 121 |
 | music_bank_used | 225 |
-| fixed_bank_e_used | 6950 |
-| fixed_bank_c_used | 4118 |
-`sound_engine_ram` is 168 bytes of engine state plus 6 bytes of glue (the request mailbox, the enable flag and the tick counter). The plan above reserved 160 for the engine, so the measured figure is 14 bytes higher; the second effect stream costs 15 of them (one stream: 159 bytes). `sound_engine_rom` is the engine and the glue (1851 + 121 bytes) in the fixed bank at `$E000`; it includes the 194 bytes of NTSC note tables. `music_bank_used` is the signature byte, the test track and the test effect in bank 5. `fixed_bank_e_used` is the startup code, the low code (NMI, IRQ, bank switching, Streaming, Scroll_Split) and the Sound_Engine: 6950 of 8186 bytes (1236 free; the `cli` of DR9, task 3.2, added 1 byte). `fixed_bank_c_used` is `ONCE`, `CODE`, `RODATA` and the load image of `DATA`: 4118 of 8192 bytes. Zero page is 106 of the 136 bytes in `zeropage_max`: 30 bytes remain for everything that is still to be written, and the engine took 8 of the 38 that were free before task 3.1.
+| fixed_bank_e_used | 6978 |
+| fixed_bank_c_used | 4132 |
+`sound_engine_ram` is 168 bytes of engine state plus 6 bytes of glue (the request mailbox, the enable flag and the tick counter). The plan above reserved 160 for the engine, so the measured figure is 14 bytes higher; the second effect stream costs 15 of them (one stream: 159 bytes). `sound_engine_rom` is the engine and the glue (1851 + 121 bytes) in the fixed bank at `$E000`; it includes the 194 bytes of NTSC note tables. `music_bank_used` is the signature byte, the test track and the test effect in bank 5. `fixed_bank_e_used` is the startup code, the low code (NMI, IRQ, bank switching, Streaming, Scroll_Split) and the Sound_Engine: 6978 of 8186 bytes (1208 free; the `cli` of DR9, task 3.2, added 1 byte and the controller read of task 4.1 added 28). `fixed_bank_c_used` is `ONCE`, `CODE`, `RODATA` and the load image of `DATA`: 4132 of 8192 bytes. Zero page is 107 of the 136 bytes in `zeropage_max`: 29 bytes remain for everything that is still to be written, and the engine took 8 of the 38 that were free before task 3.1.
 
 Configuration options (task 3.1 measured each one on its own, relative to the chosen configuration of 1972 bytes of ROM, 174 of RAM and 8 of zero page):
 | Option | ROM | RAM | Zero page | Chosen |
@@ -100,7 +102,7 @@ Configuration options (task 3.1 measured each one on its own, relative to the ch
 | FamiTracker tempo instead of FamiStudio tempo | -79 | -2 | 0 | no: FamiStudio tempo is the default of the FamiStudio export |
 | Extended instrument range | +16 | 0 | 0 | off |
 | Release, volume track, slides, vibrato, arpeggio and pitch track together | +708 | +22 | 0 | the likely upper end for ordinary music: 2680 bytes of ROM, 196 of RAM |
-Task 3.2: the table above is for the default spike build, which still links the hand-written data. A spike build from the converted sample export (`build_spike(..., audio_export=...)`, see the 3.2 guide) has the same engine, RAM and zero page; its music data is 186 bytes and its effect 19 bytes (FamiStudio's own size report), and the ROM is the same 73,744 bytes with a different hash. Expansion audio chips (VRC6, VRC7, FDS, MMC5, N163, S5B) need hardware that an MMC3 cartridge does not have, so none is enabled. The engine with every optional feature except the delta counter (no expansion, no PAL) does not fit the space left in the `$E000` bank by 39 bytes; the code would then move to the `$C000` bank, which has 4074 bytes free.
+Task 3.2: the table above is for the default spike build, which still links the hand-written data. A spike build from the converted sample export (`build_spike(..., audio_export=...)`, see the 3.2 guide) has the same engine, RAM and zero page; its music data is 186 bytes and its effect 19 bytes (FamiStudio's own size report), and the ROM is the same 73,744 bytes with a different hash. Expansion audio chips (VRC6, VRC7, FDS, MMC5, N163, S5B) need hardware that an MMC3 cartridge does not have, so none is enabled. The engine with every optional feature except the delta counter (no expansion, no PAL) does not fit the space left in the `$E000` bank by 67 bytes (39 before the controller read of task 4.1); the code would then move to the `$C000` bank, which has 4060 bytes free.
 ## Allocation policy
 
 1. Put the most-used variables in zero page with `#pragma bss-name("ZEROPAGE")`. Access to zero page is faster and smaller in cc65 output.

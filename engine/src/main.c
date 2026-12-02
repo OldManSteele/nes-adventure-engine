@@ -43,6 +43,9 @@ volatile unsigned char t_room_mode;     /* 1: load the Horizontal_Scrolling spik
 volatile unsigned char t_ring_origin;   /* slot of Room row 0 in the vertical Room, 0 to 27 */
 volatile unsigned int  t_room_start;    /* Player start position in the Room, pixels */
 volatile signed char   t_player_dx;     /* Player movement requested for the next frame, pixels (limited to 16) */
+volatile unsigned char t_pad_mode;      /* non-zero: read controller 1 once per frame (task 4.1) */
+unsigned char t_pad;                    /* the latest controller 1 byte, see pad_read() */
+unsigned char t_pad_reads;              /* controller reads so far (wraps) */
 unsigned int  t_logic_frames;           /* frames of logic run in the frame loop */
 
 static void spin(unsigned int n)
@@ -120,6 +123,10 @@ void main(void)
     lag_flag = 0;
     for (;;) {
         wait_frame();
+        if (t_pad_mode) {
+            t_pad = pad_read();
+            ++t_pad_reads;
+        }
         if (t_delay) {
             spin(t_delay);
         }

@@ -1,0 +1,95 @@
+# Task 4.1 example recording: controller 1, one line per frame (format: docs/task-guides/task-04/4.1-headless-mesen-runner.md).
+# 10 idle frames (the ROM starts its frame loop at frame 10), each button for 6 frames, three combinations for 4 frames, 10 idle frames: 80 frames.
+# idle
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-
+# A
+A
+A
+A
+A
+A
+A
+# B
+B
+B
+B
+B
+B
+B
+# Select
+Select
+Select
+Select
+Select
+Select
+Select
+# Start
+Start
+Start
+Start
+Start
+Start
+Start
+# Up
+Up
+Up
+Up
+Up
+Up
+Up
+# Down
+Down
+Down
+Down
+Down
+Down
+Down
+# Left
+Left
+Left
+Left
+Left
+Left
+Left
+# Right
+Right
+Right
+Right
+Right
+Right
+Right
+# A+B
+A+B
+A+B
+A+B
+A+B
+# Up+Right+A
+Up+Right+A
+Up+Right+A
+Up+Right+A
+Up+Right+A
+# Start+Select
+Start+Select
+Start+Select
+Start+Select
+Start+Select
+# idle
+-
+-
+-
+-
+-
+-
+-
+-
+-
+-

@@ -13,7 +13,7 @@
 ;   vblank work of the NMI  = cycles(nmi_ppu_done) - cycles(nmi)
 
 .import stream_flush
-.export _wait_frame, frame_begin, frame_end, ppu_flush, ppu_set_registers
+.export _pad_read, _wait_frame, frame_begin, frame_end, ppu_flush, ppu_set_registers
 .export _ppu_buf
 .exportzp _lag_flag, _lag_count, _frame_ready, _main_waiting
 .exportzp _ppu_head, _ppu_tail, _ppu_last_bytes, _ppu_deferred
@@ -29,6 +29,7 @@ PPUSCROLL          = $2005
 PPUCTRL            = $2000
 PPUMASK            = $2001
 PPUSTATUS          = $2002
+JOY1               = $4016
 
 .segment "ZEROPAGE"
 _lag_flag:        .res 1
@@ -46,6 +47,7 @@ _scroll_y:        .res 1
 flush_budget:     .res 1
 flush_len:        .res 1
 flush_cost:       .res 1
+pad_bits:         .res 1
 
 .segment "BSS"
 _ppu_buf:         .res 128
@@ -63,6 +65,25 @@ frame_end:
     lda _frame_ready
     beq @wait
 frame_begin:
+    rts
+
+; Read controller 1 (task 4.1). Returns the buttons in A (X = 0): A = bit 7, B, Select, Start, Up, Down, Left, Right = bit 0.
+; Strobe, then eight reads of bit 0 of $4016. Called from the main loop, never from the NMI.
+_pad_read:
+    lda #1
+    sta JOY1
+    lda #0
+    sta JOY1                ; strobe off: the shift register now returns A first
+    sta pad_bits
+    ldy #8
+@bit:
+    lda JOY1
+    lsr a                   ; bit 0 into carry
+    rol pad_bits
+    dey
+    bne @bit
+    lda pad_bits
+    ldx #0
     rts
 
 ; NMI side. Writes whole entries from head to tail while their cost fits the budget; an entry that does

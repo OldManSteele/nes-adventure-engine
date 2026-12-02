@@ -31,9 +31,17 @@ def _lua_symbols(symbols: dict[str, int]) -> str:
     return f"SYM = {{{items}}}\n"
 
 
-def run_rom(rom: Path, symbols: dict[str, int], body: str, *, timeout_s: int = 60) -> RunResult:
-    """Run `body` (a Lua test using lib.lua) against `rom`. A test fails on any FAIL line or non-zero exit."""
-    script = _lua_symbols(symbols) + LIB.read_text() + "\n" + body
+def _lua_recording(frames: list[int]) -> str:
+    return f"REC = {{{','.join(map(str, frames))}}}\n"
+
+
+def run_rom(rom: Path, symbols: dict[str, int], body: str, *, recording: list[int] | None = None,
+            timeout_s: int = 60) -> RunResult:
+    """Run `body` (a Lua test using lib.lua) against `rom`. A test fails on any FAIL line or non-zero exit.
+
+    With `recording` (one controller byte per frame, see recording.py) lib.lua feeds line k to controller 1 during
+    frame k, and finish() fails the run if it ends at another frame than the last line of the recording."""
+    script = _lua_symbols(symbols) + (_lua_recording(recording) if recording is not None else "") + LIB.read_text() + "\n" + body
     exe = mesen_executable()
     with tempfile.TemporaryDirectory() as tmp:
         script_path = Path(tmp) / "test.lua"

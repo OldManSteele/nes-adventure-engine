@@ -9,7 +9,13 @@ local frame_handlers = {}
 
 function sym(name)
   local a = SYM[name]
-  if a == nil then error("unknown symbol: " .. tostring(name)) end
+  if a == nil then
+    -- An unknown symbol is a failed test, not a hang: report it and stop the run with a failure code.
+    failures = failures + 1
+    print("HARNESS FAIL unknown symbol: " .. tostring(name))
+    emu.stop(1)
+    error("unknown symbol: " .. tostring(name))
+  end
   return a
 end
 
@@ -80,8 +86,30 @@ function at_frame(n, fn)
 end
 
 function finish()
+  if REC ~= nil and frame ~= #REC then
+    failures = failures + 1
+    if frame > #REC then
+      print(string.format("HARNESS FAIL recording length: the run ended at frame %d but the recording has %d frames (%d frames past its end)",
+                          frame, #REC, frame - #REC))
+    else
+      print(string.format("HARNESS FAIL recording length: the run ended at frame %d but the recording has %d frames (%d lines unused)",
+                          frame, #REC, #REC - frame))
+    end
+  end
   print(string.format("HARNESS INFO frames=%d", frame))
   emu.stop(failures == 0 and 0 or 1)
+end
+
+-- Input recording (R49.3). REC[k] is the controller 1 byte for frame k (A = bit 7 ... Right = bit 0). Whenever the ROM
+-- polls the controller, the state of the frame in progress is applied. Frames past the end of REC press nothing.
+if REC ~= nil then
+  emu.addEventCallback(function()
+    local m = REC[frame + 1] or 0
+    emu.setInput({
+      a = m & 0x80 ~= 0, b = m & 0x40 ~= 0, select = m & 0x20 ~= 0, start = m & 0x10 ~= 0,
+      up = m & 0x08 ~= 0, down = m & 0x04 ~= 0, left = m & 0x02 ~= 0, right = m & 0x01 ~= 0,
+    }, 0)
+  end, emu.eventType.inputPolled)
 end
 
 emu.addEventCallback(function()

@@ -120,12 +120,12 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
 
 - [ ] 4. Emulator_Test_Harness spike
   - Docs: docs/task-guides/task-04/README.md (overview, updated when the last sub-task completes)
-  - [ ] 4.1 Run Mesen headless with a Lua script from one command
-    - Status: started early because task 1.2 needed it. Done: headless Mesen run from Python, symbol lookup from the label file, RAM reads by symbol, pass or fail through the exit code. Still open: the per-frame input recording reader.
+  - [x] 4.1 Run Mesen headless with a Lua script from one command
+    - Status: started early because task 1.2 needed it. Done: headless Mesen run from Python, symbol lookup from the label file, RAM reads by symbol, pass or fail through the exit code. Task 4.1 added the input recording reader (`harness/recording.py`), the Lua input feed, RAM write test, `python -m harness run` and a controller read in the spike ROM. Not yet done: building the template and Reference_Game for the command (R49.2).
     - Read an input recording one line per frame
     - Read and write RAM by symbol from the symbol file
     - Verify: One command runs a recording and exits 0; a failing assertion makes it exit non-zero and print the test name and reason; RAM read by symbol returns the expected value.
-    - Docs: docs/task-guides/task-04/4.1-.md
+    - Docs: docs/task-guides/task-04/4.1-headless-mesen-runner.md
     - _Requirements: R49.1, R49.3, R49.4_
     - _Design: 9.2_
   - [ ] 4.2 Measure cycles per frame, peak hardware stack and peak software stack in every run

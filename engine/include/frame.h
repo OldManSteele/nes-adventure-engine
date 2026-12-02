@@ -46,6 +46,9 @@ extern unsigned char scroll_y;
 #pragma zpsym("scroll_x")
 #pragma zpsym("scroll_y")
 
+/* Read controller 1 (task 4.1): A = 0x80, B = 0x40, Select = 0x20, Start = 0x10, Up = 0x08, Down = 0x04, Left = 0x02, Right = 0x01. */
+unsigned char pad_read(void);
+
 /* Declare the logic of this frame finished and wait for the NMI to take the frame. */
 void wait_frame(void);
 
