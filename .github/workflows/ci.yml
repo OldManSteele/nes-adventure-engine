@@ -40,3 +40,13 @@ jobs:
             echo "::error title=ci.sh failed::$msg"
           fi
           exit $code
+      - name: Upload failure artifacts
+        # Task 4.4: every failed test (host or emulator) leaves build/test-artifacts/<test id>/ (recording, generator seed,
+        # per-frame hashes, RAM dump, failure text). Download the artifact, then `python -m harness regress --from-artifacts <dir>`.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts
+          path: build/test-artifacts
+          if-no-files-found: ignore
+          retention-days: 14

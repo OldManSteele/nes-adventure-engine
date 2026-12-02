@@ -51,6 +51,42 @@ def record_from_info(info: dict[str, str]) -> StateRecord:
         if len(rows[n]) != len(names):
             raise StateHashError(f"frame {n} has {len(rows[n])} values but the run names {len(names)} fields ({','.join(names)})")
     return StateRecord(names, [rows[n] for n in range(1, last + 1)])
+def format_state(record: StateRecord) -> str:
+    """The state file (task 4.4): `# fields: a,b,c`, then one line per frame: the frame's hash in 8 hex digits and its fields.
+    `harness hash` writes it, `harness compare` and failure artifacts (state.txt) use it."""
+    return f"# fields: {','.join(record.names)}\n" + "".join(
+        f"{frame_hash(row):08X} {','.join(map(str, row))}\n" for row in record.frames)
+
+
+def parse_state(text: str, source: str) -> StateRecord:
+    """Read a state file. The hash of every line is checked against its fields. Raises StateHashError("<source>:<line>: <reason>")."""
+    lines = text.splitlines()
+    if not lines:
+        raise StateHashError(f"{source}: empty state file (no '# fields:' line)")
+    if not lines[0].startswith("# fields:"):
+        raise StateHashError(f"{source}:1: the first line must be '# fields: <names>'")
+    names = lines[0][len("# fields:"):].strip().split(",")
+    frames: list[list[int]] = []
+    for number, line in enumerate(lines[1:], start=2):
+        if not line.strip():
+            continue
+        digest, _, values = line.strip().partition(" ")
+        if not re.fullmatch(r"[0-9A-Fa-f]{8}", digest):
+            raise StateHashError(f"{source}:{number}: '{digest}' is not a hash (8 hex digits)")
+        row = []
+        for token in values.split(","):
+            try:
+                row.append(int(token))
+            except ValueError:
+                raise StateHashError(f"{source}:{number}: '{token}' is not a whole number") from None
+        if len(row) != len(names):
+            raise StateHashError(f"{source}:{number}: {len(row)} values but the file names {len(names)} fields ({','.join(names)})")
+        if int(digest, 16) != frame_hash(row):
+            raise StateHashError(f"{source}:{number}: the hash {digest.upper()} is not the hash of this frame's fields ({frame_hash(row):08X})")
+        frames.append(row)
+    return StateRecord(names, frames)
+
+
 def compare(a: StateRecord, b: StateRecord) -> str | None:
     """None when the runs are identical, else the first difference: the frame and the fields that differ (a vs b)."""
     if a.names != b.names:

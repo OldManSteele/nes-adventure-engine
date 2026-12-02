@@ -1,0 +1,4 @@
+# PLACEHOLDER physics file (task 4.4). The physics-file schema comes from the Build_Tool (task 6); this file has no
+# physics values because the requirements name them (R3.1) but do not yet fix their key spelling. Task 6 replaces this
+# file with a schema-validated one.
+placeholder: true

@@ -1,0 +1,4 @@
+# PLACEHOLDER Game_Project (task 4.4). The Game_Config schema and the file layout of a Game_Project come from the
+# Build_Tool (task 6 and 7); this directory holds one YAML file so that loaders and tests have something to load.
+# Tasks 6 and 7 replace it with a schema-validated Game_Project.
+placeholder: true

@@ -138,10 +138,10 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Verify: The recorded session replays twice and produces identical per-frame state hashes.
     - Docs: docs/task-guides/task-04/4.3-recorded-session-replay.md
     - _Requirements: R50.2_
-  - [ ] 4.4 Build the shared test infrastructure
+  - [x] 4.4 Build the shared test infrastructure
     - Fixture library (Rooms, physics files, Game_Projects, input recordings), a seeded generator for random input sequences, a per-frame state-hash tool, and failure artifacts (the recording and a RAM dump) saved by CI
     - Verify: Fixtures (rooms, physics files, recordings) load in both host and harness tests; the seeded generator reproduces a failing sequence from its seed; a failing harness test saves its recording and a RAM dump as artifacts.
-    - Docs: docs/task-guides/task-04/4.4-.md
+    - Docs: docs/task-guides/task-04/4.4-shared-test-infrastructure.md
     - _Requirements: R49.3, R49.4, R49.5, R49.6_
     - _Design: 9.1, 9.2_
   - [ ] 4.5 Build the hardware test kit for the spike gate: a demo mode ROM, the spike Hardware_Test_Checklist and a results file

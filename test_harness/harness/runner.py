@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from nesbuild.tools import load_pins, mesen_executable
+from . import artifacts
 from .limits import HW_STACK_SIZE, check_measurements, stack_sizes
 
 LIB = Path(__file__).resolve().parents[1] / "lua" / "lib.lua"
@@ -21,6 +22,10 @@ class RunResult:
     failed: list[str] = field(default_factory=list)
     info: dict[str, str] = field(default_factory=dict)
     output: str = ""
+    recording: list[int] | None = None      # the controller bytes that were fed to the run (failure artifacts)
+    # RAM dumps of the run (lib.lua, task 4.4): "cpu_end" (2,048 bytes, end of the run), "prg_end" (PRG-RAM, if the ROM has it),
+    # "cpu_fail" / "prg_fail" (at the end of the frame of the first failed check) and "fail_frame" (that frame, an int).
+    ram: dict[str, bytes | int] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -60,8 +65,10 @@ def run_rom(rom: Path, symbols: dict[str, int], body: str, *, recording: list[in
         except subprocess.TimeoutExpired as e:
             def text(b):
                 return b.decode(errors="replace") if isinstance(b, bytes) else (b or "")
-            return RunResult(124, failed=[f"timeout after {timeout_s}s"], output=text(e.stdout) + text(e.stderr))
-    result = RunResult(proc.returncode, output=proc.stdout + proc.stderr)
+            timed_out = RunResult(124, failed=[f"timeout after {timeout_s}s"], output=text(e.stdout) + text(e.stderr), recording=recording)
+            artifacts.note_run(timed_out)
+            return timed_out
+    result = RunResult(proc.returncode, output=proc.stdout + proc.stderr, recording=recording)
     for line in proc.stdout.splitlines():
         if not line.startswith(PREFIX):
             continue
@@ -73,10 +80,17 @@ def run_rom(rom: Path, symbols: dict[str, int], body: str, *, recording: list[in
         elif kind == "INFO":
             key, _, value = rest.partition("=")
             result.info[key] = value
+    for key in [k for k in result.info if k.startswith("ram_")]:
+        value = result.info.pop(key)
+        if key == "ram_fail_frame":
+            result.ram["fail_frame"] = int(value)
+        else:
+            result.ram[key[len("ram_"):]] = bytes.fromhex(value)
     hw_size, soft_size = stack_sizes(symbols, hw_stack_size)
     if "measure_frames" in result.info:
         result.info["hw_stack_size"] = str(hw_size)
         result.info["soft_stack_size"] = str(soft_size) if soft_size is not None else "unknown"
         result.failed.extend(check_measurements(result.info, hw_stack_size=hw_size, soft_stack_size=soft_size, allow_lag=allow_lag,
                                                 allow_hw_stack=allow_hw_stack, allow_soft_stack=allow_soft_stack))
+    artifacts.note_run(result)
     return result

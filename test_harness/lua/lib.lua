@@ -53,12 +53,35 @@ end
 
 function info(key, value) print("HARNESS INFO " .. key .. "=" .. tostring(value)) end
 
+-- RAM dumps for failure artifacts (task 4.4; harness/artifacts.py): the 2,048 bytes of CPU RAM and, if the cartridge has PRG-RAM
+-- ($6000-$7FFF: Mesen's save RAM, else its work RAM), that. Hex text; the runner moves the `ram_*` info keys into RunResult.ram.
+local function ram_hex(mem_type)
+  local t = {}
+  for i = 0, emu.getMemorySize(mem_type) - 1 do t[#t + 1] = string.format("%02x", emu.read(i, mem_type)) end
+  return table.concat(t)
+end
+local function ram_dump(suffix)
+  info("ram_cpu_" .. suffix, ram_hex(emu.memType.nesInternalRam))
+  for _, m in ipairs({ emu.memType.nesSaveRam, emu.memType.nesWorkRam }) do
+    if emu.getMemorySize(m) > 0 then info("ram_prg_" .. suffix, ram_hex(m)); break end
+  end
+end
+local first_failure_dumped = false
+local function note_failure()
+  failures = failures + 1
+  if not first_failure_dumped then
+    first_failure_dumped = true
+    info("ram_fail_frame", frame)
+    ram_dump("fail")
+  end
+end
+
 function expect_eq(name, got, want)
   if got == want then
     passes = passes + 1
     print("HARNESS PASS " .. name)
   else
-    failures = failures + 1
+    note_failure()
     print(string.format("HARNESS FAIL %s: got %s, want %s", name, tostring(got), tostring(want)))
   end
 end
@@ -68,7 +91,7 @@ function expect_true(name, cond, detail)
     passes = passes + 1
     print("HARNESS PASS " .. name)
   else
-    failures = failures + 1
+    note_failure()
     print("HARNESS FAIL " .. name .. ": " .. (detail or "condition false"))
   end
 end
@@ -216,6 +239,7 @@ function finish()
     end
   end
   measure_report()
+  ram_dump("end")
   print(string.format("HARNESS INFO frames=%d", frame))
   emu.stop(failures == 0 and 0 or 1)
 end
