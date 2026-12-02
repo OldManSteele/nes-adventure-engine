@@ -129,6 +129,8 @@ local function plan_dx()
     return (S.logic_n < 200) and 100 or -100
   elseif PLAN == "teleport" then
     return 0
+  elseif PLAN == "stored" then
+    return INPUTS[S.logic_n] or 0          -- stored input sequence (task 2.7), INPUTS is set before this script
   end
   return 0
 end

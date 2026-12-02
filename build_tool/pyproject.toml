@@ -20,4 +20,7 @@ packages = ["nesbuild"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["emulator: runs a ROM in headless Mesen"]
+markers = [
+  "emulator: runs a ROM in headless Mesen",
+  "soak: 20-minute (72,000 frame) soak run of a Room type; deselect with -m 'not soak'",
+]

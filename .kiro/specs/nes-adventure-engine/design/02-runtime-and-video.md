@@ -66,9 +66,9 @@ sequenceDiagram
 
 Rules:
 
-1. The main loop checks for a lag frame. If logic is still running when the NMI fires, the NMI sets `lag_flag` and skips the buffer flush. The harness fails any frame with `lag_flag` set (R9.25).
+1. The main loop checks for a lag frame. If logic is still running when the NMI fires, the NMI sets `lag_flag` and skips the buffer flush, the OAM DMA and the PPU register setup (`ppu_ctrl`, `ppu_mask` and scroll are not written, so the previous frame's values stay in the PPU). The NMI still runs the Scroll_Split set-up (`split_nmi`: HUD scroll, HUD CHR pair, IRQ), the bank swap and restore that stands in for the Sound_Engine update, and the frame counters. It clears `ppu_last_bytes`, increments `lag_count` (saturating at 255) and does not set `frame_ready`. The harness fails any frame with `lag_flag` set (R9.25).
 2. Spawn processing runs after Streaming has been queued for the frame (R29.23). The PPU update buffer is built in a fixed order: Streaming first, then palette, then HUD with whatever bytes remain (R45.13).
-3. Vblank has about 2273 CPU cycles. After OAM DMA about 1700 remain for PPU writes, which is roughly 200 bytes with unrolled `$2007` writes. The buffer builder enforces this cap. It defers HUD writes to the next frame when the cap is reached.
+3. Vblank has about 2273 CPU cycles. The NMI flush has a budget of 80 units (`PPU_FLUSH_BUDGET`). Each entry costs its data length plus 6 units (`PPU_ENTRY_OVERHEAD`), and one unit is about 18 cycles with a plain copy loop. An entry carries at most 32 data bytes (`PPU_ENTRY_MAX`). The flush writes whole entries in order. An entry that does not fit in the remaining budget is deferred to the next frame and counted in `ppu_deferred`; entries are never split or reordered. This gives about 48 to 64 data bytes per frame. A frame with a Streaming entry spends 40 units on it first (`PPU_STREAM_COST`, DR7), which leaves 40 units for generic entries, about 34 data bytes (at most 32 in one entry). The measured worst NMI is 2010 of 2273 cycles. Unrolling the flush to raise throughput is deferred until a later task (HUD updates, palette fades or the Message_Screen fill) shows it is needed (DR8).
 
 ### 3.4 Per-frame CPU budget (R9.24) **(planning)**
 

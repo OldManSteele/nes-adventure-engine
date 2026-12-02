@@ -88,6 +88,7 @@ Decisions that the Milestone 1 spike makes. The spike writes the outcome here.
 | DR5 | Fixed-bank fit (§3.1) | Move Boss and Save code behind trampolines if the fixed banks overflow. | M1 link map | Pending |
 | DR6 | RAM reserve (R9.26) | Current estimate 336 bytes. Re-measure. | M1 exit test 3 | Pending |
 | DR7 | Stream entry buffer (R9.18, R10.19) | Dedicated `stream_buf` slot, separate from the generic PPU queue; generic queue limited to 40 of 80 units in a frame with a stream entry. Buffer sized for the larger of a column and a row. Fallback: add an increment-32 entry type to the generic queue. | Task 2.4 measurements | Chosen (task 2.4, emulator). Resize for rows in task 2.5. Confirm on hardware at checkpoint 5. |
+| DR8 | PPU flush budget (R9.7, R45.13) | Plain-loop flush with an 80-unit budget (about 48 to 64 data bytes per frame, about 34 with a Streaming entry); deferral carries the rest. Fallback: unrolled `$2007` flush for more throughput. | Task 2.1 measurements | Chosen (task 2.1, emulator). Revisit if HUD, fade or Message_Screen tasks need more. |
 
 ---
 

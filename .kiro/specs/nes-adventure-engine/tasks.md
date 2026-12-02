@@ -54,7 +54,7 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - _Requirements: R2.4, R5.3, R49.10_
     - _Design: 2.3, 8 (P5)_
 
-- [ ] 2. Frame loop and PPU foundation
+- [x] 2. Frame loop and PPU foundation
   - Docs: docs/task-guides/task-02/README.md (overview, updated when the last sub-task completes)
   - [x] 2.1 Implement the NMI handler, main-loop handshake, lag flag and cycle counter hook
     - OAM DMA first, then the PPU update buffer flush, then register setup
@@ -95,10 +95,10 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-02/2.6-ppu-scroll-check.md
     - _Requirements: R45.14_
     - _Design: 8 (P36)_
-  - [ ] 2.7 Group check: video foundation
+  - [x] 2.7 Group check: video foundation
     - Verify: Run the PPU scroll check, the nametable round-trip test and a 20-minute soak recording on both Room types; require zero lag frames and every earlier test still green.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-02/2.7-.md
+    - Docs: docs/task-guides/task-02/2.7-video-group-check.md
 
 - [ ] 3. Audio spike
   - Docs: docs/task-guides/task-03/README.md (overview, updated when the last sub-task completes)
