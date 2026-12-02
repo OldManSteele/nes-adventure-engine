@@ -1,15 +1,20 @@
 -- PPU scroll check: the HUD is unscrolled and the Playfield scroll equals the Camera, on every frame (R45.14, design 8 P36).
 --
--- Built in task 2.5 for the Vertical_Scrolling Room, from the checks of test_scroll_split.py (task 2.3). Task 2.6 adds the
--- stand-alone test around it (a test ROM that scrolls the HUD or leaves the Playfield unscrolled must fail).
+-- Built in task 2.5 for the Vertical_Scrolling Room, from the checks of test_scroll_split.py (task 2.3); made the shared
+-- check of every Room type and tested on its own in task 2.6 (test_scroll_check.py). Interface in
+-- docs/task-guides/task-02/2.6-ppu-scroll-check.md.
 -- Prepended after lib.lua. It reads the real PPU state of Mesen (v, t, fine X, scanline, dot, mapper registers).
 --
---   local sc = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6 }
---   -- at the end of the NMI of every frame, say what this frame must look like:
+--   local sc = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols" }
+--       camera = "symbols": the check reads the Camera at the end of every NMI (label split_nmi_done) from the ROM symbols
+--           camera_x, camera_y, camera_nt (the Camera of the frame) and spl_d (distance to the wrap point, 0 if none).
+--           active = function() return bool end (optional): frames on which the NMI is not checked (Room not loaded yet).
+--       without camera: the test calls sc.expect itself at the end of the NMI of every frame, with an expectation of
+--           its own (an independent model of the Camera):
 --   sc.expect{ x = camera_x, y = camera_y, nt = camera_nt, second = d }
 --       second = 0: no second split; second = d (1..207): the PPU must be pointed at page A row 4 after d Playfield lines
 --   sc.errors  -- name -> { n = count, first = detail } ; sc.nerr total ; sc.stats counters
---   sc.report(expect_true)  -- turn every error into a failed expectation
+--   sc.report(expect_true)  -- at the end of the run: turn every error into a failed expectation
 --
 -- The ROM provides these labels and variables: split_nmi_done, irq (first instruction of the handler, for both IRQs of a
 -- frame; the variable irq_phase is 0 in the first and 1 in the second), irq_window_start, irq_window_end, irq2_window_start,
@@ -165,6 +170,15 @@ function scroll_check(cfg)
   second_start("irq2_window_start"); second_end("irq2_window_end")
   second_start("irqd1_window_start"); second_end("irqd1_window_end")
 
+  -- attach to the NMI with the Camera read through the symbols (registered after the HUD check above, so a frame's
+  -- HUD check and its expectation come from the same NMI)
+  if cfg.camera == "symbols" then
+    local active = cfg.active or function() return true end
+    on_exec("split_nmi_done", function()
+      if not active() then return end
+      SC.expect{ x = rd8("camera_x"), y = rd8("camera_y"), nt = rd8("camera_nt"), second = rd8("spl_d") }
+    end)
+  end
   function SC.report(expect_true_fn)
     for name, e in pairs(SC.errors) do expect_true_fn(name, false, e.n .. " frames, first: " .. e.first) end
   end

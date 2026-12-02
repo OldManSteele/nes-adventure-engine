@@ -90,9 +90,9 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-02/2.5-vertical-room-second-split.md
     - _Requirements: R45.17, R45.20, R10.18, R10.19_
     - _Design: 4.3_
-  - [ ] 2.6 Write the PPU scroll check (HUD unscrolled, Playfield scrolled on every frame) as a Lua test
+  - [x] 2.6 Write the PPU scroll check (HUD unscrolled, Playfield scrolled on every frame) as a Lua test
     - Verify: The check fails when a test ROM scrolls the HUD or leaves the Playfield unscrolled.
-    - Docs: docs/task-guides/task-02/2.6-.md
+    - Docs: docs/task-guides/task-02/2.6-ppu-scroll-check.md
     - _Requirements: R45.14_
     - _Design: 8 (P36)_
   - [ ] 2.7 Group check: video foundation

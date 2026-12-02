@@ -5,8 +5,11 @@ at most 16 pixels per frame); when the Camera crosses a 16-pixel boundary one Me
 writes it to the nametable ring. The checks read the real PPU memory in Mesen:
   * the nametable and Attribute_Table are decoded back to Metatile indices and compared with the map (round trip, P4);
   * one queue entry at most per frame, and exactly one when the Camera crosses a boundary;
-  * the Camera equals an independent model of the rules, and the Playfield scroll in the split equals the Camera.
+  * the Camera equals an independent model of the rules;
+  * the PPU scroll check (test_harness/lua/scroll_check.lua, task 2.6): the HUD is unscrolled and the Playfield scroll
+    equals the Camera of the model on every frame.
 """
+from pathlib import Path
 import pytest
 pytestmark = pytest.mark.emulator
 from harness import load_symbols, run_rom
@@ -16,6 +19,7 @@ from nesbuild.spike import build_spike
 ROOM = load_room()
 VBLANK_CYCLES = 2273
 FRAME_CYCLES = 29780
+SCROLL_CHECK = (Path(__file__).resolve().parents[1] / "lua" / "scroll_check.lua").read_text()
 
 
 @pytest.fixture(scope="module")
@@ -26,6 +30,7 @@ def built(tmp_path_factory):
 
 CHECK = r"""
 @ROOM@
+@SCROLL@
 local PLAN, SPEED, FAULT, FAULT_AT = "@PLAN@", @SPEED@, "@FAULT@", @FAULT_AT@
 local SEQS, FRAMES, FULL_EVERY, SEED, START = @SEQS@, @FRAMES@, @FULL_EVERY@, @SEED@, @START@
 local ALLOW_LAG = @ALLOW_LAG@
@@ -43,6 +48,7 @@ local function bad(name, detail)
   if not errs[name] then errs[name] = { n = 0, first = detail } end
   errs[name].n = errs[name].n + 1
 end
+local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6 }
 local function clamp(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
 
 -- Independent model of the Player and Camera rules.
@@ -200,7 +206,11 @@ end)
 on_exec("split_nmi_done", function()
   local d = cycles() - nmi_t0
   if S.armed and d > T.nmi then T.nmi = d end
-  if not S.armed or rd8("lag_flag") ~= 0 then return end
+  if not S.armed then return end
+  if rd8("lag_flag") ~= 0 then
+    if S.last_exp then SC.expect(S.last_exp) end        -- a lag frame repeats the Camera of the frame before
+    return
+  end
   S.nmi_n = S.nmi_n + 1
   T.frames = T.frames + 1
   local player, cam = rd16("player_x"), rd16("cam_x")
@@ -248,6 +258,9 @@ on_exec("split_nmi_done", function()
   S.snap = cam
   S.snap_new = S.expect
   S.snap_full = (FULL_EVERY <= 1) or (S.nmi_n % FULL_EVERY == 0) or S.done
+  -- the PPU scroll check of this frame: the Camera of the model, a Playfield from line 32 of nametable 0 or 1
+  S.last_exp = { x = cam & 255, y = 32, nt = (cam >> 8) & 1, second = 0 }
+  SC.expect(S.last_exp)
   mix(player); mix(cam); mix(q); mix(rd8("camera_x"))
   local buf = sym("stream_buf")
   local acc = 0
@@ -257,13 +270,7 @@ end)
 
 on_exec("irq_window_end", function()
   if not S.armed or rd8("lag_flag") ~= 0 or S.nmi_n == 0 then return end
-  local st = emu.getState()
   local cam = S.snap
-  -- the Playfield scroll in the split follows the Camera (task 2.3 contract)
-  local want_v = (((cam >> 8) & 1) << 10) | (4 << 5) | ((cam & 255) >> 3)     -- y = 32: coarse y 4, fine y 0
-  if st["ppu.videoRamAddr"] ~= want_v or st["ppu.xScroll"] ~= (cam & 7) then
-    bad("Playfield scroll equals the Camera", string.format("v %04X x %d camera %d", st["ppu.videoRamAddr"], st["ppu.xScroll"], cam))
-  end
   if S.snap_full then check_picture(cam, "frame " .. S.nmi_n)
   elseif S.snap_new then
     local ok, r, got, want = check_column(S.snap_new)
@@ -280,8 +287,9 @@ local function start_seq()
 end
 
 local function end_run()
+  SC.report(expect_true)
   for name, e in pairs(errs) do expect_true(name, false, e.n .. " frames, first: " .. e.first) end
-  expect_true("no unexplained check failures", nerrs == 0, nerrs .. " failures")
+  expect_true("no unexplained check failures", nerrs + SC.nerr == 0, (nerrs + SC.nerr) .. " failures")
   expect_true("checked at least one frame", T.frames > 0, "no frames checked")
   info("frames_checked", T.frames); info("full_checks", T.full); info("entries", T.entries)
   info("max_entries_per_frame", T.max_dq); info("camera_moves", T.moves)
@@ -299,11 +307,12 @@ on_frame(function(f)
   local rf = f - seq_base
   if rf == 10 then start_seq() end
   if rf > 10 and S.armed then
+    if nerrs + SC.nerr > 0 then S.err_wait = (S.err_wait or 0) + 1 end   -- let the next NMI close the frame's books
     local finished = (PLAN == "sweep" and S.done and S.logic_n >= S.done_at + 3)
-        or (PLAN ~= "sweep" and S.logic_n >= FRAMES) or nerrs > 0
+        or (PLAN ~= "sweep" and S.logic_n >= FRAMES) or nerrs > 0 or (S.err_wait or 0) >= 3
     if finished then
-      if seq < SEQS and nerrs == 0 then
-        seq = seq + 1; seq_base = f; S = new_state(); emu.reset()
+      if seq < SEQS and nerrs + SC.nerr == 0 then
+        seq = seq + 1; seq_base = f; S = new_state(); SC.reset(); emu.reset()
       else
         end_run(); return true
       end
@@ -315,7 +324,7 @@ end)
 
 def body(*, plan="sweep", speed=1, fault="", fault_at=0, seqs=1, frames=3600, full_every=1, seed=1, start=0,
          allow_lag=0):
-    return (CHECK.replace("@ROOM@", lua_tables(ROOM)).replace("@PLAN@", plan).replace("@SPEED@", str(speed))
+    return (CHECK.replace("@ROOM@", lua_tables(ROOM)).replace("@SCROLL@", SCROLL_CHECK).replace("@PLAN@", plan).replace("@SPEED@", str(speed))
             .replace("@FAULT_AT@", str(fault_at)).replace("@FAULT@", fault).replace("@SEQS@", str(seqs))
             .replace("@FRAMES@", str(frames)).replace("@FULL_EVERY@", str(full_every)).replace("@SEED@", str(seed))
             .replace("@START@", str(start)).replace("@ALLOW_LAG@", str(allow_lag)))

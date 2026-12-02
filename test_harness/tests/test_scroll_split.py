@@ -5,7 +5,8 @@ below at the Camera position with the Area CHR bank pair. The IRQ fires on scanl
 the horizontal blank of scanline 31 before it writes scroll and CHR banks (see docs/task-guides/task-02).
 
 Every check runs on the real PPU state of Mesen (VRAM address, temporary address, fine X, mapper registers and
-the rendered pixels), not on the ROM's own variables.
+the rendered pixels), not on the ROM's own variables. The scroll and bank checks are the shared PPU scroll check of task 2.6
+(test_harness/lua/scroll_check.lua), attached with the Camera read from the ROM symbols; the pixel checks stay here.
 """
 import re
 from pathlib import Path
@@ -18,6 +19,7 @@ from harness import load_symbols, run_rom
 from nesbuild.spike import build_spike
 from nesbuild.tools import REPO_ROOT
 
+SCROLL_CHECK = (Path(__file__).resolve().parents[1] / "lua" / "scroll_check.lua").read_text()
 SCREENSHOT = REPO_ROOT / "docs" / "task-guides" / "task-02" / "images" / "2.3-split-line.png"
 
 IRQ_LINE = 30           # the IRQ fires one scanline before the last HUD scanline (31)
@@ -32,10 +34,13 @@ def built(tmp_path_factory):
 
 # One Lua body, configured by placeholders. It records what the PPU really received.
 CHECK = r"""
+@SCROLL@
 local FRAMES, CAMERA, FAULT, SPLIT = @FRAMES@, "@CAMERA@", "@FAULT@", @SPLIT@
 local LATCH_OV, DELAY_OV, PIXELS = @LATCH_OV@, @DELAY_OV@, @PIXELS@
 local HUD_R0, AREA_R0, AREA_R1 = 0, 4, 6      -- R1 holds the Area bank all frame; only R0 is switched
 local START = 20
+local SC = scroll_check{ irq_line = @IRQ_LINE@, last_hud_line = @LAST_HUD_LINE@, hud_r0 = HUD_R0, area_r0 = AREA_R0, area_r1 = AREA_R1,
+                        camera = "symbols", active = function() return frame_number() >= START end }
 local lcg = 7
 local function rnd(n) lcg = (lcg * 1103515245 + 12345) % 2147483648; return (lcg >> 8) % n end
 
@@ -75,72 +80,32 @@ on_exec("split_nmi_done", function()
   local d = cycles() - nmi_at
   if d > nmi_split_max then nmi_split_max = d end
   if cycles() - nmi_start > nmi_total_max then nmi_total_max = cycles() - nmi_start end
-  local st = emu.getState()
   n_nmi = n_nmi + 1
   local x, y, nt = rd8("camera_x"), rd8("camera_y"), rd8("camera_nt")
   exp = { x = x, y = y, nt = nt, fx = x & 7,
           v = ((y & 7) << 12) | ((nt & 3) << 10) | ((y & 0xF8) << 2) | (x >> 3) }
   if FAULT == "spl_x" then wr8("spl_x", (x ~ 1) & 255) end   -- a corrupted Camera copy
-  if st["ppu.tmpVideoRamAddr"] ~= 0 or st["ppu.xScroll"] ~= 0 then
-    bad("HUD scroll is (0,0) after the NMI", string.format("t=%04X x=%d", st["ppu.tmpVideoRamAddr"], st["ppu.xScroll"]))
-  end
-  if st["mapper.registers0"] ~= HUD_R0 or st["mapper.registers1"] ~= AREA_R1 then
-    bad("HUD CHR banks set by the NMI", st["mapper.registers0"] .. "," .. st["mapper.registers1"])
-  end
-  if not st["mapper.irqEnabled"] then bad("IRQ enabled by the NMI", "irqEnabled false") end
 end)
-
 on_exec("irq", function()
   irq_at = cycles()
   if exp == nil then return end
-  local st = emu.getState()
   n_irq = n_irq + 1
-  if st["ppu.scanline"] ~= @IRQ_LINE@ then bad("IRQ fires on the expected scanline", "scanline " .. st["ppu.scanline"]) end
-  if st["ppu.tmpVideoRamAddr"] ~= 0 or st["ppu.xScroll"] ~= 0 then
-    bad("HUD scroll is (0,0) while the HUD is drawn", string.format("t=%04X x=%d", st["ppu.tmpVideoRamAddr"], st["ppu.xScroll"]))
-  end
-  if st["mapper.registers0"] ~= HUD_R0 or st["mapper.registers1"] ~= AREA_R1 then
-    bad("HUD CHR banks while the HUD is drawn", st["mapper.registers0"] .. "," .. st["mapper.registers1"])
-  end
 end)
-
-
 on_exec("irq_window_start", function()
   if exp == nil then return end
   local st = emu.getState()
   n_win = n_win + 1
   local line, dot = st["ppu.scanline"], st["ppu.cycle"]
-  if line ~= @LAST_HUD_LINE@ then bad("window starts on the last HUD scanline", "scanline " .. line) end
   if dot < first_min then first_min = dot end
   if dot > first_max then first_max = dot end
-  -- the first write ($2005, fine X) takes effect on the 4th cycle of its instruction, 9 dots after this point;
-  -- it must come after dot 256, the last pixel of the scanline
-  if dot + 9 < 257 then bad("fine X is written after the last visible pixel (dot 256)", "instruction starts at dot " .. dot) end
   mix(line * 512 + dot)
 end)
-
 on_exec("irq_window_end", function()
   if exp == nil then return end
-  local st = emu.getState()
-  local dot = st["ppu.cycle"]
+  local dot = emu.getState()["ppu.cycle"]
   if dot > last_max then last_max = dot end
-  if st["ppu.scanline"] ~= @LAST_HUD_LINE@ then bad("window ends on the last HUD scanline", "scanline " .. st["ppu.scanline"]) end
-  if dot >= 321 then bad("all writes land before the first tile fetch of the next line (dot 321)", "dot " .. dot) end
-  if st["ppu.videoRamAddr"] ~= exp.v then
-    bad("Playfield scroll address equals the Camera", string.format("v=%04X want %04X", st["ppu.videoRamAddr"], exp.v))
-  end
-  if st["ppu.tmpVideoRamAddr"] ~= exp.v then
-    bad("Playfield temporary address equals the Camera", string.format("t=%04X want %04X", st["ppu.tmpVideoRamAddr"], exp.v))
-  end
-  if st["ppu.xScroll"] ~= exp.fx then
-    bad("Playfield fine X equals the Camera", "x=" .. st["ppu.xScroll"] .. " want " .. exp.fx)
-  end
-  if st["mapper.registers0"] ~= AREA_R0 or st["mapper.registers1"] ~= AREA_R1 then
-    bad("Area CHR banks after the split", st["mapper.registers0"] .. "," .. st["mapper.registers1"])
-  end
   mix(exp.v * 8 + exp.fx)
 end)
-
 on_exec("irq_exit", function()
   local d = cycles() - irq_at
   if d > irq_cycles_max then irq_cycles_max = d end
@@ -186,6 +151,7 @@ on_frame(function(f)
     expect_true("IRQ ran every frame", n_irq >= expected_frames - 2, "n_irq " .. n_irq .. " of " .. expected_frames)
     expect_true("handler window reached every frame", n_win >= expected_frames - 2, "n_win " .. n_win)
     expect_eq("no lag frames", rd8("lag_count"), 0)
+    SC.report(expect_true)
     for name, e in pairs(errs) do expect_true(name, false, e.n .. " frames, first: " .. e.first) end
     expect_true("no unexplained check failures", true)
     info("irq_count", rd8("irq_count"))
@@ -205,7 +171,7 @@ end)
 
 
 def body(*, frames=3600, camera="random", fault="", split=1, latch=-1, delay=-1, pixels=False):
-    return (CHECK.replace("@FRAMES@", str(frames)).replace("@CAMERA@", camera).replace("@FAULT@", fault)
+    return (CHECK.replace("@SCROLL@", SCROLL_CHECK).replace("@FRAMES@", str(frames)).replace("@CAMERA@", camera).replace("@FAULT@", fault)
             .replace("@SPLIT@", str(split)).replace("@LATCH_OV@", str(latch)).replace("@DELAY_OV@", str(delay))
             .replace("@PIXELS@", "true" if pixels else "false").replace("@IRQ_LINE@", str(IRQ_LINE))
             .replace("@LAST_HUD_LINE@", str(LAST_HUD_LINE)))
