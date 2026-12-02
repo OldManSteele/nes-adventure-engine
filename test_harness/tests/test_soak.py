@@ -111,7 +111,7 @@ def _run(built, kind, *, frames=FRAMES, fault="", fault_at=0, lag_at=0):
     script = PRELUDE.replace("@INPUTS@", inputs).replace("@LAG_AT@", str(lag_at)) + mod.body(**kw)
     t0 = time.time()
     # the run needs about 0.5 ms of host time per frame in Mesen; a generous timeout, never the cause of a pass
-    result = run_rom(rom, sym, script, timeout_s=max(600, frames // 8))
+    result = run_rom(rom, sym, script, timeout_s=max(600, frames // 8), allow_lag=lag_at > 0)    # lag_at: the fault test causes lag on purpose
     result.info["host_seconds"] = f"{time.time() - t0:.1f}"
     return result
 

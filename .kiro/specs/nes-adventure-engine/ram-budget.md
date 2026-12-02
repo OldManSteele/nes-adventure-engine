@@ -108,7 +108,7 @@ Task 3.2: the table above is for the default spike build, which still links the 
 1. Put the most-used variables in zero page with `#pragma bss-name("ZEROPAGE")`. Access to zero page is faster and smaller in cc65 output.
 2. Keep large tables (Enemy_Pool, projectile pools) in general RAM as arrays of bytes per field (structure of arrays). cc65 indexes these faster than arrays of structures.
 3. Avoid local variables and function arguments in hot paths. cc65 puts them on the software stack, which costs cycles. Use `static` variables or zero-page globals there.
-4. Keep the software stack at 128 bytes until the harness measures the peak depth (Requirement 49, criterion 9), then size it with at least 16 bytes of margin.
+4. Keep the software stack at 128 bytes until the harness measures the peak depth (Requirement 49, criterion 9), then size it with at least 16 bytes of margin. Since task 4.2 every harness run measures the peak and fails at less than 17 bytes of margin. Measured in the spike: 20 bytes of 128 (Vertical_Scrolling Room run), so 108 bytes of margin.
 5. Max_Active_Enemies has a default of 5 (Requirement 29, criterion 1) and the Reference_Game uses 5. Give Max_Active_Enemies a maximum of 8 and a maximum that the Limit_Report checks. Each additional Enemy costs the per-Enemy entry size, which depends on the largest Archetype_State in the Game_Project.
 6. Treat the audio engine (160 bytes) and the PPU update buffer (128 bytes) as the two largest items that the Game_Project cannot shrink through configuration, and size them first in the spike.
 7. Reserve at least 205 bytes, as above. Spend the reserve only after the Hardware_Test_Checklist passes for the vertical slice.

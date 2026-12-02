@@ -344,7 +344,7 @@ def body(*, plan="sweep", speed=1, fault="", fault_at=0, seqs=1, frames=3600, fu
 
 def run(built, timeout=900, **kw):
     rom, sym = built
-    return run_rom(rom, sym, body(**kw), timeout_s=timeout)
+    return run_rom(rom, sym, body(**kw), timeout_s=timeout, allow_lag=bool(kw.get("allow_lag")))   # allow_lag: the test causes lag on purpose
 
 
 # ---- the Verify line: the whole Room scrolled left and right, nametable compared with the map at every step ----

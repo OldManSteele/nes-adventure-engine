@@ -85,9 +85,9 @@ end
 """
 
 
-def run_ticks(built, body, *, timeout=120):
+def run_ticks(built, body, *, timeout=120, allow_lag=False):
     rom, sym = built
-    return run_rom(rom, sym, TICKS.replace("@APU@", APU_LOG) + body, timeout_s=timeout)
+    return run_rom(rom, sym, TICKS.replace("@APU@", APU_LOG) + body, timeout_s=timeout, allow_lag=allow_lag)
 
 
 def parse_snaps(result):
@@ -284,7 +284,7 @@ end)
 
 
 def run_lag(built, mode):
-    result = run_ticks(built, LAG_RUN.replace("@MODE@", mode))
+    result = run_ticks(built, LAG_RUN.replace("@MODE@", mode), allow_lag=(mode == "lag"))   # the "lag" run causes lag on purpose
     assert result.ok, (result.failed, result.output[-1500:])
     return parse_snaps(result), result
 
@@ -615,7 +615,8 @@ def timing_script(room, effects=False, lag=LAG_STRICT, left_min=NMI_FRAME_LEFT_M
 
 def run_timing(rom_sym, room, effects=False, lag=LAG_STRICT, left_min=NMI_FRAME_LEFT_MIN):
     rom, sym = rom_sym
-    return run_rom(rom, sym, timing_script(room, effects, lag, left_min), timeout_s=180)
+    return run_rom(rom, sym, timing_script(room, effects, lag, left_min), timeout_s=180,
+                   allow_lag=(lag == LAG_IGNORED))   # the padded builds lag on purpose (see PAD_FRAME_LEFT_MIN)
 
 
 @pytest.fixture(scope="module", params=[("horizontal", False), ("vertical", False), ("horizontal", True), ("vertical", True)],

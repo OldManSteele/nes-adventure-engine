@@ -124,3 +124,14 @@ with those five bytes moved in front of the loop labels (an experiment, not kept
 tempo reset cost 827 cycles together, about 200 per instrument load. Real songs change instruments at pattern starts too, so this is the cost to plan
 for, not an artefact of the test song. With IRQs masked for the whole NMI, the worst frame ended 53 cycles before the split IRQ was due; that is why DR9 now lets the
 split IRQ interrupt the sound update.
+
+## Measured in every harness run (task 4.2)
+Every `run_rom` run now measures the main-loop cycles of each frame (from `frame_begin` to the next `frame_end`, interrupts inside it included), the true low-water mark of the hardware stack and the peak of the cc65 software stack, and fails at a lag frame, more than 29,780 cycles in a frame, or less than 17 bytes of margin on either stack (details in `docs/task-guides/task-04/4.2-cycle-and-stack-limits.md`). These figures come from the 1,500-frame random-plan runs of the spike (seed 2):
+
+| Figure | Horizontal Room | Vertical Room | Limit |
+| --- | --- | --- | --- |
+| Main-loop cycles per frame, max (mean) | 3,327 (1,976) | 4,698 (2,198) | 29,780 |
+| Hardware stack peak | 20 bytes | 20 bytes | 64 (fails at 48) |
+| Software stack peak | 14 bytes | 20 bytes | 128 (fails at 112) |
+
+The hardware stack figure is the true low-water mark (a write callback on the stack page), so it includes the NMI and IRQ pushes wherever they land. It agrees with the 20 bytes of the sound-engine section above.

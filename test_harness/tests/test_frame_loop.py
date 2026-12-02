@@ -102,7 +102,7 @@ end)
 
 def test_deliberate_delay_triggers_the_lag_flag(built):
     rom, sym = built
-    result = run_rom(rom, sym, LAG, timeout_s=60)
+    result = run_rom(rom, sym, LAG, timeout_s=60, allow_lag=True)    # the test causes lag on purpose
     assert result.ok, (result.failed, result.output[-800:])
 
 
@@ -154,7 +154,7 @@ end)
 
 def test_ppu_buffer_cap_defers_the_rest(built):
     rom, sym = built
-    result = run_rom(rom, sym, CAP, timeout_s=60)
+    result = run_rom(rom, sym, CAP, timeout_s=60, allow_lag=True)   # the ROM's test routine queues the entries in one frame (43,105 cycles): lag by design
     assert result.ok, (result.failed, result.output[-800:])
     assert int(result.info["max_nmi_cycles_full_flush"]) < VBLANK_CYCLES
 
@@ -188,5 +188,5 @@ end)
 
 def test_many_small_entries_fit_vblank(built):
     rom, sym = built
-    result = run_rom(rom, sym, SMALL, timeout_s=60)
+    result = run_rom(rom, sym, SMALL, timeout_s=60, allow_lag=True)   # the ROM's test routine queues the entries in one frame (43,105 cycles): lag by design
     assert result.ok, (result.failed, result.output[-800:])

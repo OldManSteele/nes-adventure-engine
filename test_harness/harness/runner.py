@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from nesbuild.tools import load_pins, mesen_executable
+from .limits import HW_STACK_SIZE, check_measurements, stack_sizes
 
 LIB = Path(__file__).resolve().parents[1] / "lua" / "lib.lua"
 PREFIX = "HARNESS "
@@ -36,8 +37,13 @@ def _lua_recording(frames: list[int]) -> str:
 
 
 def run_rom(rom: Path, symbols: dict[str, int], body: str, *, recording: list[int] | None = None,
-            timeout_s: int = 60) -> RunResult:
+            timeout_s: int = 60, allow_lag: bool = False, allow_hw_stack: bool = False, allow_soft_stack: bool = False,
+            hw_stack_size: int = HW_STACK_SIZE) -> RunResult:
     """Run `body` (a Lua test using lib.lua) against `rom`. A test fails on any FAIL line or non-zero exit.
+    Every run measures the main-loop cycles per frame and the peak of both stacks (lib.lua; info keys `measure_*`) and fails when a
+    frame lags or exceeds one NMI interval, or a stack comes within 16 bytes of its size (limits.py). A test that causes one of
+    these on purpose switches that check off: `allow_lag` (the lag flag and the frame cycles), `allow_hw_stack`, `allow_soft_stack`.
+    `hw_stack_size` is the bytes reserved for the hardware stack (64, design 3.2); the software stack size is read from the symbols.
 
     With `recording` (one controller byte per frame, see recording.py) lib.lua feeds line k to controller 1 during
     frame k, and finish() fails the run if it ends at another frame than the last line of the recording."""
@@ -67,4 +73,10 @@ def run_rom(rom: Path, symbols: dict[str, int], body: str, *, recording: list[in
         elif kind == "INFO":
             key, _, value = rest.partition("=")
             result.info[key] = value
+    hw_size, soft_size = stack_sizes(symbols, hw_stack_size)
+    if "measure_frames" in result.info:
+        result.info["hw_stack_size"] = str(hw_size)
+        result.info["soft_stack_size"] = str(soft_size) if soft_size is not None else "unknown"
+        result.failed.extend(check_measurements(result.info, hw_stack_size=hw_size, soft_stack_size=soft_size, allow_lag=allow_lag,
+                                                allow_hw_stack=allow_hw_stack, allow_soft_stack=allow_soft_stack))
     return result

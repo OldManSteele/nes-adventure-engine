@@ -128,10 +128,10 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-04/4.1-headless-mesen-runner.md
     - _Requirements: R49.1, R49.3, R49.4_
     - _Design: 9.2_
-  - [ ] 4.2 Measure cycles per frame, peak hardware stack and peak software stack in every run
+  - [x] 4.2 Measure cycles per frame, peak hardware stack and peak software stack in every run
     - Fail a run that exceeds one NMI interval or comes within 16 bytes of a stack limit
     - Verify: A ROM with a deliberate overrun fails with the frame number and cycles; a ROM with a deep call stack fails the 16-byte margin check.
-    - Docs: docs/task-guides/task-04/4.2-.md
+    - Docs: docs/task-guides/task-04/4.2-cycle-and-stack-limits.md
     - _Requirements: R9.25, R49.8, R49.9_
     - _Design: 9.2_
   - [ ] 4.3 Run one recorded session through the spike ROM
@@ -425,6 +425,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
   - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, Health bar, Ammo counter, weapon icon, Boss bar and Ammo flash
     - Keep the HUD update inside the remaining PPU buffer budget
+    - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/task-guides/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget.
     - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change, Boss start) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap.
     - Docs: docs/task-guides/task-13/13.1-.md
     - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16_

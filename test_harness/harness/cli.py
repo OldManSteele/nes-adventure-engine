@@ -9,6 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from .limits import NMI_INTERVAL_CYCLES
 from .recording import RecordingError, parse_recording
 from .runner import run_rom
 from .symbols import load_symbols
@@ -20,6 +21,18 @@ at_frame(#REC, function()
   finish()
 end)
 """
+
+
+def print_measurements(info: dict[str, str]) -> None:
+    """The measurements of task 4.2 (R9.25, R49.8): cycles per frame and both stack peaks, printed for every run that reached finish()."""
+    if "measure_frames" not in info:
+        return
+    soft = (f"software stack peak {info['measure_soft_stack_peak']} of {info['soft_stack_size']} bytes"
+            if "measure_soft_stack_peak" in info else "software stack peak not measured")
+    print(f"measured: {info['measure_frames']} frames, cycles per frame max {info['measure_frame_cycles_max']} "
+          f"(frame {info['measure_frame_cycles_max_frame']}) mean {info['measure_frame_cycles_mean']} of {NMI_INTERVAL_CYCLES}; "
+          f"{info['measure_lag_frames']} lag frames; hardware stack peak {info['measure_hw_stack_peak']} of {info['hw_stack_size']} bytes; "
+          f"{soft}")
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -47,6 +60,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"PASS {name}")
     for failure in result.failed:
         print(f"FAIL {failure}")
+    print_measurements(result.info)
     if result.ok:
         print(f"{len(result.passed)} passed, 0 failed")
         return 0
