@@ -44,6 +44,15 @@ def parse_segments(map_text: str) -> dict[str, Segment]:
     return segments
 
 
+def module_segments(map_text: str, module: str) -> dict[str, int]:
+    """Segment sizes that one object file contributes, from the "Modules list" of the map (for example module "audio.o")."""
+    part = map_text.split("Modules list:", 1)[-1].split("Segment list:", 1)[0]
+    m = re.search(r"^" + re.escape(module) + r":\n((?:[ \t]+\w+\s+Offs=[0-9A-F]+\s+Size=[0-9A-F]+.*\n)+)", part, re.M)
+    if m is None:
+        return {}
+    return {name: int(size, 16) for name, size in re.findall(r"^\s+(\w+)\s+Offs=[0-9A-F]+\s+Size=([0-9A-F]+)", m.group(1), re.M)}
+
+
 def measure(segments: dict[str, Segment]) -> MemoryReport:
     def size(name: str) -> int:
         return segments[name].size if name in segments else 0

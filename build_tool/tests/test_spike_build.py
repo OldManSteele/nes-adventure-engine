@@ -169,3 +169,40 @@ def test_relative_output_directory_works(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert cli.main(["build-spike", "--out", "rel/out"]) == 0
     assert (tmp_path / "rel" / "out" / "spike.nes").is_file()
+
+
+def _engine_with(tmp_path, monkeypatch, file, old, new):
+    import shutil
+    import nesbuild.spike as spike_mod
+    engine_copy = tmp_path / "engine"
+    shutil.copytree(REPO_ROOT / "engine", engine_copy)
+    path = engine_copy / "src" / file
+    text = path.read_text()
+    assert old in text
+    path.write_text(text.replace(old, new, 1))
+    monkeypatch.setattr(spike_mod, "ENGINE", engine_copy)
+
+
+def test_a_linker_warning_fails_the_build(tmp_path, monkeypatch):
+    """ld65 has no warnings-as-errors option; an address size mismatch (zero page symbol imported as absolute) must fail."""
+    from nesbuild.spike import BuildError
+    _engine_with(tmp_path, monkeypatch, "audio.s", ".importzp _nmi_errors", ".import _nmi_errors")
+    with pytest.raises(BuildError, match="ld65 printed a warning") as e:
+        build_spike(tmp_path / "out")
+    assert e.value.stage == "link" and "_nmi_errors" in e.value.reason
+
+
+def test_an_assembler_warning_fails_the_build(tmp_path, monkeypatch):
+    from nesbuild.spike import BuildError
+    _engine_with(tmp_path, monkeypatch, "chr.s", ".segment", ".warning \"deliberate\"\n.segment")
+    with pytest.raises(BuildError, match="ca65 printed a warning"):
+        build_spike(tmp_path / "out")
+
+
+def test_music_bank_holds_the_signature_then_the_music_data(spike):
+    rom = spike.rom.read_bytes()
+    labels = _labels(spike.label_file)
+    assert rom[_file_offset(5, 0xA000)] == 0xA5
+    assert labels["music_data"] == 0xA001 and 0xA000 <= labels["sounds"] < 0xC000
+    assert rom[_file_offset(5, 0xA001)] == 1                  # one song
+    assert 0xE000 <= labels["audio_nmi"] and 0xE000 <= labels["famistudio_update"]     # the engine is in the fixed bank

@@ -7,7 +7,38 @@ release = "2.19"          # the release that we build with (Homebrew "cc65 2.19"
 reported_version = "2.18" # the 2.19 release still reports "V2.18" from --version; cc65, ca65 and ld65 must all report this
 
 [famistudio]
-version = "unpinned"      # pinned in task 3.2 (R46.8)
+# Task 3.1 owns this pin (R46.8): FamiStudio 4.5.4, release https://github.com/BleuBleu/FamiStudio/releases/tag/4.5.4
+# (commit 07b8c22c6c84e568ee405301737056fd53998ca5). Task 3.2 decides the conversion method (DR3) and does not change the pin.
+# The ca65 sound engine is vendored from the source tree at the tag (not from the app zip). The build verifies every
+# vendored file against the sha256 below, so a changed file fails `nesbuild versions` and every build.
+version = "4.5.4"
+tag = "4.5.4"
+license = "MIT"
+vendor_dir = "engine/third_party/famistudio"
+[[famistudio.files]]
+path = "LICENSE"
+url = "https://raw.githubusercontent.com/BleuBleu/FamiStudio/4.5.4/LICENSE"
+sha256 = "5e3b4767eb00d525a783f678d7a8cf3c71a7fc33de218bbcfd84abf76a2b8106"
+[[famistudio.files]]
+path = "famistudio_ca65.s"
+url = "https://raw.githubusercontent.com/BleuBleu/FamiStudio/4.5.4/SoundEngine/famistudio_ca65.s"
+sha256 = "e126a8f32b6c879d6ce29b39bcedf2b23c5e03419aec80357f3497739dbd71fe"
+[[famistudio.files]]
+path = "NoteTables/famistudio_note_table_lsb.bin"
+url = "https://raw.githubusercontent.com/BleuBleu/FamiStudio/4.5.4/SoundEngine/NoteTables/famistudio_note_table_lsb.bin"
+sha256 = "b917b0ebbe96945bbf6237bf2c59c9d1cf35f64e4e8183bece0f45d32486ee41"
+[[famistudio.files]]
+path = "NoteTables/famistudio_note_table_msb.bin"
+url = "https://raw.githubusercontent.com/BleuBleu/FamiStudio/4.5.4/SoundEngine/NoteTables/famistudio_note_table_msb.bin"
+sha256 = "b52e4924c607af3369e3de8da5ea9001dc013e67b515d3b3b09dab17601169fb"
+# The FamiStudio application, for task 3.2 (command line test). Not needed by the build; `nesbuild setup-tools` downloads
+# and verifies it. The sha256 is the digest that GitHub publishes for the release asset.
+[famistudio.app.darwin-arm64]
+download = "https://github.com/BleuBleu/FamiStudio/releases/download/4.5.4/FamiStudio454-MacOS.zip"
+download_sha256 = "b4e61459115592b926a3b21cdef1e978d2c928e68dcdc33943144de2d451bfee"
+[famistudio.app.linux-x64]
+download = "https://github.com/BleuBleu/FamiStudio/releases/download/4.5.4/FamiStudio454-LinuxAMD64.zip"
+download_sha256 = "35da2c4e1b4955db855008fc36c99595c07281bfff3231b6024ab1ec45ab8660"
 
 [mesen]
 version = "2.1.1"         # Mesen 2, headless test runner (R49.1). Install with: nesbuild setup-tools

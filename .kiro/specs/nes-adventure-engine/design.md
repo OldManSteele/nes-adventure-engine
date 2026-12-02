@@ -89,6 +89,7 @@ Decisions that the Milestone 1 spike makes. The spike writes the outcome here.
 | DR6 | RAM reserve (R9.26) | Current estimate 336 bytes. Re-measure. | M1 exit test 3 | Pending |
 | DR7 | Stream entry buffer (R9.18, R10.19) | Dedicated `stream_buf` slot, separate from the generic PPU queue; generic queue limited to 40 of 80 units in a frame with a stream entry. Buffer sized for the larger of a column and a row. Fallback: add an increment-32 entry type to the generic queue. | Task 2.4 measurements | Chosen (task 2.4, emulator). Resize for rows in task 2.5. Confirm on hardware at checkpoint 5. |
 | DR8 | PPU flush budget (R9.7, R45.13) | Plain-loop flush with an 80-unit budget (about 48 to 64 data bytes per frame, about 34 with a Streaming entry); deferral carries the rest. Fallback: unrolled `$2007` flush for more throughput. | Task 2.1 measurements | Chosen (task 2.1, emulator). Revisit if HUD, fade or Message_Screen tasks need more. |
+| DR9 | Sound_Engine update budget (R9.24, R46.8) | Plan 2,800 cycles for famistudio_update (measured worst 2,613, 2,805 with two effects). Watch the NMI-to-split margin (877 cycles with two effects). Fallback: move the sound update out of the NMI into the main loop after the split, or limit song features per Game_Project. | Task 3.1 measurements | Chosen (task 3.1, emulator). Re-measure with a real FamiStudio export in task 3.2. |
 
 ---
 

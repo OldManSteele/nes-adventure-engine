@@ -4,6 +4,7 @@
 #include "oam.h"
 #include "split.h"
 #include "room.h"
+#include "audio.h"
 
 extern unsigned char nmi_frames;
 extern unsigned char nmi_flag;
@@ -73,6 +74,7 @@ static void queue_test_writes(void)
 
 void main(void)
 {
+    audio_init();                   /* start song 0; the NMI runs the Sound_Engine from here on (task 3.1) */
     t_r6_before = bank_r6;
     t_ret0 = bank0_add(41);
     t_r6_in0 = bank0_which_r6;

@@ -1,0 +1,2 @@
+# Vendored third-party files are checked byte for byte against the sha256 in tools.toml: never convert line endings.
+engine/third_party/** -text

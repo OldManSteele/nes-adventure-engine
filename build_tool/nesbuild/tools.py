@@ -11,8 +11,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_FILE = REPO_ROOT / "tools.toml"
-
-UNPINNED = "unpinned"
+FAMISTUDIO_VENDOR = REPO_ROOT / "engine" / "third_party" / "famistudio"   # the vendored sound engine (task 3.1)
 
 
 @dataclass(frozen=True)
@@ -58,12 +57,34 @@ def check_tools(pins: dict | None = None) -> list[ToolStatus]:
         # The 2.19 release reports 2.18, so the check compares the reported string and shows both.
         result.append(ToolStatus(tool, f"{release} (reports {reported})", found, found == reported))
 
-    fami = pins["famistudio"]["version"]
-    # FamiStudio stays unpinned until task 3.2 and does not fail the check before then.
-    result.append(ToolStatus("famistudio", fami, None, fami == UNPINNED))
+    result.append(_famistudio_status(pins))
 
     result.append(_mesen_status(pins))
     return result
+
+
+def verify_famistudio(pins: dict | None = None, root: Path | None = None) -> list[str]:
+    """Compare every vendored FamiStudio file with its pinned sha256. Returns one message per problem (empty when all match)."""
+    pins = pins or load_pins()
+    root = Path(root) if root is not None else FAMISTUDIO_VENDOR
+    problems = []
+    for entry in pins["famistudio"]["files"]:
+        f = root / entry["path"]
+        if not f.is_file():
+            problems.append(f"{entry['path']}: file is missing")
+        elif _sha256(f) != entry["sha256"]:
+            problems.append(f"{entry['path']}: sha256 does not match the pin")
+    return problems
+
+
+def _famistudio_status(pins: dict) -> ToolStatus:
+    """FamiStudio is pinned by the vendored engine files: the status is ok only when every file matches its checksum."""
+    version = pins["famistudio"]["version"]
+    problems = verify_famistudio(pins)
+    if not problems:
+        return ToolStatus("famistudio", version, version, True)
+    missing = all(p.endswith("file is missing") for p in problems)
+    return ToolStatus("famistudio", version, "missing" if missing else "modified", False)
 
 
 def platform_key() -> str:
@@ -132,6 +153,36 @@ def setup_mesen(pins: dict | None = None) -> Path:
     if _sha256(exe) != plat["sha256"]:
         raise RuntimeError("Mesen executable checksum mismatch after unpacking")
     return exe
+
+
+def setup_famistudio_app(pins: dict | None = None, root: Path | None = None) -> Path | None:
+    """Download the pinned FamiStudio application zip, verify its sha256 and unpack it (needed by task 3.2, not by the build).
+
+    Returns the install directory, or None when no application is pinned for this platform.
+    """
+    import shutil
+    import subprocess
+    import urllib.request
+
+    pins = pins or load_pins()
+    root = Path(root) if root is not None else REPO_ROOT
+    plat = pins["famistudio"].get("app", {}).get(platform_key())
+    if plat is None:
+        return None
+    downloads = root / "tools" / "downloads"
+    downloads.mkdir(parents=True, exist_ok=True)
+    archive = downloads / Path(plat["download"]).name
+    if not archive.is_file() or _sha256(archive) != plat["download_sha256"]:
+        with urllib.request.urlopen(plat["download"], timeout=300) as r, archive.open("wb") as f:
+            shutil.copyfileobj(r, f)
+    if _sha256(archive) != plat["download_sha256"]:
+        archive.unlink()
+        raise RuntimeError(f"checksum mismatch for {archive.name}")
+    install_dir = root / "tools" / "famistudio" / platform_key()
+    install_dir.mkdir(parents=True, exist_ok=True)
+    # `unzip` keeps the file permissions that an application bundle needs; zipfile does not.
+    subprocess.run(["unzip", "-q", "-o", str(archive), "-d", str(install_dir)], check=True)
+    return install_dir
 
 
 def _sha256(path: Path) -> str:

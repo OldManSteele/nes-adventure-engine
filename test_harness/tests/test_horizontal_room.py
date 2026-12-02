@@ -136,10 +136,20 @@ local function plan_dx()
 end
 
 local stream_buf = nil
-on_exec("stream_build", function() S.b0 = cycles(); local sp = emu.getState()["cpu.sp"]; if sp < T.sp_min then T.sp_min = sp end end)
-on_exec("stream_build_done", function()
-  if S.b0 then local d = cycles() - S.b0; if d > T.build then T.build = d end end
+-- The builder runs in the main loop, so the IRQ of the split can land inside it (since task 3.1 the NMI is longer, the main loop
+-- starts later and the IRQ lands in the builder on some frames). The cycles of the handler (its own count + 13 for the interrupt
+-- sequence and the rti) are taken out, so that the figure is the builder's own, as in test_vertical_room.py.
+local building, build_irq, irq_t0 = false, 0, 0
+on_exec("stream_build", function()
+  S.b0 = cycles(); building = true; build_irq = 0
+  local sp = emu.getState()["cpu.sp"]; if sp < T.sp_min then T.sp_min = sp end
 end)
+on_exec("stream_build_done", function()
+  building = false
+  if S.b0 then local d = cycles() - S.b0 - build_irq; if d > T.build then T.build = d end end
+end)
+on_exec("irq", function() irq_t0 = cycles() end)
+on_exec("irq_exit", function() if building then build_irq = build_irq + (cycles() - irq_t0) + 13 end end)
 on_exec("stream_flush", function()
   if not S.armed or rd8("stream_pending") ~= 1 then S.f0 = nil; return end
   S.f0 = cycles()

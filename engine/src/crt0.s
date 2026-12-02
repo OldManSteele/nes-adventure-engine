@@ -2,6 +2,7 @@
 .export __STARTUP__ : absolute = 1
 .export _nmi_frames, _nmi_flag, _nmi_errors
 .export nmi, nmi_ppu_done              ; cycle counter hook (see frame.s)
+.export nmi_audio_call, nmi_audio_done, nmi_end   ; the sound update and the end of the NMI (task 3.1, see audio.s)
 .import _main, zerobss, copydata, initlib
 .import __RAM_START__, __RAM_SIZE__
 .import mmc3_set_r6, mmc3_set_r7
@@ -10,6 +11,7 @@
 .importzp _mmc3_select
 .import ppu_flush, ppu_set_registers
 .import split_nmi, irq             ; split.s: Scroll_Split NMI part and the IRQ handler
+.import audio_nmi                  ; audio.s: Sound_Engine update with the music bank mapped
 .import _oam_buf
 .importzp _lag_flag, _lag_count, _frame_ready, _main_waiting, _ppu_ctrl, _ppu_last_bytes
 
@@ -93,8 +95,10 @@ chr_init:
     .byte 0, 2, 4, 5, 6, 7
 
 .segment "LOWCODE"
-; The NMI maps a stand-in "music bank" at $A000, as the real Sound_Engine update will (design 3.1),
-; then restores both the bank and the select value of the interrupted code (rule 2 of the design).
+; NMI order (design 3.3): OAM DMA, PPU buffer flush, PPU registers, Scroll_Split set-up, Sound_Engine update. The sound update is
+; last so that every PPU write ends inside vblank without waiting for it (task 3.1). It runs on lag frames too, so the music tempo does
+; not follow the main loop. The whole NMI runs with IRQs masked: the interrupt sets the I flag and nothing here clears it.
+; audio_nmi maps the music bank at $A000 and restores both the bank and the select value of the interrupted code (rule 2 of the design).
 nmi:
     pha
     txa
@@ -124,22 +128,9 @@ nmi_lag:
     inc _lag_count
 nmi_banks:
     jsr split_nmi           ; HUD scroll, HUD CHR pair and the IRQ, every frame (task 2.3)
-    lda _mmc3_select
-    pha                     ; select value of the interrupted code
-    lda _bank_r7
-    pha                     ; R7 bank of the interrupted code
-    lda #5
-    jsr mmc3_set_r7
-    lda $A000
-    cmp #$A5
-    beq @bank_ok
-    inc _nmi_errors
-@bank_ok:
-    pla
-    jsr mmc3_set_r7         ; restores R7
-    pla
-    sta _mmc3_select        ; restores the select value, then the register
-    sta $8000
+nmi_audio_call:
+    jsr audio_nmi           ; Sound_Engine update, music bank mapped and restored (task 3.1)
+nmi_audio_done:
     inc _nmi_frames
     lda #1
     sta _nmi_flag
@@ -153,6 +144,7 @@ nmi_banks:
     pla
     tax
     pla
+nmi_end:
     rti
 
 .segment "VECTORS"

@@ -54,19 +54,53 @@ Task 2.2 turned the estimate into limits that the build checks. `build_tool/test
 | oam_size | 256 | OAM_Shadow_Buffer at $0200. The OAM segment must be exactly this size. |
 | reserve_min | 205 | R9.26: 10 percent of 2048. Computed as (254 - zero page used) + (1152 - RAM used), where 254 and 1152 are the sizes of the ZP and RAM regions in `engine/cfg/mmc3_spike.cfg`. |
 
-## Measured (spike ROM, task 2.5)
+## Measured (spike ROM, task 3.1)
 
 These are the figures from the link map of the spike ROM. The same test fails when they differ from the build, so any change to the Engine RAM updates this table in the same commit. The spike has little of the final Engine in it, so these figures are small; the allocation table above is the plan they must stay under.
 
 | Item | Bytes |
 |---|---|
-| zeropage_used | 98 |
-| ram_used | 295 |
+| zeropage_used | 106 |
+| ram_used | 469 |
 | oam_size | 256 |
-| reserve | 1013 |
+| reserve | 831 |
 
-Breakdown of `ram_used` (DATA 37, BSS 258): PPU update buffer 128, Streaming entry buffer 74, cc65 library data 37, probe pool 12, Player and Camera position 4 (horizontal Room), Vertical_Scrolling Room state 7 (Player row, Camera row, ring position, ring origin), Room-ready flag 1, and the spike test variables (about 32). Task 2.3 added 13 zero-page bytes for the Scroll_Split (Camera x, y and nametable, enable, latch, wait count, Area banks R0 and R1, four values latched for the IRQ, IRQ counter) and 1 byte of test control. Task 2.4 added 17 zero-page bytes for Streaming (six state and Camera staging bytes, map pointer, Room width, six builder temporaries, one writer temporary) and 70 bytes of RAM. Task 2.5 added 17 zero-page bytes: 9 for the second split (vertical-Room flag, latch for the second IRQ, enable, distance-1 flag, distance, IRQ phase, second-split counter, two wait counts) and 8 for row Streaming (staged Camera Y, entry kind, two row pointers, two flags; the row builder borrows three temporaries of the column builder). It added 21 bytes of RAM: 13 more for the Streaming entry buffer, which DR7 sizes to the larger of a column (61 bytes) and a row (74 bytes: 2 address, 64 Tiles, 8 attribute bytes, because a Vertical_Scrolling Room is 16 Metatiles wide, R10.11), 7 for the vertical Room state and 1 test control. The vertical Room has no copy of the nametable and no per-row RAM table: the partner-slot table (28 bytes) and the map are in ROM.
+Breakdown of `ram_used` (DATA 37, BSS 432): Sound_Engine 174 (task 3.1, see the next section), PPU update buffer 128, Streaming entry buffer 74, cc65 library data 37, probe pool 12, Player and Camera position 4 (horizontal Room), Vertical_Scrolling Room state 7 (Player row, Camera row, ring position, ring origin), Room-ready flag 1, and the spike test variables (about 32). Task 2.3 added 13 zero-page bytes for the Scroll_Split (Camera x, y and nametable, enable, latch, wait count, Area banks R0 and R1, four values latched for the IRQ, IRQ counter) and 1 byte of test control. Task 2.4 added 17 zero-page bytes for Streaming (six state and Camera staging bytes, map pointer, Room width, six builder temporaries, one writer temporary) and 70 bytes of RAM. Task 2.5 added 17 zero-page bytes: 9 for the second split (vertical-Room flag, latch for the second IRQ, enable, distance-1 flag, distance, IRQ phase, second-split counter, two wait counts) and 8 for row Streaming (staged Camera Y, entry kind, two row pointers, two flags; the row builder borrows three temporaries of the column builder). Task 3.1 added the Sound_Engine: 8 zero-page bytes (the engine's four temporaries and two pointers) and 174 bytes of RAM. It added 21 bytes of RAM in task 2.5: 13 more for the Streaming entry buffer, which DR7 sizes to the larger of a column (61 bytes) and a row (74 bytes: 2 address, 64 Tiles, 8 attribute bytes, because a Vertical_Scrolling Room is 16 Metatiles wide, R10.11), 7 for the vertical Room state and 1 test control. The vertical Room has no copy of the nametable and no per-row RAM table: the partner-slot table (28 bytes) and the map are in ROM.
 
+## Sound_Engine (spike ROM, task 3.1)
+The FamiStudio 4.5.4 sound engine and its glue (`engine/src/audio.s`), in the configuration of `audio.s`: NTSC only, no expansion audio, no DPCM, sound effects on with 2 effect streams, no optional track features. `build_tool/tests/test_memory_layout.py` compares these rows with the link map, so a change of the configuration updates this table in the same change. R46.11.
+| Item | Bytes |
+|---|---|
+| sound_engine_zeropage | 8 |
+| sound_engine_ram | 174 |
+| sound_engine_rom | 1972 |
+| sound_engine_glue_rom | 121 |
+| music_bank_used | 225 |
+| fixed_bank_e_used | 6949 |
+| fixed_bank_c_used | 4118 |
+`sound_engine_ram` is 168 bytes of engine state plus 6 bytes of glue (the request mailbox, the enable flag and the tick counter). The plan above reserved 160 for the engine, so the measured figure is 14 bytes higher; the second effect stream costs 15 of them (one stream: 159 bytes). `sound_engine_rom` is the engine and the glue (1851 + 121 bytes) in the fixed bank at `$E000`; it includes the 194 bytes of NTSC note tables. `music_bank_used` is the signature byte, the test track and the test effect in bank 5. `fixed_bank_e_used` is the startup code, the low code (NMI, IRQ, bank switching, Streaming, Scroll_Split) and the Sound_Engine: 6949 of 8186 bytes (1237 free). `fixed_bank_c_used` is `ONCE`, `CODE`, `RODATA` and the load image of `DATA`: 4118 of 8192 bytes. Zero page is 106 of the 136 bytes in `zeropage_max`: 30 bytes remain for everything that is still to be written, and the engine took 8 of the 38 that were free before task 3.1.
+
+Configuration options (task 3.1 measured each one on its own, relative to the chosen configuration of 1972 bytes of ROM, 174 of RAM and 8 of zero page):
+| Option | ROM | RAM | Zero page | Chosen |
+|---|---|---|---|---|
+| Sound effects off (the glue removed too) | -382 | -43 | 0 | no: the Engine plays effects (R46.4) |
+| 1 effect stream instead of 2 | -5 | -15 | 0 | no: the low-health loop and an event effect need two (R46.6, R46.9) |
+| 3 effect streams | +5 | +15 | 0 | no |
+| DPCM support | +105 | 0 | 0 | no: the spike music has no DPCM channel (R46.12 reports a DPCM export as an error) |
+| NTSC and PAL | not built | | | no: only the NTSC note tables are vendored |
+| Volume track | +307 | +5 | 0 | off until a track uses it |
+| Pitch track | +31 | +3 | 0 | off until a track uses it |
+| Slide notes | +172 | +9 | 0 | off until a track uses it |
+| Vibrato | +64 | +5 | 0 | off until a track uses it |
+| Arpeggio | +95 | +5 | 0 | off until a track uses it |
+| Release notes | +42 | 0 | 0 | off until a track uses it |
+| Smooth vibrato | +98 | 0 | 0 | off |
+| Equalizer | +23 | +5 | 0 | off |
+| Duty cycle effect | +61 | +3 | 0 | off |
+| FamiTracker tempo instead of FamiStudio tempo | -79 | -2 | 0 | no: FamiStudio tempo is the default of the FamiStudio export |
+| Extended instrument range | +16 | 0 | 0 | off |
+| Release, volume track, slides, vibrato, arpeggio and pitch track together | +708 | +22 | 0 | the likely upper end for ordinary music: 2680 bytes of ROM, 196 of RAM |
+Expansion audio chips (VRC6, VRC7, FDS, MMC5, N163, S5B) need hardware that an MMC3 cartridge does not have, so none is enabled. The engine with every optional feature except the delta counter (no expansion, no PAL) does not fit the space left in the `$E000` bank by 39 bytes; the code would then move to the `$C000` bank, which has 4074 bytes free.
 ## Allocation policy
 
 1. Put the most-used variables in zero page with `#pragma bss-name("ZEROPAGE")`. Access to zero page is faster and smaller in cc65 output.
@@ -80,5 +114,5 @@ Breakdown of `ram_used` (DATA 37, BSS 258): PPU update buffer 128, Streaming ent
 ## Where the estimate is uncertain
 
 1. The cc65 software stack depth depends on call depth in Game_Hook and Archetype code.
-2. The FamiStudio engine size depends on the enabled features (sound-effect streams, volume tracks, DPCM). Check its configuration in the spike.
+2. The FamiStudio engine size depends on the enabled features (sound-effect streams, volume tracks, DPCM). Task 3.1 measured it: 1972 bytes of ROM and 174 of RAM in the spike configuration, up to about 2700 and 196 with the features that ordinary music uses (see the Sound_Engine section).
 3. The Boss_Slot grows to 32 bytes of Boss_State for a Custom_Boss_Archetype that uses the whole allowance. Segmented Bosses with many Boss_Parts may need all of it.

@@ -60,12 +60,12 @@ def test_stress_test_detects_a_missing_select_restore(built, tmp_path, monkeypat
     """Negative control: without the select restore in the NMI the same test must report errors."""
     engine_copy = tmp_path / "engine"
     shutil.copytree(REPO_ROOT / "engine", engine_copy)
-    crt0 = engine_copy / "src" / "crt0.s"
-    text = crt0.read_text()
-    broken = text.replace("    pla\n    sta _mmc3_select        ; restores the select value, then the register\n    sta $8000\n",
-                          "    pla\n")
+    # the restore of the select value is in the Sound_Engine part of the NMI since task 3.1 (audio.s)
+    audio = engine_copy / "src" / "audio.s"
+    text = audio.read_text()
+    broken = text.replace("    pla\n    sta _mmc3_select        ; restore the select value\n    sta $8000\n", "    pla\n")
     assert broken != text
-    crt0.write_text(broken)
+    audio.write_text(broken)
     monkeypatch.setattr(spike_mod, "ENGINE", engine_copy)
     out = build_spike(tmp_path / "broken")
     result = run_rom(out.rom, load_symbols(out.label_file), """

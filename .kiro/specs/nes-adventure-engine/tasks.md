@@ -102,11 +102,12 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
 
 - [ ] 3. Audio spike
   - Docs: docs/task-guides/task-03/README.md (overview, updated when the last sub-task completes)
-  - [ ] 3.1 Link the FamiStudio engine into the fixed bank and play one track and one sound effect from the NMI
+  - [x] 3.1 Link the FamiStudio engine into the fixed bank and play one track and one sound effect from the NMI
+    - Note: 3.1 pins FamiStudio 4.5.4 (the ca65 engine is vendored from the source tree at that tag; checksums in `tools.toml`); 3.2 decides only the conversion method (DR3).
     - Map the music bank at `$A000` in the NMI and restore the previous bank
     - Record the Sound_Engine RAM and ROM size
     - Verify: Harness plays 10 seconds and asserts the APU registers change each frame; a sound effect mutes only its own channel and the music resumes without restarting; bank state is correct after every NMI.
-    - Docs: docs/task-guides/task-03/3.1-.md
+    - Docs: docs/task-guides/task-03/3.1-famistudio-sound-engine.md
     - _Requirements: R5.6, R46.4, R46.8, R46.10_
     - _Design: 5.12_
   - [ ] 3.2 Decide the audio conversion method

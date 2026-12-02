@@ -16,8 +16,10 @@ from .tools import REPO_ROOT, check_tools, format_report
 
 ENGINE = REPO_ROOT / "engine"
 C_SOURCES = ["banksig", "main", "bank0", "bank2", "bank3_data", "ppu_queue", "oam", "ram", "room_spike", "room_vspike", "room", "vroom"]   # banksig first: signatures start each window
-ASM_SOURCES = ["header", "crt0", "mmc3", "frame", "stream", "split", "chr"]          # link order matters: header first, crt0 before the rest
-LINK_ORDER_ASM = ["header", "crt0", "mmc3", "frame", "stream", "split", "chr"]
+ASM_SOURCES = ["header", "crt0", "mmc3", "frame", "stream", "split", "chr", "audio", "audio_data"]   # link order matters: header first, crt0 before the rest
+LINK_ORDER_ASM = ["header", "crt0", "mmc3", "frame", "stream", "split", "chr", "audio"]
+LINK_LAST = ["audio_data"]       # after banksig, so that the signature byte stays first in each switchable window (music bank 5)
+FAMISTUDIO_DIR = "third_party/famistudio"
 
 
 class BuildError(Exception):
@@ -49,9 +51,12 @@ def cc65_home() -> Path:
 
 def _run(stage: str, cmd: list[str], cwd: Path) -> None:
     result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    detail = (result.stdout + result.stderr).strip()
     if result.returncode != 0:
-        detail = (result.stdout + result.stderr).strip()
         raise BuildError(stage, f"{' '.join(cmd[:1])} failed:\n{detail}")
+    # cc65 gets -W error. ca65 and ld65 have no such option, so any warning they print is an error here (Definition of done, item 7).
+    if cmd[0] in ("ca65", "ld65") and "Warning" in detail:
+        raise BuildError(stage, f"{cmd[0]} printed a warning (warnings are errors):\n{detail}")
 
 
 def build_spike(out_dir: Path) -> SpikeOutput:
@@ -71,11 +76,14 @@ def build_spike(out_dir: Path) -> SpikeOutput:
         _run(f"compile {name}.c",
              ["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(ENGINE / "include"), "-o", str(asm), str(src)], out_dir)
         _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-o", str(obj_dir / f"{name}.o"), str(asm)], out_dir)
+    famistudio = str(ENGINE / FAMISTUDIO_DIR)       # the vendored sound engine: .include and .incbin search here
     for name in ASM_SOURCES:
         src = ENGINE / "src" / f"{name}.s"
-        _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-o", str(obj_dir / f"{name}.o"), str(src)], out_dir)
+        _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-I", famistudio, "--bin-include-dir", famistudio,
+                                    "-o", str(obj_dir / f"{name}.o"), str(src)], out_dir)
 
-    objects = [str(obj_dir / f"{n}.o") for n in LINK_ORDER_ASM] + [str(obj_dir / f"{n}.o") for n in C_SOURCES]
+    objects = ([str(obj_dir / f"{n}.o") for n in LINK_ORDER_ASM] + [str(obj_dir / f"{n}.o") for n in C_SOURCES]
+               + [str(obj_dir / f"{n}.o") for n in LINK_LAST])
     rom = out_dir / "spike.nes"
     map_file = out_dir / "spike.map"
     labels = out_dir / "spike.lbl"

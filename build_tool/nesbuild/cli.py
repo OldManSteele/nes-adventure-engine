@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 
 from pathlib import Path
 
 from . import __version__
 from .spike import BuildError, build_spike, check_determinism
-from .tools import check_tools, format_report, setup_mesen
+from .tools import check_tools, format_report, setup_famistudio_app, setup_mesen
 
 
 def cmd_versions(_args: argparse.Namespace) -> int:
@@ -44,10 +45,15 @@ def cmd_check_determinism(args: argparse.Namespace) -> int:
 def cmd_setup_tools(_args: argparse.Namespace) -> int:
     try:
         exe = setup_mesen()
-    except (RuntimeError, OSError) as e:
+        print(f"Mesen ready: {exe}")
+        app = setup_famistudio_app()
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as e:
         print(f"setup failed: {e}", file=sys.stderr)
         return 1
-    print(f"Mesen ready: {exe}")
+    if app is None:
+        print("FamiStudio application: none pinned for this platform (only task 3.2 needs it)")
+    else:
+        print(f"FamiStudio application ready: {app}")
     return 0
 
 
@@ -59,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
     bs.add_argument("--out", default="build/spike", help="output directory")
     bs.set_defaults(func=cmd_build_spike)
-    sub.add_parser("setup-tools", help="download and verify the pinned Mesen build").set_defaults(func=cmd_setup_tools)
+    sub.add_parser("setup-tools", help="download and verify the pinned Mesen build and FamiStudio application").set_defaults(func=cmd_setup_tools)
     cd = sub.add_parser("check-determinism", help="build twice and compare ROM hashes")
     cd.add_argument("--out", default="build/determinism", help="work directory")
     cd.set_defaults(func=cmd_check_determinism)

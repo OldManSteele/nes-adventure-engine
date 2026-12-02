@@ -77,7 +77,7 @@ NTSC gives about 29,780 CPU cycles per frame.
 | Item | Cycles |
 |---|---|
 | NMI: DMA, PPU flush, register setup | 1,900 |
-| Sound_Engine update | 2,000 |
+| Sound_Engine update | 2,800 |
 | IRQ handler(s) | 200 |
 | Input | 200 |
 | Player physics, state and collision | 3,500 |
@@ -89,11 +89,13 @@ NTSC gives about 29,780 CPU cycles per frame.
 | Streaming build | 1,500 |
 | HUD build | 800 |
 | Game_Hooks (per-frame) | 1,000 |
-| **Subtotal** | **24,400** |
+| **Subtotal** | **25,200** |
 | 10 percent reserve (R9.24) | 2,978 |
-| Unassigned | 2,400 |
+| Unassigned | 1,600 |
 
 The documented budget lives in `engine/docs/cpu-budget.md`. The harness reads the cycle counter per frame and compares against it.
+
+The sound update runs in the NMI with IRQs masked, so it also counts against the time before the split IRQ, which is due about 5,870 cycles after the NMI starts. The measured margin is 877 cycles with two effects (task 3.1). This margin is the figure to watch as songs use more FamiStudio features and later tasks add NMI work. The harness test `test_nmi_with_sound_ends_before_the_split_irq_with_irqs_masked_and_the_split_unchanged` fails if the margin is gone. See DR9 in design.md section 12.
 
 ### 3.5 Game modes
 

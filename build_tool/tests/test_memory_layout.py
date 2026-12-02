@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from nesbuild.memmap import (BudgetError, check_limits, load_limits, measure, parse_segments)
+from nesbuild.memmap import (BudgetError, check_limits, load_limits, measure, module_segments, parse_segments)
 from nesbuild.spike import build_spike
 from nesbuild.tools import REPO_ROOT
 
@@ -64,6 +64,36 @@ def test_measured_figures_in_the_budget_file_match_the_build(spike):
     recorded = load_limits(BUDGET_FILE, section="Measured")
     assert recorded == {"zeropage_used": report.zeropage_used, "ram_used": report.ram_used,
                         "oam_size": report.oam_size, "reserve": report.reserve}
+
+
+def test_sound_engine_figures_in_the_budget_file_match_the_build(spike):
+    """Task 3.1 (R46.11): the Sound_Engine RAM, zero page and ROM size, and the fixed-bank use, are recorded in ram-budget.md."""
+    map_text = spike.map_file.read_text()
+    audio = module_segments(map_text, "audio.o")
+    segs = parse_segments(map_text)
+    recorded = load_limits(BUDGET_FILE, section="Sound_Engine")
+    labels = _labels(spike.label_file)
+    assert recorded == {
+        "sound_engine_zeropage": audio["ZEROPAGE"],
+        "sound_engine_ram": audio["BSS"],
+        "sound_engine_rom": audio["AUDIO"],
+        "sound_engine_glue_rom": labels["audio_code_end"] - labels["audio_init"],
+        "music_bank_used": segs["BANK5"].size,
+        "fixed_bank_e_used": segs["STARTUP"].size + segs["LOWCODE"].size + segs["AUDIO"].size,
+        "fixed_bank_c_used": segs["ONCE"].size + segs["CODE"].size + segs["RODATA"].size + segs["DATA"].size,
+    }
+
+
+def test_zero_page_headroom_after_the_sound_engine(spike):
+    report = measure(parse_segments(spike.map_file.read_text()))
+    limits = load_limits(BUDGET_FILE)
+    assert limits["zeropage_max"] - report.zeropage_used >= 20, "less than 20 zero-page bytes left for the rest of the Engine"
+
+
+def test_module_segments_reads_one_object(spike):
+    sizes = module_segments(spike.map_file.read_text(), "audio.o")
+    assert set(sizes) == {"AUDIO", "BSS", "ZEROPAGE"} and sizes["ZEROPAGE"] == 8
+    assert module_segments(spike.map_file.read_text(), "nothing.o") == {}
 
 
 # ---- negative cases for the checker, with exact messages ----
