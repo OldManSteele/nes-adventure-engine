@@ -13,6 +13,15 @@ extern unsigned char nmi_errors;
 #pragma zpsym("nmi_flag")
 #pragma zpsym("nmi_errors")
 
+#ifdef DEMO
+/* Demo build (task 4.5): no harness controls, no bank stress loop. The demo starts the Rooms itself (engine/src/demo.c). */
+#include "demo.h"
+void main(void)
+{
+    audio_init();                   /* start song 0; the NMI runs the Sound_Engine from here on (task 3.1) */
+    demo_run();
+}
+#else
 #define WIN8000 (*(volatile unsigned char *)0x8000)
 #define WINA000 (*(volatile unsigned char *)0xA000)
 
@@ -48,30 +57,8 @@ unsigned char t_pad;                    /* the latest controller 1 byte, see pad
 unsigned char t_pad_reads;              /* controller reads so far (wraps) */
 unsigned int  t_logic_frames;           /* frames of logic run in the frame loop */
 
-/* Spike controller mapping (task 4.3; only the spike has it, the real Player gets its speed from physics in task 5).
- * With t_pad_mode set, each frame's controller byte sets the scripted Player's step t_player_dx:
- *   Horizontal Room (t_room_mode 1): Right = +step, Left = -step.   Vertical Room (t_room_mode 2): Down = +step, Up = -step.
- *   B held = run (PAD_RUN pixels a frame, the Camera speed limit), otherwise walk (PAD_WALK).
- *   Both directions of one axis, the other axis and A, Select, Start do nothing.
- * t_pad_mode 0 (the default of every other test) does not touch t_player_dx: the harness sets it. */
-#define PAD_B       0x40
-#define PAD_WALK    2
-#define PAD_RUN     16
-static signed char pad_step(unsigned char pad, unsigned char vertical)
-{
-    /* Right = bit 0, Left = bit 1; Down = bit 2, Up = bit 3: a Vertical Room reads the pair two bits up, so 1 = forward, 2 = back */
-    signed char step = (pad & PAD_B) ? PAD_RUN : PAD_WALK;
-    if (vertical) {
-        pad >>= 2;
-    }
-    pad &= 3;
-    if (pad == 2) {
-        step = -step;
-    } else if (pad != 1) {
-        step = 0;
-    }
-    return step;
-}
+#include "padmap.h"
+/* test-hook: deep-stack-decls (test_limits.py inserts declarations here; keep this line exactly once, in the harness build) */
 static void spin(unsigned int n)
 {
     volatile unsigned int i;
@@ -152,6 +139,7 @@ void main(void)
             ++t_pad_reads;
             t_player_dx = pad_step(t_pad, t_room_mode == 2);
         }
+        /* test-hook: deep-stack-code (test_limits.py inserts calls here) */
         if (t_delay) {
             spin(t_delay);
         }
@@ -170,3 +158,4 @@ void main(void)
         ++t_logic_frames;
     }
 }
+#endif /* DEMO */

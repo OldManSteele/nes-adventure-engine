@@ -71,11 +71,17 @@ static void fill_nametables(void)
 
 void room_setup(unsigned int start_x)
 {
-    unsigned char i;
+#ifndef DEMO
+    unsigned char i;                    /* only the palette loop uses it */
+#endif
     unsigned int col;
     unsigned int last;
 
+#ifndef DEMO
     PPU_CTRL = 0;                       /* NMI off: nothing else may touch the PPU address while loading */
+#endif
+    /* Demo build (task 4.5): the NMI stays on so that the sound update runs on every frame of the load. The caller (demo.c) has turned the
+     * split off, so the NMI does not touch the PPU while the load writes it: the lag path of the NMI only runs the sound update. */
     PPU_MASK = 0;
     MMC3_MIRROR = 0;                    /* vertical mirroring: NT0 left, NT1 right (R10.18) */
     mmc3_set_r7(ROOM_BANK);             /* the data window holds the current Room (design 3.1, rule 1) */
@@ -89,11 +95,15 @@ void room_setup(unsigned int start_x)
     stream_w = room_width;
 
     (void)PPU_STATUS;
+#ifndef DEMO
     PPU_ADDR = 0x3F;
     PPU_ADDR = 0x00;
     for (i = 0; i < 16; ++i) {
         PPU_DATA = room_palette[i];
     }
+#endif
+    /* Demo build (task 4.5): no palette write here. With rendering off the PPU shows the palette entry that its address points at while
+     * the palette is written, which would flash coloured lines on the blank screen; demo.c has the NMI write the palette in vblank. */
     fill_nametables();
 
     player_x = (start_x > player_max()) ? player_max() : start_x;

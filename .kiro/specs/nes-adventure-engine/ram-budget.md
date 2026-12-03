@@ -103,6 +103,17 @@ Configuration options (task 3.1 measured each one on its own, relative to the ch
 | Extended instrument range | +16 | 0 | 0 | off |
 | Release, volume track, slides, vibrato, arpeggio and pitch track together | +708 | +22 | 0 | the likely upper end for ordinary music: 2680 bytes of ROM, 196 of RAM |
 Task 3.2: the table above is for the default spike build, which still links the hand-written data. A spike build from the converted sample export (`build_spike(..., audio_export=...)`, see the 3.2 guide) has the same engine, RAM and zero page; its music data is 186 bytes and its effect 19 bytes (FamiStudio's own size report), and the ROM is the same 73,744 bytes with a different hash. Expansion audio chips (VRC6, VRC7, FDS, MMC5, N163, S5B) need hardware that an MMC3 cartridge does not have, so none is enabled. The engine with every optional feature except the delta counter (no expansion, no PAL) does not fit the space left in the `$E000` bank by 67 bytes (39 before the controller read of task 4.1); the code would then move to the `$C000` bank, which has 4060 bytes free.
+## Demo build (task 4.5)
+The demo ROM (`build_spike(out, demo=True)`, `nesbuild build-demo`) is built from the same sources with `-D DEMO`: the harness controls and the bank stress loop of `main.c` are left out and `demo.c`, the HUD font and the demo's start-up code are in. It is the file that goes to the flash cartridge, not a second Engine, so these figures are recorded apart from the spike figures above and do not change them (the harness build is byte-identical to the build before task 4.5, SHA-256 `4ac91776...`, 73,744 bytes). `build_tool/tests` (`test_demo.py::test_demo_figures_in_the_budget_file_match_the_demo_build`) compares this table with the demo link map.
+| Item | Bytes |
+|---|---|
+| demo_zeropage_used | 107 |
+| demo_ram_used | 492 |
+| demo_reserve | 807 |
+| demo_fixed_bank_e_used | 6952 |
+| demo_fixed_bank_c_used | 5421 |
+| demo_music_bank_used | 225 |
+Against the harness build: RAM is 20 bytes more (492 against 472: the demo's state variables, the 32-byte text row buffer and the 5 frame digits, less the harness test variables), zero page is the same (107 of 136), the fixed `$E000` bank is 26 bytes smaller (6952: the demo build leaves out the palette write of the split set-up in `split.s`, which `demo.c` has the NMI do in vblank) and the `$C000` bank is 1,141 bytes larger (5421 of 8192: `demo.c`, its text, the shared controller mapping and the player marker, which is 228 bytes). Every limit of the table `Link-map limits` holds for the demo build (zero page 107 of 136, RAM 492 of 936, reserve 807 of 205 needed). The HUD font (42 Tiles, 672 bytes) and the marker Tile (16 bytes) are in the CHR bank, which is 8192 bytes in both builds. The marker uses Sprite 0 of the existing `oam_buf` and adds no RAM or zero page.
 ## Allocation policy
 
 1. Put the most-used variables in zero page with `#pragma bss-name("ZEROPAGE")`. Access to zero page is faster and smaller in cc65 output.

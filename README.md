@@ -21,4 +21,5 @@ python3 -m venv .venv
 .venv/bin/nesbuild versions     # prints pinned and installed tool versions
 .venv/bin/pytest build_tool test_harness/tests   # host tests and emulator tests
 sh scripts/ci.sh                # everything CI runs
+.venv/bin/nesbuild build-demo   # the demo ROM for the hardware test: build/demo/demo.nes (task 4.5, test_harness/hardware/checklist.md)
 ```

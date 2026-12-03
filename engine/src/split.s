@@ -46,7 +46,7 @@
 ; RAM copy _mmc3_select, which the main code updates before it writes the register.
 
 .export split_nmi, split_nmi_done, irq, irq_window_start, irq_v_written, irq_window_end, irq_exit
-.export split_const_latch, split_const_delay, _split_setup, _split_start
+.export split_const_latch, split_const_delay, _split_setup, _split_start, _split_palette
 .exportzp _camera_x, _camera_y, _camera_nt, _split_enable, _split_latch, _split_delay
 .export irq_second, irq2_window_start, irq2_window_end, irqd1_window_start, irqd1_window_end
 .export split_const_delay2, split_const_delay_d1
@@ -292,9 +292,12 @@ irq2_window_end:
 _split_setup:
     lda #0
     sta _split_vertical     ; the spike picture and the horizontal Room have no second split
+.ifndef DEMO
     sta PPUCTRL             ; NMI off
+.endif                      ; demo build (task 4.5): the NMI stays on, see room.c
     sta PPUMASK
     bit PPUSTATUS
+.ifndef DEMO                ; demo build (task 4.5): the palette is written by the NMI in vblank (demo.c), see room.c
     lda #$3F
     sta PPUADDR
     lda #$00
@@ -306,6 +309,7 @@ _split_setup:
     inx
     cpx #16
     bne @pal
+.endif
     lda #$20
     jsr fill_nametable      ; NT0
     lda #$24
@@ -378,6 +382,7 @@ fill_nametable:
     rts
 
 palette:
+_split_palette:           ; the same 16 bytes for the demo's palette write (demo.c)
     .byte $0F, $16, $2A, $30
     .byte $0F, $16, $2A, $30
     .byte $0F, $16, $2A, $30

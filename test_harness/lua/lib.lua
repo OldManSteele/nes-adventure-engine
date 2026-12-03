@@ -119,8 +119,9 @@ local function current_frame() return frame + 1 end
 -- (wait_frame is called), interrupts that land inside it included. The frame is lagging when the NMI found the main loop still
 -- busy: the NMI sets lag_flag, and only the next NMI that finds the main loop waiting clears it, so the flag is still set at
 -- `frame_end` exactly when the logic of this frame ran across an NMI. Frames are numbered by the frame in which the logic began.
+local began_at = nil
+local began_frame = 0
 if SYM["frame_begin"] and SYM["frame_end"] then
-  local began_at, began_frame = nil, 0
   emu.addMemoryCallback(function() began_at, began_frame = cycles(), current_frame() end, emu.callbackType.exec, SYM["frame_begin"])
   emu.addMemoryCallback(function()
     if not began_at then return end            -- the first call, from the start of the frame loop: no frame has begun
@@ -203,6 +204,18 @@ if SYM["_main"] then
       if SP and soft_top then pend = { v = emu.read(SP, CPU) + emu.read(SP + 1, CPU) * 256, hi = false, step = false, last = true } end
     end
   end, emu.callbackType.exec, SYM["_main"])
+end
+-- A reset of the emulator (emu.reset(), as the Room tests do between sequences): crt0 runs again and clears all CPU RAM, the stack page
+-- and `sp` included, then reloads both stack pointers. None of that is stack use, so at the reset both watchers are disarmed and the
+-- pending software stack state is settled; they are armed again at the next entry of `main`, as at power on. The peaks found so far
+-- stay (the peak of the run is the maximum over all its sequences). The frame in progress is dropped: the main loop starts over, so its
+-- measurement would run from before the reset to after it. The cycle and lag figures start again at the first frame of the new run.
+if SYM["_main"] then
+  emu.addEventCallback(function()
+    if pend then soft_note(pend.v); pend = nil end
+    hw_armed, soft_armed = false, false
+    began_at = nil
+  end, emu.eventType.reset)
 end
 local function measure_report()
   if pend then soft_note(pend.v); pend = nil end

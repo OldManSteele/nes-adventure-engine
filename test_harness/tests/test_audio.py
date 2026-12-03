@@ -48,7 +48,7 @@ def build_with(tmp_path, monkeypatch, *edits):
     for file, old, new in edits:
         path = engine_copy / "src" / file
         text = path.read_text()
-        assert old in text, f"{file} has no {old!r}"
+        assert text.count(old) == 1, f"engine/src/{file} must contain the anchor {old!r} exactly once (found {text.count(old)}); update the test"
         path.write_text(text.replace(old, new, 1))
     monkeypatch.setattr(spike_mod, "ENGINE", engine_copy)
     out = build_spike(tmp_path / "broken")

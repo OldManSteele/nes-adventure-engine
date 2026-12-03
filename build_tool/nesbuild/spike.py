@@ -59,24 +59,32 @@ def _run(stage: str, cmd: list[str], cwd: Path) -> None:
         raise BuildError(stage, f"{cmd[0]} printed a warning (warnings are errors):\n{detail}")
 
 
-def build_spike(out_dir: Path, audio_export: Path | None = None) -> SpikeOutput:
+DEMO_C_SOURCES = ["demo"]        # compiled only in the demo build, after main
+def build_spike(out_dir: Path, audio_export: Path | None = None, demo: bool = False) -> SpikeOutput:
     """Build the spike ROM. With `audio_export` (a FamiStudio text export) the music bank holds the converted songs (song 0 is
-    the music, song 1 the sound effect; task 3.2) instead of the hand-written data of engine/src/audio_data.s."""
+    the music, song 1 the sound effect; task 3.2) instead of the hand-written data of engine/src/audio_data.s.
+    With `demo` (task 4.5) the same sources are built with -D DEMO into demo.nes, demo.map and demo.lbl: the ROM for the hardware
+    gate, which runs with no harness (engine/src/demo.c). The harness build (demo=False) is unchanged by the option."""
     statuses = check_tools()
     bad = [s for s in statuses if not s.ok]
     if bad:
         raise BuildError("toolchain", "tool version mismatch:\n" + format_report(statuses))
 
     out_dir = Path(out_dir).resolve()
+    c_sources = list(C_SOURCES)
+    defines: list[str] = []
+    if demo:
+        c_sources[c_sources.index("main") + 1:c_sources.index("main") + 1] = DEMO_C_SOURCES
+        defines = ["-D", "DEMO"]
     obj_dir = out_dir / "obj"
     obj_dir.mkdir(parents=True, exist_ok=True)
     home = cc65_home()
 
-    for name in C_SOURCES:
+    for name in c_sources:
         src = ENGINE / "src" / f"{name}.c"
         asm = obj_dir / f"{name}.s"
         _run(f"compile {name}.c",
-             ["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(ENGINE / "include"), "-o", str(asm), str(src)], out_dir)
+             ["cc65", "-t", "nes", "-O", "-W", "error", *defines, "-I", str(ENGINE / "include"), "-o", str(asm), str(src)], out_dir)
         _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-o", str(obj_dir / f"{name}.o"), str(asm)], out_dir)
     famistudio = str(ENGINE / FAMISTUDIO_DIR)       # the vendored sound engine: .include and .incbin search here
     audio_dir = out_dir / "audio"                   # the converted music and effect data (audio_export only)
@@ -90,14 +98,15 @@ def build_spike(out_dir: Path, audio_export: Path | None = None) -> SpikeOutput:
         src = ENGINE / "src" / f"{name}.s"
         if name == "audio_data" and audio_export is not None:
             src = audio_dir / "audio_data.s"
-        _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-I", famistudio, "-I", str(audio_dir), "--bin-include-dir", famistudio,
+        _run(f"assemble {name}.s", ["ca65", "-t", "nes", *defines, "-I", famistudio, "-I", str(audio_dir), "-I", str(ENGINE / "src"), "--bin-include-dir", famistudio,
                                     "-o", str(obj_dir / f"{name}.o"), str(src)], out_dir)
 
-    objects = ([str(obj_dir / f"{n}.o") for n in LINK_ORDER_ASM] + [str(obj_dir / f"{n}.o") for n in C_SOURCES]
+    objects = ([str(obj_dir / f"{n}.o") for n in LINK_ORDER_ASM] + [str(obj_dir / f"{n}.o") for n in c_sources]
                + [str(obj_dir / f"{n}.o") for n in LINK_LAST])
-    rom = out_dir / "spike.nes"
-    map_file = out_dir / "spike.map"
-    labels = out_dir / "spike.lbl"
+    stem = "demo" if demo else "spike"
+    rom = out_dir / f"{stem}.nes"
+    map_file = out_dir / f"{stem}.map"
+    labels = out_dir / f"{stem}.lbl"
     _run("link",
          ["ld65", "-C", str(ENGINE / "cfg" / "mmc3_spike.cfg"), "-o", str(rom), "-m", str(map_file),
           "-Ln", str(labels), *objects, str(home / "lib" / "nes.lib")], out_dir)

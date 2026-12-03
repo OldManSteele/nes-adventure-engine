@@ -118,7 +118,7 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - _Requirements: R46.8, R50.2_
     - _Design: 12_
 
-- [ ] 4. Emulator_Test_Harness spike
+- [x] 4. Emulator_Test_Harness spike
   - Docs: docs/task-guides/task-04/README.md (overview, updated when the last sub-task completes)
   - [x] 4.1 Run Mesen headless with a Lua script from one command
     - Status: started early because task 1.2 needed it. Done: headless Mesen run from Python, symbol lookup from the label file, RAM reads by symbol, pass or fail through the exit code. Task 4.1 added the input recording reader (`harness/recording.py`), the Lua input feed, RAM write test, `python -m harness run` and a controller read in the spike ROM. Not yet done: building the template and Reference_Game for the command (R49.2).
@@ -144,7 +144,7 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - Docs: docs/task-guides/task-04/4.4-shared-test-infrastructure.md
     - _Requirements: R49.3, R49.4, R49.5, R49.6_
     - _Design: 9.1, 9.2_
-  - [ ] 4.5 Build the hardware test kit for the spike gate: a demo mode ROM, the spike Hardware_Test_Checklist and a results file
+  - [x] 4.5 Build the hardware test kit for the spike gate: a demo mode ROM, the spike Hardware_Test_Checklist and a results file
     - Add a demo build of the spike ROM that runs with no harness: skip the bank stress loop, turn rendering on, and cycle on a timer through the split test, the Horizontal_Scrolling Room and the Vertical_Scrolling Room, with the Camera sweeping each Room end to end and the vertical Room passing every distance to the wrap point (1 to 207 scanlines); the music plays throughout
     - Show the current mode and a frame or cycle counter in the HUD_Band so a phone video shows which test was on screen; let the controller pause and step to the next mode
     - Keep the harness build unchanged; the demo is a build option of the same sources, and its ROM is the file copied to the flash cartridge

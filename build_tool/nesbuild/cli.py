@@ -29,6 +29,14 @@ def cmd_build_spike(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build_demo(args: argparse.Namespace) -> int:
+    try:
+        out = build_spike(Path(args.out), demo=True)
+    except BuildError as e:
+        print(f"build failed at stage '{e.stage}': {e.reason}", file=sys.stderr)
+        return 1
+    print(f"wrote {out.rom}")
+    return 0
 def cmd_check_determinism(args: argparse.Namespace) -> int:
     try:
         same, a, b = check_determinism(Path(args.out))
@@ -70,6 +78,9 @@ def main(argv: list[str] | None = None) -> int:
     bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
     bs.add_argument("--out", default="build/spike", help="output directory")
     bs.set_defaults(func=cmd_build_spike)
+    bd = sub.add_parser("build-demo", help="build the demo ROM for the hardware test (task 4.5): a build option of the spike sources")
+    bd.add_argument("--out", default="build/demo", help="output directory (demo.nes, demo.map, demo.lbl)")
+    bd.set_defaults(func=cmd_build_demo)
     sub.add_parser("setup-tools", help="download and verify the pinned Mesen build and FamiStudio application").set_defaults(func=cmd_setup_tools)
     cd = sub.add_parser("check-determinism", help="build twice and compare ROM hashes")
     cd.add_argument("--out", default="build/determinism", help="work directory")

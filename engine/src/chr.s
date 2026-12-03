@@ -10,7 +10,7 @@
 
 .segment "CHARS"
 ; Tile 0 is blank. Tiles 1 to 3 are solid colours, each given as bit plane 0 and bit plane 1 fill bytes.
-.macro half p1_0, p1_1, p2_0, p2_1, p3_0, p3_1
+.macro half_head p1_0, p1_1, p2_0, p2_1, p3_0, p3_1
     .res 16, $00                ; tile $00 (or $80) stays blank
     .res 8, p1_0
     .res 8, p1_1
@@ -18,9 +18,29 @@
     .res 8, p2_1
     .res 8, p3_0
     .res 8, p3_1
+.endmacro
+.macro half p1_0, p1_1, p2_0, p2_1, p3_0, p3_1
+    half_head p1_0, p1_1, p2_0, p2_1, p3_0, p3_1
     .res $800 - 64, $00
 .endmacro
+.ifdef DEMO
+    ; Demo build (task 4.5): the HUD bank also holds the font of the HUD text: Tiles $10 to $39 (engine/src/demo_font.inc).
+    half_head $FF, $00, $FF, $FF, $00, $00     ; HUD R0: tile $01 colour 1, tile $02 colour 3
+    .res $10 * 16 - 64, $00
+    .include "demo_font.inc"
+    .res $800 - $10 * 16 - DEMO_FONT_TILES * 16, $00
+.else
     half $FF, $00, $FF, $FF, $00, $00     ; HUD R0: tile $01 colour 1, tile $02 colour 3
+.endif
     half $00, $00, $00, $00, $00, $00     ; unused
+.ifdef DEMO
+    ; Demo build: Area R0 is also the Sprite pattern table ($1000-$13FF through R2, crt0.s), so tile $04 is the player marker
+    ; (follow-up to task 4.5): an 8x8 box, outline = colour 1, inside = colour 2 (colours of the Sprite palette 0, demo.c).
+    half_head $00, $FF, $FF, $00, $FF, $FF     ; Area R0: tile $01 colour 2, $02 colour 1, $03 colour 3 (task 2.4 uses all three)
+    .byte $FF, $81, $81, $81, $81, $81, $81, $FF     ; tile $04, bit plane 0: the outline
+    .byte $00, $7E, $7E, $7E, $7E, $7E, $7E, $00     ; tile $04, bit plane 1: the inside
+    .res $800 - 80, $00
+.else
     half $00, $FF, $FF, $00, $FF, $FF     ; Area R0: tile $01 colour 2, $02 colour 1, $03 colour 3 (task 2.4 uses all three)
+.endif
     half $FF, $FF, $FF, $00, $00, $00     ; Area R1: tile $81 colour 3, $82 colour 1

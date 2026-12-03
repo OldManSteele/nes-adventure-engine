@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from nesbuild.tools import REPO_ROOT
@@ -30,6 +31,22 @@ def artifact_root() -> Path:
     return Path(os.environ[ENV_DIR]) if os.environ.get(ENV_DIR) else REPO_ROOT / "build" / "test-artifacts"
 
 
+def clear_artifact_root(root: Path | None = None) -> Path | None:
+    """Delete everything inside the artifact directory (the one this module writes to: build/test-artifacts, or HARNESS_ARTIFACT_DIR),
+    so a run's artifacts are not mixed with those of earlier runs. The directory itself is kept. Returns the directory that was cleared,
+    or None when it did not exist. Refuses a directory that is, or contains, the repository, the home directory or the file system
+    root (a wrong HARNESS_ARTIFACT_DIR must not delete a project); that raises ValueError."""
+    d = (root or artifact_root()).resolve()
+    if d == Path(d.anchor) or d == Path.home().resolve() or d == REPO_ROOT.resolve() or d in REPO_ROOT.resolve().parents:
+        raise ValueError(f"refusing to clear {d}: it is the repository, one of its parents, the home directory or the file system root")
+    if not d.is_dir():
+        return None
+    for child in d.iterdir():
+        if child.is_dir() and not child.is_symlink():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
+    return d
 @dataclass(frozen=True)
 class GenSpec:
     """What produced a generated recording: enough to rebuild it (generator.generate)."""

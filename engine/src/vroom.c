@@ -102,11 +102,17 @@ static void fill_pages(void)
 
 void vroom_setup(unsigned int start_y, unsigned char ring_origin)
 {
-    unsigned char i;
+#ifndef DEMO
+    unsigned char i;                    /* only the palette loop uses it */
+#endif
     unsigned int r;
     unsigned int last;
 
+#ifndef DEMO
     PPU_CTRL = 0;                       /* NMI off: nothing else may touch the PPU address while loading */
+#endif
+    /* Demo build (task 4.5): the NMI stays on so that the sound update runs on every frame of the load. The caller (demo.c) has turned the
+     * split off, so the NMI does not touch the PPU while the load writes it: the lag path of the NMI only runs the sound update. */
     PPU_MASK = 0;
     MMC3_MIRROR = 1;                    /* horizontal mirroring: page A over page B (R10.18) */
     mmc3_set_r7(ROOM_BANK);             /* the data window holds the current Room (design 3.1, rule 1) */
@@ -118,11 +124,15 @@ void vroom_setup(unsigned int start_y, unsigned char ring_origin)
     split_vertical = 0;
 
     (void)PPU_STATUS;
+#ifndef DEMO
     PPU_ADDR = 0x3F;
     PPU_ADDR = 0x00;
     for (i = 0; i < 16; ++i) {
         PPU_DATA = room_palette[i];
     }
+#endif
+    /* Demo build (task 4.5): no palette write here. With rendering off the PPU shows the palette entry that its address points at while
+     * the palette is written, which would flash coloured lines on the blank screen; demo.c has the NMI write the palette in vblank. */
     fill_pages();
 
     vring_origin = (unsigned char)(ring_origin % RING_SLOTS);

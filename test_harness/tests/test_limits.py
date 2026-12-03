@@ -185,15 +185,24 @@ DEEP_DECLS = """volatile unsigned char t_hw_push;    /* test fault: bytes pushed
 volatile unsigned char t_soft_push;  /* test fault: bytes reserved on the software stack in every frame */
 void t_hw_burn(void);
 void t_soft_burn(void);
-void main(void)
-{"""
+"""
 DEEP_CODE = """        if (t_hw_push) {
             t_hw_burn();
         }
         if (t_soft_push) {
             t_soft_burn();
         }
-        if (t_delay) {"""
+"""
+# Marker comments of engine/src/main.c (inside the harness build, not the DEMO branch). Each must occur exactly once.
+DEEP_DECLS_MARKER = "/* test-hook: deep-stack-decls"
+DEEP_CODE_MARKER = "/* test-hook: deep-stack-code"
+def insert_at_marker(text, marker, insertion):
+    """Insert `insertion` on the line before the one holding `marker`; the marker must occur exactly once."""
+    assert text.count(marker) == 1, (f"engine/src/main.c must contain the marker {marker!r} exactly once "
+                                     f"(found {text.count(marker)}); the deep-stack test fixture needs it")
+    at = text.index(marker)
+    at = text.rfind("\n", 0, at) + 1
+    return text[:at] + insertion + text[at:]
 # cc65's own subysp and addysp, which update the stack pointer in two instructions (low byte, then the high byte on a borrow or carry)
 DEEP_ASM = """
 .import subysp, addysp
@@ -228,8 +237,8 @@ def deep(tmp_path_factory):
     shutil.copytree(REPO_ROOT / "engine", engine_copy)
     path = engine_copy / "src" / "main.c"
     text = path.read_text()
-    assert "void main(void)\n{" in text and "        if (t_delay) {" in text
-    path.write_text(text.replace("void main(void)\n{", DEEP_DECLS, 1).replace("        if (t_delay) {", DEEP_CODE, 1))
+    text = insert_at_marker(text, DEEP_DECLS_MARKER, DEEP_DECLS)
+    path.write_text(insert_at_marker(text, DEEP_CODE_MARKER, DEEP_CODE))
     with (engine_copy / "src" / "frame.s").open("a") as f:
         f.write(DEEP_ASM)
     mp = pytest.MonkeyPatch()
@@ -325,3 +334,58 @@ def test_the_harness_run_command_prints_the_measurements(built, capsys, tmp_path
     assert harness_main(["run", str(rom), str(rec), "--labels", str(rom.with_suffix(".lbl"))]) == 0
     out = capsys.readouterr().out
     assert "measured: " in out and "hardware stack peak " in out and "software stack peak " in out and "of 64 bytes" in out
+# ---- a reset in the middle of a run (the Room tests reset the emulator between sequences) ----
+def test_the_deep_stack_markers_are_in_the_harness_build_exactly_once():
+    text = (REPO_ROOT / "engine" / "src" / "main.c").read_text()
+    for marker in (DEEP_DECLS_MARKER, DEEP_CODE_MARKER):
+        assert text.count(marker) == 1, marker
+    # both lie in the harness build (after `#else`, the branch without DEMO), not in the demo branch
+    assert text.index("#else") < text.index(DEEP_DECLS_MARKER) < text.index(DEEP_CODE_MARKER) < text.index("#endif /* DEMO */")
+def test_the_marker_helper_names_the_anchor_that_is_missing_or_repeated():
+    with pytest.raises(AssertionError, match="exactly once .found 0"):
+        insert_at_marker("int a;\n", DEEP_CODE_MARKER, "x\n")
+    with pytest.raises(AssertionError, match="exactly once .found 2"):
+        insert_at_marker(f"{DEEP_CODE_MARKER}\n{DEEP_CODE_MARKER}\n", DEEP_CODE_MARKER, "x\n")
+    assert insert_at_marker(f"a\n  {DEEP_CODE_MARKER} */\nb\n", DEEP_CODE_MARKER, "X\n") == f"a\nX\n  {DEEP_CODE_MARKER} */\nb\n"
+# The ROM runs the frame loop from frame 10, is reset at the end of frame 40 (crt0 clears all RAM, $0100-$01FF and `sp` included, and
+# reloads both stack pointers), starts the frame loop again at frame 50, and the script ends at frame 100. Not a single push or
+# reservation in the whole run is bigger than the start-up code's own.
+RESET_RUN = """
+at_frame(10, function() wr8("t_frame_mode", 1) end)
+at_frame(@RESET_AT@, function() emu.reset() end)
+at_frame(50, function() wr8("t_frame_mode", 1) end)
+@SETUP@
+at_frame(100, function() expect_eq("run reached its last frame", frame_number(), 100); finish() end)
+"""
+def reset_script(reset_at=40, setup=""):
+    return RESET_RUN.replace("@RESET_AT@", str(reset_at)).replace("@SETUP@", setup)
+PEAKS = ("measure_hw_stack_peak", "measure_soft_stack_peak")
+@pytest.mark.emulator
+def test_a_reset_does_not_count_the_ram_clear_as_stack_use(built):
+    """crt0 clears $0000-$07FF after a reset. Those writes are not stack use: the peaks equal those of the same run without a reset."""
+    rom, sym = built
+    plain = run_rom(rom, sym, reset_script(reset_at=10_000))               # the reset never happens
+    reset = run_rom(rom, sym, reset_script())
+    assert plain.ok, (plain.failed, plain.output[-800:])
+    assert reset.ok, (reset.failed, reset.output[-800:])
+    assert {k: reset.info[k] for k in PEAKS} == {k: plain.info[k] for k in PEAKS}, (reset.info, plain.info)
+    assert int(reset.info["measure_lag_frames"]) == 0 and int(reset.info["measure_over_frames"]) == 0
+def deep_reset_run(deep, setup, **kw):
+    rom, sym = deep
+    return run_rom(rom, sym, reset_script(setup=setup), **kw)
+@pytest.mark.emulator
+def test_a_peak_before_a_reset_is_kept_after_it(deep):
+    """The peak of a run with several sequences is the maximum over all of them: 60 bytes on the software stack before the reset stay."""
+    setup = 'at_frame(20, function() wr8("t_soft_push", 60) end)\nat_frame(30, function() wr8("t_soft_push", 0) end)'
+    result = deep_reset_run(deep, setup)
+    assert result.ok, (result.failed, result.output[-800:])
+    assert result.info["measure_soft_stack_peak"] == "60"
+    assert int(result.info["measure_soft_stack_peak_frame"]) < 40
+@pytest.mark.emulator
+def test_a_real_overflow_after_a_reset_is_still_caught(deep):
+    setup = 'at_frame(60, function() wr8("t_hw_push", 50); wr8("t_soft_push", 140) end)'
+    result = deep_reset_run(deep, setup)
+    assert result.info["measure_soft_stack_peak"] == "140"
+    assert int(result.info["measure_hw_stack_peak"]) >= 50
+    assert [m.split(":")[0] for m in result.failed] == ["hardware stack", "software stack"], result.failed
+    assert all(int(m.rsplit("frame ", 1)[1].rstrip(")")) > 60 for m in result.failed)    # reached after the reset, not by the RAM clear

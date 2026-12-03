@@ -166,3 +166,41 @@ def test_the_ci_workflow_uploads_the_artifact_directory_when_the_job_fails():
     assert upload["if"] == "failure()" and upload["with"]["path"] == "build/test-artifacts"
     assert upload["with"]["if-no-files-found"] == "ignore"
     assert steps.index(upload) > max(i for i, s in enumerate(steps) if s.get("name") == "Run CI script")
+# ---- the artifact directory is cleared at the start of a session ----
+def test_clear_empties_the_directory_but_keeps_it(tmp_path):
+    art = tmp_path / "art"
+    (art / "old_test-1234" / "sub").mkdir(parents=True)
+    (art / "old_test-1234" / "failure.txt").write_text("x")
+    (art / "stray.txt").write_text("y")
+    assert artifacts.clear_artifact_root(art) == art.resolve()
+    assert art.is_dir() and list(art.iterdir()) == []
+def test_clear_does_nothing_when_the_directory_does_not_exist(tmp_path):
+    assert artifacts.clear_artifact_root(tmp_path / "none") is None
+    assert not (tmp_path / "none").exists()
+def test_clear_never_follows_a_link_out_of_the_directory(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("k")
+    art = tmp_path / "art"
+    art.mkdir()
+    (art / "link").symlink_to(outside, target_is_directory=True)
+    artifacts.clear_artifact_root(art)
+    assert list(art.iterdir()) == [] and (outside / "keep.txt").read_text() == "k"
+@pytest.mark.parametrize("path", [Path("/"), Path.home(), REPO, REPO.parent])
+def test_clear_refuses_a_directory_that_holds_the_repository_or_the_home(path):
+    with pytest.raises(ValueError, match="refusing to clear"):
+        artifacts.clear_artifact_root(path)
+def test_a_session_clears_old_artifacts_of_its_directory_only_and_keeps_its_own(pytester, tmp_path, monkeypatch):
+    art, other = tmp_path / "art", tmp_path / "other"
+    (art / "earlier_run-1").mkdir(parents=True)
+    (art / "earlier_run-1" / "failure.txt").write_text("old")
+    other.mkdir()
+    (other / "keep.txt").write_text("not ours")
+    monkeypatch.setenv("HARNESS_ARTIFACT_DIR", str(art))
+    pytester.makeconftest(f"import sys\nsys.path.insert(0, {str(HARNESS_DIR)!r})\npytest_plugins = ['harness.pytest_artifacts']\n")
+    pytester.makepyfile(test_inner="def test_fails():\n    assert 1 + 1 == 3\n")
+    result = pytester.runpytest_subprocess("-q", "-p", "no:cacheprovider")
+    result.assert_outcomes(failed=1)
+    names = [p.name for p in art.iterdir()]
+    assert len(names) == 1 and "test_fails" in names[0]                      # the old folder is gone, this run's is there
+    assert (other / "keep.txt").read_text() == "not ours"
