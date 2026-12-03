@@ -86,6 +86,7 @@ A power loss at any byte leaves one of two cases. Either the new CRC does not ma
 - A jingle (R46.5) pauses the music (`famistudio_music_pause`) for its duration.
 - The Boss and Area music switch is a single `famistudio_music_play(index)` call in the same frame (R46.2, R46.3).
 - The Build_Tool checks that each export uses only the enabled features (R46.12) and reports the Sound_Engine RAM and music size (R46.11).
+- Per-song limit and DPCM (task 5, DR9): a song whose worst `famistudio_update` tick, with the game's effect streams busy, exceeds 3,700 cycles is refused, naming the song, track, pattern and row (measured in the harness; task 7.5 brings it to the Build_Tool). DPCM is a known limitation (section 11 item 15): the DMC's sample fetches delay the Scroll_Split writes, so a DPCM export is a Config_Error and drums use the noise channel.
 
 ### 5.13 Text (R47)
 

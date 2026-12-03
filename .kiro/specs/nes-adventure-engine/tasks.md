@@ -235,6 +235,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 2.3, 3.1_
   - [ ] 7.5 Implement the Limit_Report
     - Include RAM, ROM, flag, save and per-Room scanline figures
+    - Report and enforce the per-song limit per Game_Project: the worst `famistudio_update` tick of each music track, with the game's configured number of effect streams busy, must be at most 3,700 cycles (DR9). Over it is a Config_Error naming the song, track, pattern and row of the worst tick. The harness measures it today (`test_harness/harness/song_limit.py`); the Build_Tool does not run an emulator, so it needs a measurement step run by the harness or a conservative static estimate
     - Verify: Golden-file test for the Limit_Report of the template; a test with RAM forced over 2048 bytes yields the Config_Error with the largest contributors named.
     - Docs: docs/task-guides/task-07/7.5-.md
     - _Requirements: R2.8, R6.1 to R6.6, R6.9 to R6.12, R6.15, R6.19 to R6.22, R6.25 to R6.28, R6.31, R6.32, R6.35_
@@ -282,6 +283,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - [ ] 8.4 Implement the Player state machine and its transition table
     - `switch` dispatch on one State_Byte, one transition per step, blocked transitions
     - Pause and controller mapping
+    - Read the controller until two consecutive reads match (the standard fix for DMC DMA corrupting $4016 reads), and test it with a harness fault that corrupts one read.
     - Verify: A table-driven test attempts every transition from every state and compares with the documented table (including blocked ones); P12 runs over 50 random sequences.
     - Docs: docs/task-guides/task-08/8.4-.md
     - _Requirements: R22.1 to R22.13, R31.18_

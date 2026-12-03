@@ -6,6 +6,7 @@ map file and the label file to <out_dir>. The Engine directory is never written 
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import shutil
 import subprocess
@@ -60,11 +61,13 @@ def _run(stage: str, cmd: list[str], cwd: Path) -> None:
 
 
 DEMO_C_SOURCES = ["demo"]        # compiled only in the demo build, after main
-def build_spike(out_dir: Path, audio_export: Path | None = None, demo: bool = False) -> SpikeOutput:
+def build_spike(out_dir: Path, audio_export: Path | None = None, demo: bool = False, audio_sfx_export: Path | None = None) -> SpikeOutput:
     """Build the spike ROM. With `audio_export` (a FamiStudio text export) the music bank holds the converted songs (song 0 is
     the music, song 1 the sound effect; task 3.2) instead of the hand-written data of engine/src/audio_data.s.
     With `demo` (task 4.5) the same sources are built with -D DEMO into demo.nes, demo.map and demo.lbl: the ROM for the hardware
-    gate, which runs with no harness (engine/src/demo.c). The harness build (demo=False) is unchanged by the option."""
+    gate, which runs with no harness (engine/src/demo.c). The harness build (demo=False) is unchanged by the option.
+    With `audio_sfx_export` (task 5, real songs) the sound effect (song 1) comes from that export and `audio_export` holds only the
+    music (song 0). DPCM sample data of the music is linked into the segment DPCM (the linker configuration must define it)."""
     statuses = check_tools()
     bad = [s for s in statuses if not s.ok]
     if bad:
@@ -91,14 +94,18 @@ def build_spike(out_dir: Path, audio_export: Path | None = None, demo: bool = Fa
     if audio_export is not None:
         from . import audio
         export = Path(audio_export)
-        conv = audio.convert_export(export, audio_dir, music_songs=[0], sfx_songs=[1],
+        conv = audio.convert_export(export, audio_dir, music_songs=[0], sfx_songs=[] if audio_sfx_export else [1],
                                     enabled=audio.engine_enabled_features(ENGINE))
+        if audio_sfx_export is not None:
+            sfx = audio.convert_export(Path(audio_sfx_export), audio_dir / "sfx_source", music_songs=[0], sfx_songs=[1], enabled=None)
+            shutil.copy(sfx.sfx_s, audio_dir / "sfx.s")
+            conv = dataclasses.replace(conv, sfx_s=audio_dir / "sfx.s")
         (audio_dir / "audio_data.s").write_text(audio.audio_data_source(conv, export.name))
     for name in ASM_SOURCES:
         src = ENGINE / "src" / f"{name}.s"
         if name == "audio_data" and audio_export is not None:
             src = audio_dir / "audio_data.s"
-        _run(f"assemble {name}.s", ["ca65", "-t", "nes", *defines, "-I", famistudio, "-I", str(audio_dir), "-I", str(ENGINE / "src"), "--bin-include-dir", famistudio,
+        _run(f"assemble {name}.s", ["ca65", "-t", "nes", *defines, "-I", famistudio, "-I", str(audio_dir), "-I", str(ENGINE / "src"), "--bin-include-dir", famistudio, "--bin-include-dir", str(audio_dir),
                                     "-o", str(obj_dir / f"{name}.o"), str(src)], out_dir)
 
     objects = ([str(obj_dir / f"{n}.o") for n in LINK_ORDER_ASM] + [str(obj_dir / f"{n}.o") for n in c_sources]

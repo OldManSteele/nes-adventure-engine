@@ -1,0 +1,12 @@
+# Third-party audio fixtures
+Music written by other people, used only as test input for the audio converter and the sound engine measurements.
+It is never shipped in a ROM and never copied into a Game_Project.
+| Folder | Title | Author | Source | License | Files | Modifications |
+|---|---|---|---|---|---|---|
+| `sketchylogic-nes-shooter` | NES Shooter Music (5 tracks, 3 jingles) | SketchyLogic | https://opengameart.org/content/nes-shooter-music-5-tracks-3-jingles | CC0 1.0 | `Boss.ftm`, `IntroJingle.ftm`, `Map.ftm`, `Mars.ftm`, `Mercury.ftm`, `Venus.ftm`, `WarpJingle.ftm`, `WinJingle.ftm`; derived: `mercury-2a03.txt`, `mercury-2a03-nodpcm.txt`, `mars-2a03.txt`, `mars-2a03-nodpcm.txt` | originals unchanged; the four `.txt` files are modified works (VRC6 channels and instruments removed, and DPCM in the `-nodpcm` files, by `build_tool/nesbuild/strip_expansion.py` on 2026-12-03), see its `SOURCE.md` |
+Rules:
+* Every pack has its own folder with a `SOURCE.md` (title, author, URL, license) and a row in the table above.
+* Licenses with NC (non-commercial) or ND (no derivatives) terms are not accepted. Covers or transcriptions of commercial music are not accepted.
+* A derived file (a modified copy of an original) is allowed only if the license allows modification. It is listed in `SOURCE.md` with the script that made it and the date, and the originals stay unchanged.
+* Our own fixtures (for example `../spike_sample.txt`) are not third-party and stay outside this folder.
+* Zip archives are git-ignored (`test_harness/fixtures/**/*.zip`).

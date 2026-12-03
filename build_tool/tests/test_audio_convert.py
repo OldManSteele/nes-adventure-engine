@@ -156,6 +156,21 @@ def test_dpcm_samples_are_refused_while_the_engine_has_dpcm_off(tmp_path):
         _convert(path, tmp_path / "out", enabled=audio.engine_enabled_features())
     assert e.value.stage == "audio"
     assert e.value.reason.splitlines()[0] == "dpcm.txt: track 'Theme' needs FAMISTUDIO_CFG_DPCM_SUPPORT (DPCM samples)"
+    assert e.value.reason.splitlines()[-1] == DPCM_LIMITATION_TEXT + " Remove the DPCM channel and samples from the song."
+
+
+DPCM_LIMITATION_TEXT = ("DPCM is not supported (known limitation, design.md section 11 item 15): the DMC's sample fetches stall the CPU and "
+                        "delay the Scroll_Split writes past the legal window (measured up to 5 dots late on 1 to 16 of about 370 frames, "
+                        "cause inferred). Play drums on the noise channel.")
+
+
+def test_an_engine_configuration_that_enables_dpcm_is_a_config_error_citing_the_limitation(tmp_path):
+    """Task 5 decision: DPCM stays off. Turning FAMISTUDIO_CFG_DPCM_SUPPORT on is refused, before FamiStudio runs."""
+    with pytest.raises(BuildError) as e:
+        _convert(SAMPLE, tmp_path / "out", enabled={"FAMISTUDIO_CFG_DPCM_SUPPORT", "FAMISTUDIO_CFG_SFX_SUPPORT"})
+    assert e.value.stage == "audio"
+    assert e.value.reason == ("engine/src/audio.s turns on FAMISTUDIO_CFG_DPCM_SUPPORT. " + DPCM_LIMITATION_TEXT + " Remove the define.")
+    assert not (tmp_path / "out" / "music.s").exists()
 
 
 # ---- malformed exports ----
@@ -273,3 +288,51 @@ def test_the_build_does_not_need_the_dotnet_runtime_to_report_versions(monkeypat
     pins = load_pins()
     pins["famistudio"]["dotnet"] = {}
     assert all(s.ok for s in tools.check_tools(pins))
+
+
+# ---- expansion audio chips are refused before the feature check (R49.18) ----
+MERCURY = REPO_ROOT / "test_harness" / "fixtures" / "audio" / "third_party" / "sketchylogic-nes-shooter" / "Mercury.ftm"
+
+
+def _ftm_to_text(ftm, out):
+    """The first step of the pipeline for a FamiTracker module: the FamiStudio text export (the converter reads that)."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    audio._run_cli([str(ftm), "famistudio-txt-export", str(out)], out.parent)
+    assert out.is_file()
+    return out
+
+
+def test_a_song_for_an_expansion_chip_is_refused_with_the_chip_named(tmp_path):
+    export = _ftm_to_text(MERCURY, tmp_path / "mercury.txt")
+    with pytest.raises(BuildError) as e:
+        audio.convert_export(export, tmp_path / "out", music_songs=[0])
+    assert e.value.stage == "audio"
+    assert str(e.value) == ("audio: mercury.txt: track 'New song' uses the VRC6 expansion chip, which an MMC3 board cannot play; "
+                            "only the 2A03 channels are supported (R49.18)")
+
+
+def test_the_expansion_refusal_comes_before_the_feature_check_and_also_without_one(tmp_path):
+    export = _ftm_to_text(MERCURY, tmp_path / "mercury.txt")
+    for enabled in (None, audio.engine_enabled_features()):
+        with pytest.raises(BuildError, match="expansion chip") as e:
+            audio.convert_export(export, tmp_path / "out", music_songs=[0], enabled=enabled)
+        assert "needs FAMISTUDIO" not in e.value.reason
+
+
+def test_every_chip_is_named_when_there_is_more_than_one():
+    reason = audio.expansion_error("two.txt", ["Song"], ["VRC6", "N163"]).reason
+    assert reason == ("two.txt: track 'Song' uses the VRC6 and N163 expansion chips, which an MMC3 board cannot play; "
+                      "only the 2A03 channels are supported (R49.18)")
+
+
+def test_the_chips_of_a_header_come_from_the_exp_defines():
+    header = "; Required flags for X:\n; FAMISTUDIO_EXP_VRC6 = 1\n; FAMISTUDIO_USE_VIBRATO = 1\n; FAMISTUDIO_EXP_N163 = 1\n"
+    assert audio.expansion_chips_in_header(header) == ["VRC6", "N163"]
+
+
+def test_a_2a03_only_export_is_not_affected(tmp_path):
+    assert "Expansions" not in SAMPLE.read_text().splitlines()[0]
+    assert _convert(SAMPLE, tmp_path).required_flags == []
+    path = _variant(tmp_path, 'Project TempoMode="FamiStudio"', 'Project TempoMode="FamiStudio" Expansions="None"', "none.txt")
+    assert audio.expansion_chips_in_text(path.read_text()) == []
+    assert _convert(path, tmp_path / "out2").required_flags == []

@@ -169,3 +169,16 @@ Plan against measured (design 3.4 line against the worst figure above): NMI PPU 
 | Banked call including the call site | about 156 | 13 to 14 per call site (3 for a direct `jsr`) | 5 | same |
 
 DR5 calls each subsystem once per frame: five to seven banked calls cost 780 to 1,090 cycles (2.6 to 3.7 percent of a frame), taken from the 700 cycles that design 3.4 leaves unassigned and from the 10 percent reserve, which must be re-checked after Milestone 2. The wrapper pushes 3 bytes of hardware stack and the nested `jsr` 2 more, about 7 bytes over the caller's depth.
+
+## Real songs (task 5)
+
+Two songs of a CC0 pack (Mercury and Mars), reduced to the 2A03 channels, played for a full loop in copies of the Engine with the features each needs. Measured by `test_harness/tests/test_audio_real_song.py` (Mesen 2.1.1, NTSC). Cycles of `famistudio_update`:
+
+| Song | Music alone: min / mean / max | Two effects: max | Worst tick | Per-song limit (3,700) |
+|---|---|---|---|---|
+| Mars, no DPCM | 755 / 1,140 / 3,335 | 3,532 | pattern starts | accepted |
+| Mercury, no DPCM | 717 / 1,300 / 4,007 | 4,412 | pattern 5, row 0 (frame 1,729 of the loop) | refused |
+| Mars, DPCM (not supported) | 755 / 1,144 / 3,491 | 3,773 | pattern starts | refused as DPCM |
+| Mercury, DPCM (not supported) | 720 / 1,339 / 4,386 | 4,794 | pattern starts | refused as DPCM |
+
+The worst ticks are pattern starts, where every channel reads its stream and loads its instrument. The plan of 3,700 cycles (design 3.4, DR9) stays. A song whose worst tick, with the game's effect streams busy, is over 3,700 cycles is refused, naming the song, track, pattern and row (`test_harness/harness/song_limit.py`). The worst whole NMI of the accepted song (Mars) is 5,448 to 5,692 cycles, leaving at least 24,088 of the frame; Mercury's is 7,252 with DPCM (22,528 left). With DPCM playing, the DMC's sample fetches delay the split IRQ's timed writes by up to 5 dots on 1 to 16 of about 370 frames; DPCM is therefore refused (design.md section 11 item 15).

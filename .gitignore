@@ -14,3 +14,7 @@ tools/downloads/
 # Kiro task tool metadata
 .kiro/specs/nes-adventure-engine/tasks.meta.json
 tools/dotnet/
+.DS_Store
+
+# Downloaded archives of third-party fixtures are never committed
+test_harness/fixtures/**/*.zip

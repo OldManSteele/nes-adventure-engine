@@ -11,7 +11,7 @@ What the command line does not do, and this module does instead:
   * It exports a note that names an unknown instrument silently, without an instrument. The export text is checked first.
   * It writes the features that a song needs into the header of the music file ("; FAMISTUDIO_USE_VIBRATO = 1"). The list is
     compared with the defines that engine/src/audio.s turns on, so a song that needs a feature that is off is a build error here
-    and not a BRK at run time (R46.12). DPCM data (a .dmc file) is refused the same way while the DPCM option is off.
+    and not a BRK at run time (R46.12). Expansion audio chips are refused before that comparison (R49.18). DPCM data (a .dmc file) is refused the same way while the DPCM option is off.
 """
 from __future__ import annotations
 import os
@@ -35,6 +35,7 @@ class AudioConversion:
     music_label: str                 # the exported label of the music data, music_data_<project name>
     required_flags: list[str]        # the FAMISTUDIO_* defines that the songs need, in the order that FamiStudio lists them
     log: str                         # what the command line printed
+    dpcm: Path | None = None         # the DPCM sample data (music.dmc) the music needs, to be placed at FAMISTUDIO_DPCM_OFF in the fixed banks
 # ---- finding the runtime and the application ----
 def find_dotnet() -> Path:
     """The .NET 8 runtime: the one that setup-tools unpacked, else DOTNET_ROOT, else `dotnet` on the PATH."""
@@ -115,6 +116,23 @@ def check_export_text(text: str, name: str) -> None:
                 raise AudioError(f"{name}:{i}: arpeggio '{a['Arpeggio']}' is not defined")
         elif kind == "DPCMMapping" and a.get("Sample") not in defined["DPCMSample"]:
             raise AudioError(f"{name}:{i}: DPCM sample '{a.get('Sample')}' is not defined")
+# ---- expansion audio chips (R49.18): an MMC3 board has none, so a song for one is refused before anything else ----
+_EXP_FLAG = re.compile(r"^;\s*FAMISTUDIO_EXP_(\w+)\s*=\s*[1-9]\d*\s*$", re.M)
+def expansion_chips_in_text(text: str) -> list[str]:
+    """The chips named by `Expansions="..."` on the Project line of a FamiStudio text export (none: an empty list)."""
+    first = _split(text.splitlines()[0]) if text.strip() else None
+    value = first[1].get("Expansions", "") if first and first[0] == "Project" else ""
+    return [c.strip() for c in value.split(",") if c.strip() and c.strip().lower() != "none"]
+def expansion_chips_in_header(music_s_text: str) -> list[str]:
+    """The chips named by FAMISTUDIO_EXP_* defines in the header of an exported music file."""
+    header = "\n".join(ln for ln in music_s_text.splitlines() if not ln or ln.startswith(";"))
+    return _EXP_FLAG.findall(header)
+def expansion_error(export_name: str, tracks: list[str], chips: list[str]) -> AudioError:
+    """The Config_Error for a song that uses expansion chips: file, track, every chip, and the requirement."""
+    names = chips[0] if len(chips) == 1 else ", ".join(chips[:-1]) + " and " + chips[-1]
+    plural = "chip" if len(chips) == 1 else "chips"
+    return AudioError("\n".join(f"{export_name}: track '{t}' uses the {names} expansion {plural}, which an MMC3 board cannot play; "
+                                 "only the 2A03 channels are supported (R49.18)" for t in tracks))
 # ---- the features that the engine configuration has on ----
 _DEFINE = re.compile(r"^\s*(FAMISTUDIO_\w+)\s*=\s*(\d+)\s*(?:;.*)?$")
 def enabled_features(audio_s_text: str) -> set[str]:
@@ -139,12 +157,23 @@ def missing_features(required: Iterable[str], enabled: set[str], dpcm_bytes: int
     if dpcm_bytes and "FAMISTUDIO_CFG_DPCM_SUPPORT" not in enabled:
         missing.append("FAMISTUDIO_CFG_DPCM_SUPPORT")
     return missing
+DPCM_FLAG = "FAMISTUDIO_CFG_DPCM_SUPPORT"
+DPCM_LIMITATION = ("DPCM is not supported (known limitation, design.md section 11 item 15): the DMC's sample fetches stall the CPU and "
+                   "delay the Scroll_Split writes past the legal window (measured up to 5 dots late on 1 to 16 of about 370 frames, "
+                   "cause inferred). Play drums on the noise channel.")
 def feature_error(export_name: str, per_track: list[tuple[str, list[str]]]) -> AudioError:
-    """The Config_Error of R46.12: the file, the track and the feature, one line per track."""
-    lines = [f"{export_name}: track '{track}' needs {', '.join(feats)}" + (" (DPCM samples)" if "FAMISTUDIO_CFG_DPCM_SUPPORT" in feats else "")
+    """The Config_Error of R46.12: the file, the track and the feature, one line per track. A song with DPCM samples gets the
+    DPCM limitation as a last line (DPCM cannot be enabled)."""
+    lines = [f"{export_name}: track '{track}' needs {', '.join(feats)}" + (" (DPCM samples)" if DPCM_FLAG in feats else "")
              for track, feats in per_track]
-    return AudioError("\n".join(lines) + "\nengine/src/audio.s leaves these off. A song that uses a feature that is off would hit BRK at "
-                      "run time (R46.12). Enable the define (it costs ROM and RAM, see ram-budget.md) or remove the feature from the song")
+    text = ("\n".join(lines) + "\nengine/src/audio.s leaves these off. A song that uses a feature that is off would hit BRK at "
+            "run time (R46.12). Enable the define (it costs ROM and RAM, see ram-budget.md) or remove the feature from the song")
+    if any(DPCM_FLAG in feats for _, feats in per_track):
+        text += "\n" + DPCM_LIMITATION + " Remove the DPCM channel and samples from the song."
+    return AudioError(text)
+def dpcm_enabled_error() -> AudioError:
+    """The Config_Error for an engine configuration that turns DPCM on (decision of task 5)."""
+    return AudioError(f"engine/src/audio.s turns on {DPCM_FLAG}. {DPCM_LIMITATION} Remove the define.")
 # ---- the conversion ----
 def _problems(log: str) -> list[str]:
     return [ln.strip() for ln in log.splitlines() if re.match(r"\s*(Error|Warning)\b", ln)]
@@ -154,9 +183,17 @@ def convert_export(export: Path, out_dir: Path, music_songs: Iterable[int], sfx_
     into the music file and into the sound-effect file (FamiStudio keeps a sound effect as a song). `enabled` is the set of
     FAMISTUDIO_* defines that the engine has on (default: read engine/src/audio.s); None skips the feature check."""
     export, out_dir = Path(export).resolve(), Path(out_dir).resolve()
-    check_export_text(export.read_text(), export.name)
+    text = export.read_text()
+    check_export_text(text, export.name)
+    music_songs = list(music_songs)
+    chips = expansion_chips_in_text(text)
+    if chips:
+        names = song_names(text)
+        raise expansion_error(export.name, [names[s] if s < len(names) else f"song {s}" for s in music_songs], chips)
     if enabled is _ENGINE_CONFIG:
         enabled = engine_enabled_features()
+    if enabled is not None and DPCM_FLAG in enabled:
+        raise dpcm_enabled_error()
     out_dir.mkdir(parents=True, exist_ok=True)
     music_s, sfx_s, dmc = out_dir / "music.s", out_dir / "sfx.s", out_dir / "music.dmc"
     for stale in (music_s, sfx_s, dmc):
@@ -180,9 +217,13 @@ def convert_export(export: Path, out_dir: Path, music_songs: Iterable[int], sfx_
     if not label:
         raise AudioError(f"{music_s.name} has no music_data_<project> label")
     flags = required_flags(music_text)
+    if expansion_chips_in_header(music_text):
+        names = song_names(text)
+        raise expansion_error(export.name, [names[s] if s < len(names) else f"song {s}" for s in music_songs],
+                              expansion_chips_in_header(music_text))
     if enabled is not None and missing_features(flags, enabled, dmc.stat().st_size if dmc.is_file() else 0):
         raise feature_error(export.name, _features_per_track(export, list(music_songs), enabled, out_dir))
-    return AudioConversion(music_s, sfx_s if sfx_list else None, label.group(1), flags, log)
+    return AudioConversion(music_s, sfx_s if sfx_list else None, label.group(1), flags, log, dmc if dmc.is_file() else None)
 def _features_per_track(export: Path, songs: list[int], enabled: set[str], out_dir: Path) -> list[tuple[str, list[str]]]:
     """Export each music song on its own to find which track needs which missing feature (the flags are per export)."""
     names = song_names(export.read_text())
@@ -202,9 +243,15 @@ def song_names(text: str) -> list[str]:
     return [p[1].get("Name", "") for ln in text.splitlines() if (p := _split(ln)) and p[0] == "Song"]
 def audio_data_source(conv: AudioConversion, export_name: str) -> str:
     """The assembler file that places the converted data in the music bank under the names that audio.s imports."""
+    # With DPCM, the sample list of music.s is relative to FAMISTUDIO_DPCM_PTR, a constant that famistudio_ca65.s computes from
+    # FAMISTUDIO_DPCM_OFF. audio.s must export it with `.export FAMISTUDIO_DPCM_PTR: absolute` (music.s imports it as absolute).
     lines = [f"; Generated by nesbuild from {export_name} (task 3.2, decision DR3). Do not edit.",
              '.segment "BANK5"', f'.include "{conv.music_s.name}"']
     if conv.sfx_s is not None:
         lines.append(f'.include "{conv.sfx_s.name}"')
+    if conv.dpcm is not None:
+        # the sample data is read by the DMC at FAMISTUDIO_DPCM_OFF ($C000 to $FFC0, a multiple of 64): the linker configuration
+        # must define a DPCM segment there (a configuration without one fails to link, which is what an engine with DPCM off needs)
+        lines += ['.segment "DPCM"', f'.incbin "{conv.dpcm.name}"']
     lines += [f"music_data = {conv.music_label}", ".export music_data"]
     return "\n".join(lines) + "\n"
