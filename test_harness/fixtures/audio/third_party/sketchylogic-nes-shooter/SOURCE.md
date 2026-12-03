@@ -12,14 +12,10 @@ Third-party test fixtures. Not shipped. The `.ftm` originals are unchanged; the 
 ## Files
 | File | Kind |
 |---|---|
-| `Boss.ftm` | track |
-| `Map.ftm` | track |
 | `Mars.ftm` | track |
 | `Mercury.ftm` | track |
-| `Venus.ftm` | track |
-| `IntroJingle.ftm` | jingle |
-| `WarpJingle.ftm` | jingle |
-| `WinJingle.ftm` | jingle |
+The pack has 5 tracks and 3 jingles. Only Mercury and Mars are kept here, as the sources of the 2A03-only derived copies used by the tests. The others are VRC6-only and can be downloaded again from the source URL above.
+
 `FTM.zip` (the download of the pack) is kept next to these files by the user if wanted; zip files under `test_harness/fixtures/` are git-ignored.
 ## Derived files (modified works)
 All eight tracks of the pack use the VRC6 expansion chip, which an MMC3 board cannot play (R49.18). For the task 5 measurements, two

@@ -266,6 +266,8 @@ Each `.ftm` was exported with the pinned command line (`famistudio-txt-export`, 
 | WarpJingle | VRC6 | 0 / 0 | FAMITRACKER_TEMPO, VOLUME_TRACK | 150, speed 2 | 128 (2.1 s) | 1 | 1 | 0 / 19 |
 | WinJingle | VRC6 | 0 / 0 | FAMITRACKER_TEMPO, VOLUME_TRACK, VIBRATO | 165, speed 4 | 258 (4.3 s) | 5 | 6 | 71 / 39 |
 
+Boss, Map, Venus and the three jingles were removed from the repository on 2026-12-03 because no test uses them; the survey figures above stay as a record.
+
 (The "Notes" column counts Note lines of the text export, including stop and release lines; it is only a rough sense of where the music sits.) IntroJingle and WarpJingle have no note at all on a 2A03 channel, so without the VRC6 channels they are silent.
 
 ### Step 4: not done
