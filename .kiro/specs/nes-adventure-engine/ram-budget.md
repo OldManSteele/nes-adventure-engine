@@ -17,7 +17,7 @@ This is a hand estimate for the 2048-byte CPU RAM of the NES, written before any
 |---|---|---|
 | Zero page | cc65 runtime (sp, sreg, ptr1-4, tmp1-4, regbank) | 26 |
 | Zero page | Engine hot variables (input, frame counter, Player X/Y, state, scroll, loop temporaries) | 110 |
-| Zero page | Unallocated, kept for assembly hot paths | 120 |
+| Zero page | Unallocated, kept for assembly hot paths (the region is 254 bytes, $02-$FF) | 118 |
 | Stack page | Hardware stack (call depth plus NMI and IRQ) | 64 |
 | Stack page | Unused part of the stack page (not counted as reserve) | 192 |
 | OAM page | OAM_Shadow_Buffer ($0200-$02FF) | 256 |
@@ -36,12 +36,14 @@ This is a hand estimate for the 2048-byte CPU RAM of the NES, written before any
 | RAM | PPU update buffer (Streaming plus HUD updates) | 128 |
 | RAM | Palette buffer (background 16 + sprite 16) | 32 |
 | RAM | HUD and Minimap shadow state | 24 |
-| RAM | FamiStudio Sound_Engine state and sound-effect state | 160 |
+| RAM | FamiStudio Sound_Engine state and sound-effect state (task 3.1: 174 with the spike configuration, 22 more for the optional music features) | 196 |
 | RAM | Save work area (Save_Record staging, checksum, Sequence_Counter) | 16 |
 | RAM | Enemy_Random state (2) and miscellaneous Engine variables | 24 |
 | RAM | Game_Hook scratch bytes | 32 |
+| RAM | Streaming entry buffer (DR7, sized for a row: 2 address, 64 Tiles, 8 attribute bytes) | 74 |
+| RAM | cc65 library data (`condes`, the `initlib` code in `DATA`): 37 before the `initlib` call is removed (DR6), 0 after | 0 |
 
-General RAM ($0300-$07FF) estimate: 1064 of 1280 bytes allocated, leaving 216 bytes (the earlier 1108 plus the 28-byte override list, minus 72 bytes for an Enemy_Pool of 5 entries instead of 8). Zero page keeps 120 bytes free. The reserve that Requirement 9, criterion 26 requires is 205 bytes (10 percent of 2048), counted over zero page and general RAM and excluding the unused part of the stack page. The estimate gives 216 + 120 = 336 bytes of reserve. A Room with 256 Enemy_Placements adds 28 bytes of flags (308 bytes). A Game_Project that raises Max_Active_Enemies to 8 adds 72 bytes (236 bytes at most). The target of 205 bytes holds in all three cases. The spike re-measures it.
+General RAM ($0300-$07FF) estimate: 1174 of 1280 bytes allocated, leaving 106 bytes (task 5 raised the Sound_Engine row by 36, added the 74-byte Streaming entry buffer and the cc65 library data row at 0 after the `initlib` call is removed; 1064 and 216 before). Zero page keeps 118 bytes free. The reserve that Requirement 9, criterion 26 requires is 205 bytes (10 percent of 2048), counted over zero page and general RAM and excluding the unused part of the stack page. The estimate gives 106 + 118 = 224 bytes of reserve (336 before task 5), before the fade palette change of DR6 (up to 32 more) and before the zero-page uncertainty of up to 20 bytes. Against the 205-byte target the margin is 19 bytes. A Room with 256 Enemy_Placements adds 28 bytes of flags (196 bytes) and a Game_Project that raises Max_Active_Enemies to 8 adds 72 bytes (152 bytes), so the target holds only for the Reference_Game build that R9.26 tests; the fade palette change and then a 96-byte software stack are the fallbacks (DR6). Milestone 2 re-measures it (R50.5).
 
 ## Link-map limits
 
@@ -49,25 +51,36 @@ Task 2.2 turned the estimate into limits that the build checks. `build_tool/test
 
 | Limit | Bytes | Derived from |
 |---|---|---|
-| zeropage_max | 136 | Zero page rows above: cc65 runtime 26 + Engine hot variables 110. The ZEROPAGE segment of the map must not exceed it. |
-| ram_max | 936 | General RAM rows above: 1064 bytes allocated, minus the 128-byte software stack, which the linker config places above the RAM region. The DATA plus BSS segments of the map must not exceed it. |
+| zeropage_max | 136 | Zero page rows above: cc65 runtime 26 + Engine hot variables 110. The ZEROPAGE and TESTZP segments of the map together must not exceed it. |
+| ram_max | 1046 | General RAM rows above: 1174 bytes allocated, minus the 128-byte software stack, which the linker config places above the RAM region. The DATA, BSS and TESTBSS segments of the map together must not exceed it. |
 | oam_size | 256 | OAM_Shadow_Buffer at $0200. The OAM segment must be exactly this size. |
 | reserve_min | 205 | R9.26: 10 percent of 2048. Computed as (254 - zero page used) + (1152 - RAM used), where 254 and 1152 are the sizes of the ZP and RAM regions in `engine/cfg/mmc3_spike.cfg`. |
+
+Since task 5 the harness test variables, the demo variables and a few test-only counters are in their own segments (TESTZP and TESTBSS for data, TESTCODE and TESTRODATA for code, all defined in `engine/cfg/mmc3_spike.cfg`). The four limits above keep applying to the **total** of the Engine and test segments, because the test ROM must also fit the hardware. The plan table, the budget and the DR6 reserve estimate use the **Engine** figures (the Engine segments only). `build_tool/tests/test_test_segments.py` fails if a `t_` or `demo_` symbol is in an Engine segment or a test segment holds anything that is not a test item.
 
 ## Measured (spike ROM, task 3.1)
 
 These are the figures from the link map of the spike ROM. The same test fails when they differ from the build, so any change to the Engine RAM updates this table in the same commit. The spike has little of the final Engine in it, so these figures are small; the allocation table above is the plan they must stay under.
 
+Since task 5 each figure is given for the Engine (the Engine segments), for the test part (TESTZP and TESTBSS) and for the total of both. The limits above apply to the total, the budget and the DR6 estimate to the Engine figures. The reserve is (254 - zero page) + (1152 - RAM).
+
 | Item | Bytes |
 |---|---|
+| engine_zeropage_used | 101 |
+| engine_ram_used | 425 |
+| engine_reserve | 880 |
+| test_zeropage_used | 6 |
+| test_ram_used | 47 |
 | zeropage_used | 107 |
 | ram_used | 472 |
 | oam_size | 256 |
 | reserve | 827 |
 
+`zeropage_used`, `ram_used` and `reserve` are the totals: they are the figures of the earlier tasks (107, 472, 827) and did not change, only their split did. `engine_reserve` is 880 (101 zero-page bytes and 425 RAM bytes used).
+
 Task 4.1 added the controller read (`pad_read` in `frame.s`, `t_pad_mode`, `t_pad`, `t_pad_reads` in `main.c`): 1 zero-page byte, 3 bytes of RAM, 28 bytes of fixed-bank code in `LOWCODE` and 14 bytes of `CODE`.
 
-Breakdown of `ram_used` (DATA 37, BSS 432): Sound_Engine 174 (task 3.1, see the next section), PPU update buffer 128, Streaming entry buffer 74, cc65 library data 37, probe pool 12, Player and Camera position 4 (horizontal Room), Vertical_Scrolling Room state 7 (Player row, Camera row, ring position, ring origin), Room-ready flag 1, and the spike test variables (about 32). Task 2.3 added 13 zero-page bytes for the Scroll_Split (Camera x, y and nametable, enable, latch, wait count, Area banks R0 and R1, four values latched for the IRQ, IRQ counter) and 1 byte of test control. Task 2.4 added 17 zero-page bytes for Streaming (six state and Camera staging bytes, map pointer, Room width, six builder temporaries, one writer temporary) and 70 bytes of RAM. Task 2.5 added 17 zero-page bytes: 9 for the second split (vertical-Room flag, latch for the second IRQ, enable, distance-1 flag, distance, IRQ phase, second-split counter, two wait counts) and 8 for row Streaming (staged Camera Y, entry kind, two row pointers, two flags; the row builder borrows three temporaries of the column builder). Task 3.1 added the Sound_Engine: 8 zero-page bytes (the engine's four temporaries and two pointers) and 174 bytes of RAM. It added 21 bytes of RAM in task 2.5: 13 more for the Streaming entry buffer, which DR7 sizes to the larger of a column (61 bytes) and a row (74 bytes: 2 address, 64 Tiles, 8 attribute bytes, because a Vertical_Scrolling Room is 16 Metatiles wide, R10.11), 7 for the vertical Room state and 1 test control. The vertical Room has no copy of the nametable and no per-row RAM table: the partner-slot table (28 bytes) and the map are in ROM.
+Breakdown of the Engine RAM, `engine_ram_used` (DATA 37, BSS 388): Sound_Engine 174 (task 3.1, see the next section), PPU update buffer 128, Streaming entry buffer 74, cc65 library data 37, Player and Camera position 4 (horizontal Room), Vertical_Scrolling Room state 7 (Player row, Camera row, ring position, ring origin) and Room-ready flag 1. Breakdown of the test RAM, `test_ram_used` (TESTBSS 47): the harness variables `t_...` of `main.c` 33, the probe pool of `ram.c` 12, and the two bank fixture bytes `bank0_which_r6` and `bank2_which_r6`. The test zero page (TESTZP 6) holds `nmi_flag`, `irq_count`, `irq2_count`, `spl_d`, `stream_queued` and `stream_flushed`, which only the tests read. Kept in the Engine although only the harness uses them (the plan names them or they are diagnostics): `nmi_frames`, `nmi_errors`, `lag_count`, `ppu_last_bytes`, `ppu_deferred`, `audio_ticks`, and `zp_tmp` (4 bytes, the loop temporaries of design 3.2). Task 2.3 added 13 zero-page bytes for the Scroll_Split (Camera x, y and nametable, enable, latch, wait count, Area banks R0 and R1, four values latched for the IRQ, IRQ counter) and 1 byte of test control. Task 2.4 added 17 zero-page bytes for Streaming (six state and Camera staging bytes, map pointer, Room width, six builder temporaries, one writer temporary) and 70 bytes of RAM. Task 2.5 added 17 zero-page bytes: 9 for the second split (vertical-Room flag, latch for the second IRQ, enable, distance-1 flag, distance, IRQ phase, second-split counter, two wait counts) and 8 for row Streaming (staged Camera Y, entry kind, two row pointers, two flags; the row builder borrows three temporaries of the column builder). Task 3.1 added the Sound_Engine: 8 zero-page bytes (the engine's four temporaries and two pointers) and 174 bytes of RAM. It added 21 bytes of RAM in task 2.5: 13 more for the Streaming entry buffer, which DR7 sizes to the larger of a column (61 bytes) and a row (74 bytes: 2 address, 64 Tiles, 8 attribute bytes, because a Vertical_Scrolling Room is 16 Metatiles wide, R10.11), 7 for the vertical Room state and 1 test control. The vertical Room has no copy of the nametable and no per-row RAM table: the partner-slot table (28 bytes) and the map are in ROM.
 
 ## Sound_Engine (spike ROM, task 3.1)
 The FamiStudio 4.5.4 sound engine and its glue (`engine/src/audio.s`), in the configuration of `audio.s`: NTSC only, no expansion audio, no DPCM, sound effects on with 2 effect streams, no optional track features. `build_tool/tests/test_memory_layout.py` compares these rows with the link map, so a change of the configuration updates this table in the same change. R46.11.
@@ -80,7 +93,9 @@ The FamiStudio 4.5.4 sound engine and its glue (`engine/src/audio.s`), in the co
 | music_bank_used | 225 |
 | fixed_bank_e_used | 6978 |
 | fixed_bank_c_used | 4280 |
-`sound_engine_ram` is 168 bytes of engine state plus 6 bytes of glue (the request mailbox, the enable flag and the tick counter). The plan above reserved 160 for the engine, so the measured figure is 14 bytes higher; the second effect stream costs 15 of them (one stream: 159 bytes). `sound_engine_rom` is the engine and the glue (1851 + 121 bytes) in the fixed bank at `$E000`; it includes the 194 bytes of NTSC note tables. `music_bank_used` is the signature byte, the test track and the test effect in bank 5. `fixed_bank_e_used` is the startup code, the low code (NMI, IRQ, bank switching, Streaming, Scroll_Split) and the Sound_Engine: 6978 of 8186 bytes (1208 free; the `cli` of DR9, task 3.2, added 1 byte and the controller read of task 4.1 added 28). `fixed_bank_c_used` is `ONCE`, `CODE`, `RODATA` and the load image of `DATA`: 4280 of 8192 bytes (the controller mapping of the spike, task 4.3, added 148 bytes). Zero page is 107 of the 136 bytes in `zeropage_max`: 29 bytes remain for everything that is still to be written, and the engine took 8 of the 38 that were free before task 3.1.
+| fixed_bank_c_engine_used | 3584 |
+| fixed_bank_c_test_used | 696 |
+`sound_engine_ram` is 168 bytes of engine state plus 6 bytes of glue (the request mailbox, the enable flag and the tick counter). The plan above reserved 160 for the engine, so the measured figure is 14 bytes higher; the second effect stream costs 15 of them (one stream: 159 bytes). `sound_engine_rom` is the engine and the glue (1851 + 121 bytes) in the fixed bank at `$E000`; it includes the 194 bytes of NTSC note tables. `music_bank_used` is the signature byte, the test track and the test effect in bank 5. `fixed_bank_e_used` is the startup code, the low code (NMI, IRQ, bank switching, Streaming, Scroll_Split) and the Sound_Engine: 6978 of 8186 bytes (1208 free; the `cli` of DR9, task 3.2, added 1 byte and the controller read of task 4.1 added 28). `fixed_bank_c_used` is `ONCE`, `CODE`, `RODATA`, `TESTCODE`, `TESTRODATA` and the load image of `DATA`: 4280 of 8192 bytes (the controller mapping of the spike, task 4.3, added 148 bytes). Since task 5 it is split: `fixed_bank_c_engine_used` (`ONCE`, `CODE`, `RODATA`, `DATA`) is 3584 and `fixed_bank_c_test_used` (`TESTCODE` and `TESTRODATA`: the harness `main.c`, 696 bytes, which includes `pad_step`) is 696. The Engine part still holds the spike Room code and data (`room.o`, `vroom.o`, `room_spike.o`, `room_vspike.o`: 2,564 bytes), which the Build_Tool output replaces, and the cc65 library routines that the test code pulls in. The `$E000` bank has no test segment: its 6978 bytes include about 131 bytes of spike set-up (`split_setup`, `fill_nametable` and the test palette in `split.s`). Zero page is 107 of the 136 bytes in `zeropage_max` (101 Engine, 6 test): 29 bytes remain for everything that is still to be written, 35 counting only the Engine, and the engine took 8 of the 38 that were free before task 3.1.
 
 Configuration options (task 3.1 measured each one on its own, relative to the chosen configuration of 1972 bytes of ROM, 174 of RAM and 8 of zero page):
 | Option | ROM | RAM | Zero page | Chosen |
@@ -104,16 +119,24 @@ Configuration options (task 3.1 measured each one on its own, relative to the ch
 | Release, volume track, slides, vibrato, arpeggio and pitch track together | +708 | +22 | 0 | the likely upper end for ordinary music: 2680 bytes of ROM, 196 of RAM |
 Task 3.2: the table above is for the default spike build, which still links the hand-written data. A spike build from the converted sample export (`build_spike(..., audio_export=...)`, see the 3.2 guide) has the same engine, RAM and zero page; its music data is 186 bytes and its effect 19 bytes (FamiStudio's own size report), and the ROM is the same 73,744 bytes with a different hash. Expansion audio chips (VRC6, VRC7, FDS, MMC5, N163, S5B) need hardware that an MMC3 cartridge does not have, so none is enabled. The engine with every optional feature except the delta counter (no expansion, no PAL) does not fit the space left in the `$E000` bank by 67 bytes (39 before the controller read of task 4.1); the code would then move to the `$C000` bank, which has 4060 bytes free.
 ## Demo build (task 4.5)
-The demo ROM (`build_spike(out, demo=True)`, `nesbuild build-demo`) is built from the same sources with `-D DEMO`: the harness controls and the bank stress loop of `main.c` are left out and `demo.c`, the HUD font and the demo's start-up code are in. It is the file that goes to the flash cartridge, not a second Engine, so these figures are recorded apart from the spike figures above and do not change them (the harness build is byte-identical to the build before task 4.5, SHA-256 `4ac91776...`, 73,744 bytes). `build_tool/tests` (`test_demo.py::test_demo_figures_in_the_budget_file_match_the_demo_build`) compares this table with the demo link map.
+The demo ROM (`build_spike(out, demo=True)`, `nesbuild build-demo`) is built from the same sources with `-D DEMO`: the harness controls and the bank stress loop of `main.c` are left out and `demo.c`, the HUD font and the demo's start-up code are in. It is the file that goes to the flash cartridge, not a second Engine, so these figures are recorded apart from the spike figures above and do not change them (the harness build was byte-identical to the build before task 4.5, SHA-256 `4ac91776...`, 73,744 bytes; task 5 moved the test variables into test segments, which changed the addresses in both ROMs once: the harness ROM is now `9bc2a1a7...` and the demo ROM `cfdda2f5...`, both still 73,744 bytes). `build_tool/tests` (`test_demo.py::test_demo_figures_in_the_budget_file_match_the_demo_build`) compares this table with the demo link map.
 | Item | Bytes |
 |---|---|
+| demo_engine_zeropage_used | 101 |
+| demo_engine_ram_used | 425 |
+| demo_engine_reserve | 880 |
+| demo_test_zeropage_used | 6 |
+| demo_test_ram_used | 67 |
 | demo_zeropage_used | 107 |
 | demo_ram_used | 492 |
 | demo_reserve | 807 |
 | demo_fixed_bank_e_used | 6952 |
+| demo_fixed_bank_c_engine_used | 3463 |
+| demo_fixed_bank_c_test_used | 1958 |
 | demo_fixed_bank_c_used | 5421 |
 | demo_music_bank_used | 225 |
-Against the harness build: RAM is 20 bytes more (492 against 472: the demo's state variables, the 32-byte text row buffer and the 5 frame digits, less the harness test variables), zero page is the same (107 of 136), the fixed `$E000` bank is 26 bytes smaller (6952: the demo build leaves out the palette write of the split set-up in `split.s`, which `demo.c` has the NMI do in vblank) and the `$C000` bank is 1,141 bytes larger (5421 of 8192: `demo.c`, its text, the shared controller mapping and the player marker, which is 228 bytes). Every limit of the table `Link-map limits` holds for the demo build (zero page 107 of 136, RAM 492 of 936, reserve 807 of 205 needed). The HUD font (42 Tiles, 672 bytes) and the marker Tile (16 bytes) are in the CHR bank, which is 8192 bytes in both builds. The marker uses Sprite 0 of the existing `oam_buf` and adds no RAM or zero page.
+The first block is the Engine and test split of the demo build (task 5): the Engine figures (101 zero-page bytes, 425 RAM bytes) are the same as the harness build's, and all of the difference between the two builds is in the test segments. `demo_test_ram_used` is 67: the demo variables `demo_...` (11 bytes) and the statics of `demo.c` (42: the 32-byte text row buffer, the 5 frame digits, the sweep phase, timer, dirty flags and the previous pad byte), the probe pool (12) and the two bank fixture bytes. `demo_fixed_bank_c_test_used` is 1958: `TESTCODE` 1839 and `TESTRODATA` 119 (`demo.c`, its text, the shared controller mapping and the player marker, and the 6-byte demo `main`).
+Against the harness build: RAM is 20 bytes more (492 against 472: the demo's state variables, the 32-byte text row buffer and the 5 frame digits, less the harness test variables), zero page is the same (107 of 136), the fixed `$E000` bank is 26 bytes smaller (6952: the demo build leaves out the palette write of the split set-up in `split.s`, which `demo.c` has the NMI do in vblank) and the `$C000` bank is 1,141 bytes larger (5421 of 8192: `demo.c`, its text, the shared controller mapping and the player marker, which is 228 bytes). The Engine part of the `$C000` bank is 121 bytes smaller in the demo (3463 against 3584): `room.c` and `vroom.c` are 40 bytes smaller each under `-D DEMO`, and the other 41 bytes are the cc65 library routines that each build pulls in. Every limit of the table `Link-map limits` holds for the demo build, applied to the total (zero page 107 of 136, RAM 492 of 936, reserve 807 of 205 needed). The HUD font (42 Tiles, 672 bytes) and the marker Tile (16 bytes) are in the CHR bank, which is 8192 bytes in both builds. The marker uses Sprite 0 of the existing `oam_buf` and adds no RAM or zero page.
 ## Allocation policy
 
 1. Put the most-used variables in zero page with `#pragma bss-name("ZEROPAGE")`. Access to zero page is faster and smaller in cc65 output.
@@ -121,7 +144,7 @@ Against the harness build: RAM is 20 bytes more (492 against 472: the demo's sta
 3. Avoid local variables and function arguments in hot paths. cc65 puts them on the software stack, which costs cycles. Use `static` variables or zero-page globals there.
 4. Keep the software stack at 128 bytes until the harness measures the peak depth (Requirement 49, criterion 9), then size it with at least 16 bytes of margin. Since task 4.2 every harness run measures the peak and fails at less than 17 bytes of margin. Measured in the spike: 20 bytes of 128 (Vertical_Scrolling Room run), so 108 bytes of margin.
 5. Max_Active_Enemies has a default of 5 (Requirement 29, criterion 1) and the Reference_Game uses 5. Give Max_Active_Enemies a maximum of 8 and a maximum that the Limit_Report checks. Each additional Enemy costs the per-Enemy entry size, which depends on the largest Archetype_State in the Game_Project.
-6. Treat the audio engine (160 bytes) and the PPU update buffer (128 bytes) as the two largest items that the Game_Project cannot shrink through configuration, and size them first in the spike.
+6. Treat the audio engine (196 bytes with the optional music features) and the PPU update buffer (128 bytes) as the two largest items that the Game_Project cannot shrink through configuration, and size them first in the spike.
 7. Reserve at least 205 bytes, as above. Spend the reserve only after the Hardware_Test_Checklist passes for the vertical slice.
 
 ## Where the estimate is uncertain

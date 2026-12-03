@@ -1,4 +1,9 @@
 /* Milestone 1 spike: exercises the bank layout. The harness reads these variables by symbol. */
+/* Everything in this file is test or demo code: its variables go to TESTBSS and its code to TESTCODE, so that the Engine figures of
+ * ram-budget.md leave it out (task 5, engine/cfg/mmc3_spike.cfg). The pragmas stay in force to the end of the file. */
+#pragma bss-name(push, "TESTBSS")
+#pragma code-name(push, "TESTCODE")
+#pragma rodata-name(push, "TESTRODATA")
 #include "spike.h"
 #include "frame.h"
 #include "oam.h"

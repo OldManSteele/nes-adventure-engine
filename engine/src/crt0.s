@@ -17,8 +17,9 @@
 
 .segment "ZEROPAGE"
 _nmi_frames: .res 1
-_nmi_flag:   .res 1
 _nmi_errors: .res 1          ; times the NMI saw the wrong bank at $A000
+.segment "TESTZP" : zeropage
+_nmi_flag:   .res 1          ; test-only: set by every NMI, read only by the tests (task 5)
 
 .segment "STARTUP"
 reset:

@@ -96,16 +96,19 @@ _spl_hi:        .res 1      ; values latched by the NMI for the IRQ: first $2006
 _spl_y:         .res 1      ;   Y scroll,
 _spl_x:         .res 1      ;   X scroll,
 _spl_lo:        .res 1      ;   second $2006 write
-_irq_count:     .res 1
 _split_vertical: .res 1     ; non-zero in a Vertical_Scrolling Room: the NMI works out the second split
 _spl_n:         .res 1      ; latch the first handler writes: d - 1 when a second IRQ follows, else the normal latch
 _spl_en:        .res 1      ; 1: the first handler enables a second IRQ
 _spl_d1:        .res 1      ; 1: distance 1, the first handler does the second write itself
-_spl_d:         .res 1      ; distance to the wrap point in scanlines, 0 if none (read by the tests)
 _irq_phase:     .res 1      ; 0 until the first IRQ of the frame has started, then 1
-_irq2_count:    .res 1      ; second splits done (wraps)
 _split_delay2:  .res 1      ; wait loops of the second IRQ
 _split_delay_d1: .res 1     ; wait loops of the distance-1 path
+; Test-only variables: only the tests read them, no Engine code does. They are in TESTZP (zero page, so the cycles are the same), apart
+; from the Engine figures of ram-budget.md (task 5, build_tool/tests/test_test_segments.py).
+.segment "TESTZP" : zeropage
+_irq_count:     .res 1      ; first IRQs done (wraps)
+_irq2_count:    .res 1      ; second splits done (wraps)
+_spl_d:         .res 1      ; distance to the wrap point in scanlines, 0 if none (read by the tests)
 
 .segment "LOWCODE"
 

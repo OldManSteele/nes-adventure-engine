@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from nesbuild.memmap import (BudgetError, check_limits, load_limits, measure, module_segments, parse_segments)
+from nesbuild.memmap import (BudgetError, check_limits, fixed_banks, load_limits, measure, module_segments, parse_segments)
 from nesbuild.spike import build_spike
 from nesbuild.tools import REPO_ROOT
 
@@ -59,11 +59,24 @@ def test_pool_arrays_are_in_general_ram(spike):
 
 
 def test_measured_figures_in_the_budget_file_match_the_build(spike):
-    """ram-budget.md carries the measured figures; the build and the file must agree (R9.26)."""
+    """ram-budget.md carries the measured figures, split into the Engine and the test segments (task 5); the build and the file must agree (R9.26)."""
     report = measure(parse_segments(spike.map_file.read_text()))
     recorded = load_limits(BUDGET_FILE, section="Measured")
-    assert recorded == {"zeropage_used": report.zeropage_used, "ram_used": report.ram_used,
+    assert recorded == {"engine_zeropage_used": report.engine_zeropage, "engine_ram_used": report.engine_ram,
+                        "engine_reserve": report.engine_reserve,
+                        "test_zeropage_used": report.test_zeropage, "test_ram_used": report.test_ram,
+                        "zeropage_used": report.zeropage_used, "ram_used": report.ram_used,
                         "oam_size": report.oam_size, "reserve": report.reserve}
+
+
+def test_the_engine_alone_is_within_the_budget_table_and_the_split_adds_up(spike):
+    """The limits apply to the total, the DR6 estimate to the Engine; the Engine figures can only be smaller (R9.26)."""
+    report = measure(parse_segments(spike.map_file.read_text()))
+    limits = load_limits(BUDGET_FILE)
+    assert report.engine_zeropage + report.test_zeropage == report.zeropage_used
+    assert report.engine_ram + report.test_ram == report.ram_used
+    assert report.engine_reserve >= report.reserve >= limits["reserve_min"]
+    assert report.test_zeropage > 0 and report.test_ram > 0       # the test variables are in the test segments, not in the Engine
 
 
 def test_sound_engine_figures_in_the_budget_file_match_the_build(spike):
@@ -80,7 +93,9 @@ def test_sound_engine_figures_in_the_budget_file_match_the_build(spike):
         "sound_engine_glue_rom": labels["audio_code_end"] - labels["audio_init"],
         "music_bank_used": segs["BANK5"].size,
         "fixed_bank_e_used": segs["STARTUP"].size + segs["LOWCODE"].size + segs["AUDIO"].size,
-        "fixed_bank_c_used": segs["ONCE"].size + segs["CODE"].size + segs["RODATA"].size + segs["DATA"].size,
+        "fixed_bank_c_used": fixed_banks(segs)["c_used"],
+        "fixed_bank_c_engine_used": fixed_banks(segs)["c_engine_used"],
+        "fixed_bank_c_test_used": fixed_banks(segs)["c_test_used"],
     }
 
 
@@ -88,6 +103,7 @@ def test_zero_page_headroom_after_the_sound_engine(spike):
     report = measure(parse_segments(spike.map_file.read_text()))
     limits = load_limits(BUDGET_FILE)
     assert limits["zeropage_max"] - report.zeropage_used >= 20, "less than 20 zero-page bytes left for the rest of the Engine"
+    assert limits["zeropage_max"] - report.engine_zeropage >= 20
 
 
 def test_module_segments_reads_one_object(spike):

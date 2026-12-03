@@ -170,17 +170,25 @@ def test_font_tile_numbers_agree_between_the_c_code_and_the_font_file():
 
 def test_demo_figures_in_the_budget_file_match_the_demo_build(demo):
     """The demo build's RAM, zero page and bank use are recorded in ram-budget.md, apart from the spike figures (task 4.5)."""
-    from nesbuild.memmap import load_limits, measure, parse_segments
+    from nesbuild.memmap import fixed_banks, load_limits, measure, parse_segments
     _, _, out = demo
     segs = parse_segments(out.map_file.read_text())
     report = measure(segs)
     recorded = load_limits(REPO_ROOT / ".kiro" / "specs" / "nes-adventure-engine" / "ram-budget.md", section="Demo build")
+    banks = fixed_banks(segs)
     assert recorded == {
+        "demo_engine_zeropage_used": report.engine_zeropage,
+        "demo_engine_ram_used": report.engine_ram,
+        "demo_engine_reserve": report.engine_reserve,
+        "demo_test_zeropage_used": report.test_zeropage,
+        "demo_test_ram_used": report.test_ram,
         "demo_zeropage_used": report.zeropage_used,
         "demo_ram_used": report.ram_used,
         "demo_reserve": report.reserve,
-        "demo_fixed_bank_e_used": segs["STARTUP"].size + segs["LOWCODE"].size + segs["AUDIO"].size,
-        "demo_fixed_bank_c_used": segs["ONCE"].size + segs["CODE"].size + segs["RODATA"].size + segs["DATA"].size,
+        "demo_fixed_bank_e_used": banks["e_used"],
+        "demo_fixed_bank_c_engine_used": banks["c_engine_used"],
+        "demo_fixed_bank_c_test_used": banks["c_test_used"],
+        "demo_fixed_bank_c_used": banks["c_used"],
         "demo_music_bank_used": segs["BANK5"].size,
     }
     limits = load_limits(REPO_ROOT / ".kiro" / "specs" / "nes-adventure-engine" / "ram-budget.md")

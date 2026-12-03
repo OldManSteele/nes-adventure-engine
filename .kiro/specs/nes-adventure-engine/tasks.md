@@ -154,7 +154,7 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - _Requirements: R49.11, R49.12, R49.13, R49.16, R50.2_
     - _Design: 9.3, 4.2, 4.3_
 
-- [ ] 5. Checkpoint: spike gate
+- [-] 5. Checkpoint: spike gate
   - Run the demo ROM of task 4.5 on real hardware (NES-001 and Everdrive N8 Pro) with the checklist of 4.5, confirm a stable split in each Room_Type, and commit the filled-in results file
   - Record measured RAM, fixed-bank size and cycles in `ram-budget.md` and `engine/docs/cpu-budget.md`
   - Fill in decisions DR1, DR2, DR5 and DR6 in design.md section 12
@@ -262,12 +262,14 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - Docs: docs/task-guides/task-08/README.md (overview, updated when the last sub-task completes)
   - [ ] 8.1 Write the assembly Metatile lookup and the C-callable interface
     - Document the routine in `engine/docs/asm-routines.md`
+    - Remove the `initlib` call from crt0.s (DR6; about 37 bytes of RAM); confirm with the full suite that nothing relies on cc65 constructors, and record the RAM figure.
     - Verify: Harness test compares the lookup against a reference Python lookup for 10,000 random positions in several Rooms; routine timing is recorded against its cycle budget.
     - Docs: docs/task-guides/task-08/8.1-.md
     - _Requirements: R9.12, R9.14, R9.23_
     - _Design: 5.2_
   - [ ] 8.2 Implement the Physics_Step: input, horizontal move and resolve, vertical move and resolve, state update
     - Solid and platform rules, Drop_Through, corner landing, clamps
+    - Place code per DR5: only the interrupt core, bank switching, Sound_Engine, Collision_System, runtime, dispatch and fixed tables in the fixed banks; subsystems in code banks, one banked call per subsystem per frame.
     - Verify: Harness tests: flush landing on a corner, platform from above and below, ceiling bump, wall slide; invariant tests P9 over 50 random input sequences of 3600 frames.
     - Docs: docs/task-guides/task-08/8.2-.md
     - _Requirements: R17.1 to R17.17_
@@ -314,6 +316,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 4.5_
   - [ ] 9.3 Implement Fade_Transition and Direct_Load
     - Palette fade that leaves HUD palette 3 alone and a row-per-frame destination load
+    - Build the fade palettes directly in the PPU queue entry, not in a separate 32-byte buffer (DR6).
     - Verify: Harness test: palette 3 unchanged on every fade frame; transition length equals 2 x fade + load frames; Direct_Load leaves the Player standing with zero velocity.
     - Docs: docs/task-guides/task-09/9.3-.md
     - _Requirements: R13.1 to R13.5, R14.17 to R14.21_

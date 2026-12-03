@@ -51,8 +51,6 @@ STREAM_BUF_SIZE = 74        ; the larger of a column (61) and a row (74), design
 
 .segment "ZEROPAGE"
 _stream_pending: .res 1     ; 1: _stream_buf is ready for the next NMI
-_stream_queued:  .res 1
-_stream_flushed: .res 1
 _stream_active:  .res 1     ; non-zero in a Room: the NMI copies the staged Camera
 _stream_cam_x:   .res 1
 _stream_cam_nt:  .res 1
@@ -71,6 +69,10 @@ sb_mask:         .res 1     ; $FF if the partner column exists, 0 if it is past 
 sb_pl:           .res 1
 sb_t:            .res 1
 sw_ctl:          .res 1     ; PPUCTRL value for the writer (without the increment bit)
+; Test-only counters: only the tests read them (task 5, build_tool/tests/test_test_segments.py).
+.segment "TESTZP" : zeropage
+_stream_queued:  .res 1     ; entries published (wraps)
+_stream_flushed: .res 1     ; entries written by the NMI (wraps)
 
 .segment "BSS"
 _stream_buf:     .res STREAM_BUF_SIZE

@@ -27,6 +27,11 @@
  * frame boundary), loads the Room with the NMI still running (the NMI then only runs the sound update, so the music keeps its time),
  * and shows the first picture. The frames of a load are lag frames by design; demo_loading is 1 during them.
  */
+/* Everything in this file is demo code: its variables go to TESTBSS and its code to TESTCODE, so that the Engine figures of ram-budget.md
+ * leave it out (task 5, engine/cfg/mmc3_spike.cfg). The pragmas stay in force to the end of the file. */
+#pragma bss-name(push, "TESTBSS")
+#pragma code-name(push, "TESTCODE")
+#pragma rodata-name(push, "TESTRODATA")
 #include "demo.h"
 #include "padmap.h"
 #include "frame.h"

@@ -20,7 +20,7 @@ Measured over the spike Room (81 x 13 Metatiles) with Player speed 1, 8 and 16 a
 | Item | Cycles | Limit | Task | Measured by |
 |---|---|---|---|---|
 | `stream_build` (one Metatile column: 52 Tiles, 7 attribute bytes, from the map) | 1361 max | 1500 (design 3.4) | 2.4 | `test_horizontal_room.py::test_budgets_are_reported_and_within_limits` |
-| `stream_flush` (NMI writes one column to the PPU) | 701 max | part of the vblank limit | 2.4 | same |
+| `stream_flush` (NMI writes one column to the PPU) | 712 max (701 when measured in task 2.4; re-measured in task 5) | part of the vblank limit | 2.4 | same |
 | NMI with a column and the split, no generic data | 1485 max | 2273 (vblank) | 2.4 | same |
 | NMI with a column and a full generic PPU entry set in the same frame | 1970 max | 2273 (vblank) | 2.4 | `test_horizontal_room.py::test_nmi_with_a_column_and_generic_entries_fits_vblank` |
 | Main-loop logic of a frame, including `room_frame` and `stream_build` | 3145 max | 29780 (frame) | 2.4 | `test_budgets_are_reported_and_within_limits` |
@@ -40,7 +40,7 @@ and `rti`.
 | Item | Cycles | Limit | Measured by |
 |---|---|---|---|
 | `stream_build_row` (one Metatile row: 64 Tiles, 8 attribute bytes, partner row merged), interrupts excluded | 1392 max (raw 1551 when the first IRQ lands inside it; the test subtracts the handler and 13 cycles of entry and `rti`) | 1500 (design 3.4) | `test_vertical_room.py::test_budgets_are_reported_and_within_limits` |
-| `stream_flush` for a row | 707 max | part of the vblank limit (a column: 701) | same |
+| `stream_flush` for a row | 707 max | part of the vblank limit (a column: 712) | same |
 | NMI with a row and the split, no generic data | 1560 max | 2273 (vblank) | same |
 | NMI with a row, a second-split frame and a full generic PPU entry set | 2010 max, the worst NMI (a column took 1970); 263 cycles spare | 2273 (vblank) | `test_vertical_room.py::test_nmi_with_a_row_and_generic_entries_fits_vblank` |
 | Main-loop logic of a frame, including `vroom_frame`, `stream_build_row` and any IRQ that lands in it | 4696 max | 29780 (frame) | `test_50_random_sequences_of_3600_frames_keep_screen_nametable_and_scroll_correct` |
@@ -156,3 +156,16 @@ The demo ROM (`build_spike(out, demo=True)`) is the spike sources built with `-D
 | Hardware stack peak, software stack peak (the runner checks both with its 16-byte margin; they are not opted out) | 27 of 64 bytes, 26 of 128 bytes | margin 16 (R49.9) | `test_demo.py::test_full_cycle_no_ram_writes_every_mode_in_order` |
 Building a 32-Tile text row costs about 12,000 to 14,000 cycles in cc65 code (a Metatile column costs 1361), so the demo writes one HUD row per frame; both rows in one frame took 42,298 cycles in the first version and lagged the frame (found by this test). The mode timers are build constants in `engine/src/demo.c`: `DEMO_SPLIT_FRAMES` (300, overridable with `-D`) and `DEMO_DWELL_FRAMES` (60). The full sweep of every mode takes about 15 seconds in headless Mesen, so the test uses the same values as the hardware demo.
 The player marker (one Sprite written to `oam_buf` by `marker_update` in `demo.c`, sent by the existing OAM DMA) added about 320 cycles to the main-loop logic of a frame (7694 to 8015; 17339 to 17654 with a state change) and nothing measurable to the NMI: the DMA already copied the whole buffer, and the Sprite palette adds 16 bytes to one queue entry of a mode switch (2022 to 2021 is noise from the changed switch frames).
+## Test variables in their own segments (task 5)
+Task 5 moved the harness test variables, the demo variables and a few test-only counters into the linker segments `TESTZP`, `TESTBSS`, `TESTCODE` and `TESTRODATA` (`engine/cfg/mmc3_spike.cfg`). Zero-page variables stay in zero page, so no instruction changed size or addressing mode; only addresses changed. The same scripts as `test_horizontal_room.py::test_budgets_are_reported_and_within_limits`, `test_nmi_with_a_column_and_generic_entries_fits_vblank` and the vertical counterparts were run on the ROM before and after the move: `stream_build` 1365, `stream_flush` 712, NMI with a column 1523, NMI with a column and a full generic queue 2003, `stream_build_row` 1392, NMI with a row and a full generic queue 2010 are identical in both ROMs, and the main-loop logic maximum differs by 1 cycle in the vertical Room (4691 before, 4692 after). No figure above changes because of task 5.
+
+## Plan against measured, and the banked call (task 5)
+
+Plan against measured (design 3.4 line against the worst figure above): NMI PPU work 2010 against 1900, IRQ on frames with a second split 304 against 200. Both stay inside their real limits (vblank 2273, one frame). Every other measured line is under its plan line.
+
+| Item | Cycles | Bytes | Task | Measured by |
+|---|---|---|---|---|
+| Banked call through `_call_bank`, wrapper only | 136 (75 to the callee, 61 back) | `_call_bank` 43, `mmc3_set_r6` 15, once | 5 | `docs/task-guides/task-05/measure_call_bank.py` |
+| Banked call including the call site | about 156 | 13 to 14 per call site (3 for a direct `jsr`) | 5 | same |
+
+DR5 calls each subsystem once per frame: five to seven banked calls cost 780 to 1,090 cycles (2.6 to 3.7 percent of a frame), taken from the 700 cycles that design 3.4 leaves unassigned and from the 10 percent reserve, which must be re-checked after Milestone 2. The wrapper pushes 3 bytes of hardware stack and the nested `jsr` 2 more, about 7 bytes over the caller's depth.

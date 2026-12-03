@@ -12,9 +12,9 @@ PRG mode 0 is used. The last two 8 KB banks are fixed at `$C000` and `$E000`. Re
 
 | Window | Contents |
 |---|---|
-| `$C000-$DFFF` (fixed) | cc65 runtime, Collision_System, Player physics and state machine, OAM builder, Streaming, PPU flush, Metatile_Table, generated dispatch and trampolines, enemy and projectile pool loops, Save code |
-| `$E000-$FFFF` (fixed) | Reset, NMI and IRQ handlers, bank-switch routines, Sound_Engine code, vectors, Hook_Table, small ROM tables (Weapon, Ability, Item, Enemy definition tables) |
-| `$8000` (switchable, "code window") | One of: built-in Enemy_Archetype bank, built-in Boss_Archetype bank, Game_Project hook bank (custom Archetypes and Game_Hooks) |
+| `$C000-$DFFF` (fixed) | cc65 runtime, Engine API for hooks and Archetypes, generated dispatch and trampolines, Hook_Table, Metatile_Table, fixed tables (`room_dir`, enemy, weapon, area, ability, physics, HUD) |
+| `$E000-$FFFF` (fixed) | Reset, NMI and IRQ handlers, bank-switch routines, PPU flush, Sound_Engine code, Collision_System, OAM builder, vectors |
+| `$8000` (switchable, "code window") | One of: Player (physics, state machine), Enemy (pools, loops, built-in Enemy_Archetypes), Streaming, Boss, World (Room load, transitions, Save) and UI code banks, or the Game_Project hook bank (custom Archetypes and Game_Hooks) |
 | `$A000` (switchable, "data window") | One of: Room data bank (current Room), music bank, text bank, graphics/animation data bank |
 
 **Window rules.**
@@ -25,7 +25,7 @@ PRG mode 0 is used. The last two 8 KB banks are fixed at `$C000` and `$E000`. Re
 4. The Build_Tool places Room blobs in Room-index order. A Room never spans two banks. The largest Room is under 4 KB (256×13 or 16×240), so any Room fits one 8 KB bank.
 5. A fixed `room_dir` table (3 bytes per Room, 768 bytes for 256 Rooms) gives each Room's bank and address.
 
-**Fixed-bank pressure.** The fixed banks hold 16 KB. The Sound_Engine (about 3 to 4 KB with sound effects), the cc65 runtime, the assembly hot paths and the Metatile_Table (1280 bytes) all live there. The spike must report the fixed-bank size. If it overflows, the first things to move out are the Boss logic and the Save code, behind trampolines.
+**Fixed-bank pressure.** The fixed banks hold 16 KB. The Sound_Engine (about 3 to 4 KB with sound effects), the cc65 runtime, the assembly hot paths and the Metatile_Table (1280 bytes) all live there. The spike measured the fixed-bank size and the full Engine placed as above did not fit (about 22.8 KB needed, 16.4 KB available; DR5). The fixed banks therefore hold only the interrupt core, bank switching, Sound_Engine, Collision_System, OAM builder, runtime, Engine API, dispatch and the fixed tables. Every other subsystem is in a code bank and is called through one trampoline per subsystem per frame (about 156 cycles per call).
 
 ### 3.2 CPU RAM
 
