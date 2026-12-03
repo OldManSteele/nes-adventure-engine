@@ -69,10 +69,10 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Doorway**: A rectangular trigger region on one edge of a Room, defined in the Room's Tiled_Map, that connects the Room to a destination Room named in the Game_Config Room connections file. Each Doorway has an identifier, a Transition_Direction, a destination Room, a destination Doorway, an Entry_Position, and an optional one-way flag.
 - **Transition_Direction**: The direction (left, right, up, or down) in which the Player must move to use a Doorway. A Doorway with direction left lies on the left Room edge, right on the right edge, up on the top edge, and down on the bottom edge.
 - **Transition_Axis**: The axis of a Room_Transition: horizontal for the left and right Transition_Directions, vertical for the up and down Transition_Directions.
-- **Room_Transition**: The Engine sequence that moves the Player from the current Room to the Room connected through a Doorway. A Room_Transition is performed either as a Transition_Scroll or, where Requirement 11, criteria 6 to 8 require, as a Fade_Transition.
+- **Room_Transition**: The Engine sequence that moves the Player from the current Room to the Room connected through a Doorway. A Room_Transition is performed either as a Transition_Scroll or, where Requirement 11, criterion 8 requires, as a Fade_Transition.
 - **Transition_Scroll**: The scroll of exactly one screen (256 pixels on the horizontal Transition_Axis, 208 pixels on the vertical Transition_Axis) from the outgoing Room to the destination Room at the constant Transition_Speed, during which the Player is carried along with the scroll.
 - **Transition_Speed**: The number of pixels per frame by which the screen scrolls during a Transition_Scroll, defined in Game_Config.
-- **Fade_Transition**: The fallback Room_Transition that fades the playfield to black, swaps nametable mirroring and scroll registers while the playfield is black, and fades the destination Room in, without a Transition_Scroll.
+- **Fade_Transition**: The Room_Transition, used only between two different Areas, that fades the playfield to black, swaps nametable mirroring and scroll registers while the playfield is black, and fades the destination Room in, without a Transition_Scroll.
 - **Entry_Position**: The screen position, defined per Doorway in the Tiled_Map, at which the Player stands in the destination Room when a Room_Transition completes. The Room_Header entry position serves as the default Entry_Position for a Direct_Load that does not arrive through a Doorway.
 - **Direct_Load**: Loading a Room and placing the Player in a single step with no Transition_Scroll and no Fade_Transition.
 - **Metatile_Map**: The ROM array of Metatile indices (one byte per Metatile) describing a Room's layout.
@@ -189,6 +189,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Ready_Screen**: The screen with the ready text, the remaining lives, and the ready jingle that the Engine shows before the Player enters the game after New Game, Continue, or a death with lives left.
 - **Story_Scroll**: The upward scrolling story text that the Engine shows over the title background after the title idle time.
 - **Game_Over**: The screen shown when the Player dies with no lives left, after which the Engine returns to the title screen.
+- **Area_Intro**: The part of a Fade_Transition, shown while the playfield is black, that displays the name of the Area the Player enters and plays the Area intro jingle for the Area_Intro time.
 - **Respawn_Location**: The Room and position where the Engine places the Player after New Game, Continue, or a death: the Starting_State, the saved position, or the most recent Save_Point, Auto_Save, or Checkpoint.
 - **Valid_Save_Record**: A Save_Record whose game identifier, Game_Config version number, size, and checksum all match the ROM.
 - **Saved_Flag_State**: The values of the Flag_Bitfield and of the other saved progress most recently written to SRAM at a Save_Point or an Auto_Save, which "Continue" restores (the Starting_State values with all flags clear after "New Game"). A death does not restore it.

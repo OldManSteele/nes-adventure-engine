@@ -43,9 +43,9 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 3. THE Content_Pipeline SHALL convert each Doorway into a ROM_Data_Table entry holding the trigger region, Transition_Direction, destination Room index, destination Doorway index, Entry_Position, and transition mode (Transition_Scroll or Fade_Transition).
 4. WHEN the Player overlaps a Doorway trigger region and moves in the Doorway's Transition_Direction, THE Engine SHALL begin a Room_Transition to the destination Room named in Game_Config.
 5. WHILE a Room_Transition is in progress, THE Engine SHALL ignore every Doorway trigger region.
-6. IF the outgoing Room is a Horizontal_Scrolling Room or a Vertical_Scrolling Room and the Transition_Axis differs from that Room's Scroll_Axis, THEN THE Build_Tool SHALL assign the Doorway the Fade_Transition mode.
-7. IF the destination Room is a Horizontal_Scrolling Room or a Vertical_Scrolling Room and the Transition_Axis differs from that Room's Scroll_Axis, THEN THE Build_Tool SHALL assign the Doorway the Fade_Transition mode.
-8. IF the outgoing Room's Area and the destination Room's Area use different background CHR bank assignments or different background palette sets, THEN THE Build_Tool SHALL assign the Doorway the Fade_Transition mode.
+6. IF the outgoing Room is a Horizontal_Scrolling Room or a Vertical_Scrolling Room and the Transition_Axis differs from that Room's Scroll_Axis, THEN THE Build_Tool SHALL emit a Config_Error naming the Tiled_Map file, the Doorway, the Scroll_Axis, and the Transition_Axis, and stating that a Horizontal_Scrolling Room and a Vertical_Scrolling Room connect only through a Non_Scrolling Room.
+7. IF the destination Room is a Horizontal_Scrolling Room or a Vertical_Scrolling Room and the Transition_Axis differs from that Room's Scroll_Axis, THEN THE Build_Tool SHALL emit the Config_Error of criterion 6 for the destination Room, so that a Horizontal_Scrolling Room has only left and right Doorways, a Vertical_Scrolling Room has only up and down Doorways, and a Non_Scrolling Room may have Doorways on every edge.
+8. IF the outgoing Room's Area and the destination Room's Area are different Areas, THEN THE Build_Tool SHALL assign the Doorway the Fade_Transition mode, which includes the Area_Intro of Requirement 13.
 9. WHEN the Build_Tool assigns no Fade_Transition condition to a Doorway, THE Build_Tool SHALL assign the Doorway the Transition_Scroll mode.
 10. WHILE a Boss Room's or Miniboss Room's exits are sealed, THE Engine SHALL begin no Room_Transition through any Doorway of that Room.
 11. WHILE an Ability_Gate that guards a Doorway is locked, THE Engine SHALL begin no Room_Transition through that Doorway.
@@ -67,7 +67,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 #### Acceptance Criteria
 
-1. THE Game_Config physics file SHALL define the Transition_Speed in pixels per frame, with a default of 4 pixels per frame, and the maximum Room_Transition duration in frames, with a default of 64 frames.
+1. THE Game_Config physics file SHALL define the Transition_Speed in pixels per frame, with a default of 4 pixels per frame, and the maximum Room_Transition duration in frames, with a default of 64 frames, which does not count the Area_Intro time of Requirement 13, criterion 6.
 2. IF the Transition_Speed is not one of 1, 2, 4, or 8 pixels per frame, THEN THE Build_Tool SHALL emit a Config_Error naming the Game_Config file, the field, and the permitted values.
 3. IF the Transition_Scroll duration at the configured Transition_Speed exceeds the configured maximum Room_Transition duration, THEN THE Build_Tool SHALL emit a Config_Error naming the Game_Config file, the field, the duration required, and the configured maximum.
 4. WHEN a Room_Transition begins, THE Engine SHALL record the Player's screen position on that frame as the exit position.
@@ -93,11 +93,15 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 #### Acceptance Criteria
 
-1. THE Game_Config physics file SHALL define the Fade_Transition fade duration in frames, with a default of 16 frames for each of fade-out and fade-in.
+1. THE Game_Config physics file SHALL define the Fade_Transition fade duration in frames, with a default of 16 frames for each of fade-out and fade-in, and the Area_Intro time (60 to 600 frames, default 180 frames, which is 3 seconds).
 2. WHEN a Fade_Transition begins, THE Engine SHALL fade the playfield to black over the configured fade duration.
 3. WHEN the playfield is fully black during a Fade_Transition, THE Engine SHALL, before the first fade-in frame, set the nametable mirroring and scroll registers for the destination Room_Type, load the destination Room's screen and Attribute_Table into the nametable, load the destination Area's CHR banks and palettes, initialize the Camera as specified in Requirement 14, criterion 17, and place the Player at the Entry_Position.
 4. WHEN the playfield has been set up for the destination Room during a Fade_Transition, THE Engine SHALL fade the destination Room in over the configured fade duration.
-5. THE Engine SHALL write the destination Room's screen during the black frames of a Fade_Transition at a rate of one Metatile row per frame, which takes 13 frames, and IF twice the fade duration plus 13 frames exceeds the maximum Room_Transition duration of Requirement 12, criterion 1, THEN THE Build_Tool SHALL emit a Config_Error naming the Game_Config file, the fade duration field, the duration required, and the configured maximum.
+5. THE Engine SHALL write the destination Room's screen during the black frames of a Fade_Transition at a rate of one Metatile row per frame, which takes 13 frames, and IF twice the fade duration plus 13 frames (without the Area_Intro time) exceeds the maximum Room_Transition duration of Requirement 12, criterion 1, THEN THE Build_Tool SHALL emit a Config_Error naming the Game_Config file, the fade duration field, the duration required, and the configured maximum.
+6. WHEN the playfield is fully black during a Fade_Transition (every Fade_Transition connects two different Areas), THE Engine SHALL stop the outgoing Area's music, show the Area_Intro for the Area_Intro time before the first fade-in frame (the destination Area's name from the text file centered on the black playfield, the HUD_Band unchanged, and the Area intro jingle of the audio file playing), and SHALL show the Area_Intro on every Fade_Transition into an Area, including a repeat visit (assumption stated for review: the outgoing music keeps playing during the fade-out and stops when the playfield is black).
+7. WHEN the fade-in of a Fade_Transition begins, THE Engine SHALL start the destination Area's music track.
+8. WHEN a Fade_Transition completes, THE Engine SHALL record the destination Room and the Entry_Position as the active Respawn_Location in RAM, as a Checkpoint of Requirement 44, criterion 6 (the entry to an Area is its own Checkpoint), and SHALL write nothing to SRAM.
+9. IF the Area_Intro time lies outside 60 to 600 frames, or the text file defines no name for an Area, or the audio file defines no Area intro jingle, THEN THE Build_Tool SHALL emit a Config_Error naming the Game_Config file, the Area or the field, and the permitted range.
 
 ---
 
@@ -112,21 +116,22 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 3. WHILE a Room_Transition or a Direct_Load is in progress, THE Engine SHALL run no Player Physics_Step and SHALL leave unchanged the Player's Health, Ammo, Ability_Mask, equipped weapon, velocity, Player_State, Player_Knockback timer, Coyote_Time, Jump_Buffer, Drop_Through timer, Breath_Timer, Maximum_Breath, and Drowning_Interval_Timer, with the Player Sprite carried along as specified in Requirement 12, criterion 10 and not as a result of Player physics.
 4. WHILE a Room_Transition is in progress, THE Engine SHALL leave without update the Enemies, Bosses, projectiles, gameplay timers (invincibility, fuse, stun, and Boss phase timers), the remaining Stun and Knockback frames of every Enemy, the remaining lifetime of every Evictable_Drop, and the Enemy_Random state.
 5. WHILE a Room_Transition is in progress, THE Engine SHALL apply no damage to the Player and no damage to any Enemy.
-6. WHILE a Room_Transition is in progress, THE HUD_Band SHALL remain unscrolled and visible at the top of the screen, the Scroll_Split SHALL apply on every frame of the Room_Transition, only the Playfield SHALL scroll or fade, and THE Engine SHALL continue to update the APU music and sound effects on every frame without restarting the current music track.
+6. WHILE a Room_Transition is in progress, THE HUD_Band SHALL remain unscrolled and visible at the top of the screen, the Scroll_Split SHALL apply on every frame of the Room_Transition, only the Playfield SHALL scroll or fade, and THE Engine SHALL continue to update the APU music and sound effects on every frame without restarting the current music track, except where a Fade_Transition changes the music as specified in Requirement 13, criteria 6 and 7.
 7. WHILE a Room_Transition is in progress, THE Engine SHALL ignore the pause button.
 8. WHILE a Room_Transition is in progress, THE Engine SHALL leave Save_Points unavailable and write nothing to SRAM.
-9. THE Engine SHALL complete every Room_Transition, whether a Transition_Scroll or a Fade_Transition, within the configured maximum Room_Transition duration.
+9. THE Engine SHALL complete every Room_Transition, whether a Transition_Scroll or a Fade_Transition, within the configured maximum Room_Transition duration, not counting the Area_Intro time of a Fade_Transition.
 10. WHEN a Room_Transition completes, THE Engine SHALL restore gameplay input to the Player on the first frame after the final frame of the Transition_Scroll or Fade_Transition.
 11. WHEN a Room_Transition completes, THE Engine SHALL have the Camera within the destination Room bounds and the Player at the Entry_Position.
 12. WHEN a Room_Transition completes, THE Engine SHALL spawn the destination Room's Enemies according to the spawn rules of Requirement 29, and SHALL present an undefeated Boss or Miniboss as specified in Requirement 32, criterion 4.
 13. WHEN a Room_Transition completes, THE Engine SHALL fire the Room enter hook event for the destination Room.
-14. WHEN a Room_Transition completes into a Room of a different Area, THE Engine SHALL start the destination Area's music track.
+14. WHEN a Fade_Transition into a Room of a different Area begins its fade-in, THE Engine SHALL start the destination Area's music track.
 15. WHEN a Room_Transition completes, THE Engine SHALL keep the destination Room's Room_Type unchanged until the Player leaves the Room.
 16. WHEN a Room_Transition completes or a Direct_Load completes, THE Engine SHALL set the Coyote_Time, Jump_Buffer, and Drop_Through timers to zero and SHALL resume Physics_Steps on the first frame after completion.
 17. WHEN the destination Room's Camera is initialized for a Fade_Transition or a Direct_Load, THE Engine SHALL set the Camera position on the destination Room's Scroll_Axis so that the Player's Entry_Position is visible and the Camera lies within the destination Room bounds.
-18. WHEN the Player respawns after death at a Save_Point or Checkpoint, THE Engine SHALL perform a Direct_Load of the respawn Room with no Transition_Scroll and no Fade_Transition.
-19. WHEN the Player selects "Continue" or "New Game", THE Engine SHALL perform a Direct_Load of the saved Room or the Starting_State Room with no Transition_Scroll and no Fade_Transition.
+18. WHEN the Player respawns after death at a Save_Point or Checkpoint, THE Engine SHALL perform a Direct_Load of the respawn Room, after the fade out and the Ready_Screen of Requirement 51, criteria 10 and 11, with no Transition_Scroll, no Fade_Transition, and no Area_Intro.
+19. WHEN the Player selects "Continue" or "New Game", THE Engine SHALL perform a Direct_Load of the saved Room or the Starting_State Room, after the fade out and the Ready_Screen of Requirement 51, criterion 5, with no Transition_Scroll, no Fade_Transition, and no Area_Intro.
 20. WHEN a Direct_Load completes, THE Engine SHALL set the nametable mirroring and scroll registers for the destination Room_Type before rendering the first frame of the destination Room and SHALL fire the Room enter hook event.
 21. WHEN a Direct_Load completes, THE Engine SHALL place the Player in the standing state with zero velocity.
 22. THE Engine SHALL hold all Room_Transition state in statically allocated RAM within the 2048-byte RAM budget of Requirement 9, criterion 2, and SHALL perform every Room_Transition without dynamic memory allocation.
+23. WHEN a Room_Transition completes, THE Engine SHALL set the Player to the standing state with zero velocity, except that WHEN the Player was in the climbing state and the Player_Hitbox at the Entry_Position overlaps a ladder Metatile, THE Engine SHALL keep the climbing state with zero velocity; the Player's Health, Ammo, and other values of criterion 3 SHALL stay unchanged.
 

@@ -218,8 +218,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 5.1, 5.15_
   - [ ] 7.2 Build the Metatile_Table, Room_Header, Metatile_Map and Room blob emitters
     - Validate Metatile indices, Room dimensions, Doorway rules and Entry_Position rules
-    - Assign Fade_Transition or Transition_Scroll to each Doorway
-    - Verify: A table of invalid rooms (bad index, wrong size, missing reciprocal, bad entry position) each yields the expected Config_Error; a test checks the Fade or Scroll decision for every combination of axis and Area.
+    - Assign Fade_Transition (whenever the two Rooms lie in different Areas) or Transition_Scroll to each Doorway, and reject a Doorway whose axis differs from a scrolling Room's Scroll_Axis (R11.6, R11.7)
+    - Verify: A table of invalid rooms (bad index, wrong size, missing reciprocal, bad entry position) each yields the expected Config_Error; a test checks the Fade or Scroll decision for every combination of Room_Type and Area, and that every horizontal-to-vertical connection without a Non_Scrolling Room, and every up or down Doorway on a Horizontal_Scrolling Room, yields the Config_Error of R11.6.
     - Docs: docs/task-guides/task-07/7.2-.md
     - _Requirements: R5.4, R9.9, R9.10, R9.11, R9.13, R9.19, R10.6, R10.9 to R10.11, R11.1 to R11.3, R11.6 to R11.9, R11.12 to R11.19, R4.6, R4.7_
     - _Design: 6.2, 6.3_
@@ -332,15 +332,16 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - [ ] 9.3 Implement Fade_Transition and Direct_Load
     - Palette fade that leaves HUD palette 3 alone and a row-per-frame destination load
     - Build the fade palettes directly in the PPU queue entry, not in a separate 32-byte buffer (DR6).
-    - Verify: Harness test: palette 3 unchanged on every fade frame; transition length equals 2 x fade + load frames; Direct_Load leaves the Player standing with zero velocity.
+    - Add the Area_Intro to every Fade_Transition (Area name on the black playfield, Area intro jingle, destination Area music at the start of the fade-in, entry as a Checkpoint); reuse the fade for the respawn, New Game and Continue sequence (R13.6 to R13.9, R51.5, R51.10, R51.16)
+    - Verify: Harness test: palette 3 unchanged on every fade frame; transition length equals 2 x fade + load frames plus the Area_Intro time; the outgoing music stops when the playfield is black, the Area intro jingle plays during the intro and the destination Area music starts at the first fade-in frame; the entry is the active Respawn_Location with no SRAM write; Direct_Load leaves the Player standing with zero velocity; respawn, New Game and Continue fade out, show the Ready_Screen and fade in with no Area_Intro.
     - Docs: docs/task-guides/task-09/9.3-.md
-    - _Requirements: R13.1 to R13.5, R14.17 to R14.21_
+    - _Requirements: R13.1 to R13.9, R14.17 to R14.21, R51.16_
     - _Design: 4.6, 4.7_
   - [ ] 9.4 Implement the common transition rules
     - Freeze entities and timers, ignore input and pause, fire hooks, switch Area music
-    - Verify: Harness test: during a transition, hashes of Enemy, projectile and timer RAM are unchanged and no damage is applied; hook order is exit, then enter.
+    - Verify: Harness test: during a transition, hashes of Enemy, projectile and timer RAM are unchanged and no damage is applied; hook order is exit, then enter; after a transition the Player is standing with zero velocity, or still climbing with zero velocity when the entry overlaps a ladder (R14.23).
     - Docs: docs/task-guides/task-09/9.4-.md
-    - _Requirements: R14.1 to R14.16, R14.22_
+    - _Requirements: R14.1 to R14.16, R14.22, R14.23_
     - _Design: 5.19_
   - [ ] 9.5 Write harness tests for transitions
     - Verify: This task is the test suite for 9.1 to 9.4 and must run in CI.
@@ -694,10 +695,10 @@ Goal: the full content of R48, built and played through on real hardware.
 - [ ] 23. Content foundations
   - Docs: docs/task-guides/task-23/README.md (overview, updated when the last sub-task completes)
   - [ ] 23.1 Define physics, Starting_State, Weapons, Items, HUD, text and audio assignments from R48
-    - Include the starting lives of 3, the extra life Item, the story text, and the ready and game over jingles (R48.44)
+    - Include the starting lives of 3, the extra life Item, the story text, the ready and game over jingles (R48.44), the name of each Area and an Area intro jingle (R48.46)
     - Verify: The Reference_Game config passes every Schema and the Physics_Report shows at least 48 pixels of Full_Jump.
     - Docs: docs/task-guides/task-23/23.1-.md
-    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R47.1_
+    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R48.46, R47.1_
     - _Design: 5.20, 6.5_
   - [ ] 23.2 Define the six Abilities and place their gates
     - Double_Jump, Wall_Climb, Dynamite_Blast, Pickaxe, Rifle, Crawl
@@ -709,9 +710,10 @@ Goal: the full content of R48, built and played through on real hardware.
 - [ ] 24. Areas and Rooms
   - Docs: docs/task-guides/task-24/README.md (overview, updated when the last sub-task completes)
   - [ ] 24.1 Author the five Areas with tilesets, palettes, sprite sheets and Sprite_Definitions, music, Save_Points and the Rooms of Frontier Town and Desert Canyon
+    - Join every horizontal Room to a vertical Room through a one-screen Non_Scrolling Room (R48.45)
     - Verify: Build with no Config_Errors; reachability check passes; one recorded walkthrough of each Area passes in the harness.
     - Docs: docs/task-guides/task-24/24.1-.md
-    - _Requirements: R48.5, R48.10, R48.11, R48.15, R48.16_
+    - _Requirements: R48.5, R48.10, R48.11, R48.15, R48.16, R48.45_
   - [ ] 24.2 Author the Rooms of Abandoned Mine, Saloon and Bone Gulch
     - Include at least one Room of each Room_Type, dead-end Item Rooms, water, ladders, hazards and a Crawl tunnel
     - Verify: Same, plus a Room_Type count check and a dead-end Item check by script.
