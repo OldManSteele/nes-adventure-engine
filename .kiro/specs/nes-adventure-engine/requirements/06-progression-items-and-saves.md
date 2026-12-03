@@ -54,6 +54,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 4. THE Engine SHALL keep each Protected_Item on screen until the Player collects the Protected_Item, without expiry and without Drop_Eviction. A Protected_Item that is a Placed_Item, a Boss reward, or a Miniboss reward follows the persistence rules of Requirement 43; a Protected_Item that is an Enemy Drop of effect type grant Ability, raise maximum Health, raise maximum Ammo, or raise maximum breath is removed when the Room unloads, as specified in Requirement 42, criterion 9.
 5. IF the Sprite count of an Item definition exceeds the drops and Items category value of the Sprite_Budget, THEN THE Build_Tool SHALL emit a Config_Error naming the Item, its sprite reference, and the drops and Items Sprite_Budget field.
 6. WHERE an Item has the effect type grant Ability, THE Game_Config SHALL accept the optional boolean field autosave (default true) that selects whether the Engine performs the Auto_Save of Requirement 44, criterion 22; THE Build_Tool SHALL emit a Config_Error naming the Item and the field IF autosave appears on an Item whose effect type is not grant Ability.
+7. THE Engine SHALL treat an Item as collected by the Player on the first frame on which the hitbox of the Item's Sprite_Definition (Requirement 3, criterion 15) overlaps the Player_Hitbox, and every rule of Requirements 39 to 43 that says the Player collects an Item SHALL mean this overlap.
 
 ---
 

@@ -189,11 +189,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R3.3, R3.4, R4.2, R4.3, R4.10, R4.11, R4.12_
     - _Design: 2.5_
   - [ ] 6.3 Implement Schema loading and validation for the file types the slice needs
-    - Write Schemas for game, starting_state, physics, abilities, weapons, items, enemies, bosses, areas, connections, hud, audio, text
+    - Write Schemas for game (including `player_sprite`), starting_state, physics, abilities, weapons, projectiles, items, enemies, bosses, areas (backdrop color, background and sprite palettes), sprites (Sprite_Definitions and Animations), connections, hud, audio, text
     - Add reference resolution, duplicate detection and Archetype parameter defaults
     - Verify: Each Schema has a valid fixture and at least one invalid fixture per rule; unresolved and duplicate identifiers are reported with both files named.
     - Docs: docs/task-guides/task-06/6.3-.md
-    - _Requirements: R3.1, R3.2, R3.6, R4.1, R4.4, R4.5, R7.5, R7.7, R7.8, R7.9_
+    - _Requirements: R3.1, R3.2, R3.6, R3.9 to R3.15, R23.24, R4.1, R4.4, R4.5, R7.5, R7.7, R7.8, R7.9_
     - _Design: 2.2, 6.5_
   - [ ] 6.4 Write host tests for YAML and Tiled round trips and for the exact text of each error
     - Verify: Hypothesis tests run 200 examples each for the YAML and Tiled round trips.
@@ -209,10 +209,12 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - Docs: docs/task-guides/task-07/README.md (overview, updated when the last sub-task completes)
   - [ ] 7.1 Convert physics values to Fixed_Point_8_8, validate ranges, and implement the Python Physics_Step model
     - Compute and print the Physics_Report from simulation
+    - Apply the R15.6 defaults (ground acceleration, ground deceleration and air acceleration equal to the walking speed: instant start, stop and air control)
+    - Compute each Hopper's initial jump velocity from its jump height and the Enemy's gravity with the same step simulation (R25.36)
     - Reject a Full_Jump below 16 or above 96 pixels
     - Verify: Host tests cover the range boundaries of every physics field (below, at, above); the Python model and the Engine agree on the jump height within 1 pixel (P7); the Physics_Report for the Reference_Game values prints 57.75 pixels.
     - Docs: docs/task-guides/task-07/7.1-.md
-    - _Requirements: R15.1 to R15.12, R6.29, R6.30_
+    - _Requirements: R15.1 to R15.12, R6.29, R6.30, R25.36_
     - _Design: 5.1, 5.15_
   - [ ] 7.2 Build the Metatile_Table, Room_Header, Metatile_Map and Room blob emitters
     - Validate Metatile indices, Room dimensions, Doorway rules and Entry_Position rules
@@ -223,9 +225,10 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 6.2, 6.3_
   - [ ] 7.3 Implement the PNG to CHR converter, the Area palette assignment and the HUD reservation
     - Reserve background palette 3 for the HUD
-    - Verify: A PNG fixture with too many colors per tile is rejected; the CHR output is decoded and compared pixel for pixel with the source.
+    - Convert pixels by PNG color index only (R5.11); read each Area's backdrop color, three background palettes and four sprite palettes from `areas.yaml` and validate them (R3.14). The same index conversion is reused by 7.8 for sprite sheets.
+    - Verify: A PNG fixture with too many colors per tile is rejected; the CHR output is decoded and compared pixel for pixel with the source; a palette value of 64 is rejected naming `areas.yaml`, the Area, the palette and the value; changing only the PNG's RGB values leaves the CHR bytes unchanged.
     - Docs: docs/task-guides/task-07/7.3-.md
-    - _Requirements: R3.5, R5.5, R45.12_
+    - _Requirements: R3.5, R3.14, R5.5, R5.11, R45.12_
     - _Design: 4.2_
   - [ ] 7.4 Implement the bank packer, the map file, the symbol file, the Flag_Index assignment and the Defeated_Flag assignment
     - Pack Room blobs first-fit in Room-index order
@@ -252,10 +255,20 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-07/7.7-.md
     - _Requirements: R5.3, R5.10, R9.18, R15.12, R28.24_
     - _Design: 8 (P3 to P6, P22)_
-  - [ ] 7.8 Group check: pipeline
+  - [ ] 7.8 Implement the Sprite_Definition converter, the sprite CHR placement and the `sprite_table` (needs 7.3 and 7.4)
+    - Read `sprites.yaml` and `game.yaml` `player_sprite`; validate every Sprite_Definition and Animation (R3.9, R3.10), every sprite reference (R3.12) and every sprite sheet PNG (R3.13)
+    - Validate each hitbox (the Player's within the ranges of R3.9) and store it in the `sprite_table` entry (R3.9, R3.15)
+    - Resolve each projectile definition's sprite reference and write the `projectile_table` with the eight direction velocities (R23.24)
+    - Convert each Sprite_Definition into CHR Tiles and one `sprite_table` entry with the origin offset applied to the Sprite offsets (R5.12); compute the Sprite count (R30.24) and feed it to the Sprite_Budget checks that exist in the Build_Tool
+    - Place `shared` Tiles in the Shared_Sprite_Bank (64 Tiles) and `area` Tiles in the Area windows (192 Tiles) of every Area that can show them, storing identical Tiles once; require `shared` for anything the Player, a Weapon or an effect references (R5.13); report Tile use per bank in the Limit_Report (7.5)
+    - Verify: Fixtures that each yield the exact Config_Error: a sprite sheet of the wrong size, a Tile with a color index above 3, an unknown sprite reference, a Sprite_Definition without `idle`, a step with a missing frame, a Player sprite that is not `shared`, a Shared_Sprite_Bank of 65 Tiles and an Area of 193 Tiles (naming the three largest Sprite_Definitions); a round-trip test decodes the CHR and the `sprite_table` and compares pixels, offsets and Animation steps with the source (R5.14); the build is byte-identical when `sprites.yaml` entries are listed in a different order.
+    - Docs: docs/task-guides/task-07/7.8-.md
+    - _Requirements: R3.9 to R3.13, R3.15, R5.12 to R5.14, R23.24, R30.24_
+    - _Design: 6.1, 6.6_
+  - [ ] 7.9 Group check: pipeline
     - Verify: Build the template twice, compare hashes, compare the Limit_Report with its golden file and run the full host suite.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-07/7.8-.md
+    - Docs: docs/task-guides/task-07/7.9-.md
 
 ### Engine core
 
@@ -343,14 +356,16 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - Docs: docs/task-guides/task-10/README.md (overview, updated when the last sub-task completes)
   - [ ] 10.1 Implement Weapons, projectiles, aiming, Ammo and the Ammo_Warning
     - Include melee Swings, the Melee_Hitbox and projectile Archetypes (straight and timed detonation)
-    - Verify: Harness tests: all four aim directions, fire interval, max projectiles, Ammo spend, Ammo_Warning with no state change (P15), melee hits each target once (P14).
+    - Read each projectile from the `projectile_table`; collide with the projectile's hitbox; destroy it at the end of its lifetime; area damage hits every target whose hitbox overlaps the detonation square (R23.24 to R23.26)
+    - Verify: Harness tests: all four aim directions, fire interval, max projectiles, Ammo spend, Ammo_Warning with no state change (P15), melee hits each target once (P14); a projectile hitbox overlapping a solid Metatile by one pixel is destroyed; a target one pixel outside the detonation square is not hurt; a projectile is destroyed when its lifetime elapses.
     - Docs: docs/task-guides/task-10/10.1-.md
-    - _Requirements: R7.3, R23.1 to R23.17, R23.22_
+    - _Requirements: R7.3, R23.1 to R23.17, R23.22, R23.24 to R23.26_
     - _Design: 5.5, 5.21_
   - [ ] 10.2 Implement the Enemy_Pool, the Lifecycle_State machine, contact damage, hit reactions and the shared damage function
+    - Use the Sprite_Definition hitbox as the bounding box (mirrored when facing left), the Enemy's own gravity and terminal fall velocity, and no water or ladder behavior for Enemies (R3.15, R24.21, R24.22)
     - Verify: Harness tests: every Lifecycle_State transition against the table (P13); hit reaction timing; armored and invulnerable hits leave Health unchanged (P17).
     - Docs: docs/task-guides/task-10/10.2-.md
-    - _Requirements: R24.1 to R24.7, R26.1 to R26.13, R27.3, R27.4, R31.1 to R31.13_
+    - _Requirements: R24.1 to R24.7, R24.21, R24.22, R3.15, R26.1 to R26.13, R27.3, R27.4, R31.1 to R31.13_
     - _Design: 5.6, 5.17_
   - [ ] 10.3 Implement the Patrol, Shooter and Sine_Flyer Archetypes
     - Verify: Per-Archetype harness tests with scripted Player positions: Patrol reverses at edges, Shooter spacing at least the fire interval, Sine_Flyer offset within 1 pixel.
@@ -377,7 +392,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - [ ] 11.1 Implement the Boss_Slot, the Boss_Vulnerable_Flag, title card, exit sealing and the defeat sequence
     - Verify: Harness tests: seal on entry, no recreation after defeat (P31), title card only on first entry, hit rejection when not vulnerable.
     - Docs: docs/task-guides/task-11/11.1-.md
-    - _Requirements: R31.14 to R31.17, R32.1 to R32.8, R33.1 to R33.4, R33.15_
+    - _Requirements: R31.14 to R31.17, R32.1 to R32.8, R33.1 to R33.4, R33.15, R33.17_
     - _Design: 5.7, 5.21_
   - [ ] 11.2 Implement the Phase_Runner Boss_Archetype
     - Verify: Harness test: phase changes at each Health threshold and never goes backward.
@@ -387,7 +402,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - [ ] 11.3 Implement Items, Drops, Drop_Eviction, Placed_Items and reward persistence
     - Verify: Harness tests: Drop_Eviction order, expiry at exactly Drop_Lifetime, protected Items never evicted, reward appears once (P29, P30).
     - Docs: docs/task-guides/task-11/11.3-.md
-    - _Requirements: R40.3 to R40.8, R41.1 to R41.4, R42.1 to R42.18, R43.1 to R43.11_
+    - _Requirements: R40.3 to R40.8, R41.1 to R41.4, R41.7, R42.1 to R42.18, R43.1 to R43.11_
     - _Design: 5.8, 5.18, 5.21_
   - [ ] 11.4 Implement the Ability_Mask, Ability pickup and the Ability_Gate
     - Verify: Harness tests: gate is solid without the Ability and passable with it; Ability pickup sets the bit and the Collected_Flag on the same frame.
@@ -442,10 +457,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R10.4, R45.5, R45.6, R45.18, R45.19_
     - _Design: 5.10_
   - [ ] 13.3 Implement the Sprite_Budget, the OAM builder, Flicker_Policy and the Playfield offset
-    - Verify: Harness test with maximum sprites: Player entries first, each category within budget, every sprite appears exactly once (P20), no Playfield sprite row above the Playfield top.
+    - Draw each object from its `sprite_table` entry: palette bits from the Sprite_Palette (R30.25), left-facing objects mirrored with the flip bit and reversed columns (R30.26), the Animation step counter and the Animation chosen by the Player_State or the Lifecycle_State and Behavior_State (R3.11, R3.12)
+    - Verify: Harness test with maximum sprites: Player entries first, each category within budget, every sprite appears exactly once (P20), no Playfield sprite row above the Playfield top; a facing-left object has the flip bit set and its columns reversed with the origin offset applied in the drawn frame; an Animation that is not defined plays `idle`; a looping Animation restarts and a non-looping one holds its last step.
     - Docs: docs/task-guides/task-13/13.3-.md
-    - _Requirements: R30.1 to R30.17, R30.20 to R30.23, R9.4_
-    - _Design: 5.11_
+    - _Requirements: R30.1 to R30.17, R30.20 to R30.26, R3.10 to R3.12, R9.4_
+    - _Design: 5.11, 6.6_
   - [ ] 13.4 Implement audio events, priorities, jingles and music switching
     - Verify: Harness tests: sound priority (higher wins, equal drops), jingle pauses and resumes the music, Boss music starts within one frame.
     - Docs: docs/task-guides/task-13/13.4-.md
@@ -512,7 +528,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - Enemy, Boss, Miniboss, Weapon, Hit_Reaction, Item, HUD, audio and text checks
     - Verify: Every rule has a failing fixture asserting the exact message, plus a passing fixture at each boundary.
     - Docs: docs/task-guides/task-16/16.3-.md
-    - _Requirements: R12.2, R12.3, R15.7 to R15.10, R18.11, R19.4, R23.18, R24.8 to R24.15, R26.15 to R26.18, R26.22, R29.2, R29.3, R30.2 to R30.5, R33.5, R33.6, R33.9, R33.14, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R36.20, R38.5, R38.11, R38.14 to R38.17, R40.9, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R46.7, R47.3_
+    - _Requirements: R12.2, R12.3, R15.7 to R15.10, R18.11, R19.4, R23.18, R24.8 to R24.15, R24.21, R26.15 to R26.18, R26.22, R29.2, R29.3, R30.2 to R30.5, R33.5, R33.6, R33.9, R33.14, R33.17, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R36.20, R38.5, R38.11, R38.14 to R38.17, R40.9, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R46.7, R47.3_
     - _Design: 5.20_
   - [ ] 16.4 Implement custom Archetype registration, validation and code generation
     - Enemy and boss sections of the Archetypes_File, link checks, bank placement, index assignment, limits and Behavior_State_Count
@@ -529,9 +545,9 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 - [ ] 17. Remaining Enemy and Boss behavior
   - Docs: docs/task-guides/task-17/README.md (overview, updated when the last sub-task completes)
   - [ ] 17.1 Implement the Hopper, Charger, Dropper, Turret and Chaser Archetypes
-    - Verify: Per-Archetype harness tests with scripted Player tracks (Hopper apex within 1 pixel, Charger direction fixed, Dropper return, Turret 8 directions, Chaser turn limit).
+    - Verify: Per-Archetype harness tests with scripted Player tracks (Hopper apex within 1 pixel with the physics Gravity and with an Enemy gravity override, Charger direction fixed, Dropper return, Turret 8 directions, Chaser turn limit).
     - Docs: docs/task-guides/task-17/17.1-.md
-    - _Requirements: R25.13 to R25.34_
+    - _Requirements: R25.13 to R25.34, R25.36_
     - _Design: 5.16_
   - [ ] 17.2 Implement Enemy melee Weapons, armor, Invulnerable_Flag and the Enemy projectile rules
     - Verify: Harness tests: melee damage once per attack and not before startup; armor tables; projectile skip when the category is full.
@@ -684,7 +700,7 @@ Goal: the full content of R48, built and played through on real hardware.
 
 - [ ] 24. Areas and Rooms
   - Docs: docs/task-guides/task-24/README.md (overview, updated when the last sub-task completes)
-  - [ ] 24.1 Author the five Areas with tilesets, palettes, music, Save_Points and the Rooms of Frontier Town and Desert Canyon
+  - [ ] 24.1 Author the five Areas with tilesets, palettes, sprite sheets and Sprite_Definitions, music, Save_Points and the Rooms of Frontier Town and Desert Canyon
     - Verify: Build with no Config_Errors; reachability check passes; one recorded walkthrough of each Area passes in the harness.
     - Docs: docs/task-guides/task-24/24.1-.md
     - _Requirements: R48.5, R48.10, R48.11, R48.15, R48.16_

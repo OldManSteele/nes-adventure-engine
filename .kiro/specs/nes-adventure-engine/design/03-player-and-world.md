@@ -23,7 +23,7 @@ Part of the NES Adventure Engine design. The overview, key decisions, issues, de
 
 **Player collision** follows R17.1 to R17.15 literally: horizontal move and resolve, vertical move and resolve. Resolution tests the hitbox corners and edge midpoints against the Metatile columns or rows the hitbox spans. A 10×24 hitbox spans at most 2 columns and 3 rows, so a step costs at most 5 lookups per axis. Platform, Drop_Through, ladder Ladder_Top and corner-landing rules are implemented as flags on the lookup result.
 
-**Entities** use a smaller routine, `entity_move_solid()`, with the same lookup. Enemies with the Solid_Collision_Flag use it and others skip it (R24.7).
+**Entities** use a smaller routine, `entity_move_solid()`, with the same lookup. Enemies with the Solid_Collision_Flag use it and others skip it (R24.7). The box of an Enemy, Boss, Item or projectile is the hitbox of its Sprite_Definition (R3.15), mirrored about the object's position when it faces left; the Player's is the Player_Hitbox, the hitbox of the Sprite_Definition that `player_sprite` names. Enemies ignore water and ladder Metatiles (R24.22). A grounded Enemy falls with its own gravity and terminal fall velocity (R24.21).
 
 ### 5.3 Dynamic Metatiles: Ability_Gates and Arena_Hazard (D9, R39.5, R35.5, R35.6)
 

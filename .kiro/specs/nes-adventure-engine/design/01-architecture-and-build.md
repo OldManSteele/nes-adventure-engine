@@ -108,15 +108,16 @@ The Physics_Report (R15.11) is printed with it (R6.30).
 |---|---|---|
 | `room_dir` | fixed | Per Room: bank, address lo, address hi. |
 | `metatile_table` | fixed | §5.2. |
-| `area_table` | fixed | Per Area: BG CHR bank pair, sprite CHR banks, 3 background palettes, 4 sprite palettes, music index. |
+| `area_table` | fixed | Per Area: BG CHR bank pair, sprite CHR banks (three Area windows; the Shared_Sprite_Bank is the same in every Area), backdrop color, 3 background palettes, 4 sprite palettes, music index. |
 | `ability_table` | fixed | Effect index, parameters, message string index, breath bonus. |
 | `weapon_table` | fixed | §5.5. |
+| `projectile_table` | fixed | Per projectile definition: Projectile_Archetype, speed (1/16 px/frame), sprite index, lifetime, fuse, radius, gravity (1/16 px/frame squared), and the eight precomputed direction velocities (R23.24). |
 | `item_table` | fixed | Effect type, amount or Ability_ID, autosave, sprite, jingle. |
 | `enemy_table` | fixed | Archetype index, Shared_Enemy_Parameters, armor, weapon, drop, up to 8 archetype parameter bytes. |
-| `boss_table`, `miniboss_table` | fixed | Boss_Archetype index, parameters, title card, music, rewards, phase list pointer. |
+| `boss_table`, `miniboss_table` | fixed | Boss_Archetype index, parameters, gravity and terminal fall velocity (8.8, R33.17), title card, music, rewards, phase list pointer. |
 | `physics_table` | fixed | Every physics value as Fixed_Point_8_8 plus integer settings. |
 | `hud_table` | fixed | Element positions, regions, flash settings. |
-| `sprite_table` | graphics bank | Metasprite and animation data. |
+| `sprite_table` | graphics bank | One entry per Sprite_Definition (§6.6): Sprite count, per frame the Tile index and x and y offset of each Sprite, Sprite_Palette index, hitbox (width, height, signed x and y offset from the origin), Animation steps and loop flags. Every sprite reference in the other tables is an index into it. |
 | `text_table` | text bank | Length-prefixed tile strings. |
 | `minimap_grid` | graphics bank | At most 32×32 Room indices. |
 | `hook_table` | fixed | Registered event to function indices (consumed by the generated switch). |
@@ -151,21 +152,39 @@ The Build_Tool selects Fade_Transition when the Transition_Axis differs from eit
 
 | File | Content |
 |---|---|
-| `game.yaml` | Game identifier, Game_Config version, title |
+| `game.yaml` | Game identifier, Game_Config version, title, `player_sprite` (a Sprite_Reference) |
 | `starting_state.yaml` | Room, entry position, maximum Health, maximum Ammo, base breath, Abilities, equipped weapon |
 | `physics.yaml` | All Requirement 15 values, Transition_Speed, maximum transition frames, fade frames, Random_Seed, Spawn_Margin, Despawn_Margin, Max_Active_Enemies, Max_Spawns_Per_Frame, Sprite_Budget, Drop_Lifetime, Drop_Blink_Period, Boss rotation exemption, invincibility frames |
 | `abilities.yaml`, `weapons.yaml`, `items.yaml` | Requirement 39, 23 and 41 definitions |
+| `projectiles.yaml` | One projectile definition per projectile (R23.24) |
 | `enemies.yaml`, `bosses.yaml`, `minibosses.yaml` | Requirement 24, 32 and 38 definitions |
 | `archetypes.yaml` | `enemy:` and `boss:` sections (R28, R37) |
-| `areas.yaml` | Tileset, palettes, music per Area |
+| `areas.yaml` | Tileset, backdrop color, 3 background palettes, 4 sprite palettes, music per Area |
+| `sprites.yaml` | One Sprite_Definition per drawable object (R3.9 to R3.13, R3.15) |
 | `connections.yaml` | Doorway destinations and one-way flags (R11.2) |
 | `hud.yaml`, `audio.yaml`, `text.yaml`, `charmap.yaml`, `hooks.yaml` | HUD layout, audio assignments with priorities, strings, character map, hook registration |
 | `maps/*.json` | One Tiled_Map per Room: Room_Type, dimensions, Metatile layer, placements, Doorways, entry positions, Ability_Gates with `guards`, Hazard_Markers, Save_Points, Checkpoints, reward markers, Minimap position |
-| `graphics/*.png` | Indexed-color Tile graphics |
+| `graphics/*.png` | Indexed-color Tile graphics and sprite sheets |
 | `audio/*.txt` | FamiStudio text exports |
 | `hooks/*.c` | Game_Hook and custom Archetype source |
 
 Each YAML file has one Schema in `engine/schema/` (R3.6).
+
+### 6.6 Sprite and palette pipeline (R3.9 to R3.14, R5.11 to R5.14, R30.24 to R30.26)
+
+**What a game supplies.** Tile PNGs and sprite sheet PNGs in `graphics/`, one `sprites.yaml`, and an `areas.yaml` that holds each Area's colors. A game looks different from another by these files alone; the Engine holds no art and no NES color values.
+
+**Colors.** The PNG color index is the only pixel information the ROM keeps (R5.11): 0 is transparent (sprites) or the Area backdrop (background), 1 to 3 pick the three colors of the palette that the Tile uses. The RGB values of the PNG are only for the artist's preview. A background Tile takes its palette from the Metatile_Table attribute (R9.11); a sprite takes it from its Sprite_Definition (R3.9). Because palette 3 belongs to the HUD_Band (R45.12), an Area has three background palettes and four sprite palettes.
+
+**Sprite sheet layout (R3.13).** One row of frames, left to right, each frame `frame_width × frame_height` Tiles. Authors draw every frame facing right. Sprites are 8×8 (DR4), so a frame is `frame_width × frame_height` Sprites, which is the Sprite count that the Sprite_Budget checks use (R30.24). Every Tile of a Sprite_Definition uses that Sprite_Definition's one Sprite_Palette.
+
+**`sprite_table` entry.** Sprite count; for each frame, the CHR Tile index and the signed x and y offset (from the origin) of each Sprite in row-major order; the Sprite_Palette index; the hitbox (width, height, signed x and y offset from the origin; the Player's is the Player_Hitbox, R3.9); the Animation list, each Animation being its steps (frame index, duration) and its loop flag. The origin offset is applied by the Build_Tool when it writes the Sprite offsets, so the OAM builder only adds the object's screen position. For a left-facing object the OAM builder reverses the column order and sets the horizontal flip bit in each entry (R30.26), which costs no extra table data.
+
+**Animations.** The state machines choose an Animation name (Player: R3.11; Enemy, Miniboss and Boss: R3.12; Duelist: `telegraph`). The animation timer is one byte of step counter and one byte of frames left, in the entity's pool entry, advanced where the Engine advances the object's state (for an Enemy in the spawning or dying Lifecycle_State only the animation timer advances, design 5.6 update order). A name the Sprite_Definition does not define plays `idle`.
+
+**CHR layout.** The sprite pattern table (`$1000-$1FFF`) is four 1 KB windows selected by MMC3 registers R2 to R5. Window 0 is the Shared_Sprite_Bank: 64 Tiles that are identical in every Area and hold the Player, the Weapons' sprites and common effects. Windows 1 to 3 hold up to 192 Tiles of Area-specific sprites (the Enemies, Bosses, and Items that the Area's Rooms can show). Putting the Player in a window that never changes means an Area switch never has to reload the Player's Tiles, and a Fade_Transition is only required when the background CHR or palettes differ (R11.8). This split (64 and 192) is a proposal; task 7.8 builds the packer and the Limit_Report shows the use, so the numbers are re-checked at Milestone 2 (R50.5).
+
+**Errors.** The Build_Tool reports, with file, field and name: an unknown Sprite_Reference (R3.12), a missing `idle` Animation or a bad frame index (R3.10), a PNG of the wrong size or with a color index above 3 and the Tile position (R3.13), a palette value outside 0 to 63 (R3.14), a Sprite_Definition that the Player or a Weapon uses but that is not `shared`, and a bank over its Tile limit with the three largest Sprite_Definitions (R5.13). The worst-case scanline analysis (R30.18) reads the Sprite counts from the `sprite_table`.
 
 ---
 

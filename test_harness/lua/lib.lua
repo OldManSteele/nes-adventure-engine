@@ -168,6 +168,13 @@ end, emu.callbackType.write, 0x100, 0x1FF)
 -- gives back 1 to 140 bytes). One pattern is read wrongly: a lone low-byte update (no carry) directly followed by a high-byte-first
 -- pair is taken for the first half of one pair, so the state after the lone update is not counted; the peak can then be
 -- short by the size of that one update. The frame number of a peak is the frame in which the next write happened.
+-- Where the run ends or the emulator resets there is no next write to decide with, so the CPU decides: the pending state is the
+-- middle of an update, and is not counted, when it is not the end of a pair and the code about to run (from the program counter,
+-- through a branch decided by the current flags) writes the other byte of sp (`sta`/`stx`/`sty`/`inc`/`dec` of that zero-page
+-- byte), allowing a few simple instructions in between (`lda #`, `tya`, `clc` ...). Accuracy: exact for cc65's addysp, subysp, incsp
+-- and decsp, where that write is at most 4 instructions ahead and no branch follows another instruction. A pair with an
+-- instruction this table does not know between its writes, or a stop exactly between two writes of code not built like that, is
+-- counted as it stands (a depth 256 too deep or too shallow, as before this rule); the report then fails loudly, never silently.
 local SP, soft_top = SYM["sp"], nil
 if SYM["__RAM_START__"] and SYM["__RAM_SIZE__"] and SYM["__STACKSIZE__"] then
   soft_top = SYM["__RAM_START__"] + SYM["__RAM_SIZE__"] + SYM["__STACKSIZE__"]
@@ -195,6 +202,41 @@ if SP and soft_top then
     pend = new
   end, emu.callbackType.write, SP, SP + 1)
 end
+-- Is the update that left `pend` unfinished, i.e. does the code about to run write the other byte of sp? See the note above.
+local BRANCH_TAKEN = {                            -- opcode -> function(flags) -> branch taken
+  [0x90] = function(ps) return ps & 0x01 == 0 end, [0xB0] = function(ps) return ps & 0x01 ~= 0 end,   -- bcc, bcs
+  [0xD0] = function(ps) return ps & 0x02 == 0 end, [0xF0] = function(ps) return ps & 0x02 ~= 0 end,   -- bne, beq
+  [0x10] = function(ps) return ps & 0x80 == 0 end, [0x30] = function(ps) return ps & 0x80 ~= 0 end,   -- bpl, bmi
+}
+local SIMPLE_LEN = {                              -- instructions that may sit between the two writes, and their length
+  [0xA9] = 2, [0xA2] = 2, [0xA0] = 2, [0xA5] = 2, [0x69] = 2, [0xE9] = 2, [0x65] = 2, [0xE5] = 2,    -- lda# ldx# ldy# lda adc# sbc# adc sbc
+  [0x98] = 1, [0x8A] = 1, [0xAA] = 1, [0xA8] = 1, [0x18] = 1, [0x38] = 1, [0x48] = 1, [0x68] = 1,    -- tya txa tax tay clc sec pha pla
+}
+local SP_WRITES = { [0x85] = true, [0x86] = true, [0x84] = true, [0xE6] = true, [0xC6] = true }   -- sta stx sty inc dec (zero page)
+local function update_unfinished()
+  if not pend or pend.last or not SP then return false end
+  local other = pend.hi and SP or SP + 1
+  local st = emu.getState()
+  local pc, ps, flags_known = st["cpu.pc"], st["cpu.ps"], true
+  for _ = 1, 4 do
+    local op = emu.read(pc, CPU)
+    if SP_WRITES[op] then return emu.read(pc + 1, CPU) == other end
+    local taken = BRANCH_TAKEN[op]
+    if taken and flags_known then
+      local off = emu.read(pc + 1, CPU)
+      pc = pc + 2 + (taken(ps) and (off >= 128 and off - 256 or off) or 0)
+    elseif SIMPLE_LEN[op] then
+      pc, flags_known = pc + SIMPLE_LEN[op], false
+    else
+      return false
+    end
+  end
+  return false
+end
+local function settle_pending()
+  if pend and not update_unfinished() then soft_note(pend.v) end
+  pend = nil
+end
 -- At the entry of main: the hardware stack holds the return address of `jsr _main`, and sp has its start value.
 if SYM["_main"] then
   emu.addMemoryCallback(function()
@@ -212,13 +254,13 @@ end
 -- measurement would run from before the reset to after it. The cycle and lag figures start again at the first frame of the new run.
 if SYM["_main"] then
   emu.addEventCallback(function()
-    if pend then soft_note(pend.v); pend = nil end
+    settle_pending()
     hw_armed, soft_armed = false, false
     began_at = nil
   end, emu.eventType.reset)
 end
 local function measure_report()
-  if pend then soft_note(pend.v); pend = nil end
+  settle_pending()
   print(string.format("HARNESS INFO measure_frames=%d", M.frames))
   print(string.format("HARNESS INFO measure_frame_cycles_max=%d", M.cycles_max))
   print(string.format("HARNESS INFO measure_frame_cycles_max_frame=%d", M.cycles_max_frame))

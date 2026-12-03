@@ -32,7 +32,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Archetypes_File**: The Game_Config file that registers each Custom_Enemy_Archetype with its unique name, declared parameters, state size, and C function names. The Archetypes_File also registers each Custom_Boss_Archetype in a separate boss section, as specified in Requirement 37.
 - **Archetype_Interface**: The documented C interface that a Custom_Enemy_Archetype implements, consisting of an init function, an update function, an on-hit function, and a state size declaration.
 - **Archetype_State**: The per-Enemy runtime bytes that an Enemy_Archetype owns, declared as a state size of 0 to 8 bytes, stored in the Enemy's Enemy_Pool entry in addition to the shared Enemy runtime fields (state byte, timer, and Hit_Reaction timers).
-- **Shared_Enemy_Parameters**: The parameters that every Enemy definition carries regardless of Enemy_Archetype: Health, contact damage, speed, sprite reference, drop settings, Movement_Class, Solid_Collision_Flag, and the Hit_Reaction settings.
+- **Shared_Enemy_Parameters**: The parameters that every Enemy definition carries regardless of Enemy_Archetype: Health, contact damage, speed, sprite reference, drop settings, Movement_Class, Solid_Collision_Flag, optional gravity and terminal fall velocity, and the Hit_Reaction settings.
 - **Movement_Class**: The Enemy parameter with the value grounded (affected by gravity, limited by the terminal fall velocity) or flying (not affected by gravity).
 - **Solid_Collision_Flag**: The Enemy parameter that, when true, makes the Collision_System stop the Enemy at solid Metatiles.
 - **Hit_Reaction**: The Enemy parameter that selects what happens to a surviving Enemy that takes damage: none, knockback, stun, or both.
@@ -138,7 +138,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Release_Gravity_Multiplier**: The factor, from 1.0 to 8.0, by which the Engine multiplies Gravity while the Player is rising and the jump button is not held.
 - **Full_Jump**: A jump during which the jump button stays held until the Player's vertical velocity is no longer upward.
 - **Tap_Jump**: A jump during which the jump button is held for exactly one frame, the frame on which the jump starts.
-- **Player_Hitbox**: The rectangle, defined in the physics file by width, height, and offset from the Player's position, that the Collision_System uses for the Player in the standing state. The Crawl_State uses the crawl hitbox of the Crawl Ability.
+- **Player_Hitbox**: The rectangle, defined as the hitbox of the Player's Sprite_Definition (the one that `player_sprite` names) by width, height, and offset from the Player's position, that the Collision_System uses for the Player in the standing state. The Crawl_State uses the crawl hitbox of the Crawl Ability.
 - **Coyote_Time**: The number of frames after the Player loses ground support without jumping during which a jump is still allowed.
 - **Jump_Buffer**: The number of frames before landing during which a jump press that could not execute is remembered and executed on landing.
 - **Drop_Through**: The action in which the Player, standing on a Platform_Metatile, presses down together with jump to pass downward through the Platform_Metatile.
@@ -162,6 +162,11 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Spawn_Queue**: The statically allocated queue of Enemy_Placements that are eligible to spawn and await a free Enemy_Pool entry, Sprite_Budget capacity, or spawn-rate capacity.
 - **Max_Spawns_Per_Frame**: The Game_Config cap on the number of Enemies the Engine spawns in one frame.
 - **Sprite_Budget**: The allocation, defined in Game_Config, of the 64 OAM entries among the Sprite categories Player, Player projectiles and weapons, Bosses, Enemies, Enemy projectiles, drops and Items, and effects, listed here in descending priority order.
+- **Sprite_Definition**: A named entry of `sprites.yaml` that describes one drawable object (the Player, an Enemy, Miniboss, or Boss, an Item, a projectile, or an effect): its sprite sheet PNG, frame size in Tiles, frame count, origin offset, Sprite_Palette, CHR placement, hitbox (the bounding box of the object, except for the Player), and Animations.
+- **Sprite_Reference**: The name of a Sprite_Definition. Every "sprite reference" field of a Game_Config file holds a Sprite_Reference.
+- **Animation**: A named sequence of steps of one Sprite_Definition, each step giving a frame index and a duration in frames, with a loop flag.
+- **Sprite_Palette**: One of the four NES sprite palettes (indices 0 to 3) of an Area. Each holds three colors; color index 0 of a sprite Tile is transparent.
+- **Shared_Sprite_Bank**: The first 1 KB window (64 Tiles) of the sprite pattern table, which holds the same sprite Tiles in every Area. The other three 1 KB windows (192 Tiles) hold the Area's own sprite Tiles.
 - **Flicker_Policy**: The Engine rule that rotates, each frame, the OAM write order of the Sprites of each non-exempt Sprite category so that Sprites dropped by the hardware limit of 8 Sprites per scanline vary from frame to frame.
 - **Drop**: An Item instance that the Engine creates from an Enemy's drop settings when the Enemy is defeated.
 - **Placed_Item**: An Item that a Room's Tiled_Map places at a fixed position. A Placed_Item persists across Room unloads until the Player collects it.

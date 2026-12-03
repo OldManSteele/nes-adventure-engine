@@ -6,7 +6,7 @@ Third-party test fixtures. Not shipped. The `.ftm` originals are unchanged; the 
 | Author | SketchyLogic |
 | Source | https://opengameart.org/content/nes-shooter-music-5-tracks-3-jingles |
 | License | CC0 1.0 (public domain dedication) |
-| License evidence | OpenGameArt's collection credits file. **To be confirmed by the user on the page above.** |
+| License evidence | OpenGameArt's collection credits file. Confirmed as CC0 by the user on the page above, 2026-12-03. |
 | Format | FamiTracker 0.4.6 modules (`.ftm`, version `$0440`) |
 | Modifications | The originals: none. Four derived files (2A03-only copies of Mars and Mercury), see "Derived files" |
 ## Files

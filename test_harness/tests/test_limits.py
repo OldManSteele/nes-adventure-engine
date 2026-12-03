@@ -185,12 +185,17 @@ DEEP_DECLS = """volatile unsigned char t_hw_push;    /* test fault: bytes pushed
 volatile unsigned char t_soft_push;  /* test fault: bytes reserved on the software stack in every frame */
 void t_hw_burn(void);
 void t_soft_burn(void);
+volatile unsigned char t_soft_pair;  /* test fault: like t_soft_push, but the update routines have labels between their two writes */
+void t_pair_burn(void);
 """
 DEEP_CODE = """        if (t_hw_push) {
             t_hw_burn();
         }
         if (t_soft_push) {
             t_soft_burn();
+        }
+        if (t_soft_pair) {
+            t_pair_burn();
         }
 """
 # Marker comments of engine/src/main.c (inside the harness build, not the DEMO branch). Each must occur exactly once.
@@ -227,6 +232,30 @@ _t_soft_burn:
     jsr subysp
     ldy _t_soft_push
     jmp addysp
+
+; The same two updates with a label between the writes of sp, so a test can end the run exactly there. t_pair_down is the first
+; label after a complete update (cc65's subysp); t_pair_branch and t_pair_mid are between the two writes of an addysp copy
+; (cc65's own: low byte, then the high byte on a carry).
+.import _t_soft_pair
+.export _t_pair_burn, t_pair_down, t_pair_branch, t_pair_mid, t_pair_done
+_t_pair_burn:
+    ldy _t_soft_pair
+    jsr subysp
+t_pair_down:
+    ldy _t_soft_pair
+    pha
+    clc
+    tya
+    adc sp
+    sta sp
+t_pair_branch:
+    bcc t_pair_skip
+t_pair_mid:
+    inc sp+1
+t_pair_skip:
+    pla
+t_pair_done:
+    rts
 """
 
 
@@ -310,6 +339,22 @@ def test_the_two_instruction_stack_pointer_update_is_not_read_as_256_bytes(deep)
     assert result.info["measure_soft_stack_peak"] == "20"
 
 
+PAIR_STOP = """
+at_frame(20, function() wr8("t_soft_pair", 20) end)
+emu.addMemoryCallback(function() if frame_number() > 20 then expect_eq("run stopped at @LABEL@", frame_number(), 21); finish() end end, emu.callbackType.exec, SYM["@LABEL@"])
+"""
+@pytest.mark.emulator
+@pytest.mark.parametrize("label", ["t_pair_down", "t_pair_branch", "t_pair_mid", "t_pair_done"])
+def test_a_run_that_ends_between_the_two_writes_of_the_stack_pointer_does_not_count_the_middle_state(deep, label):
+    """The run ends exactly at a label of the update routine. Reserving 20 bytes borrows from the high byte of sp, giving them back
+    carries into it. At t_pair_down the reservation is complete (20 bytes deep, counted). At t_pair_branch and t_pair_mid the low
+    byte of the give-back is written and the high byte not yet: sp then reads 256 bytes deep, which the ROM never used.
+    At t_pair_done the give-back is complete. The peak is 20 at every one of them."""
+    rom, sym = deep
+    result = run_rom(rom, sym, script(PAIR_STOP.replace("@LABEL@", label), end=80))
+    assert result.ok, (label, result.failed, result.output[-800:])
+    assert int(result.info["frames"]) < 80, "the run must end at the label, not at the end of the script"
+    assert result.info["measure_soft_stack_peak"] == "20"
 @pytest.mark.emulator
 def test_the_stack_opt_outs_let_a_deep_run_pass_and_still_report(deep):
     result = deep_run(deep, hw=44, soft=112, allow_hw_stack=True, allow_soft_stack=True)
