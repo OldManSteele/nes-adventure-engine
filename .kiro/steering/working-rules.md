@@ -13,7 +13,7 @@ inclusion: always
 
 ## Tests
 - Never run a single command that may take more than 5 minutes without the user's permission.
-- Sub-agents never run `scripts/ci.sh` or the full suite. They run only new and directly affected tests, selected with pytest -k or test ids, with `pytest -q` and a timeout, and they list the long tests the user's full run must cover.
+- Sub-agents never run `scripts/ci.sh` or the full suite. They run only new and directly affected tests, selected with pytest -k or test ids, with `pytest -q --timeout=N` (pytest-timeout is pinned as a dev dependency; never set a default timeout, because the long tests run for up to about 21 minutes), and they list the long tests the user's full run must cover.
 - Known long tests: the two 50-sequence tests in test_horizontal_room.py and test_vertical_room.py (about 18 to 21 minutes each), the two soaks in test_soak.py (about 17 to 21 minutes each). The full suite takes about 1.5 hours.
 - The user runs the full suite manually at the end of each major task. Give the user the command; it writes a log under build/ci-logs/ (for example `cd /Users/jeff.steele/nes-adventure-engine && mkdir -p build/ci-logs && { date; caffeinate -i env PYTEST_ARGS='-rfEs --durations=40 --junitxml=build/ci-logs/junit-<name>.xml' sh scripts/ci.sh; echo "EXIT CODE: $?"; date; } > build/ci-logs/ci-<name>.log 2>&1`). Do not change repository files while the user's run is in progress.
 - No test may be skipped, disabled, loosened or parked as xfail to make a run pass; follow the Definition of done in .kiro/specs/nes-adventure-engine/tasks.md.
@@ -27,7 +27,7 @@ inclusion: always
 - The demo ROM for hardware tests is built with `.venv/bin/python -m nesbuild build-demo --out build/demo` and run in the Mesen GUI with `tools/mesen/darwin-arm64/Mesen.app/Contents/MacOS/Mesen build/demo/demo.nes`. The checklist is test_harness/hardware/checklist.md.
 
 ## Where we left off (update or remove this section when task 5 closes)
-- Tasks 1 to 4 are complete and committed. The last commit is 4afa3b5 on main, everything pushed.
+- Tasks 1 to 4 are complete and committed. Everything up to the hand-off is committed and pushed to main.
 - Task 5 (Checkpoint: spike gate) is in progress. The non-hardware work is done: test and demo variables are in their own segments; DR5, DR6 and DR9 are recorded; DPCM is known limitation 15; the per-song worst-tick limit is 3,700 cycles. Notes: docs/task-guides/task-05/notes-dr5-dr6.md and notes-real-song.md.
 - Waiting for the user's NES run: rebuild the demo (SHA-256 should start with cfdda2f5), then work through the checklist on the NES-001 and Everdrive N8 Pro. After it: fill in the results file, confirm DR1, DR2 and DR7 in design.md, close design open issue 1, write docs/task-guides/task-05/README.md, then the user runs the full suite to close task 5.
 - The full suite has not run since the task 5 changes (test segments, audio refusals, real-song tests).
