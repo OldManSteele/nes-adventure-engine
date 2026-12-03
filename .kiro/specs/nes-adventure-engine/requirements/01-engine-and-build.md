@@ -144,7 +144,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 33. THE Engine SHALL support at most 4 dynamic override regions per Room (Max_Overrides_Per_Room), covering Ability_Gates and Arena_Hazard regions, and THE Build_Tool SHALL emit a Config_Error naming the Room and the count WHEN a Room defines more than 4 override regions.
 34. THE Build_Tool SHALL give each Metatile that lies in an override region a dedicated Metatile_Table entry that carries a dynamic flag, SHALL count these entries against the Metatile_Table limit of 256, and SHALL report their number in the Limit_Report.
-35. THE Engine SHALL keep no RAM copy of the Saved_Flag_State, and SHALL restore the Saved_Flag_State after a Player death by re-reading the newest Valid_Save_Record from SRAM, or from the Starting_State with every Collected_Flag and Defeated_Flag clear WHEN no Valid_Save_Record exists, as specified in Requirement 44, criterion 17.
+35. THE Engine SHALL keep no RAM copy of the Saved_Flag_State, and SHALL restore the Saved_Flag_State on "Continue" by re-reading the newest Valid_Save_Record from SRAM (and from the Starting_State with every Collected_Flag and Defeated_Flag clear on "New Game"), as specified in Requirement 44, criteria 3, 4 and 17; a Player death restores nothing from SRAM.
 36. THE Build_Tool SHALL size the Enemy_Placement spawn-state flag array from the largest Enemy_Placement count of any Room in the Game_Project, SHALL include it in the RAM total of criterion 6, and SHALL report it in the Limit_Report.
 
 ---

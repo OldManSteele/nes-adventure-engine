@@ -120,7 +120,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Scroll_Split**: The MMC3 scanline IRQ event that, at the bottom edge of the HUD_Band, switches the PPU scroll registers from the fixed HUD values to the Camera values.
 - **Minimap**: A small map on the HUD showing explored Rooms and the Player's current position.
 - **Save_Point**: A Room fixture defined in Game_Config where the Player's progress is written to battery-backed SRAM.
-- **Checkpoint**: A mid-area respawn location that resets upon Player death but does not persist across power cycles. A Checkpoint does not write the Flag_Bitfield or any other progress to SRAM.
+- **Checkpoint**: A respawn location, placed at the start of certain Rooms in the Tiled_Map, that the Engine records in RAM when the Player enters the Room. After a death the Player returns to the most recent Checkpoint (or Save_Point or Auto_Save position). A Checkpoint does not persist across power cycles and does not write the Flag_Bitfield or any other progress to SRAM.
 - **Collision_System**: The Engine subsystem responsible for detecting and resolving physical interactions between entities and the tile-based world.
 - **Collision_Type**: The Metatile_Table field that gives a Metatile exactly one of the values empty (passable), solid (blocks movement from every direction), platform (Platform_Metatile, blocks movement only from above), hazard (damages the Player and does not block movement), ladder (Ladder Metatile, which does not block movement except for the Ladder_Top rule of Requirement 20, criterion 1), or water (does not block movement and puts the Player in the swimming state).
 - **Ladder_Top**: A Metatile whose Collision_Type is ladder and whose Metatile directly above is not a Metatile whose Collision_Type is ladder.
@@ -185,8 +185,13 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Save_Slot**: One of two identical SRAM regions (slot A and slot B), each holding one Save_Record. The Engine alternates writes between the two Save_Slots.
 - **Sequence_Counter**: The 16-bit Save_Record field that increases by one with every save write and identifies the newer of two valid Save_Records.
 - **Auto_Save**: A Save_Record write that the Engine performs without a Save_Point interaction when the Player acquires an Ability.
+- **Lives**: The number of deaths the Player can still suffer before Game Over, one byte from 0 to 9, set from the Starting_State at New Game and Continue and not stored in a Save_Record.
+- **Ready_Screen**: The screen with the ready text, the remaining lives, and the ready jingle that the Engine shows before the Player enters the game after New Game, Continue, or a death with lives left.
+- **Story_Scroll**: The upward scrolling story text that the Engine shows over the title background after the title idle time.
+- **Game_Over**: The screen shown when the Player dies with no lives left, after which the Engine returns to the title screen.
+- **Respawn_Location**: The Room and position where the Engine places the Player after New Game, Continue, or a death: the Starting_State, the saved position, or the most recent Save_Point, Auto_Save, or Checkpoint.
 - **Valid_Save_Record**: A Save_Record whose game identifier, Game_Config version number, size, and checksum all match the ROM.
-- **Saved_Flag_State**: The values of the Flag_Bitfield and of the other saved progress most recently written to SRAM at a Save_Point or an Auto_Save, or most recently loaded from SRAM by "Continue" (the Starting_State values with all flags clear after "New Game").
+- **Saved_Flag_State**: The values of the Flag_Bitfield and of the other saved progress most recently written to SRAM at a Save_Point or an Auto_Save, which "Continue" restores (the Starting_State values with all flags clear after "New Game"). A death does not restore it.
 - **PPU**: The NES Picture Processing Unit responsible for rendering Tiles and Sprites.
 - **APU**: The NES Audio Processing Unit.
 - **SRAM**: The 8 KB battery-backed MMC3 PRG-RAM on the cartridge used to persist Save_Records. The Engine write-enables the SRAM only while it writes a Save_Record.

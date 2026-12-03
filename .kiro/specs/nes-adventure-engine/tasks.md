@@ -390,9 +390,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 - [ ] 11. Boss, items and flags for the slice
   - Docs: docs/task-guides/task-11/README.md (overview, updated when the last sub-task completes)
   - [ ] 11.1 Implement the Boss_Slot, the Boss_Vulnerable_Flag, title card, exit sealing and the defeat sequence
-    - Verify: Harness tests: seal on entry, no recreation after defeat (P31), title card only on first entry, hit rejection when not vulnerable.
+    - Verify: Harness tests: seal on entry, no recreation after defeat (P31), title card only on first entry, hit rejection when not vulnerable; a Boss Room that holds an Enemy_Placement, Placed_Item, Save_Point or Checkpoint is rejected (R32.9).
     - Docs: docs/task-guides/task-11/11.1-.md
-    - _Requirements: R31.14 to R31.17, R32.1 to R32.8, R33.1 to R33.4, R33.15, R33.17_
+    - _Requirements: R31.14 to R31.17, R32.1 to R32.9, R33.1 to R33.4, R33.15, R33.17_
     - _Design: 5.7, 5.21_
   - [ ] 11.2 Implement the Phase_Runner Boss_Archetype
     - Verify: Harness test: phase changes at each Health threshold and never goes backward.
@@ -415,7 +415,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R42.20 to R42.22, R43.13 to R43.16, R32.5_
     - _Design: 8 (P29 to P31)_
   - [ ] 11.6 Group check: Boss, items and flags
-    - Verify: Run a scripted Boss fight, death, respawn and Continue, and check the flags after each step against the expected table.
+    - Verify: Run a scripted Boss fight, death, respawn and Continue, and check the flags after each step against the expected table (a death leaves the flags unchanged; Continue restores the saved flags).
     - Run before starting the next task group
     - Docs: docs/task-guides/task-11/11.6-.md
 
@@ -426,20 +426,27 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-12/12.1-.md
     - _Requirements: R44.1, R44.7 to R44.9, R44.11 to R44.14, R44.18 to R44.20, R44.25 to R44.28_
     - _Design: 5.9_
-  - [ ] 12.2 Implement Continue, New Game, corrupt-save handling, death restore from SRAM, Checkpoints and Auto_Save
-    - Verify: Harness tests: Continue picks the newest valid slot; corrupt slot handling; death restores from SRAM; Auto_Save position and flags.
+  - [ ] 12.2 Implement Continue, New Game, corrupt-save handling, Checkpoints and Auto_Save
+    - Verify: Harness tests: Continue picks the newest valid slot; corrupt slot handling; a death leaves the flags, Abilities and maxima unchanged and does not read SRAM; Auto_Save position and flags; a Checkpoint on a solid Metatile is rejected (R44.31).
     - Docs: docs/task-guides/task-12/12.2-.md
-    - _Requirements: R44.2 to R44.6, R44.15 to R44.17, R44.22 to R44.24, R44.30, R40.1, R40.2, R47.4_
+    - _Requirements: R44.2 to R44.6, R44.15 to R44.17, R44.22 to R44.24, R44.30, R44.31, R40.1, R47.4_
     - _Design: 5.9, 5.21_
   - [ ] 12.3 Write the per-byte power-loss test and the round-trip and persistence tests
     - Verify: The power-loss test interrupts a save after every byte for both save kinds, resets, and checks that Continue gives the old or the new record and never a partial one (P34).
     - Docs: docs/task-guides/task-12/12.3-.md
     - _Requirements: R44.10, R44.21, R44.29, R49.7_
     - _Design: 8 (P32 to P34)_
-  - [ ] 12.4 Group check: saves
+  - [ ] 12.4 Implement the title screen, Story_Scroll, Ready_Screen, lives, death sequence and Game Over
+    - Title with New Game and Continue, the erase confirmation, a 900 frame idle time to the Story_Scroll with the title music playing on, any button back to the title
+    - Ready_Screen with ready jingle and lives, lives byte, extra life Item, death animation, one life lost, Health full and Ammo unchanged on respawn, Game Over after the last life and return to the title
+    - Verify: Harness tests: boot to the title, idle 900 frames and see the scroll, a button returns to the title and the music did not restart; New Game goes Ready then PLAY; "Erase saved game?" defaults to No; three deaths give Game Over and the title; after a death Health is full, Ammo, flags and the explored bitmask are unchanged; Continue after Game Over restores the older flags (P33); lives decrease by one per death and Game Over happens only at zero (R51.14).
+    - Docs: docs/task-guides/task-12/12.4-.md
+    - _Requirements: R51.1 to R51.15, R40.1, R40.2, R41.3, R44.17_
+    - _Design: 5.21, 3.4_
+  - [ ] 12.5 Group check: saves
     - Verify: Run the power-loss test for both save kinds and a 300-save endurance run.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-12/12.4-.md
+    - Docs: docs/task-guides/task-12/12.5-.md
 
 - [ ] 13. Presentation for the slice
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
@@ -570,7 +577,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R36.1 to R36.19_
     - _Design: 5.7_
   - [ ] 17.6 Implement Minibosses
-    - Verify: Harness tests: exits sealed if and only if the Miniboss is alive (P31); title card, music and reward behavior.
+    - Verify: Harness tests: the Miniboss stays inactive and the exits unsealed until its hitbox first overlaps the Camera_View, then the exits seal if and only if it is alive (P31); title card, music and reward behavior; a Miniboss at the far end of a scrolling Room does not seal the Room on entry.
     - Docs: docs/task-guides/task-17/17.6-.md
     - _Requirements: R31.14, R38.1 to R38.13, R11.10_
     - _Design: 5.18_
@@ -618,9 +625,9 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R39.5, R39.6, R35.5 to R35.7, R6.33, R6.34_
     - _Design: 5.3_
   - [ ] 19.2 Implement breath bonus, raise-maximum Items, Checkpoint respawn and Boss death flow
-    - Verify: Harness tests: breath bonus cap, maximum raises, Checkpoint respawn without SRAM writes, Boss death restores flags.
+    - Verify: Harness tests: breath bonus cap, maximum raises, Checkpoint respawn without SRAM writes, Boss death leaves the flags unchanged and the Boss comes back at full Health when the Room next loads; the Player returns to the last Checkpoint through Rooms already crossed and those Rooms stay explored on the Minimap (R51.8, R51.11).
     - Docs: docs/task-guides/task-19/19.2-.md
-    - _Requirements: R39.9, R39.10, R40.5 to R40.7, R44.6, R32.6_
+    - _Requirements: R39.9, R39.10, R40.5 to R40.7, R44.6, R32.6, R51.8, R51.11_
     - _Design: 5.18, 5.21_
   - [ ] 19.3 Implement the breath meter, the Miniboss Health bar and the remaining HUD rules
     - Verify: Harness test compares HUD rows with expected tiles for breath and Miniboss bars.
@@ -687,9 +694,10 @@ Goal: the full content of R48, built and played through on real hardware.
 - [ ] 23. Content foundations
   - Docs: docs/task-guides/task-23/README.md (overview, updated when the last sub-task completes)
   - [ ] 23.1 Define physics, Starting_State, Weapons, Items, HUD, text and audio assignments from R48
+    - Include the starting lives of 3, the extra life Item, the story text, and the ready and game over jingles (R48.44)
     - Verify: The Reference_Game config passes every Schema and the Physics_Report shows at least 48 pixels of Full_Jump.
     - Docs: docs/task-guides/task-23/23.1-.md
-    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R47.1_
+    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R47.1_
     - _Design: 5.20, 6.5_
   - [ ] 23.2 Define the six Abilities and place their gates
     - Double_Jump, Wall_Climb, Dynamite_Blast, Pickaxe, Rifle, Crawl

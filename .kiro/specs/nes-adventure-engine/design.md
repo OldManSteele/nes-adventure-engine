@@ -61,7 +61,7 @@ The requirement changes that resolve these issues are listed in the Resolution c
 | 1 | HUD and vertical scrolling cannot share a 2 KB nametable ring. | R45.11 limits the fixed scanline to the first split. R45.17 adds the second scroll write. | Open until M1 proves it on hardware. Fallback is four-screen VRAM. |
 | 2 | Segmented Boss history exceeds the 32-byte Boss_State. | R36.20 limits `(part_count - 1) x follow_lag` to 24. | Resolved |
 | 3 | Placement flag array sized for 32 but R29.27 allows 256. | R6.36, R29.29. | Resolved |
-| 4 | Saved_Flag_State shadow and override list were not counted, which put the RAM reserve at 188 bytes against 205. | R6.35 removes the shadow (death re-reads SRAM). R48.19 fixes Max_Active_Enemies at 5. ram-budget.md estimated 336 bytes of reserve; task 5 measured the spike and the estimate is now 224 bytes (DR6). | Resolved. M2 re-measures (R50.5). |
+| 4 | Saved_Flag_State shadow and override list were not counted, which put the RAM reserve at 188 bytes against 205. | R6.35 removes the shadow (Continue re-reads SRAM; a death does not). R48.19 fixes Max_Active_Enemies at 5. ram-budget.md estimated 336 bytes of reserve; task 5 measured the spike and the estimate is now 224 bytes (DR6). | Resolved. M2 re-measures (R50.5). |
 | 5 | Minimap had no Room coordinates. | R45.18, R45.19. | Resolved |
 | 6 | HUD palette and Ammo flash. | R45.12, R45.15 reserve background palette 3. | Resolved |
 | 7 | Dynamic Metatiles needed a limit. | R6.33, R6.34. | Resolved |

@@ -8,7 +8,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 #### Acceptance Criteria
 
-1. THE Game_Config HUD file SHALL define the screen position, size, and graphic of each HUD element, including the Health bar, Ammo counter, weapon icon, Minimap, Boss Health bar, and an optional breath meter.
+1. THE Game_Config HUD file SHALL define the screen position, size, and graphic of each HUD element, including the Health bar, Ammo counter, weapon icon, Minimap, Boss Health bar, a lives counter, and an optional breath meter.
 2. THE HUD SHALL display each configured element at its configured position within the HUD_Band during every gameplay mode, including normal play, Room_Transition, Fade_Transition, Boss title card, pause, and Save_Point interaction.
 3. THE HUD SHALL display the Player's current Health as a segmented bar using the configured segment size.
 4. THE HUD SHALL display the Player's current Ammo as a numeric value.
@@ -37,7 +37,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 #### Acceptance Criteria
 
-1. THE Game_Config audio file SHALL assign a music track to each Area, to the title screen, and to each Boss and, optionally, to each Miniboss, and a sound effect to each gameplay event the Engine defines (weapon fire, melee swing, Item collection, damage, death, Ability acquisition, Boss defeat, insufficient Ammo).
+1. THE Game_Config audio file SHALL assign a music track to each Area, to the title screen, and to each Boss and, optionally, to each Miniboss, a ready jingle and a game over jingle, and a sound effect to each gameplay event the Engine defines (weapon fire, melee swing, Item collection, extra life, damage, death, Ability acquisition, Boss defeat, insufficient Ammo).
 2. WHEN the Player enters an Area, THE Engine SHALL play that Area's assigned music track.
 3. WHEN the Player enters a Boss Room, THE Engine SHALL switch to the Boss's assigned music track within one frame using the APU.
 4. WHEN a gameplay event with an assigned sound effect occurs, THE Engine SHALL play the sound effect through the Sound_Engine on an APU pulse or noise channel, SHALL mute the background music on that channel only while the sound effect plays, and SHALL resume the background music on that channel when the sound effect ends, without restarting the music track.
@@ -58,7 +58,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 #### Acceptance Criteria
 
-1. THE Game_Config text file SHALL define the title screen text, menu labels, title card strings, Ability acquisition messages, and error messages shown by the Engine.
+1. THE Game_Config text file SHALL define the title screen text, the story text, the ready text, the game over text, the erase confirmation text, menu labels, title card strings, Ability acquisition messages, and error messages shown by the Engine.
 2. THE Content_Pipeline SHALL map each text character to a Tile index through a Game_Project character map.
 3. IF a text string contains a character absent from the Game_Project character map, THEN THE Build_Tool SHALL emit a Config_Error naming the file, the string key, and the character.
 4. WHEN a new game begins, THE Engine SHALL place the Player in the Starting_State Room at the Starting_State entry position with the Starting_State Health, Ammo, Maximum_Breath, held Abilities, and equipped weapon.
@@ -114,3 +114,4 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 41. THE Reference_Game SHALL define at least one Enemy whose Enemy_Weapon is melee (for example a rattlesnake bite or an outlaw's knife) placed in at least one Room, and SHALL define each Enemy with at most one Enemy_Weapon.
 42. THE Reference_Game SHALL define no stun Weapon, SHALL assign a sound effect to the insufficient-Ammo event, and SHALL define the Ammo counter flash in its HUD file.
 43. THE Reference_Game SHALL define the Player's Sprite_Definition with an origin of 0 and 0, a hitbox of 10 pixels width and 24 pixels height with offsets of 3 and 8 pixels (the Player_Hitbox), and a projectile definition in `projectiles.yaml` for every ranged Weapon and every ranged Enemy_Weapon, and SHALL pass every validation of Requirement 3, criteria 9 to 15, and Requirement 23, criteria 24 to 26, with no Config_Errors.
+44. THE Reference_Game SHALL define starting lives of 3, at least one extra life Item, at least one Checkpoint at the start of a Room in each Area, a story text, a ready jingle and a game over jingle, SHALL give every Boss Room no content except its Boss, and SHALL place at least one Miniboss at the far end of a scrolling Room, and SHALL pass Requirement 51 with no Config_Errors.

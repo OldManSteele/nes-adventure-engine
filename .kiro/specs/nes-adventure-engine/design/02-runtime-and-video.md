@@ -104,12 +104,15 @@ A `game_mode` State_Byte dispatched by `switch` controls the outer loop.
 
 | Mode | HUD_Band | Notes |
 |---|---|---|
-| BOOT, TITLE | No | Title music. "Continue" shown when a Valid_Save_Record exists (R44.2). |
+| BOOT, TITLE | No | Title music. "Continue" shown when a Valid_Save_Record exists (R44.2). New Game asks "Erase saved game?" when a save exists (R51.15). An idle counter of 900 frames starts the STORY mode (R51.3). |
+| STORY | No | Story_Scroll over the title background. Title music keeps playing. Any button returns to TITLE (R51.4). |
+| READY | No | Ready text, lives and the ready jingle for the ready time, then Direct_Load (R51.6). |
+| GAME_OVER | No | Game over text and jingle, then TITLE (R51.10). |
 | PLAY | Yes | Physics_Step each frame. |
 | TRANSITION_SCROLL, TRANSITION_FADE | Yes | Gameplay input and entity updates stopped (R14.2 to R14.7). Audio and Scroll_Split continue. |
 | FROZEN sub-modes | Yes | Ability message, Save_Point interaction, title card (R22.8). Player_State is frozen. |
 | PAUSE | Yes | Assumption 1. |
-| DEATH, RESPAWN | Yes | Death animation, then Direct_Load. |
+| DEATH | Yes | Death animation and sound, lives minus one, then READY (lives left) or GAME_OVER (R51.10). |
 
 The Ability-acquired "full-screen display" (R39.4) uses a **Message_Screen**. It blanks the Playfield rows (a nametable fill during several frames) and switches the Playfield CHR banks to a Game_Project message bank that carries the font. The HUD stays. The Area tilesets do not carry a font.
 

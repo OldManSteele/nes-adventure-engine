@@ -15,7 +15,7 @@ Part of the NES Adventure Engine design. The overview, key decisions, issues, de
 - **Drops and Items pool**: 6 entries × 6 bytes plus a spawn-order counter and a lifetime timer array, 44 bytes (ram-budget.md). Each entry stores `item`, `flags` (protected, flicker), `x`, `y`, `timer` (16-bit) and `spawn_order`.
 - **Drop_Eviction** (R42.11 to R42.16) runs before OAM building each frame. It computes the free OAM entries in the drops and Items category and removes the evictable entry with the lowest `spawn_order` until the new Item fits. If it cannot fit, a Drop is discarded (R42.13) and a Protected_Item stays pending (R42.15).
 - **Ability pickup** sets the bit, sets the Collected_Flag if one exists, enters FROZEN, shows the Message_Screen with the jingle, then runs the Auto_Save (R44.22).
-- **Death** re-reads the newest Valid_Save_Record (§5.9), restores the saved state from it and then Direct_Loads the respawn Room (R44.17, R14.18).
+- **Death** runs the DEATH mode of design 3.4 and then Direct_Loads the Respawn_Location. It leaves the flags, Abilities, maxima and explored bitmask in RAM unchanged (R44.17, R51.11, R14.18).
 
 ### 5.9 Save system (R44)
 
@@ -51,7 +51,7 @@ A power loss at any byte leaves one of two cases. Either the new CRC does not ma
 
 **Recovery** at power on: read both slots, validate game id, version, size and CRC, choose the higher Sequence_Counter using serial-number arithmetic (R44.27). If neither is valid and a slot holds non-erased data, show the corrupt-save message and treat as New Game (R44.5).
 
-**Saved_Flag_State** has no RAM copy. On death the Engine re-reads the newest Valid_Save_Record from SRAM and restores the flags, Ability_Mask, maximums and explored bitmask from it. When neither slot is valid it restores the Starting_State with all flags clear (R44.17, R6.35).
+**Saved_Flag_State** has no RAM copy. "Continue" re-reads the newest Valid_Save_Record from SRAM and restores the flags, Ability_Mask, maximums and explored bitmask from it. A death does not read SRAM (R44.17, R51.12).
 
 ### 5.10 HUD and Minimap (R45)
 
@@ -116,11 +116,13 @@ enemy:
 
 ### 5.21 Run-time flows that cross components (R23, R32, R39, R42, R43, R44, R46, R47)
 
-**Starting a game (R47.4, R44.2 to R44.5).** At power on the Engine reads both Save_Slots. "Continue" is offered when one holds a Valid_Save_Record. "New Game" erases both slots, clears the Flag_Bitfield, seeds `Enemy_Random` and Direct_Loads the Starting_State Room with its Health, Ammo, breath, Abilities and weapon.
+**Title, story, ready, lives, Game Over (R51).** `lives` is one RAM byte, set from the Starting_State at New Game and Continue and never saved. The title keeps a 2-byte idle counter that starts the Story_Scroll at the configured frames; the scroll runs the story text through the PPU queue one line at a time and returns to the title on any button. The Ready_Screen holds a frame timer and requests the ready jingle; Game Over holds a frame timer and requests the game over jingle. "New Game" with a Valid_Save_Record shows the erase confirmation first (R51.15). About 10 RAM bytes in total (ram-budget.md).
+
+**Starting a game (R47.4, R44.2 to R44.5, R51.5).** At power on the Engine reads both Save_Slots. "Continue" is offered when one holds a Valid_Save_Record. "New Game" erases both slots, clears the Flag_Bitfield, seeds `Enemy_Random` and Direct_Loads the Starting_State Room with its Health, Ammo, breath, Abilities and weapon.
 
 **Weapon equip (R23.9, R23.16, R23.17, R23.22).** The equipped Weapon is one byte. Select advances to the next Weapon in file order whose required Ability bit is set, wraps at the end, and is ignored during a Swing. The HUD icon redraws on the same frame (R45.16). Crawling limits ranged fire to forward aim and blocks melee. Climbing blocks attacks.
 
-**Respawn location (R44.6, R44.30, R14.18).** One RAM record holds `respawn_room`, `respawn_x` and `respawn_y`. Entering a Room with a Checkpoint overwrites it, a Save_Point interaction overwrites it, and an Auto_Save overwrites it with the Room entry position (R44.23). It is never written to SRAM by a Checkpoint. Death plays the death animation, re-reads the newest save (§5.9), sets Health to the maximum and Direct_Loads the respawn Room. A Boss or Miniboss that is not defeated in the restored flags comes back at full Health (R32.6).
+**Respawn location (R44.6, R44.30, R14.18).** One RAM record holds `respawn_room`, `respawn_x` and `respawn_y`. Entering a Room with a Checkpoint overwrites it, a Save_Point interaction overwrites it, and an Auto_Save overwrites it with the Room entry position (R44.23). It is never written to SRAM by a Checkpoint. Death plays the death animation, takes one life, shows the Ready_Screen (or Game Over at zero lives), sets Health to the maximum and Direct_Loads the respawn Room. Ammo and the flags are unchanged. A Boss or Miniboss whose Defeated_Flag is clear comes back at full Health when its Room loads (R32.4, R32.6, R51.10, R51.11).
 
 **Save_Point interaction (R22.8, R44.1).** The Player presses up on a Save_Point. The state becomes FROZEN, the save routine of §5.9 runs, a confirmation string shows, and play resumes.
 

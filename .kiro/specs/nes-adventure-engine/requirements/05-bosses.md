@@ -13,9 +13,10 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 3. WHEN a Boss or Miniboss enters the dying Lifecycle_State, THE Engine SHALL set the Defeated_Flag of the Boss or Miniboss in the RAM Flag_Bitfield, play the configured victory sound (the Boss defeat sound effect for a Miniboss), unseal the Room's exits WHERE the exits were sealed, stop the Boss or Miniboss music, and create the configured reward Item as a Boss reward or Miniboss reward as specified in Requirement 43, without applying the reward automatically.
 4. WHEN a Room loads, THE Engine SHALL create the Boss or Miniboss of the Room at its placement position with full Health regardless of prior visits to the Room WHILE its Defeated_Flag is clear, and SHALL create no Boss or Miniboss and SHALL leave the Room's exits unsealed WHILE its Defeated_Flag is set.
 5. FOR ALL Bosses and Minibosses whose Defeated_Flag is set, loading the Room N times SHALL create zero Boss or Miniboss instances, so that a defeated Boss or Miniboss is never recreated until a new game begins or the Flag_Bitfield reverts as specified in Requirement 44, criterion 17 (invariant property).
-6. WHEN the Player dies during a Boss or Miniboss encounter, THE Engine SHALL respawn the Player at the most recent Save_Point with the Boss or Miniboss at full Health when it is not defeated in the Saved_Flag_State, and with the Defeated_Flags and Collected_Flags restored to the Saved_Flag_State.
+6. WHEN the Player dies during a Boss or Miniboss encounter, THE Engine SHALL apply Requirement 51, criteria 10 and 11, and the Boss or Miniboss SHALL be created at full Health when its Room next loads WHILE its Defeated_Flag is clear (criterion 4).
 7. WHEN the Player enters a Boss Room for the first time, THE Engine SHALL display the Boss's configured title card string for the configured duration before the encounter begins.
 8. WHILE the Boss_Vulnerable_Flag of a Boss is clear, WHEN a Player projectile, a melee Swing, or area damage hits the Boss, THE Engine SHALL leave the Boss's Health unchanged, SHALL destroy a hitting projectile, SHALL apply no Hit_Reaction, and SHALL play the Boss's deflect sound when the Boss defines one (deflect feedback).
+9. IF a Room with a Boss placement holds an Enemy_Placement, a Placed_Item, a Save_Point, or a Checkpoint, THEN THE Build_Tool SHALL emit a Config_Error naming the Tiled_Map file and the placement; Hazard_Markers and the Boss reward are allowed (assumption stated for review).
 
 ---
 
@@ -156,7 +157,7 @@ In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16
 
 ### Requirement 38: Minibosses
 
-**User Story:** As a game designer, I want Minibosses that guard individual Rooms, so that I can place tough encounters between the Area Bosses without spending an Area progression point.
+**User Story:** As a game designer, I want Minibosses that wait in Rooms, typically at the far end of a longer Room, so that I can place tough encounters between the Area Bosses without spending an Area progression point.
 
 #### Acceptance Criteria
 
@@ -165,7 +166,7 @@ In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16
 3. WHERE a Miniboss definition references an Enemy_Archetype, THE Game_Config SHALL define the Shared_Enemy_Parameters of Requirement 24 for the Miniboss, and THE Engine SHALL execute the Enemy_Archetype in the Boss_Slot as specified in Requirement 33, criterion 8, without an Enemy_Pool entry and without counting the Miniboss against Max_Active_Enemies.
 4. THE Tiled_Map SHALL place a Miniboss with a Miniboss placement that names the Miniboss and gives its position, and each Room SHALL hold at most one placement of a Boss or Miniboss.
 5. IF a Room's Tiled_Map holds more than one placement of Bosses and Minibosses combined, THEN THE Build_Tool SHALL emit a Config_Error naming the Room and the placement count.
-6. WHERE the seal-exits flag of a Miniboss is TRUE, WHEN the Player enters the Room while the Miniboss is not defeated, THE Engine SHALL seal the Room's exits as specified in Requirement 32, criterion 2 and Requirement 11, criterion 10, and WHEN the Miniboss is defeated, THE Engine SHALL unseal the Room's exits.
+6. WHERE the seal-exits flag of a Miniboss is TRUE, WHEN the Miniboss is not defeated and its hitbox first overlaps the Camera_View after the Room loads, THE Engine SHALL seal the Room's exits as specified in Requirement 32, criterion 2 and Requirement 11, criterion 10, and begin the Miniboss music WHERE one is defined, and WHEN the Miniboss is defeated, THE Engine SHALL unseal the Room's exits; WHILE the Miniboss has not appeared on screen, THE Engine SHALL hold it inactive, with no update and no contact damage.
 7. WHERE the seal-exits flag of a Miniboss is FALSE, THE Engine SHALL leave the Room's exits unsealed during the encounter.
 8. WHERE a Miniboss defines no title card string, THE Engine SHALL display no title card; WHERE a Miniboss defines a title card string, THE Engine SHALL display the string for the configured duration the first time the Player enters the Room, before the encounter begins.
 9. WHERE a Miniboss defines a music reference, WHEN the Player enters the Room while the Miniboss is not defeated, THE Engine SHALL switch to that music track within one frame, and WHEN the Miniboss is defeated, THE Engine SHALL stop that music track and resume the Area's music track; WHERE a Miniboss defines no music reference, THE Engine SHALL continue the Area's music track.
@@ -177,5 +178,5 @@ In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16
 15. IF a Miniboss definition references an Enemy_Archetype or Boss_Archetype that no definition provides, THEN THE Build_Tool SHALL emit a Config_Error as specified in Requirement 4, criterion 4.
 16. IF a Miniboss definition omits a required parameter of its archetype, supplies a parameter that the archetype does not declare, or supplies an out-of-range value, THEN THE Build_Tool SHALL emit a Config_Error naming the Minibosses file and the field path, as specified in Requirement 7, criteria 7 and 8.
 17. IF a Miniboss shares a name with a Boss or with another Miniboss, THEN THE Build_Tool SHALL emit a Config_Error naming both files and the duplicated name.
-18. FOR ALL Minibosses whose seal-exits flag is TRUE, the Room's exits SHALL be sealed if and only if the Miniboss is present and not defeated (invariant property).
+18. FOR ALL Minibosses whose seal-exits flag is TRUE, the Room's exits SHALL be sealed if and only if the Miniboss has appeared on screen and is not defeated (invariant property).
 

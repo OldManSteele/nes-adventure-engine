@@ -113,12 +113,12 @@ The Engine documentation lists each Archetype's observable behavior, defaults an
 
 **Items and classification (R41).** The `item_table` row has an effect type, an amount or Ability_ID, a sprite and, for Abilities, `autosave` (default true). The Build_Tool sets a `protected` bit for grant Ability and the three raise-maximum effects, and for Placed_Items and rewards. Restore effects are evictable (R41.2, R41.3). Protected_Items stay until collected or the Room unloads (R41.4). The Build_Tool rejects an Item whose Sprite count exceeds the drops and Items budget and an `autosave` field on a non-Ability Item (R41.5, R41.6).
 
-**Resources (R40).** Pickups add their amount and cap at the maximum. Raise-maximum Items add to the maximum, and breath is capped at 65535 (R40.3 to R40.7). Weapons spend Ammo only when their cost is above 0 (R40.8). At zero Health the death animation plays and the Player respawns at the newest save point with Health set to the maximum (R40.2).
+**Resources (R40).** Pickups add their amount and cap at the maximum. Raise-maximum Items add to the maximum, and breath is capped at 65535 (R40.3 to R40.7). Weapons spend Ammo only when their cost is above 0 (R40.8). At zero Health the death flow of R51.10 and R51.11 runs: death animation, one life lost, then respawn at the most recent Checkpoint, Save_Point or Auto_Save position with Health at the maximum and Ammo unchanged (R40.2).
 
 **Minibosses (R38).**
 
 - A Miniboss is a Boss_Slot occupant whose archetype index may name an Enemy_Archetype or a Boss_Archetype. For an Enemy_Archetype it runs through the building-block area, uses no Enemy_Pool entry and does not count against `Max_Active_Enemies` (R38.3).
 - The Room blob holds at most one Boss or Miniboss placement (R38.4, R38.5).
-- `seal_exits` sets a `room_sealed` bit while the Miniboss is present and alive. The Doorway trigger test reads that bit (R11.10, R38.6, R38.7, P31).
+- The Miniboss stays inactive (no update, no contact damage) until its hitbox first overlaps the Camera_View. `seal_exits` then sets a `room_sealed` bit while the Miniboss is alive (R38.6). The Doorway trigger test reads that bit (R11.10, R38.6, R38.7, P31).
 - The title card string and duration, optional music and the Health bar setting come from the `miniboss_table` row. Music switches within one frame and resumes the Area track on defeat (R38.8 to R38.10). The Build_Tool rejects a small Health bar when the HUD defines no Miniboss bar (R38.11).
 - Defeat uses the shared defeat sequence with the Boss defeat sound and the optional reward (R38.12). Miniboss counts share the Defeated_Flag limit of 32 (R38.14). Name and reference checks follow R38.15 to R38.17.

@@ -24,7 +24,7 @@ This is a hand estimate for the 2048-byte CPU RAM of the NES, written before any
 | RAM | cc65 software stack | 128 |
 | RAM | Player physics, timers, Breath_Timer, Maximum_Breath (Requirement 6, criterion 28) | 32 |
 | RAM | Camera, scroll, Room state, Doorway and Transition state | 32 |
-| RAM | Ability_Mask, Health, Ammo, maximums, equipped weapon (no Saved_Flag_State copy: death re-reads SRAM, Requirement 6, criterion 35) | 24 |
+| RAM | Ability_Mask, Health, Ammo, maximums, equipped weapon (no Saved_Flag_State copy: Continue re-reads SRAM and a death does not, Requirement 6, criterion 35) | 24 |
 | RAM | Flag_Bitfield (32 + 4) | 36 |
 | RAM | Explored-Room bitmask (256 Rooms) | 32 |
 | RAM | Enemy_Pool: 5 entries x 24 bytes (16 shared + 8 Archetype_State), the Reference_Game value of Max_Active_Enemies | 120 |
