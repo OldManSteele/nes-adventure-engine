@@ -39,19 +39,26 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Knockback**: A Hit_Reaction effect that moves the Enemy away from the hit source by the configured knockback distance at the configured knockback speed.
 - **Stun**: A Hit_Reaction effect that suspends the Enemy's Enemy_Archetype update for the configured number of frames.
 - **Invulnerable_Flag**: The Enemy parameter that, when true, makes the Enemy take no damage from any weapon.
-- **Weapon**: A Player attack defined in Game_Config with a Weapon_Kind, a damage value, an Ammo cost, an Armor_Piercing_Level, and an optional Ability_ID requirement.
-- **Weapon_Kind**: The value ranged (the weapon fires a projectile) or melee (the weapon swings a Melee_Hitbox and creates no projectile).
+- **Weapon**: The Main_Weapon, a Temporary_Weapon, or the attack of a Special_Item, defined in Game_Config with a Weapon_Kind, a damage value, an Armor_Piercing_Level, and the fields of its kind.
+- **Main_Weapon**: The one Weapon that the Player always has and that never runs out (a sidearm in a western game); it is ranged or melee as the game defines it.
+- **Temporary_Weapon**: A Weapon that a pickup gives for a limited number of uses or seconds and that replaces the Main_Weapon until it expires; the Player holds at most one, and a death removes it.
+- **Special_Item**: An Ability, usually a Boss reward, that gives a selectable Weapon or utility action with an icon on the HUD; it may have Item_Ammo.
+- **Passive_Item**: An Ability with no Weapon or action, shown on the HUD as an icon when held.
+- **Item_Ammo**: The count of uses that a Special_Item has left, or infinite when the Special_Item defines no Item_Ammo maximum.
+- **Weapon_Meter**: The HUD element that shows the infinity symbol, the remaining uses, or the remaining seconds of the equipped Weapon.
+- **Grapple_Point**: A Tiled_Map placement that a grapple Special_Item can pull the Player to, with a landing position.
+- **Weapon_Kind**: The value ranged (the weapon fires a projectile) or melee (the weapon swings a Melee_Hitbox and may also launch a swing projectile).
 - **Melee_Hitbox**: The rectangle, defined by width, height, and offset from the attacker's position in the attacker's facing direction, that damages a target it overlaps during the active frames of a melee attack.
 - **Swing**: One execution of a melee Weapon by the Player, consisting of the startup, active, and recovery phases.
 - **Armor_Level**: The Enemy or Boss parameter, 0 to 3, that gives the minimum Armor_Piercing_Level a weapon needs to damage the Enemy or Boss. The value 0 means the Enemy has no armor.
 - **Armor_Piercing_Level**: The Weapon parameter, 0 to 3, that gives the highest Armor_Level the weapon can damage.
 - **Aim_Direction**: The direction in which a ranged Weapon fires, one of forward (the facing direction), up-forward, up, and down-forward. The Engine provides no straight-down Aim_Direction.
-- **Ammo_Warning**: The feedback that the Engine gives when the Player presses attack without enough Ammo: a flash of the Ammo counter and an assigned sound effect.
+- **Ammo_Warning**: The feedback that the Engine gives when the Player presses attack with a Special_Item that has no Item_Ammo left: a flash of the Weapon_Meter and an assigned sound effect.
 - **Enemy_Weapon**: The single optional attack of an Enemy definition, of Weapon_Kind melee or ranged, with its own damage value. Contact damage is the Enemy's body damage and is not an Enemy_Weapon.
 - **Hit_Source**: The entity or detonation (a Player projectile, a Melee_Hitbox, an area-damage detonation, or another damaging effect) whose center position determines the Knockback direction.
 - **Enemy_Random**: The Engine's seeded deterministic 16-bit pseudo-random generator used by Enemy_Archetypes and drop rolls.
 - **Random_Seed**: The Game_Config physics value, 1 to 65535, from which the Engine seeds Enemy_Random.
-- **Projectile_Archetype**: An Archetype that defines projectile motion and impact behavior (for example straight and arcing timed-explosion).
+- **Projectile_Archetype**: An Archetype that defines projectile motion and impact behavior (the motions straight, arc, and homing, with an optional timed detonation).
 - **Boss_Archetype**: An Archetype that defines how a Boss or Miniboss moves, attacks, changes phase, and accepts damage. Each Boss_Archetype owns its movement, its phases, and its Boss_State. Boss_Archetypes are either Built_In_Boss_Archetypes or Custom_Boss_Archetypes.
 - **Ability_Effect_Archetype**: An Archetype that defines the traversal or combat effect granted by an Ability (for example extra airborne jump, wall grab, thrown projectile, crawl).
 - **Game_Hook**: A C function authored in a Game_Project and registered with the Engine through the Hook_Table to run at a defined Engine event.
@@ -91,7 +98,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Boss_Slot**: The single statically allocated runtime entry that holds the active Boss or Miniboss. A Room holds at most one Boss or Miniboss placement, so the Engine holds at most one active Boss or Miniboss at a time.
 - **Boss_Vulnerable_Flag**: The Boss_Slot runtime flag that, when set, lets a hit reduce the Boss's or Miniboss's Health and, when clear, makes the Engine reject the hit with deflect feedback. The flag is set on spawn.
 - **State_Byte**: A single RAM byte that holds the current state number of a state machine and is the only value on which the Engine's state dispatch switches.
-- **Player_State**: The value of the Player's State_Byte, which names one state of the Player state machine. The Player_State categories are grounded, airborne, crawling, climbing, swimming, knocked back, dead, in Room_Transition, and frozen.
+- **Player_State**: The value of the Player's State_Byte, which names one state of the Player state machine. The Player_State categories are grounded, airborne, crawling, climbing, swimming, knocked back, dead, in Room_Transition, frozen, and grappling.
 - **Player_State_Flags**: The Player's one-bit state qualifiers (for example facing direction and invincibility active) that are stored beside the State_Byte and that are not Player_States.
 - **State_Transition_Table**: The documented table that lists, for one state machine, every state, every permitted transition between states, the condition that causes each transition, and each Blocked_Transition with the condition that blocks it.
 - **Blocked_Transition**: A transition that an input, event, or condition would request and that the State_Transition_Table forbids in the current state, together with the blocking condition (for example a solid Metatile above the Crawl_State hitbox).
@@ -111,10 +118,10 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Miniboss**: A tougher named enemy that guards a Room and is not tied to an Area boss progression point. A Miniboss is defined in Game_Config as a Miniboss definition that uses any Enemy_Archetype or Boss_Archetype, built-in or custom. Compared with a Boss, a Miniboss has a configurable smaller Health bar or none, no title card by default, optional music, and a configurable seal-exits flag with the default TRUE.
 - **Max_Defeated_Flags**: The Engine_Limit on the combined number of Bosses and Minibosses, with the value 32, which equals the number of Defeated_Flags.
 - **Health**: A numeric value representing the Player's or an Enemy's remaining life force.
-- **Ammo**: A consumable resource spent when the Player uses weapons that Game_Config marks as consuming Ammo.
-- **Item**: A collectible object defined in Game_Config that restores or increases Health, Ammo, or maximum breath, or grants an Ability.
-- **Starting_State**: The Game_Config record listing the Player's initial Room, entry position, maximum Health, maximum Ammo, base maximum breath, held Abilities, and equipped weapon.
-- **HUD**: The on-screen display whose elements (Health bar, Ammo counter, weapon icon, Minimap, Boss Health bar, and optional breath meter) and positions within the HUD_Band are defined in Game_Config.
+- **Ammo**: The uses that a Temporary_Weapon or a Special_Item has left (the remaining uses and the Item_Ammo).
+- **Item**: A collectible object defined in Game_Config that restores or increases Health or maximum breath, gives a Temporary_Weapon or Item_Ammo, grants an Ability, or adds a life.
+- **Starting_State**: The Game_Config record listing the Player's initial Room, entry position, maximum Health, base maximum breath, held Abilities, starting lives, and Main_Weapon.
+- **HUD**: The on-screen display whose elements (player name, Health bar, Weapon_Meter, Ability icons, lives counter, Minimap, Boss Health bar, and optional breath meter) and positions within the HUD_Band are defined in Game_Config.
 - **HUD_Band**: The fixed 32-pixel (2 Metatile) tall, 256-pixel wide strip at the top of the screen that holds the HUD. The Engine keeps the HUD_Band unscrolled and visible in every gameplay mode, using a mid-frame scroll split generated by the MMC3 scanline IRQ.
 - **Playfield**: The 256×208 pixel (16×13 Metatile) screen area below the HUD_Band in which Rooms, Sprites, and Room transitions are shown.
 - **Scroll_Split**: The MMC3 scanline IRQ event that, at the bottom edge of the HUD_Band, switches the PPU scroll registers from the fixed HUD values to the Camera values.
@@ -170,7 +177,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Flicker_Policy**: The Engine rule that rotates, each frame, the OAM write order of the Sprites of each non-exempt Sprite category so that Sprites dropped by the hardware limit of 8 Sprites per scanline vary from frame to frame.
 - **Drop**: An Item instance that the Engine creates from an Enemy's drop settings when the Enemy is defeated.
 - **Placed_Item**: An Item that a Room's Tiled_Map places at a fixed position. A Placed_Item persists across Room unloads until the Player collects it.
-- **Protected_Item**: An Item instance that the Engine never expires and never evicts. Protected_Items are Placed_Items, Boss rewards, Miniboss rewards, and Items whose effect type is grant Ability, raise maximum Health, raise maximum Ammo, or raise maximum breath.
+- **Protected_Item**: An Item instance that the Engine never expires and never evicts. Protected_Items are Placed_Items, Boss rewards, Miniboss rewards, and Items whose effect type is grant Ability, raise maximum Health, or raise maximum breath.
 - **Evictable_Drop**: A Drop that is not a Protected_Item and that the Engine may remove to free Sprites in the drops and Items category of the Sprite_Budget.
 - **Drop_Lifetime**: The Game_Config number of frames after which an Evictable_Drop disappears, with a default of 480 frames (8 seconds).
 - **Drop_Blink_Period**: The Game_Config number of final frames of the Drop_Lifetime during which an Evictable_Drop blinks, with a default of 120 frames (2 seconds).

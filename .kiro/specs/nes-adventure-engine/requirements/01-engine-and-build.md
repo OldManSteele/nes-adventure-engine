@@ -44,7 +44,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 1. THE Game_Config SHALL be written in YAML files encoded as UTF-8 text.
 2. THE Game_Config SHALL define, in separate files, the game metadata, Starting_State, physics parameters, Abilities, weapons, projectiles, sprites, Enemies, Bosses, Minibosses, Items, Areas, Room connections, HUD layout, audio assignments, and text strings.
 3. THE Game_Project SHALL provide each Room's layout as a Tiled_Map in Tiled JSON format.
-4. THE Build_Tool SHALL read the Room_Type, dimensions, Metatile layer, entity placements (Enemies, Bosses, Minibosses, Items, Save_Points, Checkpoints, Ability_Gates, Hazard_Markers), doorways, and entry positions of each Room from the Tiled_Map.
+4. THE Build_Tool SHALL read the Room_Type, dimensions, Metatile layer, entity placements (Enemies, Bosses, Minibosses, Items, Save_Points, Checkpoints, Ability_Gates, Hazard_Markers, Grapple_Points), doorways, and entry positions of each Room from the Tiled_Map.
 5. THE Game_Project SHALL provide Tile graphics as indexed-color PNG files and music and sound effects as FamiStudio text exports (Requirement 46, criterion 8).
 6. THE Engine's documentation SHALL include one Schema file for each Game_Config file type.
 7. FOR ALL valid Game_Config files, parsing, then writing back to YAML, then parsing SHALL produce an equivalent data structure (round-trip property).
@@ -157,7 +157,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 1. THE Engine SHALL provide the Enemy_Archetypes patrol (walks a platform and reverses at edges and walls), shooter (fires a projectile at the Player within a configured range), and sine-wave flyer (flies in a sine-wave pattern toward the Player), named Patrol, Shooter, and Sine_Flyer in Game_Config.
 2. THE Engine SHALL provide exactly eight Built_In_Enemy_Archetypes, namely Patrol, Shooter, Sine_Flyer, Hopper, Charger, Dropper, Turret, and Chaser, each defined in Requirement 25, and SHALL support Custom_Enemy_Archetypes in addition as specified in Requirement 28.
-3. THE Engine SHALL provide Projectile_Archetypes that include at least straight-line travel and timed-detonation area damage, and SHALL provide no stun-on-contact Projectile_Archetype in this version.
+3. THE Engine SHALL provide Projectile_Archetypes whose motions include at least straight, arc, and homing, with an optional timed detonation, and SHALL provide no stun-on-contact Projectile_Archetype in this version.
 4. THE Engine SHALL provide Ability_Effect_Archetypes that include at least extra airborne jumps, wall grab and wall leap, weapon unlock (the Ability that a ranged or melee Weapon names as its requirement), and Crawl, where Crawl is the built-in Ability_Effect_Archetype defined in Requirement 18.
 5. THE Engine SHALL provide exactly six Built_In_Boss_Archetypes, namely Phase_Runner, Arena_Hazard, Weak_Point, Segmented, Summoner, and Duelist, each defined in Requirements 34 to 36, and SHALL support Custom_Boss_Archetypes in addition as specified in Requirement 37; the Phase_Runner executes a Game_Config phase list in which each phase defines a Health threshold, an attack pattern selection, and a movement speed.
 6. THE Engine documentation SHALL list, for each Archetype, its name, its configurable parameters, each parameter's type and valid range, and its default values.

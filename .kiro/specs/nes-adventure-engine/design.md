@@ -31,7 +31,7 @@ The system has two halves.
 ### 1.2 Assumptions made in this design
 
 1. Controller mapping: A is jump, B is attack, Select cycles Weapons (R23.16), Start pauses. R14.7 implies a pause button but no requirement defines the pause behavior. Pause freezes gameplay, keeps music and HUD running, and shows a configurable text string.
-2. Player Health, maximum Health, Ammo and maximum Ammo are unsigned 8-bit values. Config_Error above 255. The requirements do not state a width.
+2. Player Health, maximum Health, the remaining uses of a Temporary_Weapon and Item_Ammo are unsigned 8-bit values. Config_Error above 255. The requirements do not state a width.
 3. NES 2.0 or iNES 1.0 header: mapper 4, battery bit set, 8 KB PRG-RAM.
 4. Modes without a HUD are the title screen and the boot sequence only. Every other mode keeps the HUD_Band (R45.2).
 

@@ -189,11 +189,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R3.3, R3.4, R4.2, R4.3, R4.10, R4.11, R4.12_
     - _Design: 2.5_
   - [ ] 6.3 Implement Schema loading and validation for the file types the slice needs
-    - Write Schemas for game (including `player_sprite`), starting_state, physics, abilities, weapons, projectiles, items, enemies, bosses, areas (backdrop color, background and sprite palettes), sprites (Sprite_Definitions and Animations), connections, hud, audio, text
+    - Write Schemas for game (including `player_sprite`), starting_state, physics, abilities, weapons (Main_Weapon, Temporary_Weapons, Special_Items), projectiles (motions, shot patterns, detonation), items, enemies, bosses, areas (backdrop color, background and sprite palettes), sprites (Sprite_Definitions and Animations), connections, hud (icons, Weapon_Meter), audio, text (including the name entry grid)
     - Add reference resolution, duplicate detection and Archetype parameter defaults
     - Verify: Each Schema has a valid fixture and at least one invalid fixture per rule; unresolved and duplicate identifiers are reported with both files named.
     - Docs: docs/task-guides/task-06/6.3-.md
-    - _Requirements: R3.1, R3.2, R3.6, R3.9 to R3.15, R23.24, R4.1, R4.4, R4.5, R7.5, R7.7, R7.8, R7.9_
+    - _Requirements: R3.1, R3.2, R3.6, R3.9 to R3.15, R23.1, R23.24, R23.35, R23.36, R23.39, R4.1, R4.4, R4.5, R7.5, R7.7, R7.8, R7.9_
     - _Design: 2.2, 6.5_
   - [ ] 6.4 Write host tests for YAML and Tiled round trips and for the exact text of each error
     - Verify: Hypothesis tests run 200 examples each for the YAML and Tiled round trips.
@@ -258,7 +258,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - [ ] 7.8 Implement the Sprite_Definition converter, the sprite CHR placement and the `sprite_table` (needs 7.3 and 7.4)
     - Read `sprites.yaml` and `game.yaml` `player_sprite`; validate every Sprite_Definition and Animation (R3.9, R3.10), every sprite reference (R3.12) and every sprite sheet PNG (R3.13)
     - Validate each hitbox (the Player's within the ranges of R3.9) and store it in the `sprite_table` entry (R3.9, R3.15)
-    - Resolve each projectile definition's sprite reference and write the `projectile_table` with the eight direction velocities (R23.24)
+    - Resolve each projectile definition's sprite reference and write the `projectile_table` with its motion fields and the velocities per Aim_Direction and shot pattern index (R23.24, R23.35)
     - Convert each Sprite_Definition into CHR Tiles and one `sprite_table` entry with the origin offset applied to the Sprite offsets (R5.12); compute the Sprite count (R30.24) and feed it to the Sprite_Budget checks that exist in the Build_Tool
     - Place `shared` Tiles in the Shared_Sprite_Bank (64 Tiles) and `area` Tiles in the Area windows (192 Tiles) of every Area that can show them, storing identical Tiles once; require `shared` for anything the Player, a Weapon or an effect references (R5.13); report Tile use per bank in the Limit_Report (7.5)
     - Verify: Fixtures that each yield the exact Config_Error: a sprite sheet of the wrong size, a Tile with a color index above 3, an unknown sprite reference, a Sprite_Definition without `idle`, a step with a missing frame, a Player sprite that is not `shared`, a Shared_Sprite_Bank of 65 Tiles and an Area of 193 Tiles (naming the three largest Sprite_Definitions); a round-trip test decodes the CHR and the `sprite_table` and compares pixels, offsets and Animation steps with the source (R5.14); the build is byte-identical when `sprites.yaml` entries are listed in a different order.
@@ -355,12 +355,12 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 
 - [ ] 10. Combat and Enemies for the slice
   - Docs: docs/task-guides/task-10/README.md (overview, updated when the last sub-task completes)
-  - [ ] 10.1 Implement Weapons, projectiles, aiming, Ammo and the Ammo_Warning
-    - Include melee Swings, the Melee_Hitbox and projectile Archetypes (straight and timed detonation)
-    - Read each projectile from the `projectile_table`; collide with the projectile's hitbox; destroy it at the end of its lifetime; area damage hits every target whose hitbox overlaps the detonation square (R23.24 to R23.26)
-    - Verify: Harness tests: all four aim directions, fire interval, max projectiles, Ammo spend, Ammo_Warning with no state change (P15), melee hits each target once (P14); a projectile hitbox overlapping a solid Metatile by one pixel is destroyed; a target one pixel outside the detonation square is not hurt; a projectile is destroyed when its lifetime elapses.
+  - [ ] 10.1 Implement the Main_Weapon, Temporary_Weapons, Special_Items, projectile motions, Swings, aiming and the Ammo_Warning
+    - Include melee Swings and hybrid swing projectiles, the Melee_Hitbox, shot patterns, projectile motions (straight, arc, homing) and detonation, including the full-screen radius; the Temporary_Weapon slot (uses or seconds, same pickup adds, a different pickup replaces, expiry returns the Main_Weapon, death removes it); Special_Items with Item_Ammo; the SELECT cycle with the Main_Weapon as a stop
+    - Read each projectile from the `projectile_table`; collide with the projectile's hitbox; destroy it at the end of its lifetime; area damage hits every target whose hitbox overlaps the detonation square (R23.24 to R23.26, R23.38)
+    - Verify: Harness tests: all four aim directions, fire interval, max projectiles, a use limit counting down and the Main_Weapon returning at zero, a time limit showing seconds and running while a Special_Item is selected, the same pickup adding and a different one replacing, death clearing the Temporary_Weapon, the SELECT cycle, an empty Special_Item warning and falling back with no state change (P15), melee hits each target once (P14) and the hybrid hit and projectile hit both landing, a three-projectile spread, a homing projectile turning toward the nearest target by at most its turn rate and keeping its heading with no target, a full-screen detonation hitting every on-screen target with its armor test, and drop gating by Ability; a projectile hitbox overlapping a solid Metatile by one pixel is destroyed; a target one pixel outside the detonation square is not hurt; a projectile is destroyed when its lifetime elapses.
     - Docs: docs/task-guides/task-10/10.1-.md
-    - _Requirements: R7.3, R23.1 to R23.17, R23.22, R23.24 to R23.26_
+    - _Requirements: R7.3, R23.1 to R23.38, R42.21_
     - _Design: 5.5, 5.21_
   - [ ] 10.2 Implement the Enemy_Pool, the Lifecycle_State machine, contact damage, hit reactions and the shared damage function
     - Use the Sprite_Definition hitbox as the bounding box (mirrored when facing left), the Enemy's own gravity and terminal fall velocity, and no water or ladder behavior for Enemies (R3.15, R24.21, R24.22)
@@ -383,10 +383,16 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-10/10.5-.md
     - _Requirements: R23.19 to R23.21, R23.23, R26.19, R26.20, R26.21, R26.24, R26.25, R29.29, R29.30_
     - _Design: 8 (P14 to P19)_
-  - [ ] 10.6 Group check: combat and enemies
+  - [ ] 10.6 Implement utility Special_Items and the grapple
+    - Add the GRAPPLING Player state and the 10 by 10 transition matrix, read Grapple_Points from the Room blob, pull the Player to the landing position, and play the miss sound when no point is in range (R23.39, R39.14)
+    - Verify: Harness tests: a Grapple_Point in range pulls the Player to the landing position and leaves the Player standing; no point in range does nothing but the miss sound; input and gravity are ignored while grappling; a Grapple_Point guards a Doorway in the reachability analysis; a landing position on a solid Metatile is rejected.
+    - Docs: docs/task-guides/task-10/10.6-.md
+    - _Requirements: R23.39, R39.13, R39.14_
+    - _Design: 5.4, 5.5_
+  - [ ] 10.7 Group check: combat and enemies
     - Verify: Run a 5-minute scripted fight with the Max_Active_Enemies cap reached; check pool RAM, cycles and the full harness suite.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-10/10.6-.md
+    - Docs: docs/task-guides/task-10/10.7-.md
 
 - [ ] 11. Boss, items and flags for the slice
   - Docs: docs/task-guides/task-11/README.md (overview, updated when the last sub-task completes)
@@ -423,6 +429,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 - [ ] 12. Save system
   - Docs: docs/task-guides/task-12/README.md (overview, updated when the last sub-task completes)
   - [ ] 12.1 Implement the Save_Record layout, CRC, alternating slots, write-enable window, read-back and retry
+    - Store the Player's name (8 characters and a terminator) in the Save_Record and its checksum (R44.1)
     - Verify: Host test of the CRC and the record layout against a reference implementation; harness test of two alternating slots across 300 saves including counter wraparound.
     - Docs: docs/task-guides/task-12/12.1-.md
     - _Requirements: R44.1, R44.7 to R44.9, R44.11 to R44.14, R44.18 to R44.20, R44.25 to R44.28_
@@ -439,10 +446,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 8 (P32 to P34)_
   - [ ] 12.4 Implement the title screen, Story_Scroll, Ready_Screen, lives, death sequence and Game Over
     - Title with New Game and Continue, the erase confirmation, a 900 frame idle time to the Story_Scroll with the title music playing on, any button back to the title
-    - Ready_Screen with ready jingle and lives, lives byte, extra life Item, death animation, one life lost, Health full and Ammo unchanged on respawn, Game Over after the last life and return to the title
-    - Verify: Harness tests: boot to the title, idle 900 frames and see the scroll, a button returns to the title and the music did not restart; New Game goes Ready then PLAY; "Erase saved game?" defaults to No; three deaths give Game Over and the title; after a death Health is full, Ammo, flags and the explored bitmask are unchanged; Continue after Game Over restores the older flags (P33); lives decrease by one per death and Game Over happens only at zero (R51.14).
+    - Name entry screen after New Game (character grid, ERASE, START, 8 characters; the name is stored in the Save_Record and shown on the HUD)
+    - Ready_Screen with ready jingle and lives, lives byte, extra life Item, death animation, one life lost, Health full, the Temporary_Weapon removed and Item_Ammo unchanged on respawn, Game Over after the last life and return to the title
+    - Verify: Harness tests: boot to the title, idle 900 frames and see the scroll, a button returns to the title and the music did not restart; New Game goes Ready then PLAY; "Erase saved game?" defaults to No; three deaths give Game Over and the title; after a death Health is full, the Temporary_Weapon is gone, Item_Ammo, flags and the explored bitmask are unchanged; Continue after Game Over restores the older flags (P33); lives decrease by one per death and Game Over happens only at zero (R51.14); the name entry accepts 1 to 8 characters, B deletes, ERASE clears, START with an empty name does nothing, the Save_Slots are erased only when START accepts the name, and Continue returns the name (R44.1).
     - Docs: docs/task-guides/task-12/12.4-.md
-    - _Requirements: R51.1 to R51.15, R40.1, R40.2, R41.3, R44.17_
+    - _Requirements: R51.1 to R51.18, R40.1, R40.2, R41.3, R44.17_
     - _Design: 5.21, 3.4_
   - [ ] 12.5 Group check: saves
     - Verify: Run the power-loss test for both save kinds and a 300-save endurance run.
@@ -451,12 +459,13 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 
 - [ ] 13. Presentation for the slice
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
-  - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, Health bar, Ammo counter, weapon icon, Boss bar and Ammo flash
+  - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, name, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight, Boss bar and the meter flash
     - Keep the HUD update inside the remaining PPU buffer budget
+    - Draw the player name, the Weapon_Meter (infinity symbol, uses, seconds, flash near expiry) and the item icons with the highlighted graphic for the equipped Special_Item (R45.4, R45.21 to R45.23)
     - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/task-guides/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget.
     - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change, Boss start) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap.
     - Docs: docs/task-guides/task-13/13.1-.md
-    - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16_
+    - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.23_
     - _Design: 5.10_
   - [ ] 13.2 Implement the Minimap with Room positions
     - Add the Minimap position field, the overlap check and the ROM grid
@@ -696,9 +705,10 @@ Goal: the full content of R48, built and played through on real hardware.
   - Docs: docs/task-guides/task-23/README.md (overview, updated when the last sub-task completes)
   - [ ] 23.1 Define physics, Starting_State, Weapons, Items, HUD, text and audio assignments from R48
     - Include the starting lives of 3, the extra life Item, the story text, the ready and game over jingles (R48.44), the name of each Area and an Area intro jingle (R48.46)
+    - Define the Main_Weapon, the Temporary_Weapons, the Special_Items and a Grapple_Point as in R48.6 and R48.47
     - Verify: The Reference_Game config passes every Schema and the Physics_Report shows at least 48 pixels of Full_Jump.
     - Docs: docs/task-guides/task-23/23.1-.md
-    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R48.46, R47.1_
+    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R48.46, R48.47, R47.1_
     - _Design: 5.20, 6.5_
   - [ ] 23.2 Define the six Abilities and place their gates
     - Double_Jump, Wall_Climb, Dynamite_Blast, Pickaxe, Rifle, Crawl

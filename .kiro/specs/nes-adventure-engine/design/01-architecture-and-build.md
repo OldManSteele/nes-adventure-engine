@@ -110,9 +110,10 @@ The Physics_Report (R15.11) is printed with it (R6.30).
 | `metatile_table` | fixed | §5.2. |
 | `area_table` | fixed | Per Area: BG CHR bank pair, sprite CHR banks (three Area windows; the Shared_Sprite_Bank is the same in every Area), backdrop color, 3 background palettes, 4 sprite palettes, music index. |
 | `ability_table` | fixed | Effect index, parameters, message string index, breath bonus. |
-| `weapon_table` | fixed | §5.5. |
-| `projectile_table` | fixed | Per projectile definition: Projectile_Archetype, speed (1/16 px/frame), sprite index, lifetime, fuse, radius, gravity (1/16 px/frame squared), and the eight precomputed direction velocities (R23.24). |
-| `item_table` | fixed | Effect type, amount or Ability_ID, autosave, sprite, jingle. |
+| `weapon_table` | fixed | Main_Weapon and Special_Items: kind, damage, Armor_Piercing_Level, shot pattern, melee box, startup, active, recovery, swing projectile, Item_Ammo, Ability (R23.1). §5.5. |
+| `temp_weapon_table` | fixed | Temporary_Weapons: the weapon fields, the limit (uses or seconds) and the maximum (R23.1, R23.27 to R23.33). |
+| `projectile_table` | fixed | Per projectile definition: motion (straight, arc, homing), speed (1/16 px/frame), sprite index, lifetime, gravity and lift (arc), turn rate (homing), fuse and radius or screen (detonation), and the velocities precomputed per Aim_Direction and shot pattern index (R23.24, R23.34, R23.35). |
+| `item_table` | fixed | Effect type, amount, Ability_ID or Temporary_Weapon or Special_Item index, requires Ability, autosave, sprite, jingle. |
 | `enemy_table` | fixed | Archetype index, Shared_Enemy_Parameters, armor, weapon, drop, up to 8 archetype parameter bytes. |
 | `boss_table`, `miniboss_table` | fixed | Boss_Archetype index, parameters, gravity and terminal fall velocity (8.8, R33.17), title card, music, rewards, phase list pointer. |
 | `physics_table` | fixed | Every physics value as Fixed_Point_8_8 plus integer settings. |
@@ -128,7 +129,7 @@ The Build_Tool writes each table's name, bank, address and size to the map file 
 
 ```
 Room_Header:  type, width, height, area, entry_x, entry_y, minimap_x, minimap_y,
-              counts (doorways, placements, items, gates, hazard markers, save points, checkpoints),
+              counts (doorways, placements, items, gates, hazard markers, grapple points, save points, checkpoints),
               offsets of each section
 Doorways:     id, region (x, y, w, h), direction, dest_room, dest_doorway,
               entry_x, entry_y, mode (scroll/fade), flags (one-way, gate index)
@@ -163,7 +164,7 @@ The Build_Tool rejects a Doorway whose Transition_Axis differs from the Scroll_A
 | `sprites.yaml` | One Sprite_Definition per drawable object (R3.9 to R3.13, R3.15) |
 | `connections.yaml` | Doorway destinations and one-way flags (R11.2) |
 | `hud.yaml`, `audio.yaml`, `text.yaml`, `charmap.yaml`, `hooks.yaml` | HUD layout, audio assignments with priorities, strings, character map, hook registration |
-| `maps/*.json` | One Tiled_Map per Room: Room_Type, dimensions, Metatile layer, placements, Doorways, entry positions, Ability_Gates with `guards`, Hazard_Markers, Save_Points, Checkpoints, reward markers, Minimap position |
+| `maps/*.json` | One Tiled_Map per Room: Room_Type, dimensions, Metatile layer, placements, Doorways, entry positions, Ability_Gates with `guards`, Hazard_Markers, Grapple_Points, Save_Points, Checkpoints, reward markers, Minimap position |
 | `graphics/*.png` | Indexed-color Tile graphics and sprite sheets |
 | `audio/*.txt` | FamiStudio text exports |
 | `hooks/*.c` | Game_Hook and custom Archetype source |

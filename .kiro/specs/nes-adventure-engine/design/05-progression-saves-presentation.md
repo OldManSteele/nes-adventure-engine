@@ -49,6 +49,8 @@ Total 89 bytes. Two slots use 178 of 8192 bytes. The Build_Tool computes these s
 
 A power loss at any byte leaves one of two cases. Either the new CRC does not match (the slot is invalid and the other slot is used), or it matches and the record is complete, because every data byte precedes the CRC. This is what the per-byte power-loss test checks (R49.7).
 
+**Name.** The Save_Record holds the Player's name as 8 bytes plus a terminator (R44.1), inside the checksum. It is written at every save and restored by Continue.
+
 **Recovery** at power on: read both slots, validate game id, version, size and CRC, choose the higher Sequence_Counter using serial-number arithmetic (R44.27). If neither is valid and a slot holds non-erased data, show the corrupt-save message and treat as New Game (R44.5).
 
 **Saved_Flag_State** has no RAM copy. "Continue" re-reads the newest Valid_Save_Record from SRAM and restores the flags, Ability_Mask, maximums and explored bitmask from it. A death does not read SRAM (R44.17, R51.12).
@@ -57,10 +59,12 @@ A power loss at any byte leaves one of two cases. Either the new CRC does not ma
 
 - Every HUD element is background tiles inside rows 0-3. There are no HUD sprites (R30.23).
 - The HUD file gives each element a position and tile region. The Build_Tool checks it against the 256×32 band (R45.7).
-- **Dirty-flag redraw.** Each element has a dirty bit. The HUD builder emits at most the remaining PPU buffer capacity each frame. Order: Ammo flash, Health, Ammo, weapon icon, Boss bar, breath meter, Minimap.
-- **Health bar** uses `segment_size` Health per segment. **Ammo** is up to three digits. **Boss bar** is drawn only while the Boss_Slot is active (Segmented: sum of part Health, R36.7).
+- **Dirty-flag redraw.** Each element has a dirty bit. The HUD builder emits at most the remaining PPU buffer capacity each frame. Order: Weapon_Meter flash, Health, Weapon_Meter, name, item icons, Boss bar, breath meter, Minimap.
+- **Health bar** uses `segment_size` Health per segment. **Weapon_Meter** is up to three digits, the infinity tile, or seconds. **Boss bar** is drawn only while the Boss_Slot is active (Segmented: sum of part Health, R36.7).
 - **Ammo flash** (R45.15) alternates the palette 3 color entry reserved for the Ammo digits between a normal and a highlight color.
 - **Minimap.** Each Room has a position (R45.18). The ROM `minimap_grid` has at most 32×32 bytes giving the Room index at each cell. The Minimap window is the HUD file's width and height in cells and follows the current Room. On a Room change the Engine redraws the window (about 24 tiles) in one frame (R45.6).
+
+- **Name and item icons (R45.21, R45.22).** The name is up to 8 font tiles. Each Ability icon has a fixed position and two graphics (normal and highlighted); an icon is drawn when the Ability bit is set and redrawn on a collect or on SELECT. The HUD uses palette 3 only, so the highlight is a different tile design. The font, the infinity tile, the icons and their highlights share the 128-tile HUD bank, which the Build_Tool checks.
 
 ### 5.11 Sprites and OAM (R30)
 
@@ -116,11 +120,11 @@ enemy:
 
 ### 5.21 Run-time flows that cross components (R23, R32, R39, R42, R43, R44, R46, R47)
 
-**Title, story, ready, lives, Game Over (R51).** `lives` is one RAM byte, set from the Starting_State at New Game and Continue and never saved. The title keeps a 2-byte idle counter that starts the Story_Scroll at the configured frames; the scroll runs the story text through the PPU queue one line at a time and returns to the title on any button. The Ready_Screen holds a frame timer and requests the ready jingle; Game Over holds a frame timer and requests the game over jingle. "New Game" with a Valid_Save_Record shows the erase confirmation first (R51.15). About 10 RAM bytes in total (ram-budget.md).
+**Title, story, ready, lives, Game Over (R51).** `lives` is one RAM byte, set from the Starting_State at New Game and Continue and never saved. The title keeps a 2-byte idle counter that starts the Story_Scroll at the configured frames; the scroll runs the story text through the PPU queue one line at a time and returns to the title on any button. The Ready_Screen holds a frame timer and requests the ready jingle; Game Over holds a frame timer and requests the game over jingle. "New Game" with a Valid_Save_Record shows the erase confirmation first (R51.15). The name entry screen then shows a character grid, ERASE and START (R51.17); the Save_Slots are erased when START accepts the name. About 10 RAM bytes in total (ram-budget.md).
 
 **Starting a game (R47.4, R44.2 to R44.5, R51.5).** At power on the Engine reads both Save_Slots. "Continue" is offered when one holds a Valid_Save_Record. "New Game" erases both slots, clears the Flag_Bitfield, seeds `Enemy_Random` and Direct_Loads the Starting_State Room with its Health, Ammo, breath, Abilities and weapon.
 
-**Weapon equip (R23.9, R23.16, R23.17, R23.22).** The equipped Weapon is one byte. Select advances to the next Weapon in file order whose required Ability bit is set, wraps at the end, and is ignored during a Swing. The HUD icon redraws on the same frame (R45.16). Crawling limits ranged fire to forward aim and blocks melee. Climbing blocks attacks.
+**Weapon equip (R23.9, R23.16, R23.17, R23.22).** The equipped slot is one byte: the Main_Weapon (or the active Temporary_Weapon) or a Special_Item index. Select advances to the next Special_Item whose Ability bit is set, then back to the Main_Weapon, and is ignored during a Swing. The icon highlight redraws on the same frame (R45.22). Crawling limits ranged fire to forward aim and blocks melee. Climbing blocks attacks.
 
 **Respawn location (R44.6, R44.30, R14.18).** One RAM record holds `respawn_room`, `respawn_x` and `respawn_y`. Entering a Room with a Checkpoint overwrites it, a Save_Point interaction overwrites it, and an Auto_Save overwrites it with the Room entry position (R44.23). It is never written to SRAM by a Checkpoint. Death plays the death animation, takes one life, fades to black, shows the Ready_Screen (or Game Over at zero lives), sets Health to the maximum, Direct_Loads the respawn Room while the playfield is black and fades it in; no Area_Intro plays (R51.10, R51.16). Ammo and the flags are unchanged. A Boss or Miniboss whose Defeated_Flag is clear comes back at full Health when its Room loads (R32.4, R32.6, R51.10, R51.11).
 

@@ -107,6 +107,7 @@ A `game_mode` State_Byte dispatched by `switch` controls the outer loop.
 | BOOT, TITLE | No | Title music. "Continue" shown when a Valid_Save_Record exists (R44.2). New Game asks "Erase saved game?" when a save exists (R51.15). An idle counter of 900 frames starts the STORY mode (R51.3). |
 | AREA_INTRO | Yes | Part of a Fade_Transition between Areas: black playfield, the Area name centered, the Area intro jingle for the Area_Intro time (default 180 frames), then fade in with the Area music (R13.6, R13.7). |
 | STORY | No | Story_Scroll over the title background. Title music keeps playing. Any button returns to TITLE (R51.4). |
+| NAME_ENTRY | No | Character grid, ERASE and START after New Game; the name has at most 8 characters (R51.17). |
 | READY | No | Ready text, lives and the ready jingle for the ready time, then Direct_Load (R51.6). |
 | GAME_OVER | No | Game over text and jingle, then TITLE (R51.10). |
 | PLAY | Yes | Physics_Step each frame. |

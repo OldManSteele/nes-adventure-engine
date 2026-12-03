@@ -40,9 +40,9 @@ The Room map is read-only ROM, but gates open and hazards change tiles. The desi
 ### 5.4 Player state machine (R22)
 
 - `player_state` is one byte. `player_flags` holds facing, attacking and invincible bits.
-- States: GROUNDED, AIRBORNE, CRAWLING, CLIMBING, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION. Detailed sub-states (idle, walking, landing, wall-grab) are animation values derived from the main state and the flags, not additional State_Bytes.
+- States: GROUNDED, AIRBORNE, CRAWLING, CLIMBING, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING. Detailed sub-states (idle, walking, landing, wall-grab) are animation values derived from the main state and the flags, not additional State_Bytes.
 - A `switch` on `player_state` runs the input response and the state update. The State_Transition_Table is a document (`docs/player-states.md`) and also a machine-readable table in `test_harness/` used by the invariant check R22.11.
-- A transition request goes through `request_state(new)`, which looks up a 9×9 bit matrix in ROM. A blocked request leaves the state unchanged (R22.7). At most one transition is applied per Physics_Step (R22.6).
+- A transition request goes through `request_state(new)`, which looks up a 10×10 bit matrix in ROM. A blocked request leaves the state unchanged (R22.7). At most one transition is applied per Physics_Step (R22.6).
 
 **Physics_Step order** (R17.1):
 
