@@ -1,0 +1,19 @@
+title: SAMPLE GAME
+story: |
+  Long ago, a stranger rode into town.
+ready: GET READY
+game_over: GAME OVER
+name_entry:
+  grid:
+    - ABCDEFGHIJKLM
+    - NOPQRSTUVWXYZ
+    - "0123456789"
+areas:
+  Frontier Town: FRONTIER TOWN
+strings:
+  msg.double_jump: DOUBLE JUMP
+  msg.wall_climb: WALL CLIMB
+  msg.crawl: CRAWL
+  msg.dynamite: DYNAMITE
+  msg.lasso: LASSO
+  boss.stone_giant: THE STONE GIANT

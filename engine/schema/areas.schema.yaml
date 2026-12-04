@@ -1,0 +1,43 @@
+schema: areas
+split: true
+description: >
+  The Areas (R3.14, R10.2, R13.6, R46.1). Each Area has a backdrop color, three background palettes (palette 3 belongs to
+  the HUD_Band), four Sprite_Palettes of three NES colors each (0 to 63), a music track, an optional intro jingle and the
+  Rooms that belong to it.
+kinds:
+  area: Area
+  area_room: Room that belongs to one Area
+defs:
+  palette:
+    type: list
+    size: 3
+    items: {type: int, min: 0, max: 63}
+root:
+  type: mapping
+  fields:
+    areas:
+      type: list
+      required: true
+      label: name
+      items:
+        type: mapping
+        fields:
+          name: {type: str, required: true, nonempty: true, define: area}
+          tileset: {type: str, required: true, nonempty: true}
+          backdrop: {type: int, required: true, min: 0, max: 63}
+          background_palettes:
+            type: list
+            required: true
+            size: 3
+            items: {use: palette}
+          sprite_palettes:
+            type: list
+            required: true
+            size: 4
+            items: {use: palette}
+          music: {type: str, required: true, nonempty: true, ref: track}
+          intro_jingle: {type: str, nonempty: true, ref: track}
+          rooms:
+            type: list
+            required: true
+            items: {type: str, nonempty: true, ref: room, define: area_room, define_label: Room name in the rooms of all Areas}

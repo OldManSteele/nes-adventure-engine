@@ -1,0 +1,65 @@
+schema: hud
+description: >
+  The HUD layout (R45.1, R45.15, R45.19, R45.21 to R45.24). Positions and sizes are in Tiles of the HUD_Band, which is
+  32 Tiles wide and 4 Tiles high. Every element is essential unless it is marked decorative. The extent rules of R45.7
+  and R45.22 (an element outside the band, two icons that overlap, the Tile count of the HUD bank) are not checked here.
+defs:
+  element:
+    type: mapping
+    fields:
+      x: {type: int, required: true, min: 0, max: 31}
+      y: {type: int, required: true, min: 0, max: 3}
+      width: {type: int, required: true, min: 1, max: 32}
+      height: {type: int, required: true, min: 1, max: 4}
+      decorative: {type: bool, default: false}
+      tile: {type: int, min: 0, max: 127}
+root:
+  type: mapping
+  fields:
+    graphics: {type: str, required: true, nonempty: true}
+    elements:
+      type: mapping
+      required: true
+      fields:
+        player_name:
+          use: element
+          fields:
+            length: {type: int, min: 1, max: 8, default: 8}
+        health_bar:
+          use: element
+          fields:
+            segment_size: {type: int, required: true, min: 1, max: 255}
+        weapon_meter:
+          use: element
+          fields:
+            normal_color: {type: int, required: true, min: 0, max: 63}
+            highlight_color: {type: int, required: true, min: 0, max: 63}
+            flash_interval_frames: {type: int, min: 1, max: 15, default: 4}
+            flash_frames: {type: int, min: 1, max: 255, default: 30}
+            flash_threshold: {type: int, min: 1, max: 15, default: 3}
+        minimap:
+          use: element
+          fields:
+            tile_unexplored: {type: int, required: true, min: 0, max: 127}
+            tile_explored: {type: int, required: true, min: 0, max: 127}
+            tile_current: {type: int, required: true, min: 0, max: 127}
+        boss_health_bar: {use: element}
+        miniboss_health_bar: {use: element}
+        lives_counter: {use: element}
+        temporary_weapon_icon: {use: element}
+        breath_meter: {use: element}
+    icons:
+      type: list
+      default: []
+      label: ability
+      unique: [ability]
+      items:
+        type: mapping
+        fields:
+          ability: {type: str, required: true, nonempty: true, ref: ability}
+          x: {type: int, required: true, min: 0, max: 31}
+          y: {type: int, required: true, min: 0, max: 3}
+          width: {type: int, min: 1, max: 2, default: 1}
+          height: {type: int, min: 1, max: 2, default: 1}
+          tile: {type: int, required: true, min: 0, max: 127}
+          highlight_tile: {type: int, min: 0, max: 127}

@@ -1,0 +1,29 @@
+items:
+  - name: heart
+    effect: restore_health
+    amount: 10
+    sprite: coin
+  - name: double_jump_boots
+    effect: grant_ability
+    ability: Double_Jump
+    autosave: false
+    sprite: coin
+    jingle: item_jingle
+  - name: rapid_fire_pickup
+    effect: add_temporary_weapon
+    temporary_weapon: rapid_fire
+    amount: 15
+    sprite: coin
+  - name: dynamite_pack
+    effect: add_item_ammo
+    special_item: dynamite_blast
+    amount: 3
+    sprite: coin
+    requires_ability: Dynamite
+  - name: canteen
+    effect: raise_max_breath
+    frames: 300
+    sprite: coin
+  - name: extra_life
+    effect: extra_life
+    sprite: coin

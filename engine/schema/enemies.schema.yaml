@@ -1,0 +1,128 @@
+schema: enemies
+split: true
+description: >
+  The Enemies (R24, R25, R26, R7.5 to R7.8). The shared parameters are fields of the record. The parameters of the
+  Enemy_Archetype are under `params`, and each Archetype declares its own (table enemy_archetypes). A parameter that is
+  omitted gets the default in the table. The table is also used for the attack patterns of Bosses (R33.7).
+kinds:
+  enemy: Enemy
+  enemy_archetype: Enemy_Archetype
+builtins:
+  enemy_archetype:
+    table: enemy_archetypes
+    custom: a Custom_Enemy_Archetype registered in archetypes.yaml
+tables:
+  enemy_archetypes:
+    Patrol:
+      movement: {default: grounded, allowed: [grounded]}
+      weapon: not_ranged
+      fields: {}
+    Shooter:
+      movement: {default: grounded, allowed: [grounded, flying]}
+      weapon: ranged_required
+      fields:
+        range: {type: int, min: 1, max: 32, default: 8}
+        fire_interval: {type: int, min: 15, max: 255, default: 60}
+        patrol: {type: bool, default: false}
+    Sine_Flyer:
+      movement: {default: flying, allowed: [flying]}
+      weapon: not_ranged
+      fields:
+        amplitude: {type: int, min: 1, max: 64, default: 16}
+        period: {type: int, min: 16, max: 255, default: 64}
+    Hopper:
+      movement: {default: grounded, allowed: [grounded]}
+      weapon: not_ranged
+      fields:
+        jump_height: {type: int, min: 8, max: 96, default: 32}
+        interval: {type: int, min: 15, max: 255, default: 60}
+        horizontal_speed: {type: int, min: 0, max: 64, default: 16}
+        toward_player: {type: bool, default: false}
+    Charger:
+      movement: {default: grounded, allowed: [grounded]}
+      weapon: not_ranged
+      fields:
+        detection_range: {type: int, min: 1, max: 32, default: 8}
+        charge_speed: {type: int, min: 16, max: 96, default: 48}
+        recovery_frames: {type: int, min: 1, max: 255, default: 45}
+    Dropper:
+      movement: {default: flying, allowed: [grounded, flying]}
+      weapon: not_ranged
+      fields:
+        trigger_width: {type: int, min: 8, max: 128, default: 32}
+        fall_speed: {type: int, min: 8, max: 96, default: 32}
+    Turret:
+      movement: {default: grounded, allowed: [grounded, flying]}
+      hit_reaction_default: none
+      weapon: ranged_required
+      fields:
+        interval: {type: int, min: 15, max: 255, default: 90}
+        aim_mode: {type: str, choices: [aimed, fixed], default: aimed}
+        fixed_direction:
+          type: str
+          choices: [left, right, up, down, up-left, up-right, down-left, down-right]
+          default: left
+    Chaser:
+      movement: {default: flying, allowed: [flying]}
+      weapon: not_ranged
+      fields:
+        turn_rate: {type: int, min: 1, max: 16, default: 2}
+defs:
+  enemy_weapon:
+    type: mapping
+    fields:
+      kind: {type: str, required: true, choices: [melee, ranged]}
+      damage: {type: int, required: true, min: 1, max: 255}
+      projectile: {type: str, required: true, nonempty: true, ref: projectile, when: {kind: [ranged]}}
+      melee_hitbox:
+        type: mapping
+        required: true
+        when: {kind: [melee]}
+        fields:
+          width: {type: int, required: true, min: 1, max: 64}
+          height: {type: int, required: true, min: 1, max: 64}
+          offset_x: {type: int, required: true, min: -64, max: 64}
+          offset_y: {type: int, required: true, min: -64, max: 64}
+      reach: {type: int, min: 0, max: 32, default: 8, when: {kind: [melee]}}
+      startup_frames: {type: int, min: 5, max: 60, default: 20, when: {kind: [melee]}}
+      active_frames: {type: int, min: 1, max: 30, default: 6, when: {kind: [melee]}}
+      recovery_frames: {type: int, min: 5, max: 120, default: 30, when: {kind: [melee]}}
+  hit_reaction_fields:
+    type: mapping
+    fields:
+      hit_reaction: {type: str, choices: [none, knockback, stun, both], default: knockback}
+      knockback_distance: {type: int, min: 0, max: 64, default: 8}
+      knockback_speed: {type: int, min: 1, max: 64, default: 32}
+      stun_frames: {type: int, min: 1, max: 255, default: 30}
+      invulnerable: {type: bool, default: false}
+      deflect_sound: {type: str, nonempty: true, ref: sound}
+      armor: {type: int, min: 0, max: 3, default: 0}
+      gravity: {type: number, min: 0.0625, max: 1.0, multiple_of: 256}
+      terminal_fall_velocity: {type: number, min: 1.0, max: 16.0, multiple_of: 256}
+root:
+  type: mapping
+  fields:
+    enemies:
+      type: list
+      required: true
+      label: name
+      items:
+        use: hit_reaction_fields
+        checks:
+          - {name: archetype_rules, table: enemy_archetypes, movement: true}
+        fields:
+          name: {type: str, required: true, nonempty: true, define: enemy}
+          archetype: {type: str, required: true, nonempty: true, ref: enemy_archetype}
+          params: {type: params, by: archetype, table: enemy_archetypes}
+          health: {type: int, required: true, min: 1, max: 255}
+          contact_damage: {type: int, required: true, min: 0, max: 255}
+          speed: {type: int, min: 0, max: 64, default: 16}
+          sprite: {type: str, required: true, nonempty: true, ref: sprite}
+          drop:
+            type: mapping
+            fields:
+              item: {type: str, required: true, nonempty: true, ref: item}
+              probability: {type: int, min: 0, max: 100, default: 0}
+          movement_class: {type: str, choices: [grounded, flying]}
+          solid_collision: {type: bool}
+          weapon: {use: enemy_weapon}

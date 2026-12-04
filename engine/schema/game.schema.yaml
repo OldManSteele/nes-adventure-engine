@@ -1,0 +1,22 @@
+schema: game
+description: The game metadata and the Sprite_Reference of the Player (R3.2, R3.11).
+root:
+  type: mapping
+  fields:
+    id:
+      type: str
+      required: true
+      pattern: "[a-z][a-z0-9_]*"
+      expect: a lower-case identifier of letters, digits and underscores that starts with a letter
+    config_version:
+      type: int
+      required: true
+      choices: [1]
+    title:
+      type: str
+      required: true
+      nonempty: true
+    player_sprite:
+      type: str
+      required: true
+      ref: sprite

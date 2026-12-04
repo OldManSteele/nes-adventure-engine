@@ -1,0 +1,8 @@
+room: start
+entry_x: 24
+entry_y: 40
+max_health: 50
+base_breath: 600
+lives: 3
+abilities: []
+main_weapon: pistol

@@ -1,0 +1,110 @@
+schema: bosses
+split: true
+description: >
+  The Bosses (R32.1, R33, R34, R35, R36). The shared Boss parameters are fields of the record, and the parameters of the
+  Boss_Archetype are under `params` (table boss_archetypes). An attack pattern names an Enemy_Archetype with its own
+  parameters (R33.7), checked with the table of enemies.schema.yaml. The Hit_Reaction defaults to none (R26.14).
+kinds:
+  boss: Boss
+  boss_slot: Boss or Miniboss
+  boss_archetype: Boss_Archetype
+builtins:
+  boss_archetype:
+    table: boss_archetypes
+    custom: a Custom_Boss_Archetype registered in archetypes.yaml
+defs:
+  attack:
+    type: mapping
+    checks:
+      - {name: archetype_rules, table: "enemies#enemy_archetypes"}
+    fields:
+      archetype: {type: str, required: true, nonempty: true, ref: enemy_archetype}
+      params: {type: params, by: archetype, table: "enemies#enemy_archetypes"}
+      weapon: {use: "enemies#enemy_weapon"}
+tables:
+  boss_archetypes:
+    Phase_Runner:
+      fields:
+        phases:
+          type: list
+          required: true
+          min_items: 1
+          max_items: 8
+          items:
+            type: mapping
+            fields:
+              health_threshold: {type: int, required: true, min: 1, max: 255}
+              attack: {use: attack}
+              speed: {type: int, min: 0, max: 64, default: 16}
+    Duelist:
+      fields:
+        telegraph_frames: {type: int, min: 10, max: 120, default: 40}
+        recovery_frames: {type: int, min: 10, max: 120, default: 30}
+        attacks:
+          type: list
+          required: true
+          min_items: 1
+          max_items: 8
+          items:
+            use: attack
+            exactly_one: [[archetype, projectile]]
+            fields:
+              archetype: {type: str, nonempty: true, ref: enemy_archetype}
+              projectile: {type: str, nonempty: true, ref: projectile}
+              duration: {type: int, min: 1, max: 255, default: 20}
+    Arena_Hazard:
+      fields:
+        hazard_type: {type: str, required: true, choices: [falling_debris, rising_floor, platform_removal]}
+        interval: {type: int, min: 30, max: 255, default: 90}
+        active_duration: {type: int, min: 15, max: 255, default: 60}
+        pattern:
+          type: list
+          min_items: 1
+          max_items: 8
+          items: {type: int, min: 0, max: 255}
+    Weak_Point:
+      fields:
+        offset_x: {type: int, min: -64, max: 64, default: 0}
+        offset_y: {type: int, min: -64, max: 64, default: -16}
+        size: {type: int, min: 8, max: 32, default: 16}
+        exposed_duration: {type: int, min: 15, max: 255, default: 60}
+        cycle_length: {type: int, min: 30, max: 255, default: 180}
+        speed: {type: int, min: 0, max: 64, default: 0}
+    Segmented:
+      fields:
+        part_count: {type: int, min: 2, max: 6, default: 4}
+        part_spacing: {type: int, min: 8, max: 32, default: 16}
+        follow_lag: {type: int, min: 1, max: 8, default: 4}
+        speed: {type: int, min: 0, max: 64, default: 16}
+    Summoner:
+      fields:
+        minion: {type: str, required: true, nonempty: true, ref: enemy}
+        count: {type: int, min: 1, max: 8, default: 3}
+        spawn_interval: {type: int, min: 30, max: 255, default: 120}
+root:
+  type: mapping
+  fields:
+    bosses:
+      type: list
+      required: true
+      label: name
+      items:
+        use: "enemies#hit_reaction_fields"
+        fields:
+          name: {type: str, required: true, nonempty: true, define: [boss_slot, boss]}
+          archetype: {type: str, required: true, nonempty: true, ref: boss_archetype}
+          params: {type: params, by: archetype, table: boss_archetypes}
+          health: {type: int, required: true, min: 1, max: 255}
+          contact_damage: {type: int, required: true, min: 0, max: 255}
+          sprite: {type: str, required: true, nonempty: true, ref: sprite}
+          music: {type: str, nonempty: true, ref: track}
+          title_card: {type: str, required: true, nonempty: true, ref: text_key}
+          title_card_frames: {type: int, min: 1, max: 255, default: 120}
+          hit_reaction: {type: str, choices: [none, knockback, stun, both], default: none}
+          reward:
+            type: mapping
+            required: true
+            fields:
+              item: {type: str, required: true, nonempty: true, ref: item}
+              x: {type: int, min: 0, max: 65535}
+              y: {type: int, min: 0, max: 65535}

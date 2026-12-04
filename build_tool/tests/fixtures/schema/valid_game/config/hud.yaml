@@ -1,0 +1,19 @@
+graphics: graphics/hud.png
+elements:
+  player_name: {x: 1, y: 0, width: 8, height: 1, length: 8}
+  health_bar: {x: 1, y: 1, width: 10, height: 1, segment_size: 5}
+  weapon_meter:
+    x: 12
+    y: 1
+    width: 3
+    height: 1
+    normal_color: 48
+    highlight_color: 22
+    flash_interval_frames: 4
+    flash_frames: 30
+  minimap: {x: 24, y: 0, width: 6, height: 3, tile_unexplored: 1, tile_explored: 2, tile_current: 3}
+  boss_health_bar: {x: 1, y: 2, width: 10, height: 1}
+  lives_counter: {x: 20, y: 1, width: 2, height: 1}
+icons:
+  - {ability: Double_Jump, x: 12, y: 2, tile: 10}
+  - {ability: Lasso, x: 14, y: 2, width: 2, height: 2, tile: 12, highlight_tile: 16}

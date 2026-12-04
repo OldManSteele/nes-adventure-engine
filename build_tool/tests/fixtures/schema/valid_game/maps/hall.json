@@ -1,0 +1,86 @@
+{
+  "type": "map",
+  "orientation": "orthogonal",
+  "infinite": false,
+  "width": 4,
+  "height": 3,
+  "tilewidth": 16,
+  "tileheight": 16,
+  "properties": [
+    {
+      "name": "room_type",
+      "type": "string",
+      "value": "Non_Scrolling"
+    },
+    {
+      "name": "entry_x",
+      "type": "int",
+      "value": 24
+    },
+    {
+      "name": "entry_y",
+      "type": "int",
+      "value": 40
+    }
+  ],
+  "tilesets": [
+    {
+      "firstgid": 1,
+      "source": "metatiles.tsx"
+    }
+  ],
+  "layers": [
+    {
+      "type": "tilelayer",
+      "name": "metatiles",
+      "width": 4,
+      "height": 3,
+      "data": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "type": "objectgroup",
+      "name": "things",
+      "objects": [
+        {
+          "id": 1,
+          "class": "Doorway",
+          "name": "west",
+          "x": 0,
+          "y": 0,
+          "width": 16,
+          "height": 48,
+          "properties": [
+            {
+              "name": "direction",
+              "type": "string",
+              "value": "left"
+            },
+            {
+              "name": "entry_x",
+              "type": "int",
+              "value": 24
+            },
+            {
+              "name": "entry_y",
+              "type": "int",
+              "value": 40
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

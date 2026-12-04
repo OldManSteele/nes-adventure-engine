@@ -171,16 +171,16 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 
 ### Build_Tool core
 
-- [ ] 6. Build_Tool foundation
+- [x] 6. Build_Tool foundation
   - Docs: docs/task-guides/task-06/README.md (overview, updated when the last sub-task completes)
-  - [ ] 6.1 Create the Python package and the single documented build command
+  - [x] 6.1 Create the Python package and the single documented build command
     - Stage runner that stops on the first failing stage, prints the stage name and exits non-zero
     - Write all output under `build/<project>/` and leave the Engine directory untouched
     - Verify: Host test runs the build on the template and checks the exit codes, the stage name in the failure output and that the Engine directory is unchanged (hash before and after).
     - Docs: docs/task-guides/task-06/6.1-.md
     - _Requirements: R2.3, R2.6, R2.7, R1.5_
     - _Design: 2.2, 2.4_
-  - [ ] 6.2 Implement the YAML and Tiled JSON loaders with file and line information
+  - [x] 6.2 Implement the YAML and Tiled JSON loaders with file and line information
     - Config_Error with file, field path, expected value and found value
     - Collect all errors in a stage before exiting, and write no ROM on any error
     - Read Room_Type, dimensions, Metatile layer, placements, Doorways and entry positions from Tiled maps
@@ -188,19 +188,19 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-06/6.2-.md
     - _Requirements: R3.3, R3.4, R4.2, R4.3, R4.10, R4.11, R4.12_
     - _Design: 2.5_
-  - [ ] 6.3 Implement Schema loading and validation for the file types the slice needs
+  - [x] 6.3 Implement Schema loading and validation for the file types the slice needs
     - Write Schemas for game (including `player_sprite`), starting_state, physics, abilities, weapons (Main_Weapon, Temporary_Weapons, Special_Items), projectiles (motions, shot patterns, detonation), items, enemies, bosses, areas (backdrop color, background and sprite palettes), sprites (Sprite_Definitions and Animations), connections, hud (icons, Weapon_Meter), audio, text (including the name entry grid)
     - Add reference resolution, duplicate detection and Archetype parameter defaults
     - Verify: Each Schema has a valid fixture and at least one invalid fixture per rule; unresolved and duplicate identifiers are reported with both files named.
     - Docs: docs/task-guides/task-06/6.3-.md
     - _Requirements: R3.1, R3.2, R3.6, R3.9 to R3.15, R23.1, R23.24, R23.35, R23.36, R23.39, R4.1, R4.4, R4.5, R7.5, R7.7, R7.8, R7.9_
     - _Design: 2.2, 6.5_
-  - [ ] 6.4 Write host tests for YAML and Tiled round trips and for the exact text of each error
+  - [x] 6.4 Write host tests for YAML and Tiled round trips and for the exact text of each error
     - Verify: Hypothesis tests run 200 examples each for the YAML and Tiled round trips.
     - Docs: docs/task-guides/task-06/6.4-.md
     - _Requirements: R3.7, R3.8, R4.2 to R4.7_
     - _Design: 8 (P1, P2), 9.1_
-  - [ ] 6.5 Group check: Build_Tool core
+  - [x] 6.5 Group check: Build_Tool core
     - Verify: Run the full pytest suite and require coverage of the loader and validator at 90 percent or more and all earlier tests green.
     - Run before starting the next task group
     - Docs: docs/task-guides/task-06/6.5-.md
@@ -217,11 +217,12 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R15.1 to R15.12, R6.29, R6.30, R25.36_
     - _Design: 5.1, 5.15_
   - [ ] 7.2 Build the Metatile_Table, Room_Header, Metatile_Map and Room blob emitters
+    - Validate Door rules (R11.22 to R11.30), and add the object class `Door` to the Tiled loader of 6.2 and a `doors` section to the connections Schema of 6.3
     - Validate Metatile indices, Room dimensions, Doorway rules and Entry_Position rules, and warn when a Doorway trigger region is not one Metatile deep and flush with its Room edge (R11.21)
     - Assign Fade_Transition (whenever the two Rooms lie in different Areas) or Transition_Scroll to each Doorway, and reject a Doorway whose axis differs from a scrolling Room's Scroll_Axis (R11.6, R11.7)
-    - Verify: A table of invalid rooms (bad index, wrong size, missing reciprocal, bad entry position) each yields the expected Config_Error; a Doorway region of one Metatile flush with the edge gives no warning, and a shallower, deeper or inset region gives the R11.21 warning naming the Doorway and depth; a test checks the Fade or Scroll decision for every combination of Room_Type and Area, and that every horizontal-to-vertical connection without a Non_Scrolling Room, and every up or down Doorway on a Horizontal_Scrolling Room, yields the Config_Error of R11.6.
+    - Verify: A table of invalid rooms (bad index, wrong size, missing reciprocal, bad entry position) each yields the expected Config_Error; a Door with a missing partner, a wrong size, an off-grid position, a ladder overlap or an Entry_Position in a wall gives the R11.22 to R11.30 error; a Doorway region of one Metatile flush with the edge gives no warning, and a shallower, deeper or inset region gives the R11.21 warning naming the Doorway and depth; a test checks the Fade or Scroll decision for every combination of Room_Type and Area, and that every horizontal-to-vertical connection without a Non_Scrolling Room, and every up or down Doorway on a Horizontal_Scrolling Room, yields the Config_Error of R11.6.
     - Docs: docs/task-guides/task-07/7.2-.md
-    - _Requirements: R5.4, R9.9, R9.10, R9.11, R9.13, R9.19, R10.6, R10.9 to R10.11, R11.1 to R11.3, R11.6 to R11.9, R11.12 to R11.19, R11.21, R4.6, R4.7_
+    - _Requirements: R5.4, R9.9, R9.10, R9.11, R9.13, R9.19, R10.6, R10.9 to R10.11, R11.1 to R11.3, R11.6 to R11.9, R11.12 to R11.19, R11.21 to R11.30, R4.6, R4.7_
     - _Design: 6.2, 6.3_
   - [ ] 7.3 Implement the PNG to CHR converter, the Area palette assignment and the HUD reservation
     - Reserve background palette 3 for the HUD
@@ -265,10 +266,20 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-07/7.8-.md
     - _Requirements: R3.9 to R3.13, R3.15, R5.12 to R5.14, R23.24, R30.24_
     - _Design: 6.1, 6.6_
-  - [ ] 7.9 Group check: pipeline
+  - [ ] 7.9 Build a view-only ROM from the template (needs 7.2, 7.3, 7.4 and 7.6)
+    - Add the stages pipeline, compile, link and rom to the build command of 6.1 (R2.3, R2.6): run the Content_Pipeline stages of 7.1 to 7.6, compile the Engine and the generated files with cc65, link with the MMC3 configuration of 1.2, and write one iNES file to `build/<project>/<name>.nes`; a failing stage stops the build, names the stage and writes no ROM
+    - Add the build option `-D VIEWER` (the same sources as the harness build and the demo, which stay unchanged): boot into Room 0, load a Room from the Room blob (Room_Header and Metatile_Map through the tables of the bank packer), draw it with the existing Streaming builders and the Area palettes, and run an automatic tour: the Camera scrolls along the Room's Scroll_Axis to the end of the Room, the ROM then does a Direct_Load of the next Room (a hard cut, since the Room_Transitions of 9.2 and 9.3 do not exist yet), a Non_Scrolling Room stays for 300 frames, and after the last Room the tour returns to Room 0; START pauses and SELECT skips to the next Room
+    - Show the Room index in the HUD_Band, in the text line of tile row 2 with the font of the HUD bank (R45.12, R45.24); the other HUD rows are stripes
+    - Give `games/template` three Rooms, one of each Room_Type (Room 0 Horizontal_Scrolling, Room 1 Vertical_Scrolling, Room 2 Non_Scrolling, the Non_Scrolling Room being the joint of R11.6 and R11.7), one Area with a small tileset PNG, a font PNG and the palettes of `areas.yaml`; update the sample map `maps/start.json` and give its Doorways their partners
+    - Keep the Room loader small and reusable: 9.1 extends it with the Camera rules and the Doorway and Door triggers
+    - Verify: A host test builds the template twice and compares the SHA-256 of the two ROMs (R2.4); a failing stage leaves no ROM; a harness test (headless Mesen) dumps the nametables for the first and the last screen of each Room and compares them with the Metatile_Map rendered by a Python reference through the Metatile_Table, checks the palettes against `areas.yaml`, and checks that the tour visits Rooms 0, 1 and 2 in order and returns to Room 0 with the Room index in the HUD; a second Game_Project (a copy of the template with other Room sizes) builds with no Engine source change (R1.3, R2.5); the user runs the ROM in Mesen and on the cartridge and checks the Rooms by eye.
+    - Docs: docs/task-guides/task-07/7.9-.md (include the commands for the emulator and for the flash cartridge)
+    - _Requirements: R1.3, R2.2 (first part), R2.3 to R2.6, R5.4, R5.5, R9.1, R14.20_
+    - _Design: 2.2, 2.3, 2.4_
+  - [ ] 7.10 Group check: pipeline
     - Verify: Build the template twice, compare hashes, compare the Limit_Report with its golden file and run the full host suite.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-07/7.9-.md
+    - Docs: docs/task-guides/task-07/7.10-.md
 
 ### Engine core
 
@@ -319,9 +330,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 - [ ] 9. Rooms, Camera and transitions
   - Docs: docs/task-guides/task-09/README.md (overview, updated when the last sub-task completes)
   - [ ] 9.1 Implement Room load, the Camera and the Doorway trigger test
-    - Verify: Harness test: Camera stays within the central third and clamps at both bounds; a Doorway test with and without the movement direction.
+    - Add the Door trigger test of R11.23 to R11.25 (up newly pressed, grounded, center inside the region, vertical overlap, gate unlocked, no seal; blocked sound and message when locked)
+    - Extend the Room loader of 7.9 with the Camera rules and the Doorway and Door triggers
+    - Verify: Harness test: Camera stays within the central third and clamps at both bounds; a Doorway test with and without the movement direction; a Door test with up pressed or held, grounded or airborne or climbing, center inside or outside, locked or unlocked, which fires no attack on the opening frame.
     - Docs: docs/task-guides/task-09/9.1-.md
-    - _Requirements: R10.1 to R10.8, R10.12 to R10.17, R11.4, R11.5, R11.11_
+    - _Requirements: R10.1 to R10.8, R10.12 to R10.17, R11.4, R11.5, R11.11, R11.23 to R11.25_
     - _Design: 4.1, 5.19_
   - [ ] 9.2 Implement Transition_Scroll
     - Linear Player carry, outgoing sprites, streaming, mirroring switch, exact end position
@@ -333,8 +346,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Place the Area_Intro text inside the Title_Safe_Area (R45.25)
     - Palette fade that leaves HUD palette 3 alone and a row-per-frame destination load
     - Build the fade palettes directly in the PPU queue entry, not in a separate 32-byte buffer (DR6).
-    - Add the Area_Intro to every Fade_Transition (Area name on the black playfield, Area intro jingle, destination Area music at the start of the fade-in, entry as a Checkpoint); reuse the fade for the respawn, New Game and Continue sequence (R13.6 to R13.9, R51.5, R51.10, R51.16)
-    - Verify: Harness test: palette 3 unchanged on every fade frame; transition length equals 2 x fade + load frames plus the Area_Intro time; the outgoing music stops when the playfield is black, the Area intro jingle plays during the intro and the destination Area music starts at the first fade-in frame; the entry is the active Respawn_Location with no SRAM write; Direct_Load leaves the Player standing with zero velocity; respawn, New Game and Continue fade out, show the Ready_Screen and fade in with no Area_Intro.
+    - Add the Area_Intro to every Fade_Transition (Area name on the black playfield, Area intro jingle, destination Area music at the start of the fade-in, entry as a Checkpoint); show the Area_Intro, change the music and record the entry Checkpoint only when the Area changes, so a Door within an Area fades with no Area_Intro, no music restart and no Checkpoint; reuse the fade for the respawn, New Game and Continue sequence (R13.6 to R13.9, R11.23, R51.5, R51.10, R51.16)
+    - Verify: Harness test: palette 3 unchanged on every fade frame; transition length equals 2 x fade + load frames plus the Area_Intro time; the outgoing music stops when the playfield is black, the Area intro jingle plays during the intro and the destination Area music starts at the first fade-in frame; the entry is the active Respawn_Location with no SRAM write; a Door within one Area shows no Area_Intro, keeps the music playing and leaves the Respawn_Location unchanged, and a Door into another Area shows the Area_Intro; Direct_Load leaves the Player standing with zero velocity; respawn, New Game and Continue fade out, show the Ready_Screen and fade in with no Area_Intro.
     - Docs: docs/task-guides/task-09/9.3-.md
     - _Requirements: R13.1 to R13.9, R14.17 to R14.21, R51.16_
     - _Design: 4.6, 4.7_
@@ -464,11 +477,12 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, name, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight, Boss bar and the meter flash
     - Keep the HUD update inside the remaining PPU buffer budget
     - Draw the player name, the Weapon_Meter (infinity symbol, uses, seconds, flash near expiry) and the item icons with the highlighted graphic for the equipped Special_Item (R45.4, R45.21 to R45.23)
+    - Add the HUD_Message_Line (R45.27): draw a message string in the line for the message time, clear it, replace it by a newer message, and reject a string wider than the line
     - Lay the HUD out in tile rows 2 and 3 and columns 1 to 30, mark elements essential or decorative, and warn about essential elements outside the HUD_Safe_Area (R45.24)
     - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/task-guides/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget.
-    - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change, Boss start) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap.
+    - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change, Boss start) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap; a message shows in the HUD_Message_Line for the message time, is replaced by a newer one, and the Player keeps moving while it shows.
     - Docs: docs/task-guides/task-13/13.1-.md
-    - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.25_
+    - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.27_
     - _Design: 5.10_
   - [ ] 13.2 Implement the Minimap with Room positions
     - Add the Minimap position field, the overlap check and the ROM grid
@@ -539,8 +553,8 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 - [ ] 16. Remaining Build_Tool validation
   - Docs: docs/task-guides/task-16/README.md (overview, updated when the last sub-task completes)
   - [ ] 16.1 Implement reachability and the gate fixpoint
-    - Parse the `guards` list of each Ability_Gate and compute reachable Rooms and Items
-    - Verify: Host tests on fixture worlds: a gate needing an Ability with no source is reported; an unreachable Room is reported; a solvable world passes; one-way Doorways respected.
+    - Parse the `guards` list of each Ability_Gate (Doorways, Doors and Placed_Items) and compute reachable Rooms and Items
+    - Verify: Host tests on fixture worlds: a gate needing an Ability with no source is reported; an unreachable Room is reported; a solvable world passes; one-way Doorways respected; a locked Door hides its interior Room until its Ability is held.
     - Docs: docs/task-guides/task-16/16.1-.md
     - _Requirements: R4.8, R4.9, R39.3, R39.7, R39.11 to R39.13_
     - _Design: 5.20_

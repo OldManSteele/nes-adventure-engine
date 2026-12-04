@@ -1,0 +1,24 @@
+enemies:
+  - name: rattlesnake
+    archetype: Patrol
+    health: 3
+    contact_damage: 5
+    sprite: snake
+    drop: {item: heart, probability: 25}
+  - name: outlaw
+    archetype: Shooter
+    params: {range: 10, fire_interval: 45}
+    health: 6
+    contact_damage: 5
+    sprite: snake
+    armor: 1
+    weapon: {kind: ranged, damage: 4, projectile: bullet}
+  - name: scorpion
+    archetype: Hopper
+    params: {jump_height: 24}
+    health: 4
+    contact_damage: 5
+    sprite: snake
+    hit_reaction: both
+    gravity: 0.25
+    terminal_fall_velocity: 6.0

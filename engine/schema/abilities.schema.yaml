@@ -1,0 +1,50 @@
+schema: abilities
+split: true
+description: >
+  The Abilities (R39.1, R39.9, R18, R7.4). Each Ability has a name, an Ability_ID, an Ability_Effect_Archetype with its
+  parameters, an acquisition message (a key of the strings in the text file) and an optional breath bonus.
+kinds:
+  ability: Ability
+  ability_id: Ability_ID
+builtins:
+  ability_effect:
+    table: ability_effects
+    custom: a custom Ability_Effect_Archetype registered in archetypes.yaml
+tables:
+  ability_effects:
+    extra_jump:
+      description: Extra airborne jumps (R18.1, R18.2). Without jump_velocity the Initial_Jump_Velocity is used.
+      fields:
+        count: {type: int, min: 1, max: 4, default: 1}
+        jump_velocity: {type: number, min: 1.0, max: 8.0}
+    wall_grab_leap:
+      description: Wall grab and wall leap (R18.3, R18.4).
+      fields:
+        slide_speed: {type: number, min: 0.25, max: 8.0, default: 1.0}
+        leap_angle: {type: int, min: 1, max: 89, default: 45}
+        leap_velocity: {type: number, min: 1.0, max: 16.0}
+    weapon_unlock:
+      description: The Ability that a Weapon or Special_Item names as its requirement (R7.4). No parameters.
+      fields: {}
+    crawl:
+      description: The Crawl_State (R18.5, R18.11).
+      fields:
+        width: {type: int, required: true, min: 4, max: 16}
+        height: {type: int, required: true, min: 1, max: 32}
+        speed: {type: number, required: true, min: 0.25, max: 8.0}
+root:
+  type: mapping
+  fields:
+    abilities:
+      type: list
+      required: true
+      label: name
+      items:
+        type: mapping
+        fields:
+          name: {type: str, required: true, nonempty: true, define: ability}
+          id: {type: int, required: true, min: 0, max: 15, define: ability_id, define_label: Ability_ID}
+          effect: {type: str, required: true, nonempty: true, ref: ability_effect}
+          params: {type: params, by: effect, table: ability_effects}
+          message: {type: str, required: true, nonempty: true, ref: text_key}
+          breath_bonus: {type: int, min: 0, max: 65535, default: 0}

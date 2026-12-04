@@ -1,0 +1,54 @@
+schema: audio
+description: >
+  The audio assignments (R46.1, R46.9, R13.9). `tracks` are music and jingles, `sounds` are sound effects with a
+  priority of 0 to 7. The title music, the ready jingle, the game over jingle and the Area intro jingle are required.
+  A file name is checked for existence by the audio stage, not here.
+kinds:
+  track: music or jingle track
+  sound: sound effect
+root:
+  type: mapping
+  fields:
+    tracks:
+      type: list
+      default: []
+      label: name
+      items:
+        type: mapping
+        fields:
+          name: {type: str, required: true, nonempty: true, define: track}
+          file: {type: str, required: true, nonempty: true}
+    sounds:
+      type: list
+      default: []
+      label: name
+      items:
+        type: mapping
+        fields:
+          name: {type: str, required: true, nonempty: true, define: sound}
+          file: {type: str, required: true, nonempty: true}
+          priority: {type: int, required: true, min: 0, max: 7}
+    title_music: {type: str, required: true, nonempty: true, ref: track}
+    ready_jingle: {type: str, required: true, nonempty: true, ref: track}
+    game_over_jingle: {type: str, required: true, nonempty: true, ref: track}
+    area_intro_jingle: {type: str, required: true, nonempty: true, ref: track}
+    events:
+      type: mapping
+      default: {}
+      fields:
+        weapon_fire: {type: str, nonempty: true, ref: sound}
+        melee_swing: {type: str, nonempty: true, ref: sound}
+        item_collect: {type: str, nonempty: true, ref: sound}
+        extra_life: {type: str, nonempty: true, ref: sound}
+        damage: {type: str, nonempty: true, ref: sound}
+        death: {type: str, nonempty: true, ref: sound}
+        ability_acquired: {type: str, nonempty: true, ref: sound}
+        boss_defeat: {type: str, nonempty: true, ref: sound}
+        insufficient_ammo: {type: str, nonempty: true, ref: sound}
+        grapple: {type: str, nonempty: true, ref: sound}
+        grapple_miss: {type: str, nonempty: true, ref: sound}
+    low_health:
+      type: mapping
+      fields:
+        sound: {type: str, required: true, nonempty: true, ref: sound}
+        threshold_percent: {type: int, required: true, min: 1, max: 99}

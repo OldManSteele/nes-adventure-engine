@@ -29,6 +29,11 @@ def cmd_build_spike(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_build(args: argparse.Namespace) -> int:
+    from .build import build_project
+    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None)
+
+
 def cmd_build_demo(args: argparse.Namespace) -> int:
     try:
         out = build_spike(Path(args.out), demo=True)
@@ -84,6 +89,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"nesbuild {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("versions", help="print pinned and installed tool versions").set_defaults(func=cmd_versions)
+    b = sub.add_parser("build", help="build a Game_Project (the single build command, R2.3); output goes to build/<project>/")
+    b.add_argument("project", help="path of the Game_Project directory, for example games/template")
+    b.add_argument("--build-root", default=None, help="directory that holds build/<project>/ (default: build/ in the repository)")
+    b.set_defaults(func=cmd_build)
     bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
     bs.add_argument("--out", default="build/spike", help="output directory")
     bs.set_defaults(func=cmd_build_spike)

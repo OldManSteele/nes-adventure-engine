@@ -1,0 +1,44 @@
+schema: starting_state
+description: The state of a New Game (R40.1, R47.4, R51.7, R23.18).
+root:
+  type: mapping
+  fields:
+    room:
+      type: str
+      required: true
+      ref: room
+    entry_x:
+      type: int
+      required: true
+      min: 0
+      max: 65535
+    entry_y:
+      type: int
+      required: true
+      min: 0
+      max: 65535
+    max_health:
+      type: int
+      required: true
+      min: 1
+      max: 255
+    base_breath:
+      type: int
+      min: 60
+      max: 65535
+      default: 600
+    lives:
+      type: int
+      min: 1
+      max: 9
+      default: 3
+    abilities:
+      type: list
+      default: []
+      items:
+        type: str
+        ref: ability
+    main_weapon:
+      type: str
+      required: true
+      ref: main_weapon

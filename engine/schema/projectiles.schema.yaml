@@ -1,0 +1,40 @@
+schema: projectiles
+split: true
+description: >
+  The projectile definitions (R23.24, R23.35, R7.3). Motions straight, arc and homing; a detonation is optional.
+  The fields gravity and lift apply to arc only, turn_rate to homing only.
+kinds:
+  projectile: projectile
+builtins:
+  projectile_motion:
+    names: [straight, arc, homing]
+    custom: a custom motion registered in hooks.yaml
+defs:
+  shot_pattern:
+    type: mapping
+    fields:
+      count: {type: int, min: 1, max: 5, default: 1}
+      angle_step: {type: int, min: 1, max: 8, default: 2}
+root:
+  type: mapping
+  fields:
+    projectiles:
+      type: list
+      required: true
+      label: name
+      items:
+        type: mapping
+        fields:
+          name: {type: str, required: true, nonempty: true, define: projectile}
+          motion: {type: str, required: true, nonempty: true, ref: projectile_motion}
+          speed: {type: int, min: 1, max: 127, default: 32}
+          sprite: {type: str, required: true, nonempty: true, ref: sprite}
+          lifetime: {type: int, min: 1, max: 255, default: 120}
+          gravity: {type: int, min: 0, max: 16, default: 4, when: {motion: [arc]}}
+          lift: {type: int, min: 0, max: 127, default: 0, when: {motion: [arc]}}
+          turn_rate: {type: int, min: 1, max: 16, default: 2, when: {motion: [homing]}}
+          detonation:
+            type: mapping
+            fields:
+              fuse: {type: int, min: 1, max: 255, default: 60}
+              radius: {type: int, min: 1, max: 4, allow: [screen], default: 2}

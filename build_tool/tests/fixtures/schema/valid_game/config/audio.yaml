@@ -1,0 +1,19 @@
+tracks:
+  - {name: title_theme, file: audio/title.txt}
+  - {name: town_theme, file: audio/town.txt}
+  - {name: boss_theme, file: audio/boss.txt}
+  - {name: ready_jingle, file: audio/ready.txt}
+  - {name: game_over_jingle, file: audio/game_over.txt}
+  - {name: intro_jingle, file: audio/intro.txt}
+  - {name: item_jingle, file: audio/item.txt}
+sounds:
+  - {name: shot, file: audio/shot.txt, priority: 3}
+  - {name: click, file: audio/click.txt, priority: 5}
+title_music: title_theme
+ready_jingle: ready_jingle
+game_over_jingle: game_over_jingle
+area_intro_jingle: intro_jingle
+events:
+  weapon_fire: shot
+  insufficient_ammo: click
+low_health: {sound: click, threshold_percent: 25}

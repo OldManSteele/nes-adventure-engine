@@ -1,0 +1,18 @@
+bosses:
+  - name: stone_giant
+    archetype: Phase_Runner
+    params:
+      phases:
+        - health_threshold: 20
+          speed: 16
+        - health_threshold: 10
+          attack:
+            archetype: Charger
+            params: {charge_speed: 64}
+          speed: 24
+    health: 20
+    contact_damage: 8
+    sprite: giant
+    music: boss_theme
+    title_card: boss.stone_giant
+    reward: {item: double_jump_boots}

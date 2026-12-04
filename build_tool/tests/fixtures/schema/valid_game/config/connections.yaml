@@ -1,0 +1,9 @@
+connections:
+  - room: start
+    doorway: east
+    to_room: hall
+    to_doorway: west
+  - room: hall
+    doorway: west
+    to_room: start
+    to_doorway: east

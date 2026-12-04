@@ -1,0 +1,60 @@
+schema: sprites
+split: true
+description: >
+  The Sprite_Definitions (R3.9, R3.10, R3.15). One entry for every drawable object. The sprite sheet PNG itself is
+  checked by the sprite converter (R3.13); the Player_Hitbox ranges are checked against the sprite that game.yaml names.
+kinds:
+  sprite: Sprite_Definition
+root:
+  type: mapping
+  fields:
+    sprites:
+      type: list
+      required: true
+      label: name
+      items:
+        type: mapping
+        checks: [sprite_frames]
+        fields:
+          name: {type: str, required: true, nonempty: true, define: sprite}
+          sheet: {type: str, required: true, nonempty: true}
+          frame_width: {type: int, required: true, min: 1, max: 8}
+          frame_height: {type: int, required: true, min: 1, max: 8}
+          frames: {type: int, required: true, min: 1, max: 64}
+          origin_x: {type: int, required: true, min: 0, max: 64}
+          origin_y: {type: int, required: true, min: 0, max: 64}
+          palette: {type: int, required: true, min: 0, max: 3}
+          placement: {type: str, required: true, choices: [shared, area]}
+          hitbox:
+            type: mapping
+            required: true
+            fields:
+              width: {type: int, required: true, min: 1, max: 64}
+              height: {type: int, required: true, min: 1, max: 64}
+              offset_x: {type: int, required: true, min: -64, max: 64}
+              offset_y: {type: int, required: true, min: -64, max: 64}
+          animations:
+            type: list
+            required: true
+            label: name
+            unique: [name]
+            min_items: 1
+            must_have:
+              field: name
+              value: idle
+              expected: an Animation named idle
+            items:
+              type: mapping
+              fields:
+                name: {type: str, required: true, nonempty: true}
+                loop: {type: bool, default: true}
+                steps:
+                  type: list
+                  required: true
+                  min_items: 1
+                  max_items: 32
+                  items:
+                    type: mapping
+                    fields:
+                      frame: {type: int, required: true, min: 0, max: 63}
+                      duration: {type: int, required: true, min: 1, max: 255}

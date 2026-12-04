@@ -1,0 +1,171 @@
+schema: physics
+description: >
+  The physics file (R15.1, R13.1, R12.1, R27.7, R29.1, R30.1, R42.6, R51.3 and others). The Player physics values (the
+  first group) are checked here for type only; their ranges, the 1/256 rule and the defaults come with task 7.1.
+  The other values have their range and default here.
+root:
+  type: mapping
+  fields:
+    walking_speed:
+      type: number
+      required: true
+    terminal_fall_velocity:
+      type: number
+      required: true
+    landing_frames:
+      type: int
+      required: true
+    gravity:
+      type: number
+    initial_jump_velocity:
+      type: number
+    release_gravity_multiplier:
+      type: number
+    ground_acceleration:
+      type: number
+    ground_deceleration:
+      type: number
+    air_acceleration:
+      type: number
+    coyote_frames:
+      type: int
+    jump_buffer_frames:
+      type: int
+    drop_through_frames:
+      type: int
+    knockback_x:
+      type: number
+    knockback_y:
+      type: number
+    knockback_frames:
+      type: int
+    hazard_damage:
+      type: int
+    invincibility_frames:
+      type: int
+    climb_up_speed:
+      type: number
+    climb_down_speed:
+      type: number
+    water_speed:
+      type: number
+    water_gravity:
+      type: number
+    water_terminal_velocity:
+      type: number
+    water_jump_velocity:
+      type: number
+    drowning_damage:
+      type: int
+    drowning_interval:
+      type: int
+    transition_speed:
+      type: int
+      min: 1
+      default: 4
+    max_transition_frames:
+      type: int
+      min: 1
+      default: 64
+    fade_frames:
+      type: int
+      min: 1
+      default: 16
+    area_intro_frames:
+      type: int
+      min: 60
+      max: 600
+      default: 180
+    random_seed:
+      type: int
+      min: 1
+      max: 65535
+      default: 44257
+    spawn_margin:
+      type: int
+      min: 0
+      default: 2
+    despawn_margin:
+      type: int
+      min: 0
+      default: 4
+    max_active_enemies:
+      type: int
+      min: 1
+      default: 5
+    max_spawns_per_frame:
+      type: int
+      min: 1
+      default: 1
+    drop_lifetime:
+      type: int
+      min: 1
+      max: 65535
+      default: 480
+    drop_blink_period:
+      type: int
+      min: 1
+      max: 65535
+      default: 120
+    boss_rotation_exemption:
+      type: bool
+      default: true
+    title_idle_frames:
+      type: int
+      min: 300
+      max: 3600
+      default: 900
+    story_scroll_step:
+      type: int
+      min: 1
+      max: 8
+      default: 2
+    ready_frames:
+      type: int
+      min: 60
+      max: 600
+      default: 180
+    game_over_frames:
+      type: int
+      min: 60
+      max: 600
+      default: 240
+    sprite_budget:
+      type: mapping
+      default: {}
+      fields:
+        player:
+          type: int
+          min: 0
+          max: 64
+          default: 8
+        player_projectiles:
+          type: int
+          min: 0
+          max: 64
+          default: 8
+        bosses:
+          type: int
+          min: 0
+          max: 64
+          default: 12
+        enemies:
+          type: int
+          min: 0
+          max: 64
+          default: 20
+        enemy_projectiles:
+          type: int
+          min: 0
+          max: 64
+          default: 8
+        drops_items:
+          type: int
+          min: 0
+          max: 64
+          default: 4
+        effects:
+          type: int
+          min: 0
+          max: 64
+          default: 4

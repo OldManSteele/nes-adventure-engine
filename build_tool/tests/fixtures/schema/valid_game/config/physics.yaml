@@ -1,0 +1,13 @@
+# Player physics: types only for now, ranges and defaults come with task 7.1.
+walking_speed: 2.0
+terminal_fall_velocity: 6.0
+landing_frames: 6
+gravity: 0.25
+initial_jump_velocity: 5.5
+# The values below have their range and default in the Schema.
+random_seed: 44257
+max_active_enemies: 5
+area_intro_frames: 180
+sprite_budget:
+  enemies: 20
+  bosses: 12

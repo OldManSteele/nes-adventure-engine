@@ -1,0 +1,48 @@
+main_weapons:
+  - name: pistol
+    kind: ranged
+    damage: 2
+    projectile: bullet
+    max_projectiles: 3
+temporary_weapons:
+  - name: rapid_fire
+    kind: ranged
+    damage: 1
+    projectile: bullet
+    max_projectiles: 4
+    fire_interval: 6
+    seconds: 20
+    max: 60
+  - name: buckshot
+    kind: ranged
+    damage: 3
+    armor_piercing: 1
+    projectile: bullet
+    max_projectiles: 5
+    shot_pattern: {count: 3, angle_step: 2}
+    uses: 10
+    max: 30
+special_items:
+  - name: dynamite_blast
+    ability: Dynamite
+    action: weapon
+    weapon:
+      kind: ranged
+      damage: 8
+      armor_piercing: 1
+      projectile: grenade
+      max_projectiles: 1
+    item_ammo_max: 9
+    item_ammo_start: 3
+  - name: pickaxe
+    ability: Wall_Climb
+    weapon:
+      kind: melee
+      damage: 4
+      armor_piercing: 2
+      melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}
+      swing_projectile: {projectile: bullet}
+  - name: lasso
+    ability: Lasso
+    action: utility
+    utility: {archetype: grapple, range: 64, pull_speed: 4.0}

@@ -1,0 +1,4 @@
+id: sample_game
+config_version: 1
+title: Sample Game
+player_sprite: hero

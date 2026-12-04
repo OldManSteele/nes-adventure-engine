@@ -1,0 +1,48 @@
+schema: text
+description: >
+  The text strings (R47.1, R51.13, R51.15, R51.17). `strings` holds the other texts by key (title cards, Ability
+  messages, error messages); other files refer to a key. `areas` gives the name of each Area. The name entry grid is a
+  list of rows, and every character of every row can be chosen. The width of a string and the character map are checked
+  by a later stage.
+kinds:
+  text_key: text string
+root:
+  type: mapping
+  fields:
+    title: {type: str, required: true, nonempty: true}
+    story: {type: str, nonempty: true}
+    ready: {type: str, required: true, nonempty: true}
+    game_over: {type: str, required: true, nonempty: true}
+    erase_confirm: {type: str, nonempty: true, default: "Erase saved game?"}
+    menu:
+      type: mapping
+      default: {}
+      fields:
+        new_game: {type: str, nonempty: true, default: NEW GAME}
+        continue_game: {type: str, nonempty: true, default: CONTINUE}
+        answer_yes: {type: str, nonempty: true, default: YES}
+        answer_no: {type: str, nonempty: true, default: NO}
+    name_entry:
+      type: mapping
+      required: true
+      fields:
+        grid:
+          type: list
+          required: true
+          min_items: 1
+          max_items: 8
+          items: {type: str, nonempty: true, max_len: 16}
+        erase_label: {type: str, nonempty: true, default: ERASE}
+        start_label: {type: str, nonempty: true, default: START}
+    areas:
+      type: map
+      default: {}
+      keys_ref: area
+      values: {type: str, nonempty: true}
+    strings:
+      type: map
+      default: {}
+      define_keys: text_key
+      key_pattern: "[A-Za-z0-9_.]+"
+      key_expect: a key of letters, digits, underscores and dots
+      values: {type: str, nonempty: true}

@@ -1,0 +1,97 @@
+schema: weapons
+split: true
+description: >
+  The Weapons (R23.1, R23.10, R23.35, R23.36, R23.39). Three sections: the Main_Weapons (the Starting_State names one),
+  the Temporary_Weapons and the Special_Items (at most 6). A Special_Item is a Weapon (nested under `weapon`) or a utility.
+  Weapon names are unique across the three sections.
+kinds:
+  weapon: Weapon
+  main_weapon: Main_Weapon
+  temporary_weapon: Temporary_Weapon
+  special_item: Special_Item
+defs:
+  shot_pattern:
+    type: mapping
+    fields:
+      count: {type: int, min: 1, max: 5, default: 1}
+      angle_step: {type: int, min: 1, max: 8, default: 2}
+  weapon_fields:
+    type: mapping
+    fields:
+      kind: {type: str, required: true, choices: [ranged, melee]}
+      damage: {type: int, required: true, min: 1, max: 255}
+      armor_piercing: {type: int, min: 0, max: 3, default: 0}
+      projectile: {type: str, required: true, nonempty: true, ref: projectile, when: {kind: [ranged]}}
+      max_projectiles: {type: int, required: true, min: 1, max: 8, when: {kind: [ranged]}}
+      fire_interval: {type: int, min: 1, max: 255, default: 15, when: {kind: [ranged]}}
+      shot_pattern: {use: shot_pattern, when: {kind: [ranged]}}
+      melee_hitbox:
+        type: mapping
+        required: true
+        when: {kind: [melee]}
+        fields:
+          width: {type: int, required: true, min: 1, max: 64}
+          height: {type: int, required: true, min: 1, max: 64}
+          offset_x: {type: int, required: true, min: -64, max: 64}
+          offset_y: {type: int, required: true, min: -64, max: 64}
+      startup_frames: {type: int, min: 0, max: 60, default: 2, when: {kind: [melee]}}
+      active_frames: {type: int, min: 1, max: 60, default: 6, when: {kind: [melee]}}
+      recovery_frames: {type: int, min: 0, max: 60, default: 8, when: {kind: [melee]}}
+      swing_sprite: {type: str, nonempty: true, ref: sprite, when: {kind: [melee]}}
+      swing_projectile:
+        type: mapping
+        when: {kind: [melee]}
+        fields:
+          projectile: {type: str, required: true, nonempty: true, ref: projectile}
+          shot_pattern: {use: shot_pattern}
+root:
+  type: mapping
+  fields:
+    main_weapons:
+      type: list
+      default: []
+      label: name
+      items:
+        use: weapon_fields
+        fields:
+          name: {type: str, required: true, nonempty: true, define: [weapon, main_weapon]}
+    temporary_weapons:
+      type: list
+      default: []
+      label: name
+      items:
+        use: weapon_fields
+        exactly_one: [[uses, seconds]]
+        fields:
+          name: {type: str, required: true, nonempty: true, define: [weapon, temporary_weapon]}
+          uses: {type: int, min: 1, max: 255}
+          seconds: {type: int, min: 1, max: 99}
+          max: {type: int, required: true, min: 1, max: 255}
+    special_items:
+      type: list
+      default: []
+      label: name
+      max_items: 6
+      unique: [ability]
+      items:
+        type: mapping
+        checks: [special_item]
+        fields:
+          name: {type: str, required: true, nonempty: true, define: [weapon, special_item]}
+          ability: {type: str, required: true, nonempty: true, ref: ability}
+          action: {type: str, choices: [weapon, utility], default: weapon}
+          weapon:
+            use: weapon_fields
+            required: true
+            when: {action: [weapon]}
+          utility:
+            type: mapping
+            required: true
+            when: {action: [utility]}
+            fields:
+              archetype: {type: str, required: true, choices: [grapple]}
+              range: {type: int, min: 16, max: 128, default: 64}
+              pull_speed: {type: number, min: 1.0, max: 8.0, default: 4.0}
+              sprite: {type: str, nonempty: true, ref: sprite}
+          item_ammo_max: {type: int, min: 1, max: 255}
+          item_ammo_start: {type: int, min: 0, max: 255, default: 0}

@@ -1,0 +1,26 @@
+schema: connections
+split: true
+description: >
+  The Room connections (R11.2). One record per Doorway: the Room and Doorway it belongs to, the Room and Doorway it leads
+  to, and an optional one-way flag. A Room is the name of a map file in maps/ without .json; a Doorway is the name of a
+  Doorway object of that map. Each Doorway has at most one record.
+kinds:
+  doorway_connection: Doorway connection
+root:
+  type: mapping
+  fields:
+    connections:
+      type: list
+      required: true
+      items:
+        type: mapping
+        define_key:
+          kind: doorway_connection
+          fields: [room, doorway]
+          label: Doorway connection
+        fields:
+          room: {type: str, required: true, nonempty: true, ref: room}
+          doorway: {type: str, required: true, nonempty: true}
+          to_room: {type: str, required: true, nonempty: true, ref: room}
+          to_doorway: {type: str, required: true, nonempty: true}
+          one_way: {type: bool, default: false}

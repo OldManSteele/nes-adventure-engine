@@ -66,6 +66,7 @@ A power loss at any byte leaves one of two cases. Either the new CRC does not ma
 - **Minimap.** Each Room has a position (R45.18). The ROM `minimap_grid` has at most 32×32 bytes giving the Room index at each cell. The Minimap window is the HUD file's width and height in cells and follows the current Room. On a Room change the Engine redraws the window (about 24 tiles) in one frame (R45.6).
 
 - **Name and item icons (R45.21, R45.22).** The name is up to 8 font tiles. Each Ability icon has a fixed position and two graphics (normal and highlighted); an icon is drawn when the Ability bit is set and redrawn on a collect or on SELECT. The HUD uses palette 3 only, so the highlight is a different tile design. The font, the infinity tile, the icons and their highlights share the 128-tile HUD bank, which the Build_Tool checks.
+- **HUD_Message_Line (R45.27).** The Playfield banks carry no font (design 3, the Message_Screen note), so a one-line message cannot be drawn in the Playfield. The font is in the 128-tile HUD bank, so the message goes into the HUD_Band, in a reserved element of the HUD file (default tile row 3, columns 2 to 29, up to 28 tiles). Showing a message queues one generic PPU entry of at most 28 bytes in the frame's HUD part, and clearing it queues another after the message time; a newer message replaces the text. Gameplay does not stop. The locked-Door message is the first user (R11.25).
 
 ### 5.11 Sprites and OAM (R30)
 

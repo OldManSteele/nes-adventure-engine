@@ -1,0 +1,15 @@
+areas:
+  - name: Frontier Town
+    tileset: graphics/town.png
+    backdrop: 15
+    background_palettes:
+      - [1, 17, 33]
+      - [7, 23, 39]
+      - [9, 25, 41]
+    sprite_palettes:
+      - [6, 22, 38]
+      - [8, 24, 40]
+      - [10, 26, 42]
+      - [12, 28, 44]
+    music: town_theme
+    rooms: [start, hall]

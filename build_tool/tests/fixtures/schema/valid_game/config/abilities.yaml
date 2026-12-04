@@ -1,0 +1,25 @@
+abilities:
+  - name: Double_Jump
+    id: 0
+    effect: extra_jump
+    params: {count: 1}
+    message: msg.double_jump
+  - name: Wall_Climb
+    id: 1
+    effect: wall_grab_leap
+    params: {slide_speed: 1.0, leap_angle: 45}
+    message: msg.wall_climb
+    breath_bonus: 60
+  - name: Crawl
+    id: 2
+    effect: crawl
+    params: {width: 10, height: 14, speed: 1.0}
+    message: msg.crawl
+  - name: Dynamite
+    id: 3
+    effect: weapon_unlock
+    message: msg.dynamite
+  - name: Lasso
+    id: 4
+    effect: weapon_unlock
+    message: msg.lasso

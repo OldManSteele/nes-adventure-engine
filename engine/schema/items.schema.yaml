@@ -1,0 +1,36 @@
+schema: items
+split: true
+description: >
+  The Items (R41.1, R41.6, R42.21, R51.9). The effect decides which of amount (1 to 255), frames (raise_max_breath,
+  1 to 65535), ability, temporary_weapon and special_item the Item needs.
+kinds:
+  item: Item
+root:
+  type: mapping
+  fields:
+    items:
+      type: list
+      required: true
+      label: name
+      items:
+        type: mapping
+        fields:
+          name: {type: str, required: true, nonempty: true, define: item}
+          effect:
+            type: str
+            required: true
+            choices: [restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, raise_max_breath, grant_ability, extra_life]
+          amount:
+            type: int
+            required: true
+            min: 1
+            max: 255
+            when: {effect: [restore_health, add_temporary_weapon, add_item_ammo, raise_max_health]}
+          frames: {type: int, required: true, min: 1, max: 65535, when: {effect: [raise_max_breath]}}
+          ability: {type: str, required: true, nonempty: true, ref: ability, when: {effect: [grant_ability]}}
+          temporary_weapon: {type: str, required: true, nonempty: true, ref: temporary_weapon, when: {effect: [add_temporary_weapon]}}
+          special_item: {type: str, required: true, nonempty: true, ref: special_item, when: {effect: [add_item_ammo]}}
+          requires_ability: {type: str, nonempty: true, ref: ability}
+          autosave: {type: bool, default: true, when: {effect: [grant_ability]}}
+          sprite: {type: str, required: true, nonempty: true, ref: sprite}
+          jingle: {type: str, nonempty: true, ref: track}

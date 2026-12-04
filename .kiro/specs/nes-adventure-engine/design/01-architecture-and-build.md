@@ -49,7 +49,7 @@ flowchart LR
 |---|---|---|
 | 1 Load | Parse YAML and Tiled JSON. Report file and line for syntax errors. | R4.3 |
 | 2 Validate | Validate each file against its Schema. Resolve every identifier reference. Check duplicates, ranges, Archetype parameters, and physics ranges. Collect **all** Config_Errors before stopping. | R4.1, R4.2, R4.4 to R4.7, R4.10, R7.7, R15.7 to R15.10 |
-| 3 Graph | Reachability with all Abilities (R4.8). Progression soundness (R4.9, R39.7). Doorway reciprocity and entry checks (R11.12 to R11.19). Doorway trigger depth warning (R11.21). Fade/Scroll mode assignment (R11.6 to R11.9). Armor progression warning (R39.11). | |
+| 3 Graph | Reachability with all Abilities (R4.8). Progression soundness (R4.9, R39.7). Doorway reciprocity and entry checks (R11.12 to R11.19). Doorway trigger depth warning (R11.21). Door checks (R11.27 to R11.30). Fade/Scroll mode assignment (R11.6 to R11.9). Armor progression warning (R39.11). | |
 | 4 Pipeline | Emit ROM_Data_Tables, CHR, audio data, Room blobs, Flag_Index and Defeated_Flag assignments, map file. | R5, R6.14, R6.24 |
 | 5 Limits | Compute every Engine_Limit and RAM figure. Print Limit_Report and Physics_Report. | R6, R15.11, R30.18 |
 | 6 to 8 | Generate C (dispatch switches, hook table, constants). Compile with `cc65`/`ca65`. Link. Write ROM, `.map`, `.dbg` and a symbol file for the harness. | R2.3, R8.4, R49.4 |
@@ -129,13 +129,14 @@ The Build_Tool writes each table's name, bank, address and size to the map file 
 
 ```
 Room_Header:  type, width, height, area, entry_x, entry_y, minimap_x, minimap_y,
-              counts (doorways, placements, items, gates, hazard markers, grapple points, save points, checkpoints),
+              counts (doorways, doors, placements, items, gates, hazard markers, grapple points, save points, checkpoints),
               offsets of each section
+Doors:        id, region (x, y, w, h), dest_room, dest_door, entry_x, entry_y, flags (one-way, gate index)
 Doorways:     id, region (x, y, w, h), direction, dest_room, dest_doorway,
               entry_x, entry_y, mode (scroll/fade), flags (one-way, gate index)
 Placements:   def, x, y   (sorted along the Scroll_Axis)
 Items:        item, x, y, flag_index
-Gates:        region, ability, replacement metatile, guards (doorways, items)
+Gates:        region, ability, replacement metatile, message key, guards (doorways, doors, items)
 Markers:      index, region
 Boss/Mini:    kind, index, x, y, defeated_flag_index, reward flag_index, reward position
 Metatile_Map: width × height bytes, row-major
@@ -143,7 +144,7 @@ Metatile_Map: width × height bytes, row-major
 
 ### 6.3 Doorway mode assignment (R11.6 to R11.9)
 
-The Build_Tool rejects a Doorway whose Transition_Axis differs from the Scroll_Axis of a scrolling Room at either end (R11.6, R11.7): a Horizontal_Scrolling Room has only left and right Doorways, a Vertical_Scrolling Room only up and down Doorways, and a Non_Scrolling Room is the joint between the two kinds (for example a one-screen room at the foot of a cliff), and may also stand between two Rooms of the same kind (for example a save Room between two horizontal Rooms). It selects Fade_Transition whenever the two Rooms lie in different Areas (R11.8); the fade carries the Area_Intro of R13.6 to R13.8. Otherwise it selects Transition_Scroll. The Limit_Report lists each Fade_Transition Doorway with the reason (R11.20). After any Room_Transition the Engine sets the Player standing with zero velocity, or keeps the climbing state when the entry overlaps a ladder (R14.23).
+The Build_Tool rejects a Doorway whose Transition_Axis differs from the Scroll_Axis of a scrolling Room at either end (R11.6, R11.7): a Horizontal_Scrolling Room has only left and right Doorways, a Vertical_Scrolling Room only up and down Doorways, and a Non_Scrolling Room is the joint between the two kinds (for example a one-screen room at the foot of a cliff), and may also stand between two Rooms of the same kind (for example a save Room between two horizontal Rooms). It selects Fade_Transition whenever the two Rooms lie in different Areas (R11.8); the fade carries the Area_Intro of R13.6 to R13.8. Otherwise it selects Transition_Scroll. The Limit_Report lists each Fade_Transition Doorway with the reason (R11.20). A Door always uses Fade_Transition, whatever the Room_Types and the Areas of its two Rooms (R11.22, R13.6); the Area_Intro, the music change and the entry Checkpoint apply only when the Area changes. After any Room_Transition the Engine sets the Player standing with zero velocity, or keeps the climbing state when the entry overlaps a ladder (R14.23).
 
 ### 6.4 Generated C
 

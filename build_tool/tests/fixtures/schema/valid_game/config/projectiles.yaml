@@ -1,0 +1,17 @@
+projectiles:
+  - name: bullet
+    motion: straight
+    speed: 48
+    sprite: spark
+  - name: grenade
+    motion: arc
+    speed: 24
+    sprite: spark
+    gravity: 4
+    lift: 20
+    detonation: {fuse: 60, radius: 2}
+  - name: seeker
+    motion: homing
+    sprite: spark
+    turn_rate: 3
+    detonation: {radius: screen}
