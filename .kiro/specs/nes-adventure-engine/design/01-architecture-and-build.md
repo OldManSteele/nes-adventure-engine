@@ -49,7 +49,7 @@ flowchart LR
 |---|---|---|
 | 1 Load | Parse YAML and Tiled JSON. Report file and line for syntax errors. | R4.3 |
 | 2 Validate | Validate each file against its Schema. Resolve every identifier reference. Check duplicates, ranges, Archetype parameters, and physics ranges. Collect **all** Config_Errors before stopping. | R4.1, R4.2, R4.4 to R4.7, R4.10, R7.7, R15.7 to R15.10 |
-| 3 Graph | Reachability with all Abilities (R4.8). Progression soundness (R4.9, R39.7). Doorway reciprocity and entry checks (R11.12 to R11.19). Fade/Scroll mode assignment (R11.6 to R11.9). Armor progression warning (R39.11). | |
+| 3 Graph | Reachability with all Abilities (R4.8). Progression soundness (R4.9, R39.7). Doorway reciprocity and entry checks (R11.12 to R11.19). Doorway trigger depth warning (R11.21). Fade/Scroll mode assignment (R11.6 to R11.9). Armor progression warning (R39.11). | |
 | 4 Pipeline | Emit ROM_Data_Tables, CHR, audio data, Room blobs, Flag_Index and Defeated_Flag assignments, map file. | R5, R6.14, R6.24 |
 | 5 Limits | Compute every Engine_Limit and RAM figure. Print Limit_Report and Physics_Report. | R6, R15.11, R30.18 |
 | 6 to 8 | Generate C (dispatch switches, hook table, constants). Compile with `cc65`/`ca65`. Link. Write ROM, `.map`, `.dbg` and a symbol file for the harness. | R2.3, R8.4, R49.4 |

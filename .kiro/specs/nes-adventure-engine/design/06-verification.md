@@ -109,7 +109,7 @@ The checklist in `test_harness/hardware/checklist.md` follows R49.13 to R49.15. 
 | Limits (R48.19 to R48.23, R48.30, R48.35, R48.37) | `Max_Active_Enemies` 5, Drop_Lifetime 480, Drop_Blink_Period 120, Boss rotation exemption true, flag counts within 256 and 32, one Save_Record per slot, at least 205 bytes of RAM reserve |
 
 - **Rebuild test (R48.18).** The harness changes the Ability, Enemy and Area definitions of a copy of the Reference_Game and checks that the rebuilt ROM reflects them with no Engine source change.
-- **Build_Tool-only checks.** `validate/` implements the R4, R6, R7.7, R7.8, R11.12 to R11.19, R12.2, R12.3, R13.5, R15, R18.11, R24, R26.15 to R26.18, R28.5 to R28.9, R29.2, R29.3, R30.2 to R30.5, R33.5 to R33.9, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R37, R39.7, R39.11 to R39.13, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R45.18, R46.7, R46.12 and R47.3 checks, each with a host test that asserts the exact Config_Error text.
+- **Build_Tool-only checks.** `validate/` implements the R4, R6, R7.7, R7.8, R11.12 to R11.19, R11.21, R12.2, R12.3, R13.5, R15, R18.11, R24, R26.15 to R26.18, R28.5 to R28.9, R29.2, R29.3, R30.2 to R30.5, R33.5 to R33.9, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R37, R39.7, R39.11 to R39.13, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R45.18, R46.7, R46.12 and R47.3 checks, each with a host test that asserts the exact Config_Error text.
 - **Documentation.** The documents of Appendix A are generated or checked in CI so that no Archetype or field lacks documentation (R1.6, R7.6).
 
 

@@ -26,6 +26,8 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 16. WHEN a Hardware_Test_Checklist run completes, THE Engine repository SHALL store its result, containing the date, the ROM build identifier, the hardware used, the tester, and the pass or fail status of each item, in a results file in the repository.
 17. THE Engine repository SHALL not mark any release as final unless the results file of the release's ROM build shows every Hardware_Test_Checklist item as pass.
 18. THE Engine documentation SHALL state that NTSC is the supported video standard and that PAL timing and expansion audio chips are outside the scope of this version.
+19. THE Engine repository SHALL provide an overscan test ROM, built by a documented Build_Tool command, that draws numbered frames at known insets from every screen edge; THE Hardware_Test_Checklist SHALL include an item in which the tester records the number of pixel rows hidden at the top and bottom and of columns hidden at the left and right on the television used.
+20. THE results file of criterion 16 SHALL record those four numbers and the television model.
 
 ---
 

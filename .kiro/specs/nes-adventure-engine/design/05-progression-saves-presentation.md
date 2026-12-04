@@ -58,6 +58,7 @@ A power loss at any byte leaves one of two cases. Either the new CRC does not ma
 ### 5.10 HUD and Minimap (R45)
 
 - Every HUD element is background tiles inside rows 0-3. There are no HUD sprites (R30.23).
+- **Safe area (R45.24).** Televisions hide part of the picture (about 12 to 15 lines at the top of common CRTs, 8 to 11 at the bottom, 8 pixels at the sides). Essential elements go in tile rows 2 and 3 and columns 1 to 30; rows 0 and 1 and the outer columns hold decoration only. The Build_Tool warns about essential elements outside that area. The HUD_Band stays 32 pixels tall, so the Playfield and the second split do not change.
 - The HUD file gives each element a position and tile region. The Build_Tool checks it against the 256×32 band (R45.7).
 - **Dirty-flag redraw.** Each element has a dirty bit. The HUD builder emits at most the remaining PPU buffer capacity each frame. Order: Weapon_Meter flash, Health, Weapon_Meter, name, item icons, Boss bar, breath meter, Minimap.
 - **Health bar** uses `segment_size` Health per segment. **Weapon_Meter** is up to three digits, the infinity tile, or seconds. **Boss bar** is drawn only while the Boss_Slot is active (Segmented: sum of part Health, R36.7).

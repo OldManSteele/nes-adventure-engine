@@ -1,6 +1,6 @@
-# DRAFT: Task 5 for dummies: the spike gate (rename to README.md when the hardware result is in)
+# Task 5 for dummies: the spike gate
 
-Fill the parts marked FILL after the hardware run. The rest is taken from `notes-dr5-dr6.md`, `notes-real-song.md`, `design.md` section 12 and `ram-budget.md`; check the figures against them before you rename this file.
+The figures come from `notes-dr5-dr6.md`, `notes-real-song.md`, `design.md` section 12 and `ram-budget.md`.
 
 Task 5 is the checkpoint at the end of Milestone 1. It asks one question: do the risky parts of the design work well enough to build the rest of the engine on them? The parts are the MMC3 Scroll_Split with a HUD_Band, the two scrolling Room types with Streaming, and the Sound_Engine running with them (R50.2, R50.5, R9.24, R9.26).
 
@@ -21,10 +21,12 @@ Task 5 is the checkpoint at the end of Milestone 1. It asks one question: do the
 | DR6 RAM | Sound_Engine 177 bytes (Mars's features) or 191 (Mercury's), zero page 8, against 196 assumed. R9.26 stays 205. Projected reserve 229 to 297. |
 | DR9 sound update | Runs in the NMI after the PPU work. Plan 3,700 cycles per update. A song over it is refused; Mercury (4,412) is, Mars (3,532) is not. |
 | DPCM | Off. Known limitation 15 (design section 11): DMC reads delay the split timing in the emulator. The converter refuses it. |
-| DR1, DR2, DR7, DR9 on hardware | FILL: confirmed or not, from the results file |
+| DR1, DR2, DR7, DR9 on hardware | Confirmed on 2026-12-04 (FPGA mapper core only; DR9 for the hand-written song) |
 
 ## The hardware run
-FILL: date, hardware, ROM identifier, result of H1 to H9, link to the results file. Say that the pass is for the Everdrive's FPGA mapper core only, and that DPCM and real songs were not run on hardware.
+Run on 2026-12-04 on an NES-001 with an Everdrive N8 Pro (OS 2.14), NTSC composite into a Magnavox CRT. ROM SHA-256 `d7978968...87c4`. Items H1 to H9 all passed. Results: `test_harness/hardware/results/2026-12-04-d79789682553.md`. The pass is for the Everdrive's FPGA mapper core only. DPCM and real songs were not run on hardware.
+
+The first run (ROM `cfdda2f5`, `2026-12-04-cfdda2f5920e.md`) showed that the television hides the top HUD rows. That led to the safe-area rules (R45.24, R45.25, R10.22, R10.23), the overscan test ROM (`build-overscan`, `overscan-test.md`) and a demo with its HUD text in tile row 2. On the user's television the hidden area was about 12 rows at the top, 10 at the bottom and 0 to 2 columns at the sides.
 
 ## How to run it again
 ```sh
@@ -38,4 +40,4 @@ Then copy `build/demo/demo.nes` to the SD card and follow `test_harness/hardware
 * The per-song limit is checked by the harness. Task 7.5 adds the Build_Tool report and enforcement.
 * DPCM needs a split-safe method and a DPCM-safe controller read (task 8.4) before a game can use it.
 * Task 7.4: decide on multiple music banks now or when real songs exist.
-* FILL: anything the hardware run turned up.
+* Doorway trigger regions are one Metatile deep (R11.21); no Room has Doorways until the Build_Tool exists.

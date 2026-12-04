@@ -37,6 +37,15 @@ def cmd_build_demo(args: argparse.Namespace) -> int:
         return 1
     print(f"wrote {out.rom}")
     return 0
+def cmd_build_overscan(args: argparse.Namespace) -> int:
+    from .overscan import build_overscan
+    try:
+        out = build_overscan(Path(args.out))
+    except BuildError as e:
+        print(f"build failed at stage '{e.stage}': {e.reason}", file=sys.stderr)
+        return 1
+    print(f"wrote {out.rom}")
+    return 0
 def cmd_check_determinism(args: argparse.Namespace) -> int:
     try:
         same, a, b = check_determinism(Path(args.out))
@@ -81,6 +90,9 @@ def main(argv: list[str] | None = None) -> int:
     bd = sub.add_parser("build-demo", help="build the demo ROM for the hardware test (task 4.5): a build option of the spike sources")
     bd.add_argument("--out", default="build/demo", help="output directory (demo.nes, demo.map, demo.lbl)")
     bd.set_defaults(func=cmd_build_demo)
+    bo = sub.add_parser("build-overscan", help="build the overscan test ROM (R49.19): a static ruler to measure what a television hides")
+    bo.add_argument("--out", default="build/overscan", help="output directory (overscan.nes, overscan.map, overscan.lbl)")
+    bo.set_defaults(func=cmd_build_overscan)
     sub.add_parser("setup-tools", help="download and verify the pinned Mesen build and FamiStudio application").set_defaults(func=cmd_setup_tools)
     cd = sub.add_parser("check-determinism", help="build twice and compare ROM hashes")
     cd.add_argument("--out", default="build/determinism", help="work directory")

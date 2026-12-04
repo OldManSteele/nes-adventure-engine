@@ -19,15 +19,15 @@ The ROM is written to `build/demo/demo.nes` (73,744 bytes). `build/` is git-igno
 
 ## 2. What the demo shows and the controls
 
-The picture is a HUD_Band at the top (32 scanlines: a row of red and white stripes, two rows of white text, a last row of stripes) and the Playfield below it. The text shows the mode, its state and a frame counter, so a phone video shows which test was on screen.
+The picture is a HUD_Band at the top (32 scanlines, four rows of 8 scanlines) and the Playfield below it. Tile rows 0 and 1 are rows of red and white stripes (decoration), tile row 2 is **one line of white text** and tile row 3 is a last row of stripes, directly above the Playfield. A television hides part of the top of the picture (the measured TV hid about 12 scanlines), so **tile rows 0 and 1 may be hidden or cut off, and that is not a failure**. Everything you must read is in tile row 2, and the stripes you judge are in tile row 3. The text line looks like `2 HORIZ AUTO   CYC03 FRM03069`: the mode number and a short name, the state, the cycles and the frame counter, so a phone video shows which test was on screen. (The hint `A PAUSE` of the older ROM is gone; the controls are in the table below.)
 
-| Mode | Name in the HUD | What happens in the timed sweep (state AUTO) |
+| Mode | Name in the text line | What happens in the timed sweep (state AUTO) |
 |---|---|---|
-| 1 | `1 SPLIT TEST` | The Playfield scrolls sideways, one pixel a frame, for 5 seconds. The HUD stays still. |
-| 2 | `2 HORIZ ROOM` | The Camera walks right to the end of the Room (2 pixels a frame, about 11 seconds), runs back (16 pixels a frame, about 1.5 seconds), rests 1 second. |
-| 3 | `3 VERT ROOM` | The Camera walks down to the end of the Room (1 pixel a frame, about 12 seconds), runs back up (16 pixels a frame, about 1 second), rests 1 second. It passes every distance, 1 to 207 scanlines, to the wrap point. |
+| 1 | `1 SPLIT` | The Playfield scrolls sideways, one pixel a frame, for 5 seconds. The HUD stays still. |
+| 2 | `2 HORIZ` | The Camera walks right to the end of the Room (2 pixels a frame, about 11 seconds), runs back (16 pixels a frame, about 1.5 seconds), rests 1 second. |
+| 3 | `3 VERT` | The Camera walks down to the end of the Room (1 pixel a frame, about 12 seconds), runs back up (16 pixels a frame, about 1 second), rests 1 second. It passes every distance, 1 to 207 scanlines, to the wrap point. |
 
-Then it starts again at mode 1. One full cycle takes about 32 seconds. The row 2 counter `CYC nn` counts completed cycles, `FRM nnnnn` counts frames since power on (60 a second).
+Then it starts again at mode 1. One full cycle takes about 32 seconds. The counter `CYC nn` in the text line counts completed cycles, `FRM nnnnn` counts frames since power on (60 a second).
 
 | Button | Effect |
 |---|---|
@@ -68,6 +68,7 @@ Hardware for this gate: an NTSC NES front-loader (NES-001) and an Everdrive N8 P
 5. Run the demo for at least one full cycle (about 32 seconds), then go through H1 to H9. Run it a second time after a power cycle, because the power-on state of RAM and of the mapper differs between starts.
 6. **Record a short phone video** (10 to 30 seconds) of every failure, and of the vertical Room at the wrap point (H4) even if it looks right. The frame counter in the HUD_Band shows the mode and the time in the video. Name the files with the item number, for example `H4-vertical-wrap.mp4`, and mention them in the results file. Keep the video out of the repository (size) and write where it is stored.
 
+**Overscan test ROM.** A second ROM, `build/overscan/overscan.nes` (`.venv/bin/python -m nesbuild build-overscan --out build/overscan`), measures how many pixel rows and columns each television hides. It is run the same way as the demo (step 2 and 3, a copy outside `EDN8`), but it is not part of items H1 to H9. Its checklist is `test_harness/hardware/overscan-checklist.md` and its results template is `test_harness/hardware/overscan-results-template.md`.
 **What a pass on the N8 Pro shows.** The Everdrive's MMC3 is an FPGA mapper core, not a real MMC3 chip. A pass proves that the design works on real console timing through that mapper core. It does **not** prove it works on both real MMC3 chip revisions (the two revisions of the chip differ in how the scanline counter behaves when its latch is 0; the design avoids that case, but only a cartridge with each chip can show it). If a cartridge with a real MMC3 chip is available, run the same checklist on it and record its chip revision. Until then the results file says "FPGA mapper core only".
 
 ## 5. The items
@@ -76,17 +77,17 @@ The look of each mode is described in section 2. "Every mode" means mode 1, mode
 
 ### H1 Boots to the demo with picture and music
 
-**Look at:** switch the console on (or reset it). Within about 2 seconds the screen shows the HUD_Band with `1 SPLIT TEST` and `AUTO`, the Playfield below it, and the music starts. Do this three times with a power cycle between.
+**Look at:** switch the console on (or reset it). Within about 2 seconds the screen shows the HUD_Band with `1 SPLIT` and `AUTO` in its text line, the Playfield below it, and the music starts. Do this three times with a power cycle between.
 **Failure:** a black or grey screen, a screen of one flat colour, garbage Tiles, a picture that appears only after a reset, no music, or a mode that does not appear in the HUD_Band. Any of these on one of three starts is a failure (a start that sometimes fails is the worst kind).
 
 ### H2 HUD stripes are still in every mode
 
-**Look at:** the two rows of red and white stripes in the HUD_Band (the top row and the bottom row of the band) while the Playfield scrolls underneath, in all three modes, at walk and at run speed. The HUD text rows between them must stay put too.
+**Look at:** the row of red and white stripes in tile row 3 of the HUD_Band (the bottom row of the band, just above the Playfield) while the Playfield scrolls underneath, in all three modes, at walk and at run speed. The text line in tile row 2 must stay put too. The stripes of tile rows 0 and 1 are decoration: your television may hide them, and if it shows them they must be still as well, but hidden or cut-off tile rows 0 and 1 are not a failure.
 **Failure:** the stripes shake sideways or up and down, flicker, tear, wobble when the Playfield scrolls fast, or the band shows a jitter that comes and goes (for example when a sound effect starts or at a mode switch). A single one-frame flash at the instant of a mode switch is allowed (the screen is blank for a moment by design); anything while a mode runs is not.
 
 ### H3 HUD/Playfield boundary is straight and at the same height every frame
 
-**Look at:** the line where the HUD_Band ends and the Playfield begins (below the second stripe row, 32 scanlines from the top). Watch it for a full sweep of each mode.
+**Look at:** the line where the HUD_Band ends and the Playfield begins (just below the stripe row of tile row 3, 32 scanlines from the top). Watch it for a full sweep of each mode.
 **Failure:** the boundary is not a straight horizontal line (a step, a ragged edge, a stripe cut off at its bottom), moves up or down by a scanline from one frame to the next, flickers, or shows a one-pixel line of the wrong colour. A line of the first Playfield row repeated, or a missing line, counts as a failure.
 
 ### H4 No HUD stripe rows inside the Playfield, especially at the wrap point of the vertical Room
@@ -111,9 +112,9 @@ The look of each mode is described in section 2. "Every mode" means mode 1, mode
 
 ### H8 Manual control responds
 
-**Look at:** in each Room a small yellow box with a black outline, the **marker**, shows the Player (modes 2 and 3; it is not drawn in mode 1 or while the screen is blank). In each mode press a direction (Right in mode 1 and 2, Down in mode 3). The HUD must change to `MANUAL` within two frames. **The marker moves at once, on the first frame of a direction press**: 2 pixels a frame without B, 16 with B held, standing still when the button is released, and moving the other way with the opposite direction. The **screen** scrolls only when the marker leaves the middle third of the screen (mode 2: X 86 to 170; mode 3: lines 70 to 138 of the Playfield), and not at all when the Camera is at a Room end, where the marker walks on to the screen edge and stops at the end of the Room. A scroll that starts a moment after the first presses, or no scroll at the Room end, is the Camera rule, not input lag. In mode 1 the arrows scroll the Playfield directly and there is no marker. Start returns to `AUTO`. A or B alone plays the effect.
-**Look at (marker):** the marker shows no flicker, no flashing on and off, no jitter or tearing, and no stray copy of it, in the timed sweep, in manual control, at a pause, and at a switch (it must not show on the blank screen, and the first picture of a Room already has it). It never appears in the HUD_Band (the top four tile rows) and stays whole on the screen at the Room ends.
-**Failure:** a press that does nothing or only works on some presses, a marker that does not move on the first frame of a press, a direction that moves the wrong way, a move that continues after the release, a speed that is not the walk speed without B and the run speed with B, a Camera that passes the end of the Room, a screen that tears when the direction changes, or Start that does not return to `AUTO`. For the marker: a marker that flickers, tears, jumps, lags behind the Playfield by a frame (it seems to slide against the blocks while the screen scrolls), shows in the HUD_Band or the blank screen, or is cut off at a screen edge.
+**Look at:** in each Room a small yellow box with a black outline, the **marker**, shows the Player (modes 2 and 3; it is not drawn in mode 1 or while the screen is blank). In each mode press a direction (Right in mode 1 and 2, Down in mode 3). The HUD must change to `MANUAL` within two frames. **The marker moves at once, on the first frame of a direction press**: 2 pixels a frame without B, 16 with B held, standing still when the button is released, and moving the other way with the opposite direction. The **screen** scrolls only when the marker leaves the middle third of the screen (mode 2: X 86 to 170; mode 3: lines 70 to 138 of the Playfield), and not at all when the Camera is at a Room end, where the marker walks on and stops **16 pixels before the Room end** (mode 2: 16 pixels from the left and right ends of the Room; mode 3: its bottom edge 16 pixels above the bottom of the Room). That stop is on purpose: the design rule (R10.23) keeps the Player out of the outer Metatile column at each end and the bottom Metatile row, which is the part of the picture that televisions hide, so the marker never stands where a television may cut it off. A scroll that starts a moment after the first presses, or no scroll at the Room end, is the Camera rule, not input lag. In mode 1 the arrows scroll the Playfield directly and there is no marker. Start returns to `AUTO`. A or B alone plays the effect.
+**Look at (marker):** the marker shows no flicker, no flashing on and off, no jitter or tearing, and no stray copy of it, in the timed sweep, in manual control, at a pause, and at a switch (it must not show on the blank screen, and the first picture of a Room already has it). It never appears in the HUD_Band (the top four tile rows) and stays whole on the screen at the Room ends, where it stops 16 pixels short of the Room end and the screen edge (the picture is not clamped: the Player's own limits do this).
+**Failure:** a press that does nothing or only works on some presses, a marker that does not move on the first frame of a press, a direction that moves the wrong way, a move that continues after the release, a speed that is not the walk speed without B and the run speed with B, a Camera that passes the end of the Room, a marker that walks into the last 16 pixels of a Room end (or the bottom 16 lines of mode 3), a screen that tears when the direction changes, or Start that does not return to `AUTO`. For the marker: a marker that flickers, tears, jumps, lags behind the Playfield by a frame (it seems to slide against the blocks while the screen scrolls), shows in the HUD_Band or the blank screen, or is cut off at a screen edge.
 
 ### H9 Pause and next mode work
 

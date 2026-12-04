@@ -7,8 +7,8 @@
  *
  * Timed sweep (the default, "AUTO"):
  *   split test   the Playfield scrolls sideways one pixel a frame for DEMO_SPLIT_FRAMES frames, the HUD_Band stays still;
- *   horizontal   the Player walks right at 2 pixels a frame to the end of the Room, runs back at 16, rests DEMO_DWELL_FRAMES;
- *   vertical     the Player walks down at 1 pixel a frame to the end (so the Camera passes every distance 1 to 207 scanlines to the wrap
+ *   horizontal   the Player walks right at 2 pixels a frame to its limit (16 pixels short of the Room end, R10.23), runs back at 16, rests DEMO_DWELL_FRAMES;
+ *   vertical     the Player walks down at 1 pixel a frame to its limit (16 pixels above the bottom, so the Camera passes every distance 1 to 207 scanlines to the wrap
  *                point of the ring, R45.17), runs back up at 16, rests DEMO_DWELL_FRAMES.
  * Controller (the spike mapping of task 4.3, padmap.h):
  *   Select          next mode (always back to the timed sweep, not paused)
@@ -20,8 +20,8 @@
  * Player marker (follow-up to 4.5): the Player has no Sprite, so without one the Rooms looked slow to answer (the Camera follows only when the
  *   Player leaves the central third, and not at all at a Room end). In both Rooms one 8x8 Sprite (tile $04, outline and inside, Sprite palette 0)
  *   shows the Player at Player minus Camera, written to Sprite 0 of the OAM_Shadow_Buffer after the Room logic of every frame and in the
- *   first picture of a Room. The horizontal Room puts it on line 128; the vertical Room puts it at X 124. The box is kept inside X 0 to 248 and
- *   lines 32 to 232, so it is whole on the screen and never in the HUD_Band. It is hidden in the split test and while a Room loads.
+ *   first picture of a Room. The horizontal Room puts it on line 128; the vertical Room puts it at X 124. The Player's limits keep it out of the outer margin of a Room (R10.23,
+ *   see H_PLAYER_MIN below); the box is also kept inside X 0 to 248 and lines 32 to 232 as a failsafe, so it is whole on the screen and never in the HUD_Band. It is hidden in the split test and while a Room loads.
  *   Nothing else uses a Sprite and nothing uses Sprite 0 for a hit.
  * Every switch plays the sound effect (effect 0, pulse 2) and the music goes on. A mode switch blanks the picture (rendering off at a
  * frame boundary), loads the Room with the NMI still running (the NMI then only runs the sound update, so the music keeps its time),
@@ -55,9 +55,11 @@
 #define BACK_RUN            16      /* the way back: the run speed, the Camera speed limit */
 #define SFX_SWITCH          0       /* effect 0 of the music bank, on effect stream 0 (pulse 2) */
 #define IRQ_OFF_REG         (*(volatile unsigned char *)0xE000)     /* MMC3: disable and acknowledge the scanline IRQ */
-#define HUD_ROW1            0x2020  /* nametable address of HUD row 1 and 2 (rows 0 and 3 keep the stripes) */
-#define HUD_ROW2            0x2040
-#define COL_DIGITS          12      /* column of the five frame counter digits in row 2 */
+#define HUD_TEXT_ROW        0x2040  /* nametable address of tile row 2 of the HUD_Band, the one text line (R45.24: tile rows 2 and 3, columns 1 to 30, are the
+                                     * HUD_Safe_Area). Tile rows 0 and 1 are decoration only (rows 0 and 1 keep the stripes); row 3 keeps the stripes. */
+#define COL_MODE            1       /* mode digit; the name starts at column 3 (5 columns), the state at column 9 (6 columns) */
+#define COL_CYC             16      /* "CYC" and two digits at 19; "FRM" at 22 and the five frame counter digits at 25 to 29 */
+#define COL_DIGITS          25
 #define PALETTE_ADDR        0x3F00
 #define SPRITE_PALETTE_ADDR 0x3F10
 #define MARKER_TILE         4       /* the box in the Sprite pattern table (chr.s); attribute 0: Sprite palette 0 in front of the background */
@@ -66,6 +68,18 @@
 #define MARKER_MAX_X        248     /* an 8x8 box stays whole on the screen */
 #define MARKER_MIN_LINE     32      /* the first Playfield line: the HUD_Band above it is not scrolled, so no Sprite is allowed in it */
 #define MARKER_MAX_LINE     232
+/* The Player never stands in the outer margin of a Room (R10.23): the outermost Metatile column (16 pixels) at each end of a Room and the bottom
+ * Metatile row (16 pixels) are closed, so the Player stands next to them and on top of the bottom row. The Player is the marker's top left corner and
+ * the marker is 8x8, so the limits are: left edge at 16, right edge (Player + 8) at Room width - 16, bottom edge (Player + 8) at Room height - 16.
+ * The Player's own limits do this, not a clamp of the picture; the marker clamp above is only a failsafe. The Camera still reaches both Room ends: it
+ * follows to Player - 170 (horizontal, clamp at Room width - 256, reached from Player 1210 on, the limit is 1272) and Player - 138 (vertical, clamp at
+ * Room height - 208, reached from Player 650 on, the limit is 696). */
+#define METATILE            16
+#define MARKER_SIZE         8
+#define H_PLAYER_MIN        METATILE                                        /* 16 */
+#define H_PLAYER_MAX        ((room_width << 4) - METATILE - MARKER_SIZE)    /* 81 Metatiles: 1296 - 24 = 1272 */
+#define V_PLAYER_MIN        0                                               /* the top of the Playfield is below the HUD_Band: unchanged */
+#define V_PLAYER_MAX        (((unsigned int)vroom_height << 4) - METATILE - MARKER_SIZE)    /* 45 Metatiles: 720 - 24 = 696 */
 extern const unsigned char split_palette[16];   /* split.s: the palette of the split test (task 2.3) */
 /* Sprite palette 0 = the marker: colour 1 (outline) black, colour 2 (inside) bright yellow, colour 3 white. Entry 0 mirrors the backdrop. The other
  * three Sprite palettes repeat it (they are not used). Written by the NMI in vblank together with the Background palette. */
@@ -87,17 +101,15 @@ unsigned int  demo_mode_frames;
 static unsigned char prev_pad;
 static unsigned char phase;             /* sweep phase in a Room: 0 forward, 1 back, 2 rest */
 static unsigned int  timer;             /* frames of the timed sweep that have run (not paused, not manual) */
-static unsigned char hud_dirty;         /* bit 0: row 1 must be written again, bit 1: row 2 */
+static unsigned char hud_dirty;         /* 1: the whole text line must be written again */
 static unsigned char digits[5];         /* the frame counter, one decimal digit each */
 static unsigned char row_buf[32];
-#define HUD_ROW1_DIRTY 1
-#define HUD_ROW2_DIRTY 2
-#define HUD_BOTH_DIRTY 3
-static const char name0[] = "1 SPLIT TEST";
-static const char name1[] = "2 HORIZ ROOM";
-static const char name2[] = "3 VERT ROOM";
+#define HUD_TEXT_DIRTY 1
+static const char name0[] = "SPLIT";
+static const char name1[] = "HORIZ";
+static const char name2[] = "VERT";
 static const char *const mode_names[DEMO_MODES] = { name0, name1, name2 };
-/* Text to Tiles. cc65 code is slow (about 150 cycles a character here), so a state change writes one HUD row a frame, not both: a row costs
+/* Text to Tiles. cc65 code is slow (about 150 cycles a character here), so the HUD text line is written once, not per character: a line costs
  * about 12,000 to 14,000 cycles and the frame loop must stay under one NMI interval (29,780 cycles) with the Room logic on top. */
 static void put_text(unsigned char col, const char *s)
 {
@@ -132,30 +144,24 @@ static void put_digits(unsigned char col)
         row_buf[col + i] = (unsigned char)(DEMO_TILE_DIGIT + digits[i]);
     }
 }
-/* Row 1: mode, state, the Select hint. */
-static void hud_write_row1(void)
+/* The text line (tile row 2, columns 1 to 29): mode digit, short mode name, state, cycle count, frame counter. Fixed columns, so nothing shifts
+ * sideways as a number changes. Example: "2 HORIZ AUTO   CYC03 FRM03069". */
+static void hud_write_text(void)
 {
     memset(row_buf, 0, 32);
-    put_text(1, mode_names[demo_mode]);
-    put_text(15, demo_manual ? "MANUAL" : (demo_paused ? "PAUSED" : "AUTO"));
-    put_text(23, "SEL NEXT");
-    ppu_queue(HUD_ROW1, row_buf, 32);
-}
-/* Row 2: cycle count, frame counter, the hint for the key that depends on the state. */
-static void hud_write_row2(void)
-{
-    memset(row_buf, 0, 32);
-    put_text(1, "CYC");
-    put_two_digits(5, demo_cycles);
-    put_text(8, "FRM");
+    row_buf[COL_MODE] = (unsigned char)(DEMO_TILE_DIGIT + 1 + demo_mode);
+    put_text(3, mode_names[demo_mode]);
+    put_text(9, demo_manual ? "MANUAL" : (demo_paused ? "PAUSED" : "AUTO"));
+    put_text(COL_CYC, "CYC");
+    put_two_digits(COL_CYC + 3, demo_cycles);
+    put_text(22, "FRM");
     put_digits(COL_DIGITS);
-    put_text(19, demo_manual ? "START AUTO" : (demo_paused ? "A RESUME" : "A PAUSE"));
-    ppu_queue(HUD_ROW2, row_buf, 32);
+    ppu_queue(HUD_TEXT_ROW, row_buf, 32);
 }
 static void hud_write_digits(void)
 {
     put_digits(0);
-    ppu_queue(HUD_ROW2 + COL_DIGITS, row_buf, 5);
+    ppu_queue(HUD_TEXT_ROW + COL_DIGITS, row_buf, 5);
 }
 static void count_frame(void)
 {
@@ -236,7 +242,7 @@ static void load_mode(unsigned char mode, unsigned char with_sfx)
         MMC3_MIRROR = 0;                /* vertical mirroring: the picture of task 2.3 uses two nametables side by side */
         split_setup();
     } else if (mode == DEMO_MODE_HORIZONTAL) {
-        room_setup(0);
+        room_setup(H_PLAYER_MIN);   /* start inside the limit */
     } else {
         vroom_setup(0, 0);
     }
@@ -246,12 +252,22 @@ static void load_mode(unsigned char mode, unsigned char with_sfx)
     phase = 0;
     timer = 0;
     hud_dirty = 0;
-    hud_write_row1();                   /* queued now, written by the NMI that shows the first picture (both rows fit its vblank budget) */
-    hud_write_row2();
+    hud_write_text();                   /* queued now, written by the NMI that shows the first picture */
     marker_update();                    /* the marker of the first picture (hidden in the split test) */
     /* 3. The first picture: the NMI of this frame hands over, writes the HUD text and turns rendering on. */
     wait_frame();
     demo_loading = 0;
+}
+/* The step the Player may take: dx cut so that pos + dx stays in lo..hi (the Room code only knows the Room edges, 0 and width - 1). */
+static signed char limit_step(unsigned int pos, signed char dx, unsigned int lo, unsigned int hi)
+{
+    if (dx > 0 && (unsigned int)dx > hi - pos) {
+        return (signed char)(hi > pos ? hi - pos : 0);
+    }
+    if (dx < 0 && (unsigned int)(-dx) > pos - lo) {
+        return (signed char)(pos > lo ? -(int)(pos - lo) : 0);
+    }
+    return dx;
 }
 static void next_mode(void)
 {
@@ -270,7 +286,6 @@ void demo_run(void)
     unsigned char pressed;
     signed char dx;
     unsigned char sweeping;
-    unsigned int pos_max;
     load_mode(DEMO_MODE_SPLIT, 0);      /* the first picture of the demo: no effect, the music starts alone */
     for (;;) {
         pad = pad_read();
@@ -286,19 +301,19 @@ void demo_run(void)
             demo_manual = 0;
             demo_paused = 0;
             phase = 0;
-            hud_dirty = HUD_BOTH_DIRTY;
+            hud_dirty = HUD_TEXT_DIRTY;
         }
         if ((pressed & PAD_DIRS) && !demo_manual) {
             demo_manual = 1;
             demo_paused = 0;
-            hud_dirty = HUD_BOTH_DIRTY;
+            hud_dirty = HUD_TEXT_DIRTY;
         }
         if (pressed & PAD_A) {
             if (demo_manual) {
                 AUDIO_PLAY_SFX(SFX_SWITCH, AUDIO_SFX_STREAM0);
             } else {
                 demo_paused = (unsigned char)!demo_paused;
-                hud_dirty = HUD_BOTH_DIRTY;
+                hud_dirty = HUD_TEXT_DIRTY;
             }
         }
         if ((pressed & PAD_B) && demo_manual && !(pad & PAD_DIRS)) {      /* B alone; with a direction B is the run key */
@@ -321,11 +336,10 @@ void demo_run(void)
             if (demo_manual) {
                 dx = pad_step(pad, 0);
             } else if (sweeping) {
-                pos_max = (room_width << 4) - 1;
-                if (phase == 0 && player_x >= pos_max) {
+                if (phase == 0 && player_x >= H_PLAYER_MAX) {
                     phase = 1;
                 }
-                if (phase == 1 && player_x == 0) {
+                if (phase == 1 && player_x <= H_PLAYER_MIN) {
                     phase = 2;
                     timer = 0;
                 }
@@ -341,17 +355,16 @@ void demo_run(void)
                     }
                 }
             }
-            room_frame(dx);
+            room_frame(limit_step(player_x, dx, H_PLAYER_MIN, H_PLAYER_MAX));
         } else {
             dx = 0;
             if (demo_manual) {
                 dx = pad_step(pad, 1);
             } else if (sweeping) {
-                pos_max = ((unsigned int)vroom_height << 4) - 1;
-                if (phase == 0 && vplayer_y >= pos_max) {
+                if (phase == 0 && vplayer_y >= V_PLAYER_MAX) {
                     phase = 1;
                 }
-                if (phase == 1 && vplayer_y == 0) {
+                if (phase == 1 && vplayer_y <= V_PLAYER_MIN) {
                     phase = 2;
                     timer = 0;
                 }
@@ -367,18 +380,15 @@ void demo_run(void)
                     }
                 }
             }
-            vroom_frame(dx);
+            vroom_frame(limit_step(vplayer_y, dx, V_PLAYER_MIN, V_PLAYER_MAX));
         }
         marker_update();   /* every frame */
-        /* The HUD_Band text: the two rows, one a frame, when something changed, else the five digits of the frame counter. The buffer is flushed by the NMI
+        /* The HUD_Band text: the line when something changed, else the five digits of the frame counter. The buffer is flushed by the NMI
          * within the vblank budget; when it is not empty yet (a column is also being streamed) the update waits for the next frame. */
         if (ppu_head == ppu_tail) {
-            if (hud_dirty & HUD_ROW1_DIRTY) {
-                hud_dirty &= (unsigned char)~HUD_ROW1_DIRTY;
-                hud_write_row1();
-            } else if (hud_dirty & HUD_ROW2_DIRTY) {
-                hud_dirty &= (unsigned char)~HUD_ROW2_DIRTY;
-                hud_write_row2();
+            if (hud_dirty) {
+                hud_dirty = 0;
+                hud_write_text();
             } else {
                 hud_write_digits();
             }

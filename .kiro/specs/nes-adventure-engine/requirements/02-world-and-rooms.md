@@ -29,6 +29,8 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 19. WHILE a scrolling Room is active, WHEN the Camera crosses a 16-pixel boundary on the Scroll_Axis, THE Engine SHALL stream the newly visible Metatile column or row, with its Attribute_Table bytes, into the PPU nametable during the same vertical blank period.
 20. THE Engine SHALL store every Room's Metatile_Map in cartridge ROM and read scrolling Room data directly from ROM during Streaming.
 21. THE Engine SHALL support Game_Projects that contain dead-end Rooms holding Items.
+22. THE Build_Tool SHALL emit a warning naming the Room and the placement WHEN an Item, a Save_Point, a Checkpoint, an Ability_Gate, a Grapple_Point, or an Entry_Position lies inside the Action_Safe_Margin of a Non_Scrolling Room, or inside the bottom 16 pixels of a Horizontal_Scrolling Room; THE Engine documentation SHALL tell designers to keep every walkable surface at or above the top of the bottom Metatile row and to keep essential objects out of the outer 8 pixels at the left and right.
+23. THE Build_Tool SHALL emit a warning naming the Room and the Metatile position WHEN a Metatile that the Player can enter (a Metatile that is not solid) lies in the outermost Metatile column at the left end or the right end of a Room, or in the bottom Metatile row of the bottom end of a Room, outside every Doorway trigger region; THE Engine documentation SHALL tell designers to close these Metatiles with solid wall or decoration, so that the Player never stands in the Action_Safe_Margin of a television, which is 8 pixels at the sides and 16 pixels at the bottom (a floor is the bottom Metatile row, and the Player stands on top of it).
 
 ---
 
@@ -58,6 +60,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 18. IF a Doorway connected to a reciprocal Doorway has an Entry_Position outside the perpendicular span of the reciprocal Doorway's trigger region, THEN THE Build_Tool SHALL emit a Config_Error naming the Tiled_Map file and the Entry_Position field.
 19. IF the perpendicular spans of two reciprocal Doorways differ in length, THEN THE Build_Tool SHALL emit a warning naming both Doorways.
 20. WHEN a build succeeds, THE Build_Tool SHALL list in the Limit_Report each Doorway that uses the Fade_Transition mode, naming the source Room, the destination Room, the Doorway identifier, and the condition that required the Fade_Transition.
+21. THE Game_Project SHALL draw each Doorway trigger region exactly one Metatile (16 pixels) deep, flush with the Room edge that matches the Doorway's Transition_Direction; IF a Doorway trigger region is shallower or deeper than one Metatile or is not flush with that Room edge, THEN THE Build_Tool SHALL emit a warning naming the Tiled_Map file, the Doorway, and the depth found; THE Engine documentation SHALL tell designers that a Room_Transition begins when the Player_Hitbox first overlaps this region, so that the Player is at most 16 pixels from the Room edge when the transition begins.
 
 ---
 

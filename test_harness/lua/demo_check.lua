@@ -19,6 +19,14 @@ local FRAMES = DEMO_FRAMES
 local MODE_NAMES = { [0] = "SPLIT", [1] = "HORIZ", [2] = "VERT" }
 local NMODES = 3
 local ROOM_W_PIXELS, ROOM_H_PIXELS = 81 * 16, 45 * 16          -- the spike Rooms
+-- R10.23: the Player never stands in the outer margin of a Room. The outermost Metatile column (16 pixels) at each end and the bottom Metatile row
+-- (16 pixels) are closed, so the 8x8 marker (the Player is its top left corner) keeps 16 pixels from the left and right Room ends and its bottom
+-- stays 16 pixels above the bottom of the vertical Room. The top of the vertical Room is unchanged (below the HUD_Band).
+local METATILE, MARKER_SIZE = 16, 8
+local H_PLAYER_MIN, H_PLAYER_MAX = METATILE, ROOM_W_PIXELS - METATILE - MARKER_SIZE       -- 16 and 1272
+local V_PLAYER_MIN, V_PLAYER_MAX = 0, ROOM_H_PIXELS - METATILE - MARKER_SIZE              -- 0 and 696
+local H_CAMERA_MAX, V_CAMERA_MAX = ROOM_W_PIXELS - 256, ROOM_H_PIXELS - 208               -- 1040 and 512
+local PLAYFIELD_LINES = 208
 local NMI_INTERVAL = 29780
 local SCREEN_W = 256
 -- ---- what the ROM shows -------------------------------------------------------------------------------------------------------------
@@ -129,6 +137,8 @@ local S = {
   flat_bad = 0, flat_first = nil, flat_checked = 0, max_colours = 0,
   wrap_bad = 0, wrap_first = nil,
   pmin = 99999, pmax = 0, cmin = 99999, cmax = 0,
+  room = { [1] = { pmin = 99999, pmax = 0, cmin = 99999, cmax = 0 }, [2] = { pmin = 99999, pmax = 0, cmin = 99999, cmax = 0 } },
+  margin_bad = 0, margin_first = nil, margin_checked = 0,
   manual_frames = 0, paused_frames = 0, auto_after_manual = 0, speeds = {}, sfx_requests = 0,
   noise_music_req = 0, deferred = 0, ppu_deferred_first = nil,
   mode_checked = {}, switch_list = {},
@@ -254,8 +264,9 @@ on_frame(function(f)
       if mode == 0 then ok = (dc == step & 255)
       else
         local m = prev.pos + step
-        local max = (mode == 1) and (ROOM_W_PIXELS - 1) or (ROOM_H_PIXELS - 1)
-        if m < 0 then m = 0 elseif m > max then m = max end
+        local lo, max = H_PLAYER_MIN, H_PLAYER_MAX
+        if mode == 2 then lo, max = V_PLAYER_MIN, V_PLAYER_MAX end
+        if m < lo then m = lo elseif m > max then m = max end
         ok = (pos == m)
       end
       if not ok then note("move", string.format("frame %d (mode %d, manual): pad 0x%02X moved the Player %d and the Camera %d", f, mode, pad, dp, dc)) end
@@ -275,22 +286,46 @@ on_frame(function(f)
     -- the HUD_Band shows the mode (three frames after a switch, when the text has been flushed)
     if mframes >= 3 and f - state_since >= 4 and f % 3 == 0 then
       S.hud_checked = S.hud_checked + 1
-      local r1, r2 = hud_row(1), hud_row(2)
+      local r0, r1, r2, r3 = hud_row(0), hud_row(1), hud_row(2), hud_row(3)
       local state = (manual == 1) and "MANUAL" or ((paused == 1) and "PAUSED" or "AUTO")
-      local want_digit = (mode + 1)
-      if not r1:find(MODE_NAMES[mode], 1, true) or not r1:find(tostring(want_digit), 1, true) then
-        note("hud", string.format("frame %d: HUD row 1 is '%s' in mode %d", f, r1, mode))
-      elseif not r1:find(state, 1, true) then
-        note("hud", string.format("frame %d: HUD row 1 is '%s' but the state is %s", f, r1, state))
+      local inner = r2:sub(2, 30)      -- tile columns 1 to 30: the HUD_Safe_Area (R45.24); the text line is tile row 2
+      local want = string.format("%d %s %s", mode + 1, MODE_NAMES[mode], state)     -- the name is padded to 5 columns, so any spaces match
+      local want_pattern = string.format("^%d%%s+%s%%s+%s%%s", mode + 1, MODE_NAMES[mode], state)
+      local outside = nil              -- a glyph Tile outside the HUD_Safe_Area (tile row 2 or 3, columns 1 to 30), anywhere in HUD tile rows 0 to 3
+      for r = 0, 3 do
+        for c = 0, 31 do
+          local tile = emu.read(0x2000 + r * 32 + c, PPUMEM)
+          if ((tile >= TILE_DIGIT and tile < TILE_DIGIT + 10) or (tile >= TILE_LETTER and tile < TILE_LETTER + 26))
+             and not (r >= 2 and c >= 1 and c <= 30) then outside = outside or string.format("tile %d at row %d column %d", tile, r, c) end
+        end
+      end
+      S.safe_checked = (S.safe_checked or 0) + 1
+      if outside then
+        S.safe_bad = (S.safe_bad or 0) + 1
+        S.safe_first = S.safe_first or string.format("frame %d (mode %d): %s", f, mode, outside)
+      end
+      if r2:sub(1, 1) ~= " " or r2:sub(32, 32) ~= " " then
+        note("hud", string.format("frame %d: HUD text in tile column 0 or 31: '%s'", f, r2))
+      elseif r0:find("[%w]") or r1:find("[%w]") or r3:find("[%w]") then
+        note("hud", string.format("frame %d: text outside tile row 2: '%s' '%s' '%s'", f, r0, r1, r3))
+      elseif inner:find("?", 1, true) then
+        note("hud", string.format("frame %d: HUD row 2 has an unknown Tile: '%s'", f, r2))
+      elseif r3 ~= string.rep("|", 32) then
+        note("hud", string.format("frame %d: tile row 3 is not the stripe row: '%s'", f, r3))
+      elseif not inner:find(want_pattern) then
+        note("hud", string.format("frame %d: HUD row 2 is '%s', want '%s' (mode %d)", f, r2, want, mode))
       else
-        local n = r2:match("FRM (%d%d%d%d%d)")
-        if n == nil then
-          note("hud", string.format("frame %d: HUD row 2 is '%s' (no frame counter)", f, r2))
+        local n = r2:match("FRM(%d%d%d%d%d)")
+        local cyc = r2:match("CYC(%d%d)")
+        if n == nil or cyc == nil then
+          note("hud", string.format("frame %d: HUD row 2 is '%s' (no cycle or frame counter)", f, r2))
         else
           local shown = tonumber(n)
           local diff = (frames_var - shown) % 65536
           if not (diff >= 0 and diff <= 2 and shown == (frames_var - diff) % 100000) then
             note("hud", string.format("frame %d: HUD shows frame %d, the ROM counted %d", f, shown, frames_var))
+          elseif tonumber(cyc) ~= rd8("demo_cycles") then
+            note("hud", string.format("frame %d: HUD shows cycle %s, the ROM counted %d", f, cyc, rd8("demo_cycles")))
           end
         end
       end
@@ -321,6 +356,27 @@ on_frame(function(f)
       end
     end
     S.pmin, S.pmax = math.min(S.pmin, pos), math.max(S.pmax, pos)
+    if mode == 1 or mode == 2 then
+      local r = S.room[mode]
+      r.pmin, r.pmax = math.min(r.pmin, pos), math.max(r.pmax, pos)
+      r.cmin, r.cmax = math.min(r.cmin, cam), math.max(r.cmax, cam)
+      -- R10.23 on the picture: where the Camera is at the matching Room end, the marker is not in the outer 16 pixels (sides) or the bottom 16 lines
+      -- of the Playfield. The Player's own limit is checked on every frame, wherever the Camera is.
+      local bad
+      if mode == 1 then
+        if pos < H_PLAYER_MIN or pos + MARKER_SIZE > ROOM_W_PIXELS - METATILE then bad = string.format("Player X %d", pos) end
+        if cam == 0 and pos - cam < METATILE then bad = "marker left edge at screen X " .. (pos - cam) end
+        if cam == H_CAMERA_MAX and pos - cam + MARKER_SIZE > SCREEN_W - METATILE then bad = "marker right edge at screen X " .. (pos - cam + MARKER_SIZE) end
+      else
+        if pos > V_PLAYER_MAX then bad = string.format("Player Y %d", pos) end
+        if cam == V_CAMERA_MAX and pos - cam + MARKER_SIZE > PLAYFIELD_LINES - METATILE then bad = "marker bottom edge at Playfield line " .. (pos - cam + MARKER_SIZE) end
+      end
+      S.margin_checked = S.margin_checked + 1
+      if bad then
+        S.margin_bad = S.margin_bad + 1
+        S.margin_first = S.margin_first or string.format("frame %d (mode %d): %s", f, mode, bad)
+      end
+    end
     S.cmin, S.cmax = math.min(S.cmin, cam), math.max(S.cmax, cam)
   end
   if loading == 0 and prev ~= nil and prev.loading == 1 then
@@ -414,8 +470,10 @@ on_frame(function(f)
     expect_true("the screen is blank, not half drawn, during a mode switch", S.blank_bad == 0, (S.blank_first or "") .. " (" .. S.blank_bad .. " frames)")
     expect_true("the screen is not one flat colour", S.flat_bad == 0 and S.flat_checked > 0,
                 (S.flat_first or "no frame was checked") .. " (" .. S.flat_bad .. " frames)")
-    expect_true("the HUD_Band shows the mode, its state and a counter", S.hud_bad == 0 and S.hud_checked >= 10,
+    expect_true("tile row 2 of the HUD_Band shows the mode, its state and the counters; tile row 3 is the stripe row", S.hud_bad == 0 and S.hud_checked >= 10,
                 (S.hud_first or ("only " .. S.hud_checked .. " frames checked")) .. " (" .. S.hud_bad .. " frames)")
+    expect_true("no text Tile outside the HUD_Safe_Area in any mode (R45.24)", (S.safe_bad or 0) == 0 and (S.safe_checked or 0) >= 10,
+                (S.safe_first or ("only " .. tostring(S.safe_checked or 0) .. " frames checked")) .. " (" .. tostring(S.safe_bad or 0) .. " frames)")
     expect_true("the HUD glyph Tiles are in the pattern table", glyph_ok == true, glyph_ok == nil and "never checked" or ("an empty glyph Tile: " .. tostring(glyph_bad_tile)))
     expect_true("no HUD stripe in the Playfield after the wrap point", S.wrap_bad == 0, (S.wrap_first or "") .. " (" .. S.wrap_bad .. " lines)")
     -- 2. no lag outside a switch, logic fits one frame
@@ -480,8 +538,13 @@ on_frame(function(f)
                 #sfx_ticks == DEMO_WANT_SFX, string.format("%d sound effects started, want %d (ticks %s)", #sfx_ticks, DEMO_WANT_SFX, table.concat(sfx_ticks, ",")))
     -- 4. the sweeps (only in the full run)
     if DEMO_SWEEP then
-      expect_true("the horizontal Room is swept end to end", S.pmax >= ROOM_W_PIXELS - 1,
-                  string.format("Player reached %d of %d", S.pmax, ROOM_W_PIXELS - 1))
+      local rh, rv = S.room[1], S.room[2]
+      expect_true("the horizontal Room is swept end to end: the Player reaches both of its limits and the Camera both Room ends",
+                  rh.pmax == H_PLAYER_MAX and rh.pmin == H_PLAYER_MIN and rh.cmin == 0 and rh.cmax == H_CAMERA_MAX,
+                  string.format("Player %d to %d (limits %d to %d), Camera %d to %d (Room ends 0 and %d)", rh.pmin, rh.pmax, H_PLAYER_MIN, H_PLAYER_MAX, rh.cmin, rh.cmax, H_CAMERA_MAX))
+      expect_true("the vertical Room is swept end to end: the Player reaches both of its limits and the Camera both Room ends",
+                  rv.pmax == V_PLAYER_MAX and rv.pmin == V_PLAYER_MIN and rv.cmin == 0 and rv.cmax == V_CAMERA_MAX,
+                  string.format("Player %d to %d (limits %d to %d), Camera %d to %d (Room ends 0 and %d)", rv.pmin, rv.pmax, V_PLAYER_MIN, V_PLAYER_MAX, rv.cmin, rv.cmax, V_CAMERA_MAX))
       local missing = {}
       for d = 1, 207 do if not dseen[d] then missing[#missing + 1] = d end end
       expect_true("the vertical Room passes every distance to the wrap point, 1 to 207", #missing == 0,
@@ -494,6 +557,9 @@ on_frame(function(f)
                 (M.first or string.format("only %d horizontal and %d vertical frames checked", M.h, M.v)) .. " (" .. M.bad .. " frames)")
     expect_true("the marker is hidden in the split test and during a mode switch", M.hide_bad == 0 and M.split_hidden > 0 and M.switch_hidden > 0,
                 (M.hide_first or string.format("%d split test frames and %d switch frames checked", M.split_hidden, M.switch_hidden)) .. " (" .. M.hide_bad .. " frames)")
+    expect_true("the Player keeps out of the outer margin of both Rooms (R10.23): 16 pixels at the sides, 16 lines at the bottom",
+                S.margin_bad == 0 and S.margin_checked >= 30,
+                (S.margin_first or string.format("only %d frames checked", S.margin_checked)) .. " (" .. S.margin_bad .. " frames)")
     expect_true("the marker never lies in the HUD_Band", M.hud_bad == 0, (M.hud_first or "") .. " (" .. M.hud_bad .. " frames)")
     expect_true("only the marker uses a Sprite", M.other_bad == 0, (M.other_first or "") .. " (" .. M.other_bad .. " frames)")
     expect_true("the PPU's OAM holds the marker of the buffer after the DMA", M.ppu_bad == 0 and M.ppu_checked > 0,
@@ -519,6 +585,8 @@ on_frame(function(f)
     info("demo_sfx_ticks", table.concat(sfx_ticks, ","))
     info("demo_scroll_frames", SC.stats.frames)
     info("demo_max_colours", S.max_colours)
+    info("demo_room_ranges", string.format("%d-%d/%d-%d,%d-%d/%d-%d", S.room[1].pmin, S.room[1].pmax, S.room[1].cmin, S.room[1].cmax,
+                                           S.room[2].pmin, S.room[2].pmax, S.room[2].cmin, S.room[2].cmax))
     info("demo_player_range", S.pmin .. "-" .. S.pmax)
     info("demo_camera_range", S.cmin .. "-" .. S.cmax)
     info("demo_manual_frames", S.manual_frames)

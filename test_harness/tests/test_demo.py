@@ -8,12 +8,15 @@ proves that guard works). Controller input comes only from a recording.
 Checked in the emulator, on the real PPU, APU and mapper state that Mesen reports:
   * every mode is reached in order, with rendering on and a picture that is not one flat colour;
   * the shared PPU scroll check (scroll_check.lua) passes in every mode;
-  * the HUD_Band shows the mode, its state (AUTO, PAUSED, MANUAL) and a frame counter;
+  * tile row 2 of the HUD_Band (inside tile columns 1 to 30, the HUD_Safe_Area of R45.24) shows the mode, its state (AUTO, PAUSED, MANUAL), the
+    cycle counter and the frame counter; tile row 3 is the stripe row; tile rows 0 and 1 and tile columns 0 and 31 carry no text;
   * the screen is blank, not half drawn, while a Room loads; lag frames happen only around a switch;
   * the sound update runs once per NMI and once per frame across a switch, the APU is written every frame, the music repeats
     every 240 updates (no stutter, no restart) and a sound effect plays on pulse 2 for each switch;
   * the vertical Room passes every distance to the wrap point, 1 to 207 scanlines;
   * pause, next mode, manual control and Start work through the controller;
+  * the Player keeps out of the outer margin of a Room (R10.23): 16 pixels at the left and right ends, 16 lines at the bottom, in the timed sweep and
+    in manual control with B held, and the Camera still reaches both ends of each Room;
   * the player marker (one 8x8 Sprite in the OAM_Shadow_Buffer) sits at the Player's screen position on every frame of both Rooms, is
     hidden in the split test and during a switch, never lies in the HUD_Band, reaches the PPU's OAM, and moves on the first frame of a press.
 Host checks: the demo ROM builds byte-identical twice, the harness build does not contain the demo, the checklist and the
@@ -43,10 +46,15 @@ HARDWARE = HARNESS_DIR / "hardware"
 DEMO_SPLIT_FRAMES = 300
 DEMO_DWELL_FRAMES = 60
 SWITCH_MAX_FRAMES = 14               # the longest mode switch the test accepts; measured: 3 (split test), 11 (horizontal), 12 (vertical) frames
-H_FORWARD = (81 * 16 - 1 + 1) // 2   # frames at 2 pixels a frame, 1296 pixels of Room (the last step is clamped)
-H_BACK = (81 * 16 - 1 + 15) // 16
-V_FORWARD = 45 * 16 - 1              # 1 pixel a frame, so that every distance to the wrap point occurs
-V_BACK = (45 * 16 - 1 + 15) // 16
+# R10.23: the Player stays out of the outer 16 pixels of a Room (the marker is 8x8 and the Player is its top left corner), so the Player's limits are
+# 16 to 1272 in the 1296 pixel horizontal Room and 0 to 696 in the 720 pixel vertical Room (engine/src/demo.c: H_PLAYER_MIN and so on).
+H_PLAYER_MIN, H_PLAYER_MAX = 16, 81 * 16 - 16 - 8
+V_PLAYER_MIN, V_PLAYER_MAX = 0, 45 * 16 - 16 - 8
+H_CAMERA_MAX, V_CAMERA_MAX = 81 * 16 - 256, 45 * 16 - 208
+H_FORWARD = (H_PLAYER_MAX - H_PLAYER_MIN) // 2   # frames at 2 pixels a frame
+H_BACK = (H_PLAYER_MAX - H_PLAYER_MIN + 15) // 16
+V_FORWARD = V_PLAYER_MAX - V_PLAYER_MIN          # 1 pixel a frame, so that every distance to the wrap point occurs
+V_BACK = (V_PLAYER_MAX - V_PLAYER_MIN + 15) // 16
 # One full cycle plus a second stay in the split test: split, switch, horizontal sweep, switch, vertical sweep, switch, 150 frames.
 SWEEP_FRAMES = 2100
 
@@ -216,6 +224,19 @@ def test_full_cycle_no_ram_writes_every_mode_in_order(demo):
 
 
 @emulator
+def test_no_text_tile_outside_the_hud_safe_area_in_any_mode(demo):
+    """R45.24: a text Tile may only lie in tile rows 2 and 3, columns 1 to 30, in the split test and both Rooms (demo_check.lua scans tile rows 0 to 3)."""
+    rom, sym, _ = demo
+    result = run_demo(rom, sym, body(SWEEP_FRAMES))
+    assert result.info["demo_modes"] == "0,1,2,0"
+    assert any(p.startswith("no text Tile outside the HUD_Safe_Area in any mode") for p in result.passed), (result.passed, result.failed)
+    assert result.ok, [f[:300] for f in result.failed]
+@emulator
+def test_catches_text_in_a_hidden_tile_row(tmp_path, monkeypatch):
+    rom, sym = build_with(tmp_path, monkeypatch, ("demo.c", "#define HUD_TEXT_ROW        0x2040", "#define HUD_TEXT_ROW        0x2020"))
+    result = run_demo(rom, sym, body(420, modes="0,1", sfx=1, sweep=False, steady_from=240), timeout=120)
+    assert any(f.startswith("no text Tile outside the HUD_Safe_Area in any mode") for f in result.failed), result.failed
+@emulator
 def test_run_twice_gives_the_same_figures(demo):
     rom, sym, _ = demo
     keys = ["demo_modes", "demo_mode_first_frames", "demo_sfx_ticks", "demo_scroll_frames", "demo_audio_ticks", "demo_logic_cycles_max"]
@@ -320,7 +341,7 @@ def test_marker_is_at_the_players_screen_position_in_both_rooms_on_every_frame(s
     result = sweep_run
     assert result.ok, ([f[:300] for f in result.failed], result.output[-400:])
     h, v = (int(n) for n in result.info["demo_marker_frames"].split(","))
-    assert h >= 700 and v >= 800                       # the whole timed sweep of each Room, frame by frame
+    assert h >= 700 and v >= 750                       # the whole timed sweep of each Room, frame by frame
     assert int(result.info["demo_marker_ppu_checked"]) >= 1400     # and the PPU's OAM after the DMA
 
 
@@ -343,6 +364,51 @@ def test_marker_moves_on_the_first_frame_of_a_press_and_stands_still_in_a_pause(
     assert presses == 2 and paused >= 30
 
 
+def run_to_both_ends_recording(direction_to_end, direction_back, frames_each):
+    """Select to the Room (one Select per mode after the split test), then manual control: run (B held) to the far end and back, 16 pixels a frame."""
+    lines = ["-"] * 60 + ["Select"] + ["-"] * 49
+    if direction_to_end == "Down":
+        lines += ["Select"] + ["-"] * 49
+    lines += [f"{direction_to_end}+B"] * frames_each + ["-"] * 30 + [f"{direction_back}+B"] * frames_each + ["-"] * 130
+    return "\n".join(lines) + "\n"
+def room_ranges(result, room):
+    """(Player min, Player max, Camera min, Camera max) of the Room (0 horizontal, 1 vertical) from the demo_room_ranges figure."""
+    part = result.info["demo_room_ranges"].split(",")[room]
+    p, c = part.split("/")
+    return tuple(int(n) for n in p.split("-") + c.split("-"))
+@emulator
+def test_horizontal_player_keeps_16_pixels_from_both_ends_when_running_and_the_camera_reaches_both(demo, tmp_path):
+    """R10.23, manual control with B held: 16 pixels a frame must not push the Player past 16 or 1272, and the Camera still reaches 0 and 1040."""
+    rom, sym, _ = demo
+    rec = tmp_path / "h_ends.txt"
+    rec.write_text(run_to_both_ends_recording("Right", "Left", 100))
+    frames = len(parse_recording(rec))
+    result = run_demo(rom, sym, body(frames, modes="0,1", sfx=1, sweep=False, steady_from=240), recording=parse_recording(rec))
+    assert result.ok, ([f[:300] for f in result.failed], result.output[-400:])
+    assert room_ranges(result, 0) == (H_PLAYER_MIN, H_PLAYER_MAX, 0, H_CAMERA_MAX)
+@emulator
+def test_vertical_player_stands_16_lines_above_the_bottom_when_running_and_the_camera_reaches_both_ends(demo, tmp_path):
+    """R10.23, manual control with B held: the Player stops at 696 (its bottom edge 16 above the Room bottom), the Camera still reaches 0 and 512."""
+    rom, sym, _ = demo
+    rec = tmp_path / "v_ends.txt"
+    rec.write_text(run_to_both_ends_recording("Down", "Up", 60))
+    frames = len(parse_recording(rec))
+    result = run_demo(rom, sym, body(frames, modes="0,1,2", sfx=2, sweep=False, steady_from=240), recording=parse_recording(rec))
+    assert result.ok, ([f[:300] for f in result.failed], result.output[-400:])
+    assert room_ranges(result, 1) == (V_PLAYER_MIN, V_PLAYER_MAX, 0, V_CAMERA_MAX)
+@emulator
+def test_timed_sweep_ranges_follow_the_player_limits(sweep_run):
+    """The timed sweep walks to the Player limits and the Camera reaches both Room ends in each Room."""
+    assert room_ranges(sweep_run, 0) == (H_PLAYER_MIN, H_PLAYER_MAX, 0, H_CAMERA_MAX)
+    assert room_ranges(sweep_run, 1) == (V_PLAYER_MIN, V_PLAYER_MAX, 0, V_CAMERA_MAX)
+@emulator
+def test_catches_a_player_limit_that_lets_the_marker_into_the_margin(tmp_path, monkeypatch):
+    rom, sym = build_with(tmp_path, monkeypatch, ("demo.c", "#define H_PLAYER_MAX        ((room_width << 4) - METATILE - MARKER_SIZE)", "#define H_PLAYER_MAX        ((room_width << 4) - MARKER_SIZE)"))
+    rec = tmp_path / "h_ends.txt"
+    rec.write_text(run_to_both_ends_recording("Right", "Left", 100))
+    frames = len(parse_recording(rec))
+    result = run_demo(rom, sym, body(frames, modes="0,1", sfx=1, sweep=False, steady_from=240), recording=parse_recording(rec))
+    assert any(f.startswith("the Player keeps out of the outer margin of both Rooms (R10.23)") for f in result.failed), result.failed
 @emulator
 def test_catches_a_marker_left_at_a_stale_position(tmp_path, monkeypatch):
     rom, sym = build_with(tmp_path, monkeypatch, ("demo.c", "marker_update();   /* every frame */", "/* stale marker */"))

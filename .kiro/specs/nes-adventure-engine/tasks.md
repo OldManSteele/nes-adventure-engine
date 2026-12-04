@@ -154,7 +154,7 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - _Requirements: R49.11, R49.12, R49.13, R49.16, R50.2_
     - _Design: 9.3, 4.2, 4.3_
 
-- [-] 5. Checkpoint: spike gate
+- [x] 5. Checkpoint: spike gate
   - Run the demo ROM of task 4.5 on real hardware (NES-001 and Everdrive N8 Pro) with the checklist of 4.5, confirm a stable split in each Room_Type, and commit the filled-in results file
   - Record measured RAM, fixed-bank size and cycles in `ram-budget.md` and `engine/docs/cpu-budget.md`
   - Fill in decisions DR1, DR2, DR5 and DR6 in design.md section 12
@@ -217,11 +217,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R15.1 to R15.12, R6.29, R6.30, R25.36_
     - _Design: 5.1, 5.15_
   - [ ] 7.2 Build the Metatile_Table, Room_Header, Metatile_Map and Room blob emitters
-    - Validate Metatile indices, Room dimensions, Doorway rules and Entry_Position rules
+    - Validate Metatile indices, Room dimensions, Doorway rules and Entry_Position rules, and warn when a Doorway trigger region is not one Metatile deep and flush with its Room edge (R11.21)
     - Assign Fade_Transition (whenever the two Rooms lie in different Areas) or Transition_Scroll to each Doorway, and reject a Doorway whose axis differs from a scrolling Room's Scroll_Axis (R11.6, R11.7)
-    - Verify: A table of invalid rooms (bad index, wrong size, missing reciprocal, bad entry position) each yields the expected Config_Error; a test checks the Fade or Scroll decision for every combination of Room_Type and Area, and that every horizontal-to-vertical connection without a Non_Scrolling Room, and every up or down Doorway on a Horizontal_Scrolling Room, yields the Config_Error of R11.6.
+    - Verify: A table of invalid rooms (bad index, wrong size, missing reciprocal, bad entry position) each yields the expected Config_Error; a Doorway region of one Metatile flush with the edge gives no warning, and a shallower, deeper or inset region gives the R11.21 warning naming the Doorway and depth; a test checks the Fade or Scroll decision for every combination of Room_Type and Area, and that every horizontal-to-vertical connection without a Non_Scrolling Room, and every up or down Doorway on a Horizontal_Scrolling Room, yields the Config_Error of R11.6.
     - Docs: docs/task-guides/task-07/7.2-.md
-    - _Requirements: R5.4, R9.9, R9.10, R9.11, R9.13, R9.19, R10.6, R10.9 to R10.11, R11.1 to R11.3, R11.6 to R11.9, R11.12 to R11.19, R4.6, R4.7_
+    - _Requirements: R5.4, R9.9, R9.10, R9.11, R9.13, R9.19, R10.6, R10.9 to R10.11, R11.1 to R11.3, R11.6 to R11.9, R11.12 to R11.19, R11.21, R4.6, R4.7_
     - _Design: 6.2, 6.3_
   - [ ] 7.3 Implement the PNG to CHR converter, the Area palette assignment and the HUD reservation
     - Reserve background palette 3 for the HUD
@@ -330,6 +330,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R12.1 to R12.17_
     - _Design: 4.5_
   - [ ] 9.3 Implement Fade_Transition and Direct_Load
+    - Place the Area_Intro text inside the Title_Safe_Area (R45.25)
     - Palette fade that leaves HUD palette 3 alone and a row-per-frame destination load
     - Build the fade palettes directly in the PPU queue entry, not in a separate 32-byte buffer (DR6).
     - Add the Area_Intro to every Fade_Transition (Area name on the black playfield, Area intro jingle, destination Area music at the start of the fade-in, entry as a Checkpoint); reuse the fade for the respawn, New Game and Continue sequence (R13.6 to R13.9, R51.5, R51.10, R51.16)
@@ -445,6 +446,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R44.10, R44.21, R44.29, R49.7_
     - _Design: 8 (P32 to P34)_
   - [ ] 12.4 Implement the title screen, Story_Scroll, Ready_Screen, lives, death sequence and Game Over
+    - Place the text of the title, Story_Scroll, name entry, Ready_Screen and Game Over screens inside the Title_Safe_Area (R45.25)
     - Title with New Game and Continue, the erase confirmation, a 900 frame idle time to the Story_Scroll with the title music playing on, any button back to the title
     - Name entry screen after New Game (character grid, ERASE, START, 8 characters; the name is stored in the Save_Record and shown on the HUD)
     - Ready_Screen with ready jingle and lives, lives byte, extra life Item, death animation, one life lost, Health full, the Temporary_Weapon removed and Item_Ammo unchanged on respawn, Game Over after the last life and return to the title
@@ -462,10 +464,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, name, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight, Boss bar and the meter flash
     - Keep the HUD update inside the remaining PPU buffer budget
     - Draw the player name, the Weapon_Meter (infinity symbol, uses, seconds, flash near expiry) and the item icons with the highlighted graphic for the equipped Special_Item (R45.4, R45.21 to R45.23)
+    - Lay the HUD out in tile rows 2 and 3 and columns 1 to 30, mark elements essential or decorative, and warn about essential elements outside the HUD_Safe_Area (R45.24)
     - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/task-guides/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget.
     - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change, Boss start) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap.
     - Docs: docs/task-guides/task-13/13.1-.md
-    - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.23_
+    - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.25_
     - _Design: 5.10_
   - [ ] 13.2 Implement the Minimap with Room positions
     - Add the Minimap position field, the overlap check and the ROM grid
@@ -485,6 +488,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R46.1 to R46.6, R46.9, R46.11, R46.12_
     - _Design: 5.12, 5.21_
   - [ ] 13.5 Implement text conversion, the character map and the message screen
+    - Keep the text of every full-screen display inside the Title_Safe_Area and reject a string that is wider (R45.25)
     - Verify: Host test rejects unmapped characters; harness test compares the drawn message tiles with the expected tiles.
     - Docs: docs/task-guides/task-13/13.5-.md
     - _Requirements: R47.1 to R47.3, R39.4_
@@ -494,10 +498,15 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-13/13.6-.md
     - _Requirements: R8.1 to R8.8, R8.10_
     - _Design: 5.14_
-  - [ ] 13.7 Group check: presentation
+  - [ ] 13.7 Build the overscan test ROM and its hardware checklist item
+    - Only if the overscan test ROM of task 5 does not already cover it: keep the ROM in the repository, documented, built by one command, and listed in the Hardware_Test_Checklist (R49.19, R49.20)
+    - Verify: A host test builds the ROM twice with one hash; a harness test checks that the rulers are drawn at the expected positions; the checklist names the item and the results template has the four numbers and the television model.
+    - Docs: docs/task-guides/task-13/13.7-.md
+    - _Requirements: R49.19, R49.20_
+  - [ ] 13.8 Group check: presentation
     - Verify: Run a full-feature recording (HUD, sprites at the budget limit, audio events) and require zero lag frames and the full harness suite green.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-13/13.7-.md
+    - Docs: docs/task-guides/task-13/13.8-.md
 
 - [ ] 14. Template Game_Project and slice content
   - Docs: docs/task-guides/task-14/README.md (overview, updated when the last sub-task completes)
@@ -536,6 +545,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R4.8, R4.9, R39.3, R39.7, R39.11 to R39.13_
     - _Design: 5.20_
   - [ ] 16.2 Implement the remaining Limit_Report checks and Build_Tool warnings
+    - Add the warning for placements inside the Action_Safe_Margin (R10.22) and the warning for passable outer Metatiles at the Room ends and the bottom row (R10.23)
     - Scanline analysis, placement density, drops budget, Fade_Transition duration, override limit, Metatile twins
     - Verify: Each check has a fixture that triggers it and one that does not; warnings do not change the exit status.
     - Docs: docs/task-guides/task-16/16.2-.md
@@ -706,9 +716,10 @@ Goal: the full content of R48, built and played through on real hardware.
   - [ ] 23.1 Define physics, Starting_State, Weapons, Items, HUD, text and audio assignments from R48
     - Include the starting lives of 3, the extra life Item, the story text, the ready and game over jingles (R48.44), the name of each Area and an Area intro jingle (R48.46)
     - Define the Main_Weapon, the Temporary_Weapons, the Special_Items and a Grapple_Point as in R48.6 and R48.47
+    - Lay the HUD out inside the HUD_Safe_Area (R48.48)
     - Verify: The Reference_Game config passes every Schema and the Physics_Report shows at least 48 pixels of Full_Jump.
     - Docs: docs/task-guides/task-23/23.1-.md
-    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R48.46, R48.47, R47.1_
+    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R48.46, R48.47, R48.48, R47.1_
     - _Design: 5.20, 6.5_
   - [ ] 23.2 Define the six Abilities and place their gates
     - Double_Jump, Wall_Climb, Dynamite_Blast, Pickaxe, Rifle, Crawl
