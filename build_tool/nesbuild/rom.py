@@ -1,0 +1,246 @@
+"""The ROM stages of the build command (task 7.9, part A; R2.3 to R2.6, R5.3, R9.1; design 2.2, 2.3, 2.4).
+
+`pipeline` packs the tables (the bank packer of task 7.4) and writes everything the later stages read: the generated C, the table
+files, `game_data.s` (the tables as assembler segments, one per PRG bank) and `link.cfg` (the ld65 configuration, made for the size of
+this ROM). `compile` runs cc65 and ca65 on the Engine sources of the view-only build, the generated C and `game_data.s`. `link` runs ld65.
+`rom` checks the linked image against the packer's placements and only then writes the one `.nes` file.
+
+ROM layout (the view-only build, `-D VIEWER`): the first eight PRG banks (0 to 7) keep the places they have in the spike ROM (the code
+windows, the music bank 5 and the signature banks); the switchable data banks 8 and up hold the Room blobs and other tables at `$A000`;
+the last two banks are the fixed ones. The `$C000` bank holds the Engine's code and constants first (`fixed_code_bytes`, the size that
+the packer was told) and the fixed tables after it, at the addresses the packer chose. The `$E000` bank holds the startup code, the NMI,
+the Sound_Engine and the vectors, as in the spike ROM. CHR-ROM starts with the Engine's 8 KB (engine/src/chr.s) and the packer's CHR
+tables follow it (`Plan.chr_base`). The Engine directory is only read (R1.5)."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+from . import spike
+from .banks import BANK_SIZE, DATA_BASE, FIXED_BASE, SPIKE_FIXED_CODE_BYTES, PackResult, Placed, Plan, Table, symbol_name
+from .spike import BuildError, FAMISTUDIO_DIR, LINK_LAST, LINK_ORDER_ASM, ASM_SOURCES, _run, cc65_home
+from .tools import check_tools, format_report
+
+VIEWER_PRG_BANKS = (16, 32)                 # the sizes the pipeline tries, in order (a power of two, R9.5)
+VIEWER_RESERVED_BANKS = tuple(range(8))     # banks 0 to 7: the spike windows, the music bank and the signature banks
+VIEWER_FIXED_CODE_BYTES = SPIKE_FIXED_CODE_BYTES   # the part of the $C000 bank that the linker keeps for code and constants (DR5; ld65 fails if the Engine needs more)
+VIEWER_CHR_BASE = 0x2000                    # the Engine's own CHR (engine/src/chr.s), before the packer's tables
+VIEWER_C_SOURCES = ["banksig", "ppu_queue", "oam", "rload", "viewer"]     # banksig first: signatures start each window
+VIEWER_ASM_ONLY = ["viewer_mt"]            # assembler sources that only the view-only ROM has (the Metatile_Table arrays for stream.s)
+GENERATED_C = ["archetype_dispatch", "hook_table"]               # compiled to prove they build; the viewer has no Enemies or hooks to link
+CHR_UNIT = 0x2000
+
+
+@dataclass(frozen=True)
+class RomPlan:
+    plan: Plan
+    chr_units: int                          # CHR-ROM size in 8 KB units (the iNES header)
+
+    @property
+    def prg_units(self) -> int:             # PRG-ROM size in 16 KB units
+        return self.plan.prg_banks // 2
+
+
+def viewer_plan(prg_banks: int) -> Plan:
+    return Plan(prg_banks=prg_banks, reserved_banks=VIEWER_RESERVED_BANKS, fixed_code_bytes=VIEWER_FIXED_CODE_BYTES,
+                chr_base=VIEWER_CHR_BASE)
+
+
+def rom_plan(plan: Plan, result: PackResult) -> RomPlan:
+    chr_bytes = max(result.chr_used, plan.chr_base)
+    return RomPlan(plan, -(-chr_bytes // CHR_UNIT))
+
+
+# ------------------------------------------------------------------------------------------------ game_data.s and link.cfg
+
+def _bin_name(table: str) -> str:
+    return symbol_name(table) + ".bin"
+
+
+def table_bytes(tables: Sequence[Table], result: PackResult) -> dict[str, bytes]:
+    """The bytes of every placed table. `room_dir` is made by the packer, so its real bytes are `result.room_dir`."""
+    data = {t.name: t.data for t in tables}
+    if result.room_dir:
+        data["room_dir"] = result.room_dir
+    return data
+
+
+HUD_CHR_BYTES = 128 * 16                    # the HUD bank: 128 Tiles of 16 bytes (R45.12, DR2)
+
+
+def hud_chr_bytes(project: Path, models: dict, errors) -> bytes:
+    """The 2,048 bytes of the HUD bank (CHR bank R0), converted from the PNG that `config/hud.yaml` names; a game without a HUD file gets
+    blank Tiles (also when the PNG file does not exist). The Engine's chr.s includes them as data/hud_chr.bin, so the font in the ROM is the game's own (task 7.9, part C)."""
+    from .chrconv import png_to_chr
+    hud = models.get("hud.yaml")
+    if hud is None or not (project / hud["graphics"]).is_file():
+        return bytes(HUD_CHR_BYTES)         # no HUD file, or its PNG is not there (the HUD task checks the file, task 13): blank Tiles
+    data = png_to_chr(project / hud["graphics"], project, errors, max_tiles=HUD_CHR_BYTES // 16)
+    return (data or b"").ljust(HUD_CHR_BYTES, b"\0")
+
+
+def write_table_files(directory: Path, tables: Sequence[Table], result: PackResult) -> None:
+    """One `.bin` file per table, named by its symbol, for the `.incbin` lines of game_data.s."""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, data in sorted(table_bytes(tables, result).items()):
+        (directory / _bin_name(name)).write_bytes(data)
+
+
+def _segment(placed: Placed, plan: Plan) -> str:
+    return "GDFIX" if placed.bank == plan.fixed_bank else f"GD{placed.bank}"
+
+
+def game_data_source(result: PackResult, plan: Plan) -> str:
+    """game_data.s: every PRG table in the segment of its bank, in address order, with its label (`_name`, the name that C uses) and
+    its bank number (`_name_bank`). A table that is not where the packer put it would be a bug here, so the cursor of each segment is
+    checked against the packer's address. CHR tables go to GAMECHR, padded to their offsets."""
+    out = ["; game_data.s: generated by the Build_Tool (task 7.9). Do not edit. One segment per PRG bank; the addresses are the packer's."]
+    out += [".export _room_count: absolute", f"_room_count = {len(result.room_dir) // 3}   ; Rooms in room_dir (3 bytes each); C reads it as the address of this symbol"]
+    prg = [p for p in result.placed if p.space == "PRG"]
+    for seg in sorted({_segment(p, plan) for p in prg}, key=lambda s: (s == "GDFIX", len(s), s)):
+        group = sorted((p for p in prg if _segment(p, plan) == seg), key=lambda p: p.address)
+        base = FIXED_BASE + plan.fixed_code_bytes if seg == "GDFIX" else DATA_BASE
+        cursor = base
+        out += ["", f'.segment "{seg}"']
+        for p in group:
+            if p.address != cursor:
+                raise BuildError("pipeline", f"table {p.name} is at ${p.address:04X} in the packer but would start at ${cursor:04X} in {seg}")
+            label = "_" + symbol_name(p.name)
+            out += [f".export {label}", f".export {label}_bank", f"{label}_bank = {p.bank}", f"{label}:",
+                    f'    .incbin "{_bin_name(p.name)}"']
+            cursor += p.size
+    chr_tables = sorted((p for p in result.placed if p.space == "CHR"), key=lambda p: p.address)
+    if chr_tables:
+        out += ["", '.segment "GAMECHR"']
+        cursor = plan.chr_base
+        for p in chr_tables:
+            if p.address > cursor:
+                out.append(f"    .res {p.address - cursor}, $00")
+            out.append(f'    .incbin "{_bin_name(p.name)}"')
+            cursor = p.address + p.size
+    return "\n".join(out) + "\n"
+
+
+def link_config(rp: RomPlan, result: PackResult) -> str:
+    """The ld65 configuration for this ROM. The zero page, RAM, OAM, segment and feature parts are those of engine/cfg/mmc3_spike.cfg
+    (a test compares them); the PRG memory areas are made for `prg_banks` banks and the CHR area for `chr_units` 8 KB units."""
+    plan = rp.plan
+    data_banks = sorted({p.bank for p in result.placed if p.space == "PRG" and p.bank != plan.fixed_bank})
+    fixed_free = BANK_SIZE - plan.fixed_code_bytes
+    lines = ["# ld65 configuration for a view-only ROM, written by the Build_Tool (task 7.9). Do not edit.",
+             f"# {plan.prg_banks} PRG banks of 8 KB, {rp.chr_units} CHR units of 8 KB. Banks 0 to 5 as in the spike ROM, banks 8 and up hold tables.",
+             "SYMBOLS {", "    __STACKSIZE__: type = weak, value = $0080;   # cc65 software stack, 128 bytes", "}", "MEMORY {",
+             "    ZP:     file = \"\",  start = $0002, size = $00FE, type = rw, define = yes;",
+             "    OAM:    file = \"\",  start = $0200, size = $0100, type = rw;",
+             "    RAM:    file = \"\",  start = $0300, size = $0480, type = rw, define = yes;   # $0300-$077F, stack at $0780-$07FF",
+             "    HEADER: file = %O,  start = $0000, size = $0010, fill = yes;"]
+    for b in range(plan.fixed_bank):
+        start = "$8000" if b < 6 and b % 2 == 0 else "$A000"
+        lines.append(f"    PRG{b}:{' ' * (3 - len(str(b)))}file = %O,  start = {start}, size = $2000, fill = yes, fillval = $FF;")
+    lines += [f"    PRGC:   file = %O,  start = $C000, size = ${plan.fixed_code_bytes:04X}, fill = yes, fillval = $FF;   # the Engine's code in the fixed bank",
+              f"    PRGT:   file = %O,  start = ${FIXED_BASE + plan.fixed_code_bytes:04X}, size = ${fixed_free:04X}, fill = yes, fillval = $FF;   # the fixed tables",
+              "    PRGE:   file = %O,  start = $E000, size = $1FFA, fill = yes, fillval = $FF;",
+              "    PRGV:   file = %O,  start = $FFFA, size = $0006, fill = yes;",
+              f"    CHR:    file = %O,  start = $0000, size = ${rp.chr_units * CHR_UNIT:05X}, fill = yes, fillval = $00;", "}", "SEGMENTS {",
+              "    ZEROPAGE: load = ZP,             type = zp;",
+              "    TESTZP:   load = ZP,             type = zp,  optional = yes;",
+              "    OAM:      load = OAM,            type = bss, align = $100;",
+              "    HEADER:   load = HEADER,         type = ro;"]
+    lines += [f"    BANK{b}:    load = PRG{b},           type = ro,  optional = yes;" for b in range(6) if b < plan.fixed_bank]
+    lines += [f"    GD{b}:{' ' * (7 - len(str(b)))}load = PRG{b},{' ' * (10 - len(str(b)))}type = ro,  optional = yes;" for b in data_banks]
+    lines += ["    ONCE:     load = PRGC,           type = ro,  optional = yes;",
+              "    CODE:     load = PRGC,           type = ro,  define = yes;",
+              "    RODATA:   load = PRGC,           type = ro,  define = yes;",
+              "    TESTCODE:   load = PRGC,         type = ro,  optional = yes;",
+              "    TESTRODATA: load = PRGC,         type = ro,  optional = yes;",
+              "    DATA:     load = PRGC, run = RAM, type = rw, define = yes;",
+              "    GDFIX:    load = PRGT,           type = ro,  optional = yes;",
+              "    STARTUP:  load = PRGE,           type = ro,  define = yes;",
+              "    LOWCODE:  load = PRGE,           type = ro,  optional = yes;",
+              "    AUDIO:    load = PRGE,           type = ro,  optional = yes;",
+              "    VECTORS:  load = PRGV,           type = ro;",
+              "    CHARS:    load = CHR,            type = ro,  optional = yes;",
+              "    GAMECHR:  load = CHR,            type = ro,  optional = yes;",
+              "    BSS:      load = RAM,            type = bss, define = yes;",
+              "    TESTBSS:  load = RAM,            type = bss, optional = yes;", "}", "FEATURES {",
+              "    CONDES: type = constructor, label = __CONSTRUCTOR_TABLE__, count = __CONSTRUCTOR_COUNT__, segment = ONCE;",
+              "    CONDES: type = destructor,  label = __DESTRUCTOR_TABLE__,  count = __DESTRUCTOR_COUNT__,  segment = RODATA;",
+              "    CONDES: type = interruptor, label = __INTERRUPTOR_TABLE__, count = __INTERRUPTOR_COUNT__, segment = RODATA, import = __CALLIRQ__;",
+              "}", ""]
+    return "\n".join(lines)
+
+
+# ------------------------------------------------------------------------------------------------ compile and link
+
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path) -> list[Path]:
+    """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
+    link, in link order. A compiler warning is an error (the same options as the spike build)."""
+    statuses = check_tools()
+    bad = [s for s in statuses if not s.ok]
+    if bad:
+        raise BuildError("toolchain", "tool version mismatch:\n" + format_report(statuses))
+    engine = spike.ENGINE
+    obj = out_dir / "obj"
+    obj.mkdir(parents=True, exist_ok=True)
+    cc_flags = ["-t", "nes", "-O", "-W", "error", "-D", "VIEWER", "-I", str(engine / "include"), "-I", str(generated_dir)]
+    for name in VIEWER_C_SOURCES:
+        _compile_c(out_dir, obj, engine / "src" / f"{name}.c", name, cc_flags)
+    for name in GENERATED_C:
+        _compile_c(out_dir, obj, generated_dir / f"{name}.c", name, cc_flags)
+    famistudio = str(engine / FAMISTUDIO_DIR)
+    defines = ["-D", "VIEWER", "-D", f"VIEWER_PRG_UNITS={rp.prg_units}", "-D", f"VIEWER_CHR_UNITS={rp.chr_units}"]
+    for name in [*ASM_SOURCES, *VIEWER_ASM_ONLY]:
+        _run(f"assemble {name}.s", ["ca65", "-t", "nes", *defines, "-I", famistudio, "-I", str(engine / "src"), "--bin-include-dir", famistudio,
+                                    "--bin-include-dir", str(data_dir), "-o", str(obj / f"{name}.o"), str(engine / "src" / f"{name}.s")], out_dir)
+    _run("assemble game_data.s", ["ca65", "-t", "nes", "--bin-include-dir", str(data_dir), "-o", str(obj / "game_data.o"),
+                                  str(out_dir / "game_data.s")], out_dir)
+    return ([obj / f"{n}.o" for n in LINK_ORDER_ASM] + [obj / f"{n}.o" for n in VIEWER_ASM_ONLY] + [obj / f"{n}.o" for n in VIEWER_C_SOURCES] + [obj / "game_data.o"]
+            + [obj / f"{n}.o" for n in LINK_LAST])
+
+
+def _compile_c(out_dir: Path, obj: Path, source: Path, name: str, flags: list[str]) -> None:
+    asm = obj / f"{name}.s"
+    _run(f"compile {name}.c", ["cc65", *flags, "-o", str(asm), str(source)], out_dir)
+    _run(f"assemble {name}.s", ["ca65", "-t", "nes", "-o", str(obj / f"{name}.o"), str(asm)], out_dir)
+
+
+def link(out_dir: Path, objects: Sequence[Path], config: Path, image: Path, map_file: Path, labels: Path) -> None:
+    home = cc65_home()
+    _run("link", ["ld65", "-C", str(config), "-o", str(image), "-m", str(map_file), "-Ln", str(labels),
+                  *[str(o) for o in objects], str(home / "lib" / "nes.lib")], out_dir)
+
+
+# ------------------------------------------------------------------------------------------------ the iNES check
+
+def check_image(image: bytes, rp: RomPlan, result: PackResult, tables: Sequence[Table]) -> list[str]:
+    """Problems of the linked image, as text: the iNES header and the place of every table the packer placed. [] when it is right."""
+    plan = rp.plan
+    prg = plan.prg_banks * BANK_SIZE
+    problems: list[str] = []
+    want_size = 16 + prg + rp.chr_units * CHR_UNIT
+    if len(image) != want_size:
+        return [f"the image is {len(image)} bytes, the iNES header and the plan need {want_size}"]
+    if image[:4] != b"NES\x1a":
+        problems.append("the image does not start with the iNES magic bytes")
+    if image[4] != rp.prg_units or image[5] != rp.chr_units:
+        problems.append(f"the iNES header says {image[4]} PRG units and {image[5]} CHR units, the plan has {rp.prg_units} and {rp.chr_units}")
+    if (image[6] >> 4) | (image[7] & 0xF0) != 4:
+        problems.append("the iNES header does not say mapper 4 (MMC3)")
+    data = table_bytes(tables, result)
+    for p in result.placed:
+        if p.space == "PRG":
+            offset = 16 + p.bank * BANK_SIZE + (p.address & (BANK_SIZE - 1))
+        else:
+            offset = 16 + prg + p.address
+        if image[offset:offset + p.size] != data[p.name]:
+            problems.append(f"table {p.name} is not at its place in the image (bank {p.bank_text}, address ${p.address:04X})")
+    return problems
+
+
+def code_bytes_in_fixed_bank(map_text: str) -> int | None:
+    """Bytes of the `$C000` bank that the Engine code and constants use, read from the ld65 map (PRGC memory area), for the report."""
+    m = re.search(r"^PRGC\s+([0-9A-F]{6})\s+[0-9A-F]{6}\s+([0-9A-F]{6})", map_text, re.M)
+    return int(m.group(2), 16) if m else None

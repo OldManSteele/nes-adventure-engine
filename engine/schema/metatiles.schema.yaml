@@ -1,0 +1,30 @@
+schema: metatiles
+description: >
+  The Metatile_Table (R9.11 to R9.13, R5.4). One entry per Metatile, in the order of the list: the first entry is Metatile
+  index 0 and the last is at most index 255. Each entry gives its four Tile indices (top-left, top-right, bottom-left,
+  bottom-right; 0 to 255 in the Area's background CHR), its background palette attribute (0 to 3) and its Collision_Type.
+  A Metatile map (a Tiled map layer) refers to an entry by its index. Tiled's cell value is the index plus the firstgid
+  of the tileset.
+kinds:
+  metatile: Metatile
+root:
+  type: mapping
+  fields:
+    metatiles:
+      type: list
+      required: true
+      min_items: 1
+      max_items: 256
+      label: name
+      unique: [name]
+      items:
+        type: mapping
+        fields:
+          name: {type: str, required: true, nonempty: true, pattern: "[A-Za-z0-9_]+"}
+          tiles:
+            type: list
+            required: true
+            size: 4
+            items: {type: int, min: 0, max: 255}
+          palette: {type: int, default: 0, min: 0, max: 3}
+          collision: {type: str, default: empty, choices: [empty, solid, platform, hazard, ladder, water]}

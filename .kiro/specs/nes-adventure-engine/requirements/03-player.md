@@ -21,6 +21,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 11. WHEN a build succeeds, THE Build_Tool SHALL print in the Physics_Report the maximum jump height of a Full_Jump in pixels and in Metatiles, the minimum jump height of a Tap_Jump in pixels, the horizontal distance of a Full_Jump at the walking speed in pixels, and, for each Ability whose Ability_Effect_Archetype grants extra airborne jumps, the extra height in pixels that each additional jump adds when performed at the apex of the previous jump, each computed by simulating the per-frame Physics_Step of Requirement 17, criteria 2 and 3.
 12. FOR ALL decimal values that are exact multiples of 1/256 within the Fixed_Point_8_8 range, converting the value to Fixed_Point_8_8 and then back to decimal SHALL return the original value (round-trip property).
 13. FOR ALL valid physics files, the height reached by a Full_Jump from a standing start SHALL equal the Full_Jump height of the Physics_Report within 1 pixel (metamorphic property).
+14. THE Build_Tool SHALL compute the released-jump gravity as the product of Gravity and the Release_Gravity_Multiplier, in raw Fixed_Point_8_8 units, shifted right by 8 bits (the result truncated toward negative infinity), SHALL store that one Fixed_Point_8_8 constant in the ROM_Data_Table, and THE Engine and the Build_Tool Physics_Step model SHALL use that constant and no run-time multiplication.
 
 ---
 
@@ -50,6 +51,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 18. FOR ALL input sequences, each jump press SHALL start at most one jump through the Jump_Buffer (invariant property).
 19. FOR ALL Physics_Steps, the Player's downward vertical velocity SHALL be at most the terminal fall velocity (invariant property).
 20. FOR ALL valid physics files, the height reached by a Tap_Jump SHALL be at most the height reached by a Full_Jump (metamorphic property).
+21. THE Engine SHALL treat the jump button as held on the frame in which a jump starts, so that the first frame of every jump applies Gravity and the Release_Gravity_Multiplier applies from the next frame on WHEN the jump button is no longer held (a tap jump therefore uses Gravity on its first frame and the released-jump gravity on every later frame while the vertical velocity is directed upward).
 
 ---
 

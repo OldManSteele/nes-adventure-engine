@@ -1,0 +1,332 @@
+/* Room loader (task 7.9, part C). Built only with -D VIEWER for now; the functions are named and structured so that task 9.1 can use them and
+ * extend them with the Camera rules and the Doorway and Door triggers. Header: engine/include/rload.h. Guide: docs/task-guides/task-07/7.9-view-only-rom.md.
+ * R2.2, R5.4, R5.5, R9.1, R12.12, R14.20; design 3.1, 4.3, 4.4, 6.1.
+ *
+ * What it reads (all produced by the Build_Tool, tables in the fixed bank unless noted):
+ *   room_dir        3 bytes per Room: the PRG bank of its blob and the address of the blob in the $A000 window (low byte, high byte).
+ *   Room blob       in that bank: the Room_Header (38 bytes, design 6.1; rooms.py emit_room_blob), then the Doors, Doorways and the Metatile_Map.
+ *   area_table      28 bytes per Area: background palettes 0 to 2 (12), the four Sprite palettes (16) (palettes.py).
+ *   metatile_table  1280 bytes: tile_tl, tile_tr, tile_bl, tile_br, props (256 each). viewer_mt.s names the first four for stream.s; mt_pal below is
+ *                   the palette (props bits 3 and 4) as the plain 0 to 3 that stream.s wants.
+ *
+ * Bank switching. The Room blob is read through the data window ($A000, register R7). The only code that switches R7 is mmc3_set_r7 (mmc3.s), which
+ * updates the RAM copies bank_r7 and mmc3_select before it writes the register, so the NMI and the split IRQ (which restore $8000 from the copy,
+ * design 3.1, rule 2) can never leave a stale register behind. R7 is set once, in room_load; Streaming then reads the Metatile_Map through the window
+ * for as long as the Room is the current one (design 3.1, rule 1). The tables in the fixed bank need no switch.
+ *
+ * Camera. The first screen is drawn with the NMI off and rendering off (as the spike's room_setup and vroom_setup do); after that the Camera moves by
+ * a few pixels a frame and Streaming queues one column (Horizontal_Scrolling) or one row (Vertical_Scrolling) when it crosses a 16 pixel boundary.
+ * A Non_Scrolling Room is drawn as 16 columns of a horizontal ring and never moves.
+ *
+ * Limits of this part: the Area CHR banks are those of Area 0 (the first tileset after the Engine's 8 KB, see AREA_R0), the HUD text is the Room index. */
+#ifdef VIEWER
+#pragma bss-name(push, "TESTBSS")
+#pragma code-name(push, "TESTCODE")
+#pragma rodata-name(push, "TESTRODATA")
+#include "rload.h"
+#include "room.h"
+#include "split.h"
+#include "frame.h"
+#include "mmc3.h"
+#include "ppu.h"
+
+#define PALETTE_ADDR_HI     0x3F
+#define HEADER_TYPE         0
+#define HEADER_AREA         1
+#define HEADER_WIDTH        2
+#define HEADER_HEIGHT       4
+#define HEADER_MAP_OFFSET   36      /* the last of the eight section offsets that start at byte 22 */
+#define AREA_RECORD         28      /* bytes of one area_table record */
+#define AREA_BACKGROUND     12
+#define AREA_SPRITE         16
+#define METATILE_PROPS      1024    /* props array inside metatile_table */
+#define PROP_PALETTE_SHIFT  3
+#define AREA_R0             8       /* Area 0 tileset: CHR offset $2000 (VIEWER_CHR_BASE, rom.py) in 1 KB units, R0 covers Tiles 0 to 127 */
+#define AREA_R1             10      /*   and R1 Tiles 128 to 255 */
+#define HUD_STRIPE_TILE     0x7E    /* chr.s: the last two Tiles of the HUD bank are the stripes */
+#define HUD_TEXT_ADDR       0x2042  /* tile row 2, column 2: inside the HUD_Safe_Area (rows 2 and 3, columns 1 to 30, R45.24) */
+#define FONT_TILE(c)        ((c) - 32)  /* hud.png: Tile n is the character with ASCII code n + 32 */
+
+extern const unsigned char room_dir[];
+extern const unsigned char area_table[];
+extern const unsigned char metatile_table[];
+
+unsigned char rl_index;
+unsigned char rl_type;
+unsigned char rl_area;
+unsigned int  rl_w, rl_h;
+unsigned int  rl_cam;
+unsigned int  rl_cam_max;
+unsigned char rl_loads;
+unsigned char mt_pal_ram[256];      /* viewer_mt.s exports it as mt_pal */
+
+static const unsigned char *rl_map;     /* the Metatile_Map, in the data window */
+static unsigned int rl_ring;            /* Vertical_Scrolling: the ring pixel of the first Playfield scanline (design 4.3) */
+static unsigned char mt_pal_ready;
+static unsigned char hud_palette[4] = { 0x0F, 0x16, 0x2A, 0x30 };   /* the HUD's own background palette 3 (R45.12); entry 0 is the Area backdrop */
+
+/* The partner of a ring slot (R45.20): the other slot that shares an Attribute_Table byte, 255 if none. Slots 0 to 11 pair up as (0,1) (2,3) ...,
+ * slot 12 stands alone (tile rows 28 and 29), slots 13 to 26 pair up from 13 and slot 27 stands alone. The harness derives the same table from
+ * the layout (harness/ring.py) and compares the Attribute_Table bytes. */
+static unsigned char slot_partner(unsigned char s)
+{
+    if (s == 12 || s == 27) {
+        return 0xFF;
+    }
+    if (s < 12) {
+        return s ^ 1;
+    }
+    return ((s - 13) ^ 1) + 13;
+}
+
+static void mt_pal_init(void)
+{
+    unsigned int i;
+    for (i = 0; i < 256; ++i) {
+        mt_pal_ram[i] = (metatile_table[METATILE_PROPS + i] >> PROP_PALETTE_SHIFT) & 3;
+    }
+    mt_pal_ready = 1;
+}
+
+/* Read the Room_Header of Room `index` and map its blob in the data window. */
+static void open_room(unsigned char index)
+{
+    const unsigned char *blob;
+    unsigned int i = (unsigned int)index * 3;
+    blob = (const unsigned char *)((unsigned int)room_dir[i + 1] | ((unsigned int)room_dir[i + 2] << 8));
+    mmc3_set_r7(room_dir[i]);
+    rl_index = index;
+    rl_type = blob[HEADER_TYPE];
+    rl_area = blob[HEADER_AREA];
+    rl_w = blob[HEADER_WIDTH] | ((unsigned int)blob[HEADER_WIDTH + 1] << 8);
+    rl_h = blob[HEADER_HEIGHT] | ((unsigned int)blob[HEADER_HEIGHT + 1] << 8);
+    rl_map = blob + (blob[HEADER_MAP_OFFSET] | ((unsigned int)blob[HEADER_MAP_OFFSET + 1] << 8));
+    if (rl_type == RL_HORIZONTAL) {
+        rl_cam_max = (rl_w << 4) - SCREEN_PIXELS;
+    } else if (rl_type == RL_VERTICAL) {
+        rl_cam_max = (rl_h << 4) - PLAYFIELD_LINES;
+    } else {
+        rl_cam_max = 0;
+    }
+    rl_cam = 0;
+    rl_ring = 0;
+}
+
+/* The Area palettes (background 0 to 2, the HUD's palette 3, the four Sprite palettes), written with rendering off. */
+static void write_palettes(void)
+{
+    const unsigned char *a = area_table + (unsigned int)rl_area * AREA_RECORD;
+    unsigned char i;
+    hud_palette[0] = a[0];
+    (void)PPU_STATUS;
+    PPU_ADDR = PALETTE_ADDR_HI;
+    PPU_ADDR = 0x00;
+    for (i = 0; i < AREA_BACKGROUND; ++i) {
+        PPU_DATA = a[i];
+    }
+    for (i = 0; i < 4; ++i) {
+        PPU_DATA = hud_palette[i];
+    }
+    for (i = 0; i < AREA_SPRITE; ++i) {
+        PPU_DATA = a[AREA_BACKGROUND + i];
+    }
+}
+
+static void put_digit(unsigned char d)
+{
+    PPU_DATA = FONT_TILE('0' + d);
+}
+
+/* Clear the two nametables or pages the Room uses (`second` is the high byte of the second one), then draw the HUD_Band: stripes in tile rows 0, 1
+ * and 3, the text "ROOM n" (n = the Room index) in tile row 2, and the attribute row for palette 3. */
+static void draw_nametables(unsigned char second)
+{
+    unsigned int i;
+    unsigned char nt;
+    unsigned char n = rl_index;
+    for (nt = 0x20; ; nt = second) {
+        PPU_ADDR = nt;
+        PPU_ADDR = 0;
+        for (i = 0; i < 1024; ++i) {
+            PPU_DATA = 0;               /* 960 blank Tiles and 64 attribute bytes of palette 0 */
+        }
+        if (nt == second) {
+            break;
+        }
+    }
+    PPU_ADDR = 0x20;
+    PPU_ADDR = 0;
+    for (i = 0; i < 128; ++i) {
+        PPU_DATA = ((i >> 5) == 2) ? 0 : (unsigned char)(HUD_STRIPE_TILE + (i & 1));
+    }
+    PPU_ADDR = 0x23;                    /* the attribute row of the HUD_Band: palette 3 everywhere */
+    PPU_ADDR = 0xC0;
+    for (i = 0; i < 8; ++i) {
+        PPU_DATA = 0xFF;
+    }
+    PPU_ADDR = HUD_TEXT_ADDR >> 8;
+    PPU_ADDR = (unsigned char)HUD_TEXT_ADDR;
+    PPU_DATA = FONT_TILE('R');
+    PPU_DATA = FONT_TILE('O');
+    PPU_DATA = FONT_TILE('O');
+    PPU_DATA = FONT_TILE('M');
+    PPU_DATA = FONT_TILE(' ');
+    if (n >= 100) {
+        put_digit(n / 100);
+        put_digit((n / 10) % 10);
+    } else if (n >= 10) {
+        put_digit(n / 10);
+    }
+    put_digit(n % 10);
+}
+
+/* The Camera for the next NMI (stream.s copies it together with the column or row, so the picture never shows one without the other). */
+static void stage_camera(void)
+{
+    if (rl_type == RL_VERTICAL) {
+        if (rl_ring < PAGE_B_PIXELS) {
+            stream_cam_y = (unsigned char)(32 + rl_ring);
+            stream_cam_nt = 0;
+        } else {
+            stream_cam_y = (unsigned char)(rl_ring - PAGE_B_PIXELS);
+            stream_cam_nt = 2;
+        }
+        stream_cam_x = 0;
+    } else {
+        stream_cam_x = (unsigned char)rl_cam;
+        stream_cam_nt = (unsigned char)((rl_cam >> 8) & 1);     /* the ring is 512 pixels wide: bit 8 selects the nametable */
+        stream_cam_y = CAMERA_Y;
+    }
+}
+
+/* Inputs of the row builder for Room row r (see stream.s): the row, and the partner row of the Attribute_Table byte (outside the Room counts as
+ * palette 0). Returns the ring slot of the row (origin 0: slot = r mod 28). */
+static unsigned char prepare_row(unsigned int r)
+{
+    unsigned char slot = (unsigned char)(r % RING_SLOTS);
+    unsigned char p = slot_partner(slot);
+    unsigned int r2;
+    srow_ptr = rl_map + (r << 4);
+    srow_has2 = 0;
+    srow_bottom = 0;
+    if (p != 0xFF) {
+        if (p < slot) {
+            srow_bottom = 1;
+            r2 = r - 1;                 /* r = 0 gives 65535: outside the Room */
+        } else {
+            r2 = r + 1;
+        }
+        if (r2 < rl_h) {
+            srow_ptr2 = rl_map + (r2 << 4);
+            srow_has2 = 1;
+        }
+    }
+    return slot;
+}
+
+static void queue_column(unsigned char col)
+{
+    stream_build(col);
+    stream_pending = 1;                 /* publish last: the NMI takes the entry only when this is set */
+    ++stream_queued;
+}
+
+static void queue_row(unsigned int r)
+{
+    stream_build_row(prepare_row(r));
+    stream_pending = 1;
+    ++stream_queued;
+}
+
+/* Direct_Load (R14.20): the Room is drawn from its start with rendering and the NMI off, mirroring and scroll set for its Room_Type before the first
+ * frame (R12.12), then the split and the picture come on. Call from the main loop only. */
+void room_load(unsigned char index)
+{
+    unsigned int col;
+    unsigned int last;
+    unsigned char vertical;
+
+    PPU_CTRL = 0;                       /* NMI off: nothing else may touch the PPU address while loading */
+    PPU_MASK = 0;
+    if (!mt_pal_ready) {
+        mt_pal_init();
+    }
+    open_room(index);
+    vertical = (rl_type == RL_VERTICAL);
+    MMC3_MIRROR = vertical;             /* 1: horizontal mirroring (page A over page B) for a Vertical_Scrolling Room, 0: vertical mirroring (R10.18) */
+    stream_pending = 0;
+    stream_queued = 0;
+    stream_flushed = 0;
+    stream_active = 0;
+    split_vertical = 0;
+    stream_map = rl_map;
+    stream_w = rl_w;
+    write_palettes();
+    draw_nametables(vertical ? 0x28 : 0x24);
+    camera_x = 0;
+    camera_nt = 0;
+    camera_y = vertical ? 32 : CAMERA_Y;
+    stage_camera();
+    if (vertical) {
+        last = VROOM_ROWS_AHEAD;        /* the 14 rows that are at least partly visible */
+        if (last >= rl_h) {
+            last = rl_h - 1;
+        }
+        for (col = 0; col <= last; ++col) {
+            stream_build_row(prepare_row(col));
+            stream_write_now();
+        }
+    } else {
+        last = (rl_type == RL_NON_SCROLLING) ? rl_w - 1 : 16;     /* the 16 visible columns plus the one ahead of the right edge (design 4.4) */
+        if (last >= rl_w) {
+            last = rl_w - 1;
+        }
+        for (col = 0; col <= last; ++col) {
+            stream_build((unsigned char)col);
+            stream_write_now();
+        }
+    }
+    stream_active = 1;
+    split_vertical = vertical;
+    (void)PPU_STATUS;                   /* clear a pending vblank flag so that the NMI does not fire at once */
+    ppu_ctrl = PPUCTRL_ENGINE & 0x7F;   /* split_start writes the shadow to PPUCTRL: keep the NMI off until the Area CHR banks are set */
+    split_start();
+    area_r0 = AREA_R0;
+    area_r1 = AREA_R1;
+    ppu_ctrl = PPUCTRL_ENGINE;
+    PPU_CTRL = PPUCTRL_ENGINE;
+    ++rl_loads;
+}
+
+unsigned char room_at_end(void)
+{
+    return rl_cam >= rl_cam_max;
+}
+
+/* Move the Camera forward by `pixels` (at most 16, so at most one 16 pixel boundary is crossed), clamped to the end of the Room. */
+void room_scroll_forward(unsigned char pixels)
+{
+    unsigned int old_unit = rl_cam >> 4;
+    unsigned int new_unit;
+    if (rl_cam_max - rl_cam < pixels) {
+        pixels = (unsigned char)(rl_cam_max - rl_cam);
+    }
+    if (pixels == 0) {
+        return;
+    }
+    rl_cam += pixels;
+    new_unit = rl_cam >> 4;
+    if (rl_type == RL_VERTICAL) {
+        rl_ring += pixels;
+        if (rl_ring >= RING_PIXELS) {
+            rl_ring -= RING_PIXELS;
+        }
+        if (new_unit > old_unit && new_unit + VROOM_ROWS_AHEAD < rl_h) {
+            queue_row(new_unit + VROOM_ROWS_AHEAD);
+        }
+    } else if (new_unit > old_unit && new_unit + 16 < rl_w) {
+        queue_column((unsigned char)(new_unit + 16));
+    }
+    stage_camera();
+}
+#endif /* VIEWER */

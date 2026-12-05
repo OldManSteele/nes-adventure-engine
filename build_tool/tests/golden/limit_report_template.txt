@@ -1,0 +1,93 @@
+Limit_Report
+Counts:
+  Rooms                                                                3 /      256    1.2%
+  Areas                                                                1 /       16    6.3%
+  Abilities                                                            0 /       16    0.0%
+  Enemy definitions                                                    0 /       32    0.0%
+  Boss definitions                                                     0 /       16    0.0%
+  Miniboss definitions                                                 0  no limit of its own; counted in the line below
+  Boss plus Miniboss definitions                                       0 /       32    0.0%
+  Metatile_Table entries                                               6 /      256    2.3%  dynamic twins of override-region Metatiles are added by task 8 (R6.34)
+  HUD elements                                                         2  elements plus icons; the spec names no maximum (open decision)
+  Enemy_Archetypes                                              not yet available (task 10.3: the Archetype registry, built-in plus custom (R6.23))
+  Boss_Archetypes                                               not yet available (task 11.2: the Archetype registry, built-in plus custom (R6.26))
+  Custom_Enemy_Archetypes                                       not yet available (task 7.6: the hooks stage)
+  Custom_Boss_Archetypes                                        not yet available (task 7.6: the hooks stage)
+  Override regions in the busiest Room                                 0 /        4    0.0%  counted as Ability_Gate and Hazard_Marker placements
+ROM:
+  ROM size and banks                                            not yet available (the build command's pipeline stage packs the tables and supplies it (task 7.9))
+Sprites:
+  Sprite_Definitions                                                   2 /      256    0.8%
+  Shared_Sprite_Bank Tiles                                             9 /       64   14.1%
+  Area Meadow sprite Tiles                                             0 /      192    0.0%
+  sprite_table (bytes)                                                81
+  projectile_table (bytes)                                            22
+Flags and saves:
+  Placed_Items plus Boss and Miniboss rewards (Max_Flagged_Items)       0 /      256    0.0%
+  Bosses plus Minibosses placed (Max_Defeated_Flags)                   0 /       32    0.0%
+  Flag_Bitfield RAM (bytes)                                           36 /       36  100.0%  32 Collected_Flags plus 4 Defeated_Flags
+  Flag_Bitfield SRAM per Save_Record (bytes)                          36 /       67   53.7%  53 percent of the Save_Record
+  Save_Record size (bytes)                                            67  sized from the Ability count and the Room count (R44.9)
+  SRAM use of two Save_Slots (bytes)                                 134 /     8192    1.6%
+  Save_Record fields:
+    Game identifier                                                    2
+    Game_Config version                                                2
+    Record size                                                        1
+    Sequence_Counter                                                   2
+    Room index                                                         1
+    Player X and Y                                                     4
+    Maximum Health                                                     1
+    Maximum Ammo                                                       1
+    Maximum_Breath                                                     2
+    Ability_Mask                                                       2
+    Equipped Weapon index                                              1
+    Player name                                                        9
+    Explored-Room bitmask                                              1
+    Flag_Bitfield                                                     36
+    CRC-16                                                             2
+RAM:
+  RAM total (bytes)                                                 1626 /     2048   79.4%  the rows of the RAM table below
+  Per-Enemy entry size (bytes)                                        24  16 shared plus 8 Archetype_State (planning value; the largest Archetype_State comes with task 10.2)
+  Enemy_Pool (bytes)                                                 120  Max_Active_Enemies 5
+  Unallocated reserve (bytes)                                        228 /     2048   11.1%  target at least 205
+  RAM table (bytes, percent of 2048):
+    Zero page: cc65 runtime                                         26    1.3%  ram-budget.md
+    Zero page: Engine hot variables                                110    5.4%  ram-budget.md
+    Hardware stack                                                  64    3.1%  ram-budget.md
+    OAM_Shadow_Buffer                                              256   12.5%  ram-budget.md, R6.10
+    cc65 software stack                                            128    6.3%  ram-budget.md
+    Player physics RAM                                              32    1.6%  ram-budget.md, R6.28
+    Camera, Room and Doorway state                                  32    1.6%  ram-budget.md
+    Player state (Health, Abilities, weapons, name)                 24    1.2%  ram-budget.md
+    Flag_Bitfield                                                   36    1.8%  ram-budget.md, R6.15
+    Explored-Room bitmask                                           32    1.6%  ram-budget.md
+    Player and Enemy projectiles                                    96    4.7%  ram-budget.md
+    Boss_Slot                                                       64    3.1%  ram-budget.md, R6.25 (planning value: 24 shared, 32 Boss_State, 8 building-block state)
+    Spawn_Queue                                                      8    0.4%  ram-budget.md, R6.12
+    Room override list                                              28    1.4%  ram-budget.md, R6.33
+    Drops and Items                                                 44    2.1%  ram-budget.md, R6.12
+    PPU update buffer                                              128    6.3%  ram-budget.md
+    Palette buffer                                                  32    1.6%  ram-budget.md
+    HUD and Minimap shadow state                                    24    1.2%  ram-budget.md
+    Sound_Engine                                                   196    9.6%  ram-budget.md, task 3.1 (2 effect streams, optional music features)
+    Save work area                                                  16    0.8%  ram-budget.md
+    Enemy_Random                                                     2    0.1%  ram-budget.md, R6.21
+    Miscellaneous Engine variables                                  22    1.1%  ram-budget.md
+    Game_Hook scratch                                               32    1.6%  ram-budget.md
+    Streaming entry buffer                                          74    3.6%  ram-budget.md, DR7
+    cc65 library data                                                0    0.0%  ram-budget.md, DR6
+    Enemy_Pool (5 x 24 bytes)                                      120    5.9%  R6.10, R6.20: Max_Active_Enemies times the per-Enemy entry size
+    Enemy_Placement spawn-state flags (0 placements in the largest Room)     0    0.0%  R6.35
+Music:
+  Worst famistudio_update tick (cycles)                         not yet available (no measurement file: run the harness song_limit tool)
+  Music tracks measured                                                0 /        1    0.0%
+  track theme: not measured (audio/theme.txt: no measurement file)
+Doorways:
+  Fade_Transition Doorways                                      not yet available (the graph stage, design 2.2 stage 3, R11.20)
+Per Room (worst-case Sprite count per scanline, R6.11):
+  start: 5 of 8 Sprites at scanline 32, Camera position 0
+  climb: 5 of 8 Sprites at scanline 32, Camera position 0
+  hub: 5 of 8 Sprites at scanline 32, Camera position 0
+Tool versions:
+  cc65 2.19
+  FamiStudio 4.5.4

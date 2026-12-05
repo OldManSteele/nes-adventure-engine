@@ -1,0 +1,13 @@
+metatiles:
+  - name: sky
+    tiles: [0, 0, 0, 0]
+  - name: brick
+    tiles: [1, 2, 3, 4]
+    palette: 1
+    collision: solid
+  - name: ledge
+    tiles: [5, 5, 0, 0]
+    collision: platform
+  - name: rope
+    tiles: [6, 7, 6, 7]
+    collision: ladder

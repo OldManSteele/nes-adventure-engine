@@ -1,0 +1,566 @@
+"""Doorway and Door rules, the Fade or Scroll assignment, and the Room blob (task 7.2; R11.1 to R11.3, R11.6 to R11.9,
+R11.12 to R11.19, R11.21 to R11.30, R9.9, R9.10, R10.6, R10.9 to R10.11, R5.4; design 2.2 stage 3, 6.2, 6.3).
+
+`world_from_models` gathers what the checks need (the Rooms, the Metatile_Table, the Area of each Room, the Doorway and Door
+connections, the Player_Hitbox). `check_world` applies every rule and returns the Fade or Scroll mode of each Doorway; every
+problem is a Config_Error or warning that names the Tiled_Map file (or the Room connections file) and the Doorway or Door.
+`emit_room_blobs` writes the Room blob of each Room (Room_Header, Doors, Doorways, Metatile_Map) as bytes; task 7.4 packs the
+blobs into banks. Nothing here reads a file or writes one, so the output depends only on the checked input (R5.3).
+
+Conventions that the spec leaves open (they are listed in docs/task-guides/task-07/7.2-room-blobs.md):
+- The Entry_Position of a Doorway or a Door is a position in the DESTINATION Room (R11.15, R11.16, R11.18): where the Player
+  stands after using it. It is the Player's position, the top-left corner of the Player's frame, so the standing Player_Hitbox
+  covers x + offset_x, y + offset_y, width by height.
+- A Doorway trigger region "lies on" the edge of its direction when it reaches into the outermost Metatile strip of the Room
+  (R11.14). A region that is not flush with the edge or not one Metatile deep is a warning (R11.21), not an error."""
+
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass, field
+
+from .diagnostics import ErrorList, LDict
+from .metatiles import (ROOM_TYPE_CODE, SCROLL_AXIS, MetatileTable, check_dimensions, check_indices,
+                        table_from_models)
+from .tiledload import Door, Doorway, TiledRoom
+
+METATILE = 16
+DIRECTIONS = ("left", "right", "up", "down")
+DIRECTION_CODE = {d: i for i, d in enumerate(DIRECTIONS)}
+OPPOSITE = {"left": "right", "right": "left", "up": "down", "down": "up"}
+TRANSITION_AXIS = {"left": "horizontal", "right": "horizontal", "up": "vertical", "down": "vertical"}
+SCREEN = {"horizontal": 256, "vertical": 208}               # the Transition_Scroll distance (R12.5)
+DOOR_SIZES = (16, 32, 48, 64)                               # R11.22
+MODE_SCROLL, MODE_FADE = "scroll", "fade"
+MODE_CODE = {MODE_SCROLL: 0, MODE_FADE: 1}
+DEFAULT_PLAYER_HITBOX = (16, 32, 0, 0)                      # width, height, offset x, offset y when the project has no player sprite yet
+NO_GATE = 0xFF
+FLAG_ONE_WAY = 0x01
+
+HEADER_SIZE = 38
+DOOR_SIZE = 17
+DOORWAY_SIZE = 19
+SECTIONS = ("doors", "doorways", "placements", "items", "gates", "markers", "boss", "map")   # design 6.2, in blob order
+
+
+@dataclass(frozen=True)
+class Link:
+    """One record of the Room connections file: a Doorway or a Door and the one it leads to (R11.2, R11.22)."""
+    kind: str                   # "doorway" or "door"
+    file: str                   # config/connections.yaml
+    index: int                  # position in its list, for the field path
+    room: str
+    name: str
+    to_room: str
+    to_name: str
+    one_way: bool
+    line: int
+    to_line: int
+
+    @property
+    def path(self) -> str:
+        return f"{'connections' if self.kind == 'doorway' else 'doors'}[{self.index}]"
+
+    @property
+    def to_field(self) -> str:
+        return "to_doorway" if self.kind == "doorway" else "to_door"
+
+
+@dataclass
+class World:
+    rooms: dict[str, TiledRoom]
+    table: MetatileTable | None
+    area_of: dict[str, str]                 # Room name -> Area name
+    area_index: dict[str, int]              # Area name -> index (file order, then list order)
+    links: list[Link]
+    hitbox: tuple[int, int, int, int] = DEFAULT_PLAYER_HITBOX      # width, height, offset x, offset y of the standing Player_Hitbox
+
+    declared: tuple[str, ...] = ()          # Room names in the order of declaration in the Game_Config (R5.8)
+
+    def room_order(self) -> list[str]:
+        """Room index = position in this list: the Rooms in the order of declaration in the Game_Config (R5.8), which is the order
+        of the `rooms` lists of the Areas in `areas.yaml`, Area by Area. A Room that no Area lists (a Config_Error elsewhere) follows
+        in sorted order, so the list always holds every Room once."""
+        seen: list[str] = []
+        for name in self.declared:
+            if name in self.rooms and name not in seen:
+                seen.append(name)
+        return seen + sorted(n for n in self.rooms if n not in seen)
+
+
+@dataclass(frozen=True)
+class DoorwayMode:
+    room: str
+    doorway: str
+    to_room: str
+    mode: str                   # "scroll" or "fade"
+    reason: str                 # for the Limit_Report (R11.20): why a Fade_Transition was required
+
+
+@dataclass
+class RoomChecks:
+    modes: dict[tuple[str, str], DoorwayMode] = field(default_factory=dict)
+    ok: bool = True
+
+
+# ------------------------------------------------------------------------------------------------ gathering the input
+
+def _records(models: dict[str, LDict], stems: dict[str, str], stem: str):
+    for name in sorted(models, key=lambda n: (n.split(".", 1)[0], n.count("."), n)):
+        if stems.get(name) == stem:
+            yield name, models[name]
+
+
+def player_hitbox(models: dict[str, LDict], stems: dict[str, str]) -> tuple[int, int, int, int]:
+    """The standing Player_Hitbox: the hitbox of the Sprite_Definition that `player_sprite` names (R3.9, glossary)."""
+    player = None
+    for _name, game in _records(models, stems, "game"):
+        player = game.get("player_sprite")
+    if player is not None:
+        for _name, sprites in _records(models, stems, "sprites"):
+            for sprite in sprites.get("sprites", ()):
+                box = sprite.get("hitbox")
+                if sprite.get("name") == player and isinstance(box, dict):
+                    return box["width"], box["height"], box.get("offset_x", 0), box.get("offset_y", 0)
+    return DEFAULT_PLAYER_HITBOX
+
+
+def world_from_models(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str, TiledRoom]) -> World:
+    area_of: dict[str, str] = {}
+    area_index: dict[str, int] = {}
+    declared: list[str] = []
+    for _name, data in _records(models, stems, "areas"):
+        for area in data.get("areas", ()):
+            area_index.setdefault(area["name"], len(area_index))
+            for room in area.get("rooms", ()):
+                area_of.setdefault(room, area["name"])
+                declared.append(room)
+    links: list[Link] = []
+    for name, data in _records(models, stems, "connections"):
+        shown = f"config/{name}"
+        for section, kind, a, b in (("connections", "doorway", "doorway", "to_doorway"), ("doors", "door", "door", "to_door")):
+            for i, rec in enumerate(data.get(section, ())):
+                links.append(Link(kind, shown, i, rec["room"], rec[a], rec["to_room"], rec[b], rec.get("one_way", False),
+                                  rec.line, rec.key_lines.get(b, rec.line)))
+    return World(dict(rooms), table_from_models(models), area_of, area_index, links, player_hitbox(models, stems), tuple(declared))
+
+
+# ------------------------------------------------------------------------------------------------ geometry
+
+def _overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    return a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]
+
+
+def _room_pixels(room: TiledRoom) -> tuple[int, int]:
+    return room.width * METATILE, room.height * METATILE
+
+
+def _cells_under(room: TiledRoom, rect: tuple[int, int, int, int]) -> list[tuple[int, int]]:
+    """The (row, column) of every Metatile that `rect` overlaps inside the Room."""
+    x, y, w, h = rect
+    pw, ph = _room_pixels(room)
+    x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + w, pw), min(y + h, ph)
+    if x1 <= x0 or y1 <= y0:
+        return []
+    return [(r, c) for r in range(y0 // METATILE, (y1 - 1) // METATILE + 1) for c in range((x0) // METATILE, (x1 - 1) // METATILE + 1)]
+
+
+def _collision_at(room: TiledRoom, table: MetatileTable | None, row: int, col: int) -> str | None:
+    if table is None or not room.metatiles:
+        return None
+    index = room.metatiles[row * room.width + col]
+    return table.entries[index].collision if index < len(table) else None
+
+
+def _first_cell_of(room: TiledRoom, table: MetatileTable | None, rect, kinds: tuple[str, ...]):
+    for row, col in _cells_under(room, rect):
+        kind = _collision_at(room, table, row, col)
+        if kind in kinds:
+            return row, col, kind
+    return None
+
+
+def _inside(room: TiledRoom, x: int, y: int) -> bool:
+    pw, ph = _room_pixels(room)
+    return 0 <= x < pw and 0 <= y < ph
+
+
+def _hitbox_rect(world: World, x: int, y: int) -> tuple[int, int, int, int]:
+    w, h, ox, oy = world.hitbox
+    return x + ox, y + oy, w, h
+
+
+def _doorway_region(d: Doorway) -> tuple[int, int, int, int]:
+    return d.x, d.y, d.width, d.height
+
+
+def _door_region(d: Door) -> tuple[int, int, int, int]:
+    return d.x, d.y, d.width, d.height
+
+
+def _span(d: Doorway) -> tuple[int, int]:
+    """The perpendicular span of a Doorway: the part of the Room edge it covers (R11.18, R11.19)."""
+    return (d.y, d.y + d.height) if TRANSITION_AXIS.get(d.direction) == "horizontal" else (d.x, d.x + d.width)
+
+
+def _position_text(x: int, y: int) -> str:
+    return f"({x}, {y})"
+
+
+# ------------------------------------------------------------------------------------------------ the rules
+
+class _Checker:
+    def __init__(self, world: World, errors: ErrorList):
+        self.w = world
+        self.errors = errors
+        self.result = RoomChecks()
+        self.bad_rooms: set[str] = set()
+        self.by_source = {(l.kind, l.room, l.name): l for l in world.links}
+
+    def error(self, file: str, line: int, path: str, expected: str, found: str) -> None:
+        self.errors.add_text(file, line, path, expected, found)
+        self.result.ok = False
+
+    def warn(self, file: str, line: int, path: str, expected: str, found: str) -> None:
+        self.errors.add_text(file, line, path, expected, found, severity="warning")
+
+    # -- the Room itself
+    def check_room(self, room: TiledRoom) -> None:
+        errors_before = len(self.errors.errors)
+        check_dimensions(room, self.errors)
+        if self.w.table is not None:
+            check_indices(room, self.w.table, self.errors)
+        if room.name not in self.w.area_of:
+            self.errors.add_text(room.file, 1, "area", "a Room that is listed under rooms of an Area in config/areas.yaml (R10.2)",
+                                 f'Room "{room.name}" in no Area')
+        pw, ph = _room_pixels(room)
+        if not _inside(room, room.entry_x, room.entry_y):
+            self.errors.add_text(room.file, room.lines.get("entry_x", 1), "properties.entry_x, entry_y",
+                                 f"an Entry_Position inside the Room (0 to {pw - 1} across, 0 to {ph - 1} down)",
+                                 _position_text(room.entry_x, room.entry_y))
+        if len(self.errors.errors) != errors_before:
+            self.bad_rooms.add(room.name)
+            self.result.ok = False
+
+    # -- Doorway
+    def check_doorway(self, room: TiledRoom, d: Doorway) -> bool:
+        """Direction, edge, region and axis rules of one Doorway (R11.6, R11.13, R11.14, R11.21). True when the Doorway is usable."""
+        path = f"doorways[{d.id}]"
+        if d.direction not in DIRECTIONS:
+            self.error(room.file, d.line, f"{path}.direction", "one of " + ", ".join(DIRECTIONS), f'"{d.direction}"')
+            return False
+        ok = True
+        pw, ph = _room_pixels(room)
+        if not (0 <= d.x and 0 <= d.y and d.x + d.width <= pw and d.y + d.height <= ph):
+            self.error(room.file, d.line, path, f"a trigger region inside the Room ({pw} by {ph} pixels)",
+                       f"x {d.x}, y {d.y}, width {d.width}, height {d.height}")
+            return False
+        horizontal = TRANSITION_AXIS[d.direction] == "horizontal"
+        depth = d.width if horizontal else d.height
+        gap = {"left": d.x, "right": pw - (d.x + d.width), "up": d.y, "down": ph - (d.y + d.height)}[d.direction]
+        if gap >= METATILE:
+            self.error(room.file, d.line, path, f"a trigger region on the {d.direction} edge of the Room (direction {d.direction})",
+                       f"a region {gap} pixels from the {d.direction} edge")
+            ok = False
+        axis = SCROLL_AXIS[room.room_type]
+        if axis is not None and TRANSITION_AXIS[d.direction] != axis:
+            self.error(room.file, d.line, path,
+                       f"a Doorway whose Transition_Axis is {axis} (the Scroll_Axis of {room.room_type} Room {room.name}); "
+                       "a Horizontal_Scrolling Room and a Vertical_Scrolling Room connect only through a Non_Scrolling Room",
+                       f"direction {d.direction}, Transition_Axis {TRANSITION_AXIS[d.direction]}")
+            ok = False
+        if ok and (depth != METATILE or gap != 0):
+            self.warn(room.file, d.line, path,
+                      f"a trigger region {METATILE} pixels deep and flush with the {d.direction} edge "
+                      "(a Room_Transition begins when the Player_Hitbox first overlaps this region)",
+                      f"depth {depth} pixels, {gap} pixels from the {d.direction} edge")
+        return ok
+
+    # -- Door
+    def check_door(self, room: TiledRoom, d: Door) -> None:
+        """R11.28 to R11.30: region, grid, size, solid or ladder Metatile, overlaps, and the Action_Safe_Margin warning."""
+        path = f"doors[{d.id}]"
+        pw, ph = _room_pixels(room)
+        found = f"x {d.x}, y {d.y}, width {d.width}, height {d.height}"
+        if not (0 <= d.x and 0 <= d.y and d.x + d.width <= pw and d.y + d.height <= ph):
+            self.error(room.file, d.line, path, f"a trigger region inside the Room ({pw} by {ph} pixels)", found)
+            return
+        if d.x % METATILE or d.y % METATILE:
+            self.error(room.file, d.line, path, f"a trigger region aligned to the Metatile grid (x and y multiples of {METATILE})", found)
+        for side, value in (("width", d.width), ("height", d.height)):
+            if value not in DOOR_SIZES:
+                self.error(room.file, d.line, f"{path}.{side}", "one of " + ", ".join(str(s) for s in DOOR_SIZES) + " pixels", str(value))
+        rect = _door_region(d)
+        hit = _first_cell_of(room, self.w.table, rect, ("solid", "ladder"))
+        if hit is not None:
+            row, col, kind = hit
+            self.error(room.file, d.line, path, "a trigger region on no solid and no ladder Metatile (a Door must not be placed on a ladder)",
+                       f"a {kind} Metatile at row {row}, column {col}")
+        for other in room.doorways:
+            if _overlap(rect, _doorway_region(other)):
+                self.error(room.file, d.line, path, f"a trigger region that overlaps no Doorway", f"overlaps Doorway {other.id}")
+        for other in room.doors:
+            if other.id < d.id and _overlap(rect, _door_region(other)):      # report each pair once, at the Door with the larger name
+                self.error(room.file, d.line, path, "a trigger region that overlaps no other Door", f"overlaps Door {other.id}")
+        self.margin_warning(room, d, rect)
+
+    def margin_warning(self, room: TiledRoom, d: Door, rect) -> None:
+        """R11.30 with the Action_Safe_Margin of R10.22: the sides and bottom of a Non_Scrolling Room, the bottom of a horizontal one."""
+        x, y, w, h = rect
+        pw, ph = _room_pixels(room)
+        parts = []
+        if room.room_type == "Non_Scrolling" and (x < 8 or x + w > pw - 8):
+            parts.append("the left or right 8 pixels")
+        if room.room_type in ("Non_Scrolling", "Horizontal_Scrolling") and y + h > ph - 16:
+            parts.append("the bottom 16 pixels")
+        if parts:
+            self.warn(room.file, d.line, f"doors[{d.id}]", "a Door outside the Action_Safe_Margin (R10.22)", "a Door inside " + " and ".join(parts))
+
+    # -- connections
+    def check_links(self) -> None:
+        for kind in ("doorway", "door"):
+            for room in (self.w.rooms[n] for n in self.w.room_order()):
+                for obj in (room.doorways if kind == "doorway" else room.doors):
+                    if (kind, room.name, obj.id) not in self.by_source:
+                        word = "Doorway" if kind == "doorway" else "Door"
+                        self.error(room.file, obj.line, f"{kind}s[{obj.id}]",
+                                   f"a {word} that config/connections.yaml connects (R11.2)", f"no connection from {word} {obj.id}")
+        for link in self.w.links:
+            self.check_link(link)
+
+    def _find(self, link: Link):
+        room = self.w.rooms.get(link.room)
+        dest = self.w.rooms.get(link.to_room)
+        if room is None or dest is None:
+            return None
+        seq = (lambda r: r.doorways) if link.kind == "doorway" else (lambda r: r.doors)
+        src = next((o for o in seq(room) if o.id == link.name), None)
+        dst = next((o for o in seq(dest) if o.id == link.to_name), None)
+        return (room, dest, src, dst) if src is not None and dst is not None else None
+
+    def check_link(self, link: Link) -> None:
+        found = self._find(link)
+        if found is None:
+            return                          # an unknown Room or Doorway is reported by the reference check of the load stage
+        room, dest, src, dst = found
+        word = "Doorway" if link.kind == "doorway" else "Door"
+        back = self.by_source.get((link.kind, link.to_room, link.to_name))
+        reciprocal = back is not None and (back.to_room, back.to_name) == (link.room, link.name)
+        if link.kind == "doorway":
+            self.check_axis_at_destination(link, dest, src)
+        if not link.one_way:
+            self.check_reciprocal(link, word, src, dst, reciprocal)
+        # the Entry_Position of the source lies in the destination Room
+        label = f"{'doorways' if link.kind == 'doorway' else 'doors'}[{src.id}].entry_position"
+        if not _inside(dest, src.entry_x, src.entry_y):
+            pw, ph = _room_pixels(dest)
+            self.error(room.file, src.line, label,
+                       f"an Entry_Position inside the destination Room {dest.name} (0 to {pw - 1} across, 0 to {ph - 1} down)",
+                       _position_text(src.entry_x, src.entry_y))
+            return
+        self.check_entry_overlaps(room, dest, src, label, link)
+        if link.kind == "doorway":
+            self.check_entry_geometry(room, dest, src, dst, label, reciprocal)
+            self.assign_mode(link, room, dest)
+        else:
+            self.result.modes[(link.room, link.name)] = DoorwayMode(link.room, link.name, link.to_room, MODE_FADE, "a Door always fades (R11.22)")
+
+    def check_axis_at_destination(self, link: Link, dest: TiledRoom, src: Doorway) -> None:
+        """R11.7: the Transition_Axis of the connection must be the Scroll_Axis of a scrolling destination Room."""
+        axis = SCROLL_AXIS[dest.room_type]
+        if src.direction in DIRECTIONS and axis is not None and TRANSITION_AXIS[src.direction] != axis:
+            self.error(dest.file, next((d.line for d in dest.doorways if d.id == link.to_name), 1), f"doorways[{link.to_name}]",
+                       f"a connection whose Transition_Axis is {axis} (the Scroll_Axis of {dest.room_type} Room {dest.name}); "
+                       "a Horizontal_Scrolling Room and a Vertical_Scrolling Room connect only through a Non_Scrolling Room",
+                       f"Transition_Axis {TRANSITION_AXIS[src.direction]} from Doorway {src.id} of Room {link.room}")
+
+    def check_reciprocal(self, link: Link, word: str, src, dst, reciprocal: bool) -> None:
+        """R11.12 and R11.27: a connection without the one-way flag has a reciprocal connection (opposite direction for a Doorway)."""
+        problem = None
+        if not reciprocal:
+            problem = f"no {word} {link.to_name} of Room {link.to_room} that connects back to {word} {link.name} of Room {link.room}"
+        elif link.kind == "doorway" and src.direction in DIRECTIONS and dst.direction in DIRECTIONS and dst.direction != OPPOSITE[src.direction]:
+            problem = f"Doorway {link.to_name} has direction {dst.direction}, not {OPPOSITE[src.direction]}"
+        if problem is not None:
+            self.error(link.file, link.to_line, f"{link.path}.{link.to_field}",
+                       f"a reciprocal {word} (the {word} {link.to_name} must name Room {link.room} and {word} {link.name}"
+                       + (f" with direction {OPPOSITE[src.direction]}" if link.kind == "doorway" and src.direction in DIRECTIONS else "")
+                       + "; or set one_way: true)", problem)
+
+    def check_entry_overlaps(self, room: TiledRoom, dest: TiledRoom, src, label: str, link: Link) -> None:
+        """R11.16 (Doorway) and R11.29 (Door): the standing Player_Hitbox at the Entry_Position stands free."""
+        rect = _hitbox_rect(self.w, src.entry_x, src.entry_y)
+        hit = _first_cell_of(dest, self.w.table, rect, ("solid",))
+        if hit is not None:
+            self.error(room.file, src.line, label, f"an Entry_Position where the standing Player_Hitbox overlaps no solid Metatile (Room {dest.name})",
+                       f"{_position_text(src.entry_x, src.entry_y)} overlaps the solid Metatile at row {hit[0]}, column {hit[1]}")
+        if link.kind == "doorway":
+            for other in dest.doorways:
+                if _overlap(rect, _doorway_region(other)):
+                    self.error(room.file, src.line, label,
+                               f"an Entry_Position where the standing Player_Hitbox overlaps no Doorway trigger region (Room {dest.name})",
+                               f"{_position_text(src.entry_x, src.entry_y)} overlaps Doorway {other.id}")
+
+    def check_entry_geometry(self, room: TiledRoom, dest: TiledRoom, src: Doorway, dst: Doorway, label: str, reciprocal: bool) -> None:
+        """R11.17 and R11.18 for a Doorway."""
+        mode = self.mode_for(link_rooms=(room, dest))
+        if mode == MODE_SCROLL and dst.direction in DIRECTIONS and SCROLL_AXIS[dest.room_type] is not None:
+            axis = TRANSITION_AXIS[dst.direction]
+            pw, ph = _room_pixels(dest)
+            if axis == "horizontal":
+                lo = 0 if dst.direction == "left" else pw - SCREEN["horizontal"]
+                value, name = src.entry_x, "across"
+                hi = lo + SCREEN["horizontal"]
+            else:
+                lo = 0 if dst.direction == "up" else ph - SCREEN["vertical"]
+                value, name = src.entry_y, "down"
+                hi = lo + SCREEN["vertical"]
+            if axis == SCROLL_AXIS[dest.room_type] and not lo <= value < hi:
+                self.error(room.file, src.line, label,
+                           f"an Entry_Position {name} from {lo} to {hi - 1} (the screen of Room {dest.name} that adjoins Doorway {dst.id})",
+                           _position_text(src.entry_x, src.entry_y))
+        if reciprocal and dst.direction in DIRECTIONS:
+            lo, hi = _span(dst)
+            value = src.entry_y if TRANSITION_AXIS[dst.direction] == "horizontal" else src.entry_x
+            if not lo <= value < hi:
+                self.error(room.file, src.line, label,
+                           f"an Entry_Position inside the perpendicular span of the reciprocal Doorway {dst.id} ({lo} to {hi - 1})",
+                           _position_text(src.entry_x, src.entry_y))
+            mine = _span(src) if src.direction in DIRECTIONS else None
+            if mine is not None and mine[1] - mine[0] != hi - lo and (room.name, src.id) < (dest.name, dst.id):
+                self.warn(room.file, src.line, f"doorways[{src.id}]",
+                          f"reciprocal Doorways with spans of equal length (Doorway {src.id} of Room {room.name} and Doorway {dst.id} of Room {dest.name})",
+                          f"spans of {mine[1] - mine[0]} and {hi - lo} pixels")
+
+    def mode_for(self, link_rooms) -> str:
+        room, dest = link_rooms
+        return MODE_FADE if self.w.area_of.get(room.name) != self.w.area_of.get(dest.name) else MODE_SCROLL
+
+    def assign_mode(self, link: Link, room: TiledRoom, dest: TiledRoom) -> None:
+        """R11.8, R11.9: Fade_Transition when the two Rooms lie in different Areas, otherwise Transition_Scroll."""
+        a, b = self.w.area_of.get(room.name), self.w.area_of.get(dest.name)
+        if a != b:
+            self.result.modes[(link.room, link.name)] = DoorwayMode(link.room, link.name, link.to_room, MODE_FADE,
+                                                                    f"Room {link.room} is in Area {a} and Room {link.to_room} is in Area {b}")
+        else:
+            self.result.modes[(link.room, link.name)] = DoorwayMode(link.room, link.name, link.to_room, MODE_SCROLL, "the two Rooms share Area " + str(a))
+
+
+def check_world(world: World, errors: ErrorList) -> RoomChecks:
+    """Apply every Room, Doorway, Door and connection rule of task 7.2. Every problem goes into `errors`; the result says whether
+    there was none, and holds the transition mode of each Doorway and Door."""
+    checker = _Checker(world, errors)
+    for name in world.room_order():
+        room = world.rooms[name]
+        checker.check_room(room)
+        for d in room.doorways:
+            if not checker.check_doorway(room, d):
+                checker.result.ok = False
+        for d in room.doors:
+            checker.check_door(room, d)
+    checker.check_links()
+    if errors.errors:
+        checker.result.ok = False
+    return checker.result
+
+
+# ------------------------------------------------------------------------------------------------ the Room blob
+
+def _u16(*values: int) -> bytes:
+    return b"".join(struct.pack("<H", v) for v in values)
+
+
+def emit_room_blob(world: World, name: str, checks: RoomChecks) -> bytes:
+    """The Room blob of one Room (design 6.2): Room_Header, Doors, Doorways, then the Metatile_Map.
+
+    Room_Header (38 bytes, little endian): type u8, area u8, width u16, height u16 (Metatiles), entry_x u16, entry_y u16 (pixels),
+    minimap_x u8, minimap_y u8 (255, 255 when the Room is not on the Minimap), counts: doorways u8, doors u8, placements u16,
+    items u8, gates u8, hazard markers u8, grapple points u8, save points u8, checkpoints u8; then the offsets from the blob
+    start of the eight sections doors, doorways, placements, items, gates, markers, boss, map (u16 each).
+    Door (17 bytes): index u8, x, y, w, h u16, dest Room u8, dest Door u8, entry_x, entry_y u16, flags u8 (bit 0 one-way), gate u8.
+    Doorway (19 bytes): index u8, x, y, w, h u16, direction u8 (left 0, right 1, up 2, down 3), dest Room u8, dest Doorway u8,
+    entry_x, entry_y u16, mode u8 (scroll 0, fade 1), flags u8, gate u8. Doors and Doorways are sorted by identifier, and an
+    index is the position in that order. The sections for placements, items, gates, markers and Boss are empty until the tasks
+    that define their content (flag indices 7.4, sprites 7.8, Archetypes later) fill them. The Metatile_Map is width by height
+    bytes, row-major (R9.10)."""
+    room = world.rooms[name]
+    order = {n: i for i, n in enumerate(world.room_order())}
+    doorways = sorted(room.doorways, key=lambda d: d.id)
+    doors = sorted(room.doors, key=lambda d: d.id)
+    links = {(l.kind, l.room, l.name): l for l in world.links}
+
+    def target(kind: str, obj_id: str) -> tuple[int, int, bool]:
+        link = links[(kind, name, obj_id)]
+        dest = world.rooms[link.to_room]
+        pool = sorted(d.id for d in (dest.doorways if kind == "doorway" else dest.doors))
+        return order[link.to_room], pool.index(link.to_name), link.one_way
+
+    door_bytes = bytearray()
+    for i, d in enumerate(doors):
+        dest_room, dest_index, one_way = target("door", d.id)
+        door_bytes += bytes([i]) + _u16(d.x, d.y, d.width, d.height) + bytes([dest_room, dest_index]) + _u16(d.entry_x, d.entry_y)
+        door_bytes += bytes([FLAG_ONE_WAY if one_way else 0, NO_GATE])
+    doorway_bytes = bytearray()
+    for i, d in enumerate(doorways):
+        dest_room, dest_index, one_way = target("doorway", d.id)
+        mode = checks.modes[(name, d.id)].mode
+        doorway_bytes += bytes([i]) + _u16(d.x, d.y, d.width, d.height) + bytes([DIRECTION_CODE[d.direction], dest_room, dest_index])
+        doorway_bytes += _u16(d.entry_x, d.entry_y) + bytes([MODE_CODE[mode], FLAG_ONE_WAY if one_way else 0, NO_GATE])
+    mm = room.minimap if room.minimap is not None else (255, 255)
+    start = HEADER_SIZE
+    doors_at = start
+    doorways_at = doors_at + len(door_bytes)
+    rest_at = doorways_at + len(doorway_bytes)          # placements, items, gates, markers and Boss sections are empty here
+    offsets = [doors_at, doorways_at, rest_at, rest_at, rest_at, rest_at, rest_at, rest_at]
+    header = bytes([ROOM_TYPE_CODE[room.room_type], world.area_index[world.area_of[name]]]) + _u16(room.width, room.height, room.entry_x, room.entry_y)
+    header += bytes(mm) + bytes([len(doorways), len(doors)]) + _u16(0) + bytes([0, 0, 0, 0, 0, 0]) + _u16(*offsets)
+    assert len(header) == HEADER_SIZE, len(header)
+    return header + bytes(door_bytes) + bytes(doorway_bytes) + bytes(room.metatiles)
+
+
+@dataclass
+class RoomData:
+    """What the Content_Pipeline stage hands to the bank packer (task 7.4)."""
+    metatile_table: bytes
+    blobs: dict[str, bytes]                 # Room name -> Room blob
+    room_index: dict[str, int]
+    modes: dict[tuple[str, str], DoorwayMode]
+
+    def fade_doorways(self) -> list[DoorwayMode]:
+        """The Doorways and Doors that use a Fade_Transition, in Room-index order, for the Limit_Report (R11.20)."""
+        return [m for _k, m in sorted(self.modes.items(), key=lambda kv: (self.room_index[kv[0][0]], kv[0][1])) if m.mode == MODE_FADE]
+
+
+def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str, TiledRoom], errors: ErrorList) -> RoomData | None:
+    """Check every Room and emit the Metatile_Table and the Room blobs. Returns None when a Config_Error was added."""
+    from .metatiles import emit_metatile_table
+    world = world_from_models(models, stems, rooms)
+    if world.table is None:
+        errors.add_text("config/metatiles.yaml", 1, "metatiles", "a Metatile_Table file (config/metatiles.yaml, R9.11)", "no such file")
+        return None
+    checks = check_world(world, errors)
+    if not checks.ok or errors.errors:
+        return None
+    blobs = {name: emit_room_blob(world, name, checks) for name in world.room_order()}
+    return RoomData(emit_metatile_table(world.table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes)
+
+
+def decode_room_blob(data: bytes) -> dict:
+    """Read a Room blob back (the round trip of R5.10): the header fields, the Doors, the Doorways and the Metatile_Map."""
+    u16 = lambda at: struct.unpack_from("<H", data, at)[0]
+    head = {"type": data[0], "area": data[1], "width": u16(2), "height": u16(4), "entry_x": u16(6), "entry_y": u16(8),
+            "minimap": (data[10], data[11]), "doorways": data[12], "doors": data[13], "placements": u16(14)}
+    offsets = dict(zip(SECTIONS, (u16(22 + 2 * i) for i in range(len(SECTIONS)))))
+    doors = []
+    for i in range(head["doors"]):
+        at = offsets["doors"] + i * DOOR_SIZE
+        doors.append({"index": data[at], "region": tuple(u16(at + 1 + 2 * k) for k in range(4)), "dest_room": data[at + 9],
+                      "dest_door": data[at + 10], "entry": (u16(at + 11), u16(at + 13)), "flags": data[at + 15], "gate": data[at + 16]})
+    doorways = []
+    for i in range(head["doorways"]):
+        at = offsets["doorways"] + i * DOORWAY_SIZE
+        doorways.append({"index": data[at], "region": tuple(u16(at + 1 + 2 * k) for k in range(4)), "direction": DIRECTIONS[data[at + 9]],
+                         "dest_room": data[at + 10], "dest_doorway": data[at + 11], "entry": (u16(at + 12), u16(at + 14)),
+                         "mode": (MODE_SCROLL, MODE_FADE)[data[at + 16]], "flags": data[at + 17], "gate": data[at + 18]})
+    size = head["width"] * head["height"]
+    return {"header": head, "offsets": offsets, "doors": doors, "doorways": doorways, "map": bytes(data[offsets["map"]: offsets["map"] + size])}

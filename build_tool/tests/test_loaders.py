@@ -8,7 +8,7 @@ import shutil
 
 import pytest
 
-from nesbuild.build import BuildContext, build_project, stage_load
+from nesbuild.build import STAGES, BuildContext, build_project, stage_load
 from nesbuild.cli import main
 from nesbuild.diagnostics import ConfigErrors, ErrorList, Reader
 from nesbuild.jsonload import load_json_text
@@ -450,14 +450,14 @@ def test_tiled_unknown_object_class():
         m["layers"][1]["objects"][0]["class"] = "Monster"
     text, msgs = tiled_errors(mutate)
     assert msgs[0].startswith(f"maps/start.json:{line_of(text, 'Monster')}: layers[1].objects[0].class: expected one of Enemy, Boss, Miniboss, Item, ")
-    assert msgs[0].endswith('Doorway, found "Monster"')
+    assert msgs[0].endswith('Doorway, Door, found "Monster"')
 
 
 def test_tiled_object_without_class():
     def mutate(m):
         del m["layers"][1]["objects"][1]["class"]
     _, msgs = tiled_errors(mutate)
-    assert msgs[0].endswith("layers[1].objects[1].class: expected one of Enemy, Boss, Miniboss, Item, Save_Point, Checkpoint, Ability_Gate, Hazard_Marker, Grapple_Point, Reward_Marker, Doorway, found missing")
+    assert msgs[0].endswith("layers[1].objects[1].class: expected one of Enemy, Boss, Miniboss, Item, Save_Point, Checkpoint, Ability_Gate, Hazard_Marker, Grapple_Point, Reward_Marker, Doorway, Door, found missing")
 
 
 def test_tiled_object_position_must_be_whole_pixels():
@@ -534,8 +534,10 @@ def test_tiled_several_problems_in_one_map_are_all_reported():
 # ---------------------------------------------------------------- the load stage and the build
 
 def make_game(tmp_path):
+    """A bare Game_Project: the five directories and nothing in them (games/template is a complete game since task 7.9, part B)."""
     game = tmp_path / "game"
-    shutil.copytree(TEMPLATE, game)
+    for d in ("config", "maps", "graphics", "audio", "hooks"):
+        (game / d).mkdir(parents=True)
     return game
 
 
@@ -572,7 +574,7 @@ def test_good_project_builds_and_names_no_errors(tmp_path, capsys):
     write(game, "config/game.yaml", GOOD_GAME)
     write(game, "config/sprites.yaml", GOOD_SPRITES)
     write(game, "maps/start.json", dump(valid_map()))
-    assert main(["build", str(game), "--build-root", str(tmp_path / "b")]) == 0
+    assert build_project(game, tmp_path / "b", STAGES[:2]) == 0         # the load stage; this map is too small for the pipeline stage
     assert capsys.readouterr().err == ""
 
 
@@ -647,7 +649,9 @@ def test_files_are_read_in_sorted_order(tmp_path):
     assert [e.file for e in info.value.errors] == ["config/a.yaml", "config/b.yaml", "config/c.yaml"]
 
 
-def test_the_template_still_loads_with_no_config_files(tmp_path):
-    ctx = BuildContext(project=TEMPLATE, out_dir=tmp_path)
+def test_a_bare_project_with_one_map_loads_with_no_config_files(tmp_path):
+    game = make_game(tmp_path)
+    write(game, "maps/start.json", dump(valid_map()))
+    ctx = BuildContext(project=game, out_dir=tmp_path / "out")
     stage_load(ctx)
-    assert ctx.config == {} and ctx.models == {} and list(ctx.rooms) == ["start"]      # the template holds one sample Room
+    assert ctx.config == {} and ctx.models == {} and list(ctx.rooms) == ["start"]

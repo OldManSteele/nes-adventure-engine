@@ -207,7 +207,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 
 - [ ] 7. Content_Pipeline stages for the slice
   - Docs: docs/task-guides/task-07/README.md (overview, updated when the last sub-task completes)
-  - [ ] 7.1 Convert physics values to Fixed_Point_8_8, validate ranges, and implement the Python Physics_Step model
+  - [x] 7.1 Convert physics values to Fixed_Point_8_8, validate ranges, and implement the Python Physics_Step model
     - Compute and print the Physics_Report from simulation
     - Apply the R15.6 defaults (ground acceleration, ground deceleration and air acceleration equal to the walking speed: instant start, stop and air control)
     - Compute each Hopper's initial jump velocity from its jump height and the Enemy's gravity with the same step simulation (R25.36)
@@ -216,7 +216,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-07/7.1-.md
     - _Requirements: R15.1 to R15.12, R6.29, R6.30, R25.36_
     - _Design: 5.1, 5.15_
-  - [ ] 7.2 Build the Metatile_Table, Room_Header, Metatile_Map and Room blob emitters
+  - [x] 7.2 Build the Metatile_Table, Room_Header, Metatile_Map and Room blob emitters
     - Validate Door rules (R11.22 to R11.30), and add the object class `Door` to the Tiled loader of 6.2 and a `doors` section to the connections Schema of 6.3
     - Validate Metatile indices, Room dimensions, Doorway rules and Entry_Position rules, and warn when a Doorway trigger region is not one Metatile deep and flush with its Room edge (R11.21)
     - Assign Fade_Transition (whenever the two Rooms lie in different Areas) or Transition_Scroll to each Doorway, and reject a Doorway whose axis differs from a scrolling Room's Scroll_Axis (R11.6, R11.7)
@@ -224,39 +224,39 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-07/7.2-.md
     - _Requirements: R5.4, R9.9, R9.10, R9.11, R9.13, R9.19, R10.6, R10.9 to R10.11, R11.1 to R11.3, R11.6 to R11.9, R11.12 to R11.19, R11.21 to R11.30, R4.6, R4.7_
     - _Design: 6.2, 6.3_
-  - [ ] 7.3 Implement the PNG to CHR converter, the Area palette assignment and the HUD reservation
+  - [x] 7.3 Implement the PNG to CHR converter, the Area palette assignment and the HUD reservation
     - Reserve background palette 3 for the HUD
     - Convert pixels by PNG color index only (R5.11); read each Area's backdrop color, three background palettes and four sprite palettes from `areas.yaml` and validate them (R3.14). The same index conversion is reused by 7.8 for sprite sheets.
     - Verify: A PNG fixture with too many colors per tile is rejected; the CHR output is decoded and compared pixel for pixel with the source; a palette value of 64 is rejected naming `areas.yaml`, the Area, the palette and the value; changing only the PNG's RGB values leaves the CHR bytes unchanged.
     - Docs: docs/task-guides/task-07/7.3-.md
     - _Requirements: R3.5, R3.14, R5.5, R5.11, R45.12_
     - _Design: 4.2_
-  - [ ] 7.4 Implement the bank packer, the map file, the symbol file, the Flag_Index assignment and the Defeated_Flag assignment
+  - [x] 7.4 Implement the bank packer, the map file, the symbol file, the Flag_Index assignment and the Defeated_Flag assignment
     - Pack Room blobs first-fit in Room-index order
     - Verify: Host test checks Flag_Index and Defeated_Flag values for a fixture project and that they do not change when files are listed in a different order.
     - Docs: docs/task-guides/task-07/7.4-.md
     - _Requirements: R5.8, R5.9, R6.14, R6.18, R6.24, R6.7_
     - _Design: 2.3, 3.1_
-  - [ ] 7.5 Implement the Limit_Report
+  - [x] 7.5 Implement the Limit_Report
     - Include RAM, ROM, flag, save and per-Room scanline figures
     - Report and enforce the per-song limit per Game_Project: the worst `famistudio_update` tick of each music track, with the game's configured number of effect streams busy, must be at most 3,700 cycles (DR9). Over it is a Config_Error naming the song, track, pattern and row of the worst tick. The harness measures it today (`test_harness/harness/song_limit.py`); the Build_Tool does not run an emulator, so it needs a measurement step run by the harness or a conservative static estimate
     - Verify: Golden-file test for the Limit_Report of the template; a test with RAM forced over 2048 bytes yields the Config_Error with the largest contributors named.
     - Docs: docs/task-guides/task-07/7.5-.md
     - _Requirements: R2.8, R6.1 to R6.6, R6.9 to R6.12, R6.15, R6.19 to R6.22, R6.25 to R6.28, R6.31, R6.32, R6.35_
     - _Design: 2.6_
-  - [ ] 7.6 Generate `config_generated.h`, the Archetype dispatch switch and the Hook_Table
+  - [x] 7.6 Generate `config_generated.h`, the Archetype dispatch switch and the Hook_Table
     - Generate `switch` statements only, with no function-pointer tables
     - Keep every game-specific value out of Engine sources and read content from tables only
     - Verify: Generated C compiles with warnings as errors; a test greps the output for function-pointer tables and finds none.
     - Docs: docs/task-guides/task-07/7.6-.md
     - _Requirements: R1.1, R1.2, R5.1, R5.2, R5.7, R8.4, R31.20_
     - _Design: 5.6, 6.4_
-  - [ ] 7.7 Write host tests for determinism and table round trips
+  - [x] 7.7 Write host tests for determinism and table round trips
     - Verify: Hypothesis property tests run 200 examples each for table decoding and byte-identical builds.
     - Docs: docs/task-guides/task-07/7.7-.md
     - _Requirements: R5.3, R5.10, R9.18, R15.12, R28.24_
     - _Design: 8 (P3 to P6, P22)_
-  - [ ] 7.8 Implement the Sprite_Definition converter, the sprite CHR placement and the `sprite_table` (needs 7.3 and 7.4)
+  - [x] 7.8 Implement the Sprite_Definition converter, the sprite CHR placement and the `sprite_table` (needs 7.3 and 7.4)
     - Read `sprites.yaml` and `game.yaml` `player_sprite`; validate every Sprite_Definition and Animation (R3.9, R3.10), every sprite reference (R3.12) and every sprite sheet PNG (R3.13)
     - Validate each hitbox (the Player's within the ranges of R3.9) and store it in the `sprite_table` entry (R3.9, R3.15)
     - Resolve each projectile definition's sprite reference and write the `projectile_table` with its motion fields and the velocities per Aim_Direction and shot pattern index (R23.24, R23.35)
@@ -266,7 +266,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-07/7.8-.md
     - _Requirements: R3.9 to R3.13, R3.15, R5.12 to R5.14, R23.24, R30.24_
     - _Design: 6.1, 6.6_
-  - [ ] 7.9 Build a view-only ROM from the template (needs 7.2, 7.3, 7.4 and 7.6)
+  - [x] 7.9 Build a view-only ROM from the template (needs 7.2, 7.3, 7.4 and 7.6)
     - Add the stages pipeline, compile, link and rom to the build command of 6.1 (R2.3, R2.6): run the Content_Pipeline stages of 7.1 to 7.6, compile the Engine and the generated files with cc65, link with the MMC3 configuration of 1.2, and write one iNES file to `build/<project>/<name>.nes`; a failing stage stops the build, names the stage and writes no ROM
     - Add the build option `-D VIEWER` (the same sources as the harness build and the demo, which stay unchanged): boot into Room 0, load a Room from the Room blob (Room_Header and Metatile_Map through the tables of the bank packer), draw it with the existing Streaming builders and the Area palettes, and run an automatic tour: the Camera scrolls along the Room's Scroll_Axis to the end of the Room, the ROM then does a Direct_Load of the next Room (a hard cut, since the Room_Transitions of 9.2 and 9.3 do not exist yet), a Non_Scrolling Room stays for 300 frames, and after the last Room the tour returns to Room 0; START pauses and SELECT skips to the next Room
     - Show the Room index in the HUD_Band, in the text line of tile row 2 with the font of the HUD bank (R45.12, R45.24); the other HUD rows are stripes
@@ -482,7 +482,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/task-guides/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget.
     - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change, Boss start) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap; a message shows in the HUD_Message_Line for the message time, is replaced by a newer one, and the Player keeps moving while it shows.
     - Docs: docs/task-guides/task-13/13.1-.md
-    - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.27_
+    - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.28_
     - _Design: 5.10_
   - [ ] 13.2 Implement the Minimap with Room positions
     - Add the Minimap position field, the overlap check and the ROM grid

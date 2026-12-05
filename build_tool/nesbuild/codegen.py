@@ -1,0 +1,293 @@
+"""Generated C (task 7.6; R1.1, R1.2, R5.1, R5.2, R5.7, R8.4, R8.8, R31.20; design 5.6, 6.4).
+Three files are written from the checked Game_Project, and the Engine reads every game-specific value from them:
+1. `config_generated.h`: sizes, counts, bank numbers, Max_Active_Enemies, the Enemy and Boss state sizes, MAX_PLACEMENTS, the Sprite_Budget
+   and the physics constants that C needs at compile time. A value whose input does not exist yet carries the documented default and a
+   comment that names the task that supplies it.
+2. `archetype_dispatch.c`: `arch_enemy_init`, `arch_enemy_update` and `arch_enemy_on_hit`, each one `switch` on the Archetype index with
+   one `case` per Enemy_Archetype: the built-in ones in the order of the Schema table, then the custom ones in declaration order (R28.21).
+   The functions are named `<archetype>_init`, `<archetype>_update` and `<archetype>_on_hit` (design 5.6).
+3. `hook_table.c`: `hook_registered` and `hook_call`, one `switch` on the hook event with one `case` per registered Game_Hook (R8.4).
+There is no table of function pointers anywhere (R31.18): dispatch is a `switch` and nothing else. Every file is a pure function of its
+input: sorted, LF line endings, no clock and no host path (R2.4, R5.3)."""
+from __future__ import annotations
+import re
+from dataclasses import dataclass
+from typing import Any, Mapping, Sequence
+from .banks import Plan
+from .diagnostics import ErrorList
+from .limits import (DEFAULT_MAX_ACTIVE_ENEMIES, ENEMY_ARCHETYPE_STATE, ENEMY_ENTRY_SHARED, _records, enemy_entry_size,
+                     spawn_flag_bytes)
+from .physics import FIELDS, PhysicsParams, resolve_physics, to_fixed
+from .schema import load_schemas
+from .tiledload import TiledRoom
+
+BOSS_STATE_BYTES = 32           # design 5.7: Boss_State is up to 32 bytes. Task 11.1 gives each Boss_Archetype its real size.
+BOSS_SLOT_BYTES = 64            # design 5.7, ram-budget.md
+SPRITE_BUDGET_FIELDS = ("player", "player_projectiles", "bosses", "enemies", "enemy_projectiles", "drops_items", "effects")
+HEADER_NAME, DISPATCH_NAME, HOOK_NAME = "config_generated.h", "archetype_dispatch.c", "hook_table.c"
+# The hook events of R8.1, in the order that gives each its number. The Engine defines the events; a game only picks functions for them.
+# Task 13.6 documents the arguments of each (R8.2) and may add events at the end.
+HOOK_EVENTS = ("game_start", "room_enter", "room_exit", "frame_update", "enemy_defeated", "item_collected", "ability_acquired",
+               "player_damaged", "player_death")
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+_C_KEYWORDS = frozenset("auto break case char const continue default do double else enum extern float for goto if int long register "
+                        "return short signed sizeof static struct switch typedef union unsigned void volatile while".split())
+
+
+def c_name(name: str) -> str:
+    """`Sine_Flyer` -> `sine_flyer`, the stem of the Archetype function names."""
+    return name.lower()
+
+
+def c_const(name: str) -> str:
+    """`Sine_Flyer` -> `SINE_FLYER`."""
+    return name.upper()
+
+
+# ------------------------------------------------------------------------------------------------ config_generated.h
+@dataclass(frozen=True)
+class Const:
+    """One `#define`. `pending` names the task that will supply the real input; the value is then the documented default."""
+    name: str
+    value: int
+    comment: str
+    pending: str = ""
+
+
+def _schema_fields(stem: str) -> dict[str, dict]:
+    return load_schemas().schemas[stem].root["fields"]
+
+
+def physics_constants(physics: Mapping[str, Any] | None) -> tuple[list[Const], list[str]]:
+    """The `PHYS_*` constants (the Player physics) and the `CFG_*` constants (the other integer and bool fields of physics.yaml). Returns them and the names of the required fields that the file does not give (no constant then)."""
+    values = dict(physics or {})
+    consts: list[Const] = []
+    missing = [n for n in ("walking_speed", "terminal_fall_velocity") if values.get(n) is None]
+    if not missing:
+        full = resolve_physics(values)
+        for f in FIELDS:
+            if f.kind == "fixed":
+                raw = to_fixed(full[f.name])
+                consts.append(Const(f"PHYS_{f.name.upper()}", raw, f"Fixed_Point_8_8, {full[f.name]} pixels"))
+            else:
+                consts.append(Const(f"PHYS_{f.name.upper()}", int(full[f.name]), "integer (frames or points)"))
+        consts.append(Const("PHYS_RELEASE_GRAVITY", PhysicsParams.from_values(values).release_gravity,
+                            "Fixed_Point_8_8, Gravity times Release_Gravity_Multiplier (design 5.15)"))
+    fields = _schema_fields("physics")
+    for name in sorted(fields):
+        spec = fields[name]
+        if name in {f.name for f in FIELDS} or name == "max_active_enemies" or spec.get("type") not in ("int", "bool"):
+            continue
+        value = values.get(name, spec.get("default"))
+        if value is None:
+            continue
+        consts.append(Const(f"CFG_{name.upper()}", int(value), "bool (0 or 1)" if spec["type"] == "bool" else "integer, from physics.yaml"))
+    return consts, missing
+
+
+def sprite_budget(physics: Mapping[str, Any] | None) -> list[tuple[str, int]]:
+    spec = _schema_fields("physics")["sprite_budget"]["fields"]
+    given = (physics or {}).get("sprite_budget") or {}
+    return [(n, int(given.get(n, spec[n]["default"]))) for n in SPRITE_BUDGET_FIELDS]
+
+
+def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], plan: Plan | None = None, *,
+                     custom_enemy_archetypes: int = 0) -> tuple[list[Const], list[str]]:
+    """Every constant of `config_generated.h` in print order, and the required physics fields that are missing."""
+    plan = plan or Plan()
+    physics = models.get("physics.yaml") or {}
+    max_active = int(physics.get("max_active_enemies", DEFAULT_MAX_ACTIVE_ENEMIES))
+    placements = max((sum(p.kind == "Enemy" for p in r.placements) for r in rooms.values()), default=0)
+    count = lambda stem, key: len(_records(models, stem, key))        # noqa: E731
+    c: list[Const] = [
+        Const("ROOM_COUNT", len(rooms), "Rooms (R5.8)"),
+        Const("AREA_COUNT", count("areas", "areas"), "Areas"),
+        Const("ABILITY_COUNT", count("abilities", "abilities"), "Abilities"),
+        Const("ENEMY_DEF_COUNT", count("enemies", "enemies"), "Enemy definitions"),
+        Const("BOSS_DEF_COUNT", count("bosses", "bosses"), "Boss definitions"),
+        Const("MINIBOSS_DEF_COUNT", count("minibosses", "minibosses"), "Miniboss definitions"),
+        Const("ARCH_ENEMY_BUILTIN_COUNT", len(builtin_enemy_archetypes()), "built-in Enemy_Archetypes (the Schema table enemy_archetypes)"),
+        Const("ARCH_ENEMY_CUSTOM_COUNT", custom_enemy_archetypes, "Custom_Enemy_Archetypes (R28.21)",
+              "task 17.7: the Archetypes_File stage" if not custom_enemy_archetypes else ""),
+        Const("MAX_ACTIVE_ENEMIES", max_active, "Enemy_Pool entries (R29.1)"),
+        Const("ENEMY_ENTRY_SHARED_SIZE", ENEMY_ENTRY_SHARED, "shared bytes of one Enemy_Pool entry (design 5.6)"),
+        Const("ENEMY_ENTRY_STATE_SIZE", ENEMY_ARCHETYPE_STATE, "Archetype_State bytes of one entry (R6.20)", "task 10.2: the largest Archetype_State"),
+        Const("ENEMY_ENTRY_SIZE", enemy_entry_size(), "shared plus Archetype_State bytes of one entry"),
+        Const("BOSS_STATE_SIZE", BOSS_STATE_BYTES, "Boss_State bytes (design 5.7)", "task 11.1: the largest Boss_State"),
+        Const("BOSS_SLOT_SIZE", BOSS_SLOT_BYTES, "the whole Boss_Slot in bytes (ram-budget.md)"),
+        Const("MAX_PLACEMENTS", placements, "Enemy_Placements in the largest Room (R6.35)"),
+        Const("SPAWN_FLAG_BYTES", max(1, spawn_flag_bytes(placements)), "bytes of armed bits, one bit per placement, at least 1 so an array is never empty"),
+    ]
+    budget = sprite_budget(physics)
+    c += [Const(f"SPRITE_BUDGET_{n.upper()}", v, "Sprite_Budget category (R30.1)") for n, v in budget]
+    c.append(Const("SPRITE_BUDGET_TOTAL", sum(v for _, v in budget), "sum of the categories (R30.2)"))
+    c += [
+        Const("PRG_BANK_COUNT", plan.prg_banks, "8 KB PRG banks in the ROM (R9.5)"),
+        Const("BANK_FIXED_FIRST", plan.fixed_bank, "first of the two fixed banks"),
+        Const("BANK_FIXED_LAST", plan.fixed_bank + 1, "second of the two fixed banks"),
+        Const("DATA_BANK_COUNT", len(plan.data_banks), "switchable banks left for ROM_Data_Tables, after the reserved banks"),
+        Const("CHR_BYTES", plan.chr_bytes, "CHR-ROM size in bytes (R9.5)"),
+    ]
+    phys, missing = physics_constants(physics)
+    return c + phys, missing
+
+
+def format_config_header(consts: Sequence[Const], missing_physics: Sequence[str] = (), archetypes: Sequence["Archetype"] = ()) -> str:
+    out = ["/* config_generated.h: generated by the Build_Tool (task 7.6). Do not edit. */",
+           "#ifndef CONFIG_GENERATED_H", "#define CONFIG_GENERATED_H", ""]
+    for i, name in enumerate(HOOK_EVENTS):
+        out.append(f"#define HOOK_EVENT_{name.upper()} {i}")
+    out.append(f"#define HOOK_EVENT_COUNT {len(HOOK_EVENTS)}")
+    out.append("")
+    for i, a in enumerate(archetypes):
+        out.append(f"#define {a.const} {i}")
+    out += [f"#define ARCH_ENEMY_COUNT {len(archetypes)}", ""]
+    width = max((len(k.name) for k in consts), default=0)
+    for k in consts:
+        note = f"{k.comment}; default until {k.pending} supplies it" if k.pending else k.comment
+        out.append(f"#define {k.name.ljust(width)} {k.value}   /* {note} */")
+    if missing_physics:
+        out += ["", f"/* No PHYS_* constant for the Player physics: config/physics.yaml gives no {', '.join(missing_physics)}. */"]
+    out += ["", "#endif", ""]
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------------------------------------ archetype_dispatch.c
+@dataclass(frozen=True)
+class Archetype:
+    name: str            # the name that Enemy definitions use
+    const: str           # ARCH_<NAME>
+    init: str            # the C function names
+    update: str
+    on_hit: str
+    custom: bool = False
+
+
+def builtin_enemy_archetypes() -> list[Archetype]:
+    """The built-in Enemy_Archetypes, in the order of the Schema table (the order of the file is the index, R5.8)."""
+    names = list(load_schemas().table("enemy_archetypes", "enemies"))
+    return [Archetype(n, f"ARCH_{c_const(n)}", f"{c_name(n)}_init", f"{c_name(n)}_update", f"{c_name(n)}_on_hit") for n in names]
+
+
+def custom_enemy_archetype(name: str, init: str, update: str, on_hit: str) -> Archetype:
+    return Archetype(name, f"ARCH_{c_const(name)}", init, update, on_hit, custom=True)
+
+
+ROLES = (("init", "init"), ("update", "update"), ("on_hit", "on_hit"))
+
+
+def format_archetype_dispatch(archetypes: Sequence[Archetype]) -> str:
+    out = ["/* archetype_dispatch.c: generated by the Build_Tool (task 7.6). Do not edit. The ARCH_* indices are in config_generated.h. */",
+           "#include <stdint.h>", '#include "config_generated.h"', "", "extern uint8_t enemy_arch[MAX_ACTIVE_ENEMIES];", ""]
+    seen: set[str] = set()
+    for a in archetypes:
+        for _, role in ROLES:
+            fn = getattr(a, role)
+            if fn not in seen:
+                seen.add(fn)
+                out.append(f"void {fn}(uint8_t idx);")
+    for _, role in ROLES:
+        out += ["", f"void arch_enemy_{role}(uint8_t idx)", "{", "    switch (enemy_arch[idx]) {"]
+        for a in archetypes:
+            out.append(f"    case {a.const}: {getattr(a, role)}(idx); break;")
+        out += ["    default: break;", "    }", "}"]
+    out.append("")
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------------------------------------ hook_table.c
+@dataclass(frozen=True)
+class Hook:
+    event: str
+    function: str
+    line: int = 1
+
+
+def parse_hooks(data: Mapping[str, Any] | None, errors: ErrorList, file: str = "config/hooks.yaml") -> list[Hook]:
+    """Read `hooks.yaml`: `hooks:` is a list of `{event, function}` (R8.3). One function per event. Problems are Config_Errors."""
+    hooks: list[Hook] = []
+    if not data:
+        return hooks
+    items = data.get("hooks") or []
+    lines = getattr(items, "item_lines", [])
+    if not isinstance(items, list):
+        errors.add(file, getattr(data, "line", 1), "hooks", "a list of {event, function} entries", items)
+        return hooks
+    seen: dict[str, int] = {}
+    for i, item in enumerate(items):
+        line = lines[i] if i < len(lines) else getattr(items, "line", 1)
+        path = f"hooks[{i}]"
+        if not isinstance(item, dict):
+            errors.add(file, line, path, "a mapping with event and function", item)
+            continue
+        event, fn = item.get("event"), item.get("function")
+        ok = True
+        if event not in HOOK_EVENTS:
+            errors.add(file, line, f"{path}.event", f"one of {', '.join(HOOK_EVENTS)}", event)
+            ok = False
+        elif event in seen:
+            errors.add_text(file, line, f"{path}.event", "each hook event once", f'"{event}" again (first on line {seen[event]})')
+            ok = False
+        if not isinstance(fn, str) or not _IDENT.match(fn) or fn in _C_KEYWORDS:
+            errors.add(file, line, f"{path}.function", "a C function name (letters, digits and underscores, not starting with a digit)", fn)
+            ok = False
+        if ok:
+            seen[event] = line
+            hooks.append(Hook(event, fn, line))
+    return hooks
+
+
+_COMMENT = re.compile(r"/\*.*?\*/|//[^\n]*", re.S)
+
+
+def defines_function(source: str, name: str) -> bool:
+    """The documented pattern of R8.8: after comments are removed, a line that starts with a return type, then the name, a parameter list
+    without parentheses inside it, and `{`. A prototype (`;`) or a call is not a definition. A function pointer parameter breaks the
+    pattern; write such a hook with a typedef."""
+    text = _COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), source)
+    pattern = rf"(?m)^[ \t]*(?:[A-Za-z_]\w*[ \t*]+)+{re.escape(name)}[ \t]*\([^;{{}}()]*\)\s*\{{"
+    return re.search(pattern, text) is not None
+
+
+def check_hook_functions(hooks: Sequence[Hook], sources: Mapping[str, str], errors: ErrorList, file: str = "config/hooks.yaml") -> None:
+    """R8.8: every registered function must be defined by a hook source file (`sources`: file name -> text)."""
+    for h in sorted(hooks, key=lambda h: (h.line, h.event)):
+        if not any(defines_function(text, h.function) for _, text in sorted(sources.items())):
+            errors.add_text(file, h.line, f"hooks.{h.event}.function", "a function that the hook sources define", f'"{h.function}" (not defined)')
+
+
+def format_hook_table(hooks: Sequence[Hook]) -> str:
+    ordered = sorted(hooks, key=lambda h: HOOK_EVENTS.index(h.event))
+    out = ["/* hook_table.c: generated by the Build_Tool (task 7.6). Do not edit. */",
+           "/* A hook function takes no argument here; task 13.6 documents the arguments of each event (R8.2). */",
+           "#include <stdint.h>", '#include "config_generated.h"', ""]
+    for fn in sorted({h.function for h in ordered}):
+        out.append(f"void {fn}(void);")
+    out += ["", "uint8_t hook_registered(uint8_t event)", "{", "    switch (event) {"]
+    for h in ordered:
+        out.append(f"    case HOOK_EVENT_{h.event.upper()}: return 1;")
+    out += ["    default: return 0;", "    }", "}", "", "void hook_call(uint8_t event)", "{", "    switch (event) {"]
+    for h in ordered:
+        out.append(f"    case HOOK_EVENT_{h.event.upper()}: {h.function}(); break;")
+    out += ["    default: break;", "    }", "}", ""]
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------------------------------------ all three
+def generate(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], hooks: Sequence[Hook] = (),
+             custom_archetypes: Sequence[Archetype] = (), plan: Plan | None = None) -> dict[str, str]:
+    """The three generated files, file name -> text."""
+    consts, missing = config_constants(models, rooms, plan, custom_enemy_archetypes=len(custom_archetypes))
+    archetypes = [*builtin_enemy_archetypes(), *custom_archetypes]
+    return {HEADER_NAME: format_config_header(consts, missing, archetypes),
+            DISPATCH_NAME: format_archetype_dispatch(archetypes),
+            HOOK_NAME: format_hook_table(hooks)}
+
+
+def write_generated(directory, files: Mapping[str, str]) -> None:
+    """Write the files as UTF-8 with LF line endings."""
+    from pathlib import Path
+    out = Path(directory)
+    out.mkdir(parents=True, exist_ok=True)
+    for name in sorted(files):
+        (out / name).write_bytes(files[name].encode("utf-8"))

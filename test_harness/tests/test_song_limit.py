@@ -36,3 +36,16 @@ def test_a_song_within_the_limit_passes_and_one_over_it_is_refused_with_the_exac
 def test_the_first_worst_tick_is_named_when_several_tie():
     cycles = {k: 3800 if k in (700, 1400) else 100 for k in range(1, 2001)}
     assert "frame 700 of the loop" in check_song("a.txt", SONG, cycles, range(1, 2001), 0, 2, lambda k: [])
+
+
+def test_the_measurement_entry_names_the_worst_tick_and_the_file_is_stable(tmp_path):
+    import json
+    from harness.song_limit import measurement_entry, write_measurements
+    cycles = {k: 1000 for k in range(1, 2001)}
+    cycles[1037] = 3650
+    entry = measurement_entry("audio/a.txt", SONG, cycles, range(1, 2001), 0, 2)
+    assert entry == {"song": "audio/a.txt", "track": "Theme", "effect_streams": 2, "cycles": 3650, "pattern": 3, "row": 0}
+    other = dict(entry, song="audio/0.txt")
+    write_measurements(tmp_path / "m.json", [entry, other])
+    data = json.loads((tmp_path / "m.json").read_text())
+    assert data["format"] == 1 and [e["song"] for e in data["tracks"]] == ["audio/0.txt", "audio/a.txt"]

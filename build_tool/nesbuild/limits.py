@@ -1,0 +1,475 @@
+"""The Limit_Report (task 7.5; R2.8, R6.1 to R6.6, R6.9 to R6.12, R6.15, R6.19 to R6.22, R6.25 to R6.28, R6.31, R6.32, R6.35; design 2.6).
+
+`compute_report` turns what the Build_Tool already knows (the checked config files, the Rooms, the Flag_Index table, the packed
+ROM tables and an optional file of measured music ticks) into a `LimitReport`: rows with a used amount, a maximum and a percentage,
+the RAM table, and the Config_Errors and warnings that the limits give. `format_report` prints it. Nothing here reads a clock, a host
+path or the locale (R2.4), so the same input prints the same text.
+
+A figure whose input does not exist yet is a row with `pending` set to the task that supplies it. It prints as `not yet available
+(task N)` and is never counted as zero. The Engine's own sizes are the constants in `ENGINE_RAM` and `ENGINE_CONSTANTS` below; each
+names its source. Task 12 and later replace the planning values with the sizes of the link map."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+from .banks import BANK_SIZE, PackResult, Plan
+from .diagnostics import ErrorList
+from .flags import MAX_DEFEATED_FLAGS, MAX_FLAGGED_ITEMS, FlagTable, assign_flags, minibosses_with_reward
+from .tiledload import TiledRoom
+
+# ------------------------------------------------------------------------------------------------ the Engine's constants
+
+RAM_TOTAL = 2048                    # the NES CPU RAM (R6.6)
+RAM_RESERVE_TARGET = 205            # 10 percent of 2048 (R9.26, R6.32)
+SRAM_BYTES = 8192                   # R6.31
+SONG_UPDATE_LIMIT = 3700            # cycles of the worst famistudio_update tick (DR9, design 3.4); the harness has the same number
+STACK_PAGE_UNUSED = 192             # ram-budget.md: the unused part of the stack page, not counted as reserve
+ZERO_PAGE_UNUSABLE = 2              # $00 and $01: 256 bytes of zero page, the budget region is $02 to $FF (254 bytes)
+DEFAULT_MAX_ACTIVE_ENEMIES = 5      # R29.1
+ENEMY_ENTRY_SHARED = 16             # ram-budget.md, Enemy_Pool row: 16 shared bytes ...
+ENEMY_ARCHETYPE_STATE = 8           # ... plus 8 of Archetype_State. A planning value until task 10.2 gives each Archetype its size (R6.20)
+SPAWN_QUEUE_BYTES = 8               # R6.12
+SPAWN_FLAG_BITS = 8                 # one spawn-state bit per Enemy_Placement (R6.35; ram-budget.md: 4 bytes for 32, 32 for 256)
+EFFECT_STREAMS = 2                  # the Sound_Engine's configured sound-effect streams (ram-budget.md, task 3.1)
+SAVE_NAME_BYTES = 9                 # the Player's name, 8 characters and a terminator (R44.1)
+
+# (name, bytes, source). Every row of the "Estimated allocation" table of ram-budget.md that is a fixed size, in the order of
+# that table. The rows that depend on the Game_Project are computed in `ram_items`: Enemy_Pool and the spawn-state flags.
+ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
+    ("Zero page: cc65 runtime", 26, "ram-budget.md"),
+    ("Zero page: Engine hot variables", 110, "ram-budget.md"),
+    ("Hardware stack", 64, "ram-budget.md"),
+    ("OAM_Shadow_Buffer", 256, "ram-budget.md, R6.10"),
+    ("cc65 software stack", 128, "ram-budget.md"),
+    ("Player physics RAM", 32, "ram-budget.md, R6.28"),
+    ("Camera, Room and Doorway state", 32, "ram-budget.md"),
+    ("Player state (Health, Abilities, weapons, name)", 24, "ram-budget.md"),
+    ("Flag_Bitfield", 36, "ram-budget.md, R6.15"),
+    ("Explored-Room bitmask", 32, "ram-budget.md"),
+    ("Player and Enemy projectiles", 96, "ram-budget.md"),
+    ("Boss_Slot", 64, "ram-budget.md, R6.25 (planning value: 24 shared, 32 Boss_State, 8 building-block state)"),
+    ("Spawn_Queue", SPAWN_QUEUE_BYTES, "ram-budget.md, R6.12"),
+    ("Room override list", 28, "ram-budget.md, R6.33"),
+    ("Drops and Items", 44, "ram-budget.md, R6.12"),
+    ("PPU update buffer", 128, "ram-budget.md"),
+    ("Palette buffer", 32, "ram-budget.md"),
+    ("HUD and Minimap shadow state", 24, "ram-budget.md"),
+    ("Sound_Engine", 196, "ram-budget.md, task 3.1 (2 effect streams, optional music features)"),
+    ("Save work area", 16, "ram-budget.md"),
+    ("Enemy_Random", 2, "ram-budget.md, R6.21"),
+    ("Miscellaneous Engine variables", 22, "ram-budget.md"),
+    ("Game_Hook scratch", 32, "ram-budget.md"),
+    ("Streaming entry buffer", 74, "ram-budget.md, DR7"),
+    ("cc65 library data", 0, "ram-budget.md, DR6"),
+)
+
+ENGINE_CONSTANTS = {      # name -> (value, source)
+    "Enemy entry shared bytes": (ENEMY_ENTRY_SHARED, "ram-budget.md"),
+    "Archetype_State bytes (planning)": (ENEMY_ARCHETYPE_STATE, "ram-budget.md; task 10.2 replaces it"),
+}
+
+# Limits of R6.2 and R6.13 (design 2.6). A `None` maximum means that the spec names no number.
+MAX_ROOMS, MAX_AREAS, MAX_ABILITIES = 256, 16, 16
+MAX_ENEMY_DEFS, MAX_BOSS_DEFS, MAX_BOSS_PLUS_MINIBOSS = 32, 16, 32
+MAX_METATILES = 256
+MAX_OVERRIDES_PER_ROOM = 4
+OVERRIDE_KINDS = ("Ability_Gate", "Hazard_Marker")
+
+
+@dataclass(frozen=True)
+class RamItem:
+    name: str
+    bytes: int
+    source: str
+
+
+@dataclass(frozen=True)
+class Row:
+    """One line of the report. `used` is None while `pending` names the task that will supply it."""
+    group: str
+    name: str
+    used: int | None
+    maximum: int | None = None
+    note: str = ""
+    pending: str = ""
+
+
+@dataclass
+class LimitReport:
+    rows: list[Row] = field(default_factory=list)
+    ram: list[RamItem] = field(default_factory=list)
+    ram_total: int = 0
+    ram_reserve: int = 0
+    save_record: list[tuple[str, int]] = field(default_factory=list)
+    rooms: list[tuple[str, str]] = field(default_factory=list)        # per Room: name, the scanline figure or why there is none
+    songs: list[tuple[str, str]] = field(default_factory=list)        # per music track: name, the measured result or why there is none
+    tools: list[tuple[str, str]] = field(default_factory=list)
+    errors: ErrorList = field(default_factory=ErrorList)
+
+
+# ------------------------------------------------------------------------------------------------ RAM (R6.6, R6.10, R6.12, R6.20 to R6.22, R6.25 to R6.28, R6.32, R6.35)
+
+def spawn_flag_bytes(max_enemy_placements: int) -> int:
+    """The spawn-state flag array, one bit per Enemy_Placement of the largest Room, rounded up to bytes (R6.35)."""
+    return -(-max_enemy_placements // SPAWN_FLAG_BITS)
+
+
+def enemy_entry_size() -> int:
+    return ENEMY_ENTRY_SHARED + ENEMY_ARCHETYPE_STATE
+
+
+def ram_items(max_active_enemies: int, max_enemy_placements: int, fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM) -> list[RamItem]:
+    """Every contribution to the RAM total, in a fixed order: the fixed Engine rows, then the two that the Game_Project sizes."""
+    items = [RamItem(n, b, s) for n, b, s in fixed]
+    items.append(RamItem(f"Enemy_Pool ({max_active_enemies} x {enemy_entry_size()} bytes)", max_active_enemies * enemy_entry_size(),
+                         "R6.10, R6.20: Max_Active_Enemies times the per-Enemy entry size"))
+    items.append(RamItem(f"Enemy_Placement spawn-state flags ({max_enemy_placements} placements in the largest Room)",
+                         spawn_flag_bytes(max_enemy_placements), "R6.35"))
+    return items
+
+
+def ram_reserve(total: int) -> int:
+    """The unallocated reserve: what is left of 2048 after the allocated bytes, the unused part of the stack page and the two
+    zero-page bytes that the budget never uses. For the plan of ram-budget.md this gives its 224 bytes."""
+    return RAM_TOTAL - total - STACK_PAGE_UNUSED - ZERO_PAGE_UNUSABLE
+
+
+def check_ram(items: Sequence[RamItem], errors: ErrorList, file: str = "config/physics.yaml", line: int = 1) -> int:
+    """Add the Config_Error of R6.6, R6.22 and R6.27 when the total is over 2048, and the warning of R6.32 when the reserve is
+    under 205. Returns the total."""
+    total = sum(i.bytes for i in items)
+    if total > RAM_TOTAL:
+        top = sorted(items, key=lambda i: (-i.bytes, i.name))[:3]
+        pool = next((i for i in items if i.name.startswith("Enemy_Pool")), None)
+        boss = next((i for i in items if i.name == "Boss_Slot"), None)
+        errors.add_text(file, line, "ram", f"a RAM total of at most {RAM_TOTAL} bytes",
+                        f"{total} bytes, {total - RAM_TOTAL} over. Largest contributors: "
+                        + "; ".join(f"{i.name} {i.bytes}" for i in top)
+                        + f". Enemy_Pool RAM {pool.bytes if pool else 0} (the Archetype whose Archetype_State sets the entry size: "
+                          f"not yet available, task 10.2; planning value {ENEMY_ARCHETYPE_STATE} bytes)"
+                        + f". Boss_Slot RAM {boss.bytes if boss else 0} (Boss_Archetype: not yet available, task 11.1)")
+    else:
+        reserve = ram_reserve(total)
+        if reserve < RAM_RESERVE_TARGET:
+            errors.add_text(file, line, "ram", f"an unallocated RAM reserve of at least {RAM_RESERVE_TARGET} bytes (R9.26)",
+                            f"{reserve} bytes ({total} of {RAM_TOTAL} allocated)", severity="warning")
+    return total
+
+
+# ------------------------------------------------------------------------------------------------ the figures
+
+def _records(models: Mapping[str, Any], stem: str, key: str) -> list[Any]:
+    """Every record under `key` in `<stem>.yaml` and in a split file `<stem>.<name>.yaml` (design 6.2)."""
+    out: list[Any] = []
+    for file in sorted(models):
+        data = models[file]
+        if file.split(".", 1)[0] == stem and isinstance(data, dict):
+            value = data.get(key)
+            if isinstance(value, (list, tuple)):
+                out.extend(value)
+    return out
+
+
+def declared_rooms(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom]) -> list[str]:
+    """Room index order (R5.8): the `rooms` lists of the Areas in declaration order, then any Room no Area lists, sorted."""
+    seen: list[str] = []
+    for area in _records(models, "areas", "areas"):
+        for name in area.get("rooms", ()) or ():
+            if name in rooms and name not in seen:
+                seen.append(name)
+    return seen + sorted(n for n in rooms if n not in seen)
+
+
+def _count_row(errors: ErrorList, group: str, name: str, used: int, maximum: int | None, label: str, note: str = "") -> Row:
+    if maximum is not None and used > maximum:
+        errors.add_text("config", 1, name, f"at most {maximum} {label} (R6.5)", f"{used}")
+    return Row(group, name, used, maximum, note)
+
+
+def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors: ErrorList) -> list[Row]:
+    g = "Counts"
+    bosses, minis = len(_records(models, "bosses", "bosses")), len(_records(models, "minibosses", "minibosses"))
+    hud = models.get("hud.yaml") or {}
+    override = max((sum(p.kind in OVERRIDE_KINDS for p in r.placements) for r in rooms.values()), default=0)
+    return [
+        _count_row(errors, g, "Rooms", len(rooms), MAX_ROOMS, "Rooms"),
+        _count_row(errors, g, "Areas", len(_records(models, "areas", "areas")), MAX_AREAS, "Areas"),
+        _count_row(errors, g, "Abilities", len(_records(models, "abilities", "abilities")), MAX_ABILITIES, "Abilities"),
+        _count_row(errors, g, "Enemy definitions", len(_records(models, "enemies", "enemies")), MAX_ENEMY_DEFS, "Enemy definitions"),
+        _count_row(errors, g, "Boss definitions", bosses, MAX_BOSS_DEFS, "Boss definitions"),
+        Row(g, "Miniboss definitions", minis, None, "no limit of its own; counted in the line below"),
+        _count_row(errors, g, "Boss plus Miniboss definitions", bosses + minis, MAX_BOSS_PLUS_MINIBOSS, "Boss plus Miniboss definitions"),
+        _count_row(errors, g, "Metatile_Table entries", len(_records(models, "metatiles", "metatiles")), MAX_METATILES, "Metatile_Table entries",
+                   "dynamic twins of override-region Metatiles are added by task 8 (R6.34)"),
+        Row(g, "HUD elements", len(hud.get("elements", ()) or ()) + len(hud.get("icons", ()) or ()), None,
+            "elements plus icons; the spec names no maximum (open decision)"),
+        Row(g, "Enemy_Archetypes", None, 24, pending="task 10.3: the Archetype registry, built-in plus custom (R6.23)"),
+        Row(g, "Boss_Archetypes", None, 14, pending="task 11.2: the Archetype registry, built-in plus custom (R6.26)"),
+        Row(g, "Custom_Enemy_Archetypes", None, 16, pending="task 7.6: the hooks stage"),
+        Row(g, "Custom_Boss_Archetypes", None, 8, pending="task 7.6: the hooks stage"),
+        _count_row(errors, g, "Override regions in the busiest Room", override, MAX_OVERRIDES_PER_ROOM, "override regions per Room (R6.33)",
+                   "counted as Ability_Gate and Hazard_Marker placements"),
+    ]
+
+
+def rom_rows(result: PackResult | None, plan: Plan) -> list[Row]:
+    g = "ROM"
+    if result is None:
+        return [Row(g, "ROM size and banks", None, pending="the build command's pipeline stage packs the tables and supplies it (task 7.9)")]
+    fixed = plan.fixed_bank
+    rows = [Row(g, "Total ROM size (bytes)", plan.prg_banks * BANK_SIZE + plan.chr_bytes, 32 * BANK_SIZE + 128 * 1024,
+                "the size of the ROM that the build writes: the packer's PRG banks and the CHR units that the Engine's 8 KB plus the tables need (task 7.9)"),
+            Row(g, "PRG banks", plan.prg_banks, 32, "8 KB each"),
+            Row(g, "CHR banks (1 KB)", plan.chr_bytes // 1024, 128),
+            Row(g, "CHR use (bytes)", result.chr_used, plan.chr_bytes)]
+    for bank in sorted(result.used):
+        extra = plan.fixed_code_bytes if bank == fixed else 0
+        label = f"PRG bank {bank}" + (" (fixed, $C000)" if bank == fixed else "")
+        rows.append(Row(g, label, result.used[bank] + extra, BANK_SIZE,
+                        f"tables {result.used[bank]} bytes plus {extra} bytes of code" if extra else "tables"))
+    rows.append(Row(g, "Fixed-bank use", result.used.get(fixed, 0) + plan.fixed_code_bytes, BANK_SIZE, "tables plus the bytes that the link configuration reserves for Engine code (ld65 fails if the code is larger)"))
+    rows.append(Row(g, "Music data size", None, pending="task 7.9: the audio data pipeline"))
+    return rows
+
+
+def save_record_fields(abilities: int, rooms: int) -> list[tuple[str, int]]:
+    """The Save_Record of design 5 (R6.31, R44.9), sized from the Ability count and the Room count. With 256 Rooms and 16 Abilities and
+    no name it is the 89 bytes of the design table; the 9-byte name of R44.1 makes it 98."""
+    return [("Game identifier", 2), ("Game_Config version", 2), ("Record size", 1), ("Sequence_Counter", 2), ("Room index", 1),
+            ("Player X and Y", 4), ("Maximum Health", 1), ("Maximum Ammo", 1), ("Maximum_Breath", 2),
+            ("Ability_Mask", max(2, -(-abilities // 8))), ("Equipped Weapon index", 1), ("Player name", SAVE_NAME_BYTES),
+            ("Explored-Room bitmask", max(1, -(-rooms // 8))), ("Flag_Bitfield", 36), ("CRC-16", 2)]
+
+
+def flag_and_save_rows(flags: FlagTable | None, abilities: int, rooms: int, errors: ErrorList) -> tuple[list[Row], list[tuple[str, int]]]:
+    g = "Flags and saves"
+    fields = save_record_fields(abilities, rooms)
+    size = sum(n for _, n in fields)
+    sram = 2 * size
+    if sram > SRAM_BYTES:
+        errors.add_text("config", 1, "sram", f"an SRAM use of at most {SRAM_BYTES} bytes (R6.31)", f"{sram} bytes (two Save_Slots of {size})")
+    rows = []
+    if flags is None:
+        rows.append(Row(g, "Placed_Items plus rewards", None, MAX_FLAGGED_ITEMS, pending="fix the Config_Errors of the Flag_Index assignment"))
+        rows.append(Row(g, "Bosses plus Minibosses placed", None, MAX_DEFEATED_FLAGS, pending="fix the Config_Errors of the Flag_Index assignment"))
+    else:
+        rows.append(Row(g, "Placed_Items plus Boss and Miniboss rewards (Max_Flagged_Items)", len(flags.flags), MAX_FLAGGED_ITEMS))
+        rows.append(Row(g, "Bosses plus Minibosses placed (Max_Defeated_Flags)", len(flags.defeated), MAX_DEFEATED_FLAGS))
+    rows += [Row(g, "Flag_Bitfield RAM (bytes)", 36, 36, "32 Collected_Flags plus 4 Defeated_Flags"),
+             Row(g, "Flag_Bitfield SRAM per Save_Record (bytes)", 36, size, f"{36 * 100 // size} percent of the Save_Record"),
+             Row(g, "Save_Record size (bytes)", size, None, "sized from the Ability count and the Room count (R44.9)"),
+             Row(g, "SRAM use of two Save_Slots (bytes)", sram, SRAM_BYTES)]
+    return rows, fields
+
+
+SCANLINE_LIMIT = 8                  # R6.8: the hardware draws 8 Sprites per scanline
+
+
+def check_scanlines(rooms: Mapping[str, TiledRoom], order: Sequence[str], models: Mapping[str, Any] | None = None, sprites: Any = None,
+                    errors: ErrorList | None = None) -> list[tuple[str, str]]:
+    """R6.8 and R6.11: the worst Sprite count per scanline of each Room, from the Sprite_Definitions of task 7.8 (`sprites`, a
+    `SpriteBuild`). Without them each Room is listed with the reason that there is no figure. A figure over 8 is a warning that names
+    the Room, the scanline, the Camera position and the count (R6.8, R30.19)."""
+    if sprites is None or models is None:
+        return [(n, "not yet available (the sprite sheets are not all present, so there is no sprite_table)") for n in order]
+    from .sprites import room_scanlines
+    by = {d.name: d for d in sprites.defs}
+    out = []
+    for n in order:
+        fig = room_scanlines(rooms[n], models, by)
+        if fig is None:
+            out.append((n, "not yet available (game.yaml names no Player sprite)"))
+            continue
+        out.append((n, f"{fig.count} of {SCANLINE_LIMIT} Sprites at scanline {fig.scanline}, Camera position {fig.camera}"))
+        if fig.count > SCANLINE_LIMIT and errors is not None:
+            errors.add_text(rooms[n].file, 1, "sprites per scanline", f"at most {SCANLINE_LIMIT} Sprites on a scanline (R6.8)",
+                            f"{fig.count} Sprites at scanline {fig.scanline}, Camera position {fig.camera}", severity="warning")
+    return out
+
+
+def sprite_rows(sprites: Any, pending: str) -> list[Row]:
+    """Sprite and Tile use (task 7.8; R5.13): the Sprite_Definitions, the Shared_Sprite_Bank and each Area's windows."""
+    from .sprites import AREA_TILES, MAX_SPRITE_DEFS, SHARED_TILES
+    g = "Sprites"
+    if sprites is None:
+        return [Row(g, "Sprite_Definitions", None, MAX_SPRITE_DEFS, pending=pending),
+                Row(g, "Shared_Sprite_Bank Tiles", None, SHARED_TILES, pending=pending),
+                Row(g, "Area sprite Tiles (each Area)", None, AREA_TILES, pending=pending)]
+    rows = [Row(g, "Sprite_Definitions", len(sprites.defs), MAX_SPRITE_DEFS),
+            Row(g, "Shared_Sprite_Bank Tiles", sprites.placement.shared_used, SHARED_TILES)]
+    rows += [Row(g, f"Area {name} sprite Tiles", used, AREA_TILES) for name, used in sprites.placement.area_used]
+    rows += [Row(g, "sprite_table (bytes)", len(sprites.sprite_table), None), Row(g, "projectile_table (bytes)", len(sprites.projectile_table), None)]
+    return rows
+
+
+# ------------------------------------------------------------------------------------------------ the per-song limit (DR9)
+
+def load_measurements(path: Path, errors: ErrorList) -> dict[str, dict]:
+    """Read the file that the harness's song_limit tool writes: {"format": 1, "tracks": [{"song", "track", "effect_streams", "cycles",
+    "pattern", "row"}]}. Returns song file -> entry. A file that does not parse is a Config_Error."""
+    shown = Path(path).name
+    try:
+        data = json.loads(Path(path).read_text())
+        entries = data["tracks"]
+        out = {}
+        for e in entries:
+            out[str(e["song"])] = {"song": str(e["song"]), "track": str(e["track"]), "effect_streams": int(e["effect_streams"]),
+                                   "cycles": int(e["cycles"]), "pattern": int(e["pattern"]), "row": int(e["row"])}
+        if data.get("format") != 1:
+            raise ValueError("format must be 1")
+        return out
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        errors.add_text(shown, 1, "tracks", 'a measurement file {"format": 1, "tracks": [{song, track, effect_streams, cycles, pattern, row}]}',
+                        f"{type(e).__name__}: {e}")
+        return {}
+
+
+def check_songs(models: Mapping[str, Any], measured: Mapping[str, dict] | None, errors: ErrorList,
+                limit: int = SONG_UPDATE_LIMIT) -> tuple[list[Row], list[tuple[str, str]]]:
+    """Check the worst famistudio_update tick of every music track against `limit` cycles with EFFECT_STREAMS busy (DR9). The
+    Build_Tool runs no emulator: `measured` is what the harness wrote. A track without a usable measurement is a warning, not an error,
+    because the measurement runs on the user's machine (an emulator is needed)."""
+    tracks = _records(models, "audio", "tracks")
+    lines: list[tuple[str, str]] = []
+    worst: tuple[int, str] | None = None
+    for t in tracks:
+        name, song = t["name"], t["file"]
+        m = (measured or {}).get(song)
+        if m is None:
+            lines.append((name, f"not measured ({song}: no entry in the measurement file)" if measured is not None
+                          else f"not measured ({song}: no measurement file)"))
+            errors.add_text(song, 1, f"tracks[{name}]", f"a measurement of the worst famistudio_update tick (limit {limit} cycles, DR9)",
+                            "not measured; run the harness song_limit tool and pass its file to the build", severity="warning")
+            continue
+        if m["effect_streams"] < EFFECT_STREAMS:
+            lines.append((name, f"not measured with {EFFECT_STREAMS} effect streams (measured with {m['effect_streams']})"))
+            errors.add_text(song, 1, f"tracks[{name}]", f"a measurement with {EFFECT_STREAMS} effect streams busy",
+                            f"a measurement with {m['effect_streams']}", severity="warning")
+            continue
+        lines.append((name, f"{m['cycles']} of {limit} cycles at pattern {m['pattern']}, row {m['row']}"))
+        if worst is None or m["cycles"] > worst[0]:
+            worst = (m["cycles"], name)
+        if m["cycles"] > limit:
+            errors.add_text(song, 1, f"tracks[{name}]", f"a worst famistudio_update tick of at most {limit} cycles with {EFFECT_STREAMS} "
+                            "effect streams busy (DR9)",
+                            f"{m['cycles']} cycles, {m['cycles'] - limit} over, in song {song}, track '{m['track']}', pattern {m['pattern']}, "
+                            f"row {m['row']} (both counted from 0); thin that pattern")
+    rows = [Row("Music", "Worst famistudio_update tick (cycles)", worst[0] if worst else None, limit,
+                f"track {worst[1]}" if worst else "", pending="" if worst else "no measurement file: run the harness song_limit tool")]
+    rows.append(Row("Music", "Music tracks measured", sum(1 for _, s in lines if " cycles at " in s), len(tracks)))
+    return rows, lines
+
+
+# ------------------------------------------------------------------------------------------------ the report
+
+def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *, flags: FlagTable | None = None,
+                   pack: PackResult | None = None, plan: Plan | None = None, measurements: Mapping[str, dict] | None = None,
+                   tools: Sequence[tuple[str, str]] | None = None, sprites: Any = None,
+                   sprite_pending: str = "the sprite sheets are not all present",
+                   ram_fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM) -> LimitReport:
+    """Every figure of the Limit_Report that the Build_Tool can compute now. Errors and warnings go to `report.errors`."""
+    rep = LimitReport()
+    errors = rep.errors
+    plan = plan or Plan()
+    order = declared_rooms(models, rooms)
+    if flags is None and rooms:
+        flags = assign_flags(dict(rooms), order, errors, minibosses_with_reward(dict(models)))
+    physics = models.get("physics.yaml") or {}
+    max_active = physics.get("max_active_enemies", DEFAULT_MAX_ACTIVE_ENEMIES)
+    placements = max((sum(p.kind == "Enemy" for p in r.placements) for r in rooms.values()), default=0)
+    line = getattr(physics, "key_lines", {}).get("max_active_enemies", 1)
+
+    rep.rows += count_rows(models, rooms, errors)
+    rep.rows += rom_rows(pack, plan)
+    abilities = len(_records(models, "abilities", "abilities"))
+    flag_rows, rep.save_record = flag_and_save_rows(flags, abilities, len(rooms), errors)
+    rep.rows += flag_rows
+
+    rep.ram = ram_items(max_active, placements, ram_fixed)
+    rep.ram_total = check_ram(rep.ram, errors, "config/physics.yaml", line)
+    rep.ram_reserve = ram_reserve(rep.ram_total)
+    pool = next(i for i in rep.ram if i.name.startswith("Enemy_Pool"))
+    rep.rows += [Row("RAM", "RAM total (bytes)", rep.ram_total, RAM_TOTAL, "the rows of the RAM table below"),
+                 Row("RAM", "Per-Enemy entry size (bytes)", enemy_entry_size(), None,
+                     f"{ENEMY_ENTRY_SHARED} shared plus {ENEMY_ARCHETYPE_STATE} Archetype_State (planning value; the largest Archetype_State "
+                     "comes with task 10.2)"),
+                 Row("RAM", "Enemy_Pool (bytes)", pool.bytes, None, f"Max_Active_Enemies {max_active}"),
+                 Row("RAM", "Unallocated reserve (bytes)", rep.ram_reserve, RAM_TOTAL,
+                     f"target at least {RAM_RESERVE_TARGET}" + ("; BELOW THE TARGET" if rep.ram_reserve < RAM_RESERVE_TARGET else ""))]
+
+    song_rows, rep.songs = check_songs(models, measurements, errors)
+    rep.rows += song_rows
+    rep.rows += sprite_rows(sprites, sprite_pending)
+    rep.rooms = check_scanlines(rooms, order, models, sprites, errors)
+    rep.rows.append(Row("Doorways", "Fade_Transition Doorways", None,
+                        pending="the graph stage, design 2.2 stage 3, R11.20"))
+    rep.tools = list(tools) if tools is not None else default_tools()
+    return rep
+
+
+def default_tools() -> list[tuple[str, str]]:
+    from .tools import load_pins
+    pins = load_pins()
+    return [("cc65", pins["cc65"]["release"]), ("FamiStudio", pins["famistudio"]["version"])]
+
+
+def percent(used: int, maximum: int) -> str:
+    """Percent with one decimal, in integer arithmetic (no locale, no float rounding)."""
+    tenths = (used * 1000 + maximum // 2) // maximum if maximum else 0
+    return f"{tenths // 10}.{tenths % 10}%"
+
+
+def _row_line(r: Row) -> str:
+    head = f"  {r.name:<62}"
+    if r.used is None:
+        return f"{head}not yet available ({r.pending})"
+    if r.maximum is None:
+        text = f"{r.used:>8}"
+    else:
+        text = f"{r.used:>8} / {r.maximum:>8} {percent(r.used, r.maximum):>7}"
+    return f"{head}{text}" + (f"  {r.note}" if r.note else "")
+
+
+def format_report(rep: LimitReport) -> list[str]:
+    """The Limit_Report as text lines (R6.9). Groups in the order of design 2.6."""
+    out = ["Limit_Report"]
+    groups = ["Counts", "ROM", "Sprites", "Flags and saves", "RAM", "Music", "Doorways"]
+    for g in groups:
+        out.append(f"{g}:")
+        out += [_row_line(r) for r in rep.rows if r.group == g]
+        if g == "Flags and saves":
+            out.append("  Save_Record fields:")
+            out += [f"    {n:<60}{b:>8}" for n, b in rep.save_record]
+        if g == "RAM":
+            out.append("  RAM table (bytes, percent of 2048):")
+            out += [f"    {i.name:<60}{i.bytes:>6} {percent(i.bytes, RAM_TOTAL):>7}  {i.source}" for i in rep.ram]
+        if g == "Music":
+            out += [f"  track {n}: {s}" for n, s in rep.songs]
+    out.append("Per Room (worst-case Sprite count per scanline, R6.11):")
+    out += [f"  {n}: {s}" for n, s in rep.rooms] or ["  no Rooms"]
+    out.append("Tool versions:")
+    out += [f"  {n} {v}" for n, v in rep.tools]
+    return out
+
+
+def limit_report_for_project(project: Path, measurements_file: Path | None = None) -> tuple[LimitReport, list[str]]:
+    """Load a Game_Project (the `load` stage of the build) and build its Limit_Report. Returns the report and its text lines. Raises
+    ConfigErrors when the project does not load. The ROM rows wait for task 7.9, which runs the packer."""
+    from .build import BuildContext, stage_load
+    ctx = BuildContext(project=Path(project).resolve(), out_dir=Path("."))
+    stage_load(ctx)
+    errors = ErrorList()
+    measured = load_measurements(measurements_file, errors) if measurements_file is not None else None
+    sprites, sprite_errors, pending = None, ErrorList(), "the sprite sheets are not all present"
+    from .sprites import build_sprites, read_sprite_defs, sheets_present
+    if read_sprite_defs(ctx.models) and sheets_present(ctx.models, ctx.project):
+        sprites = build_sprites(ctx.project, ctx.models, ctx.rooms, sprite_errors)
+        pending = "fix the Config_Errors of the sprites"
+    rep = compute_report(ctx.models, ctx.rooms, measurements=measured, sprites=sprites, sprite_pending=pending)
+    errors.items += sprite_errors.items
+    rep.errors.items = errors.items + rep.errors.items
+    return rep, format_report(rep)

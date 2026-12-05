@@ -1,0 +1,6 @@
+# Player physics (units: pixels and frames; the values are the engine's defaults for a small platformer).
+walking_speed: 1.5
+terminal_fall_velocity: 4.0
+landing_frames: 4
+gravity: 0.25
+initial_jump_velocity: 4.5

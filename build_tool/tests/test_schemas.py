@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from nesbuild.build import BuildContext, build_project, stage_load
+from nesbuild.build import STAGES, BuildContext, build_project, stage_load
 from nesbuild.diagnostics import ConfigErrors, ErrorList
 from nesbuild.schema import SCHEMA_DIR, load_schemas
 from nesbuild.tools import REPO_ROOT
@@ -18,7 +18,7 @@ from nesbuild.validate import FILES_WITHOUT_SCHEMA, validate_config
 from nesbuild.yamlload import load_yaml_text
 
 VALID = Path(__file__).parent / "fixtures" / "schema" / "valid_game"
-STEMS = ["abilities", "areas", "audio", "bosses", "connections", "enemies", "game", "hud", "items", "physics", "projectiles",
+STEMS = ["abilities", "areas", "audio", "bosses", "connections", "enemies", "game", "hud", "items", "metatiles", "physics", "projectiles",
          "sprites", "starting_state", "text", "weapons"]
 
 
@@ -504,7 +504,7 @@ case("hud-icon-too-wide", [("hud.yaml", "width: 2, height: 2", "width: 3, height
 case("hud-icon-tile-missing", [("hud.yaml", "x: 12, y: 2, tile: 10", "x: 12, y: 2")], ("hud.yaml", "x: 12, y: 2", "icons[Double_Jump].tile", "an integer from 0 to 127", "missing"))
 case("hud-graphics-missing", [("hud.yaml", "graphics: graphics/hud.png\n", "")], ("hud.yaml", "elements", "graphics", "a non-empty string", "missing"))
 case("hud-elements-missing", [("hud.yaml", "elements:", "elements_x:")],
-     ("hud.yaml", "elements_x", "elements_x", "a field that this record declares (graphics, elements, icons)", 'the key "elements_x"'),
+     ("hud.yaml", "elements_x", "elements_x", "a field that this record declares (graphics, palette, elements, icons)", 'the key "elements_x"'),
      ("hud.yaml", "graphics", "elements", "a mapping", "missing"))
 
 # ---- audio.yaml
@@ -825,12 +825,15 @@ def test_failed_validation_writes_no_stage_list_and_no_rom(tmp_path, capsys):
 
 
 def test_valid_game_builds(tmp_path, capsys):
+    """The `load` stage (prepare and load) accepts the fixture. Its Rooms are too small for the pipeline stage of task 7.9, which checks Room
+    sizes (the full build of a complete game is in test_build_command.py and test_rom_build.py), so only the first two stages run here."""
     project, _ = make_project(tmp_path)
-    assert build_project(project, tmp_path / "build") == 0
+    assert build_project(project, tmp_path / "build", STAGES[:2]) == 0
     assert (tmp_path / "build" / "game" / "stages.txt").read_text() == "prepare\nload\n"
 
 
-def test_template_project_still_builds(tmp_path):
+def test_template_project_still_loads(tmp_path):
+    """Since task 7.9, part B the template is a complete game: it passes every stage, not only the load stage."""
     assert build_project(REPO_ROOT / "games" / "template", tmp_path / "build") == 0
 
 

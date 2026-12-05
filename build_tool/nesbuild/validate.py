@@ -8,7 +8,7 @@ R7.7, R7.8, R3.9 to R3.15; design 2.2 stage 2).
 3. Reference resolution: every name that a record uses must be defined somewhere (R4.4). The error names the referencing
    file, the referencing field and the missing name. A Doorway destination must name a Doorway that the Room's Tiled_Map has.
 
-What is not here (later tasks): the graph checks, Doorway rules, Metatile and Room size rules, physics ranges, limits."""
+What is not here (later tasks): the graph checks, Doorway rules, Metatile and Room size rules, limits. The physics ranges are in `physics.py` (task 7.1)."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import json
 from typing import Any
 
 from .diagnostics import ErrorList, LDict
+from .physics import check_physics
 from .schema import Collected, SchemaSet, Validator, load_schemas
 from .tiledload import TiledRoom
 
@@ -71,7 +72,9 @@ def validate_config(config: dict[str, LDict], rooms: dict[str, TiledRoom], error
     if resolve:
         _resolve(schemas, collected, rooms, errors)
         _check_connections(models, stems, rooms, errors)
+        _check_door_connections(models, stems, rooms, errors)
         _check_player_hitbox(models, stems, errors)
+        check_physics(models, stems, errors)
         _check_area_names(models, stems, errors)
     return models
 
@@ -139,6 +142,21 @@ def _check_connections(models: dict[str, LDict], stems: dict[str, str], rooms: d
             if door not in ids:
                 listed = f"one of {', '.join(ids)}" if ids else "a Doorway (the Room has none)"
                 errors.add_text(f"config/{name}", rec.key_lines.get(door_key, rec.line), f"connections[{i}].{door_key}",
+                                f"{listed} of Room {rec[room_key]} ({room.file})", _found(door))
+
+
+def _check_door_connections(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str, TiledRoom], errors: ErrorList) -> None:
+    """A Door connection names a Door of a Room and the Door it leads to (R11.22, R4.4)."""
+    for name, i, rec in _records(models, stems, "connections", "doors"):
+        for room_key, door_key in (("room", "door"), ("to_room", "to_door")):
+            room = rooms.get(rec.get(room_key))
+            door = rec.get(door_key)
+            if room is None or door is None:
+                continue
+            ids = [d.id for d in room.doors]
+            if door not in ids:
+                listed = f"one of {', '.join(ids)}" if ids else "a Door (the Room has none)"
+                errors.add_text(f"config/{name}", rec.key_lines.get(door_key, rec.line), f"doors[{i}].{door_key}",
                                 f"{listed} of Room {rec[room_key]} ({room.file})", _found(door))
 
 

@@ -35,11 +35,12 @@ Layout of one **Save_Record** in a Save_Slot, for 256 Rooms and 16 Abilities:
 | 14 | 2 | Maximum_Breath |
 | 16 | 2 | Ability_Mask |
 | 18 | 1 | Equipped Weapon index |
-| 19 | 32 | Explored-Room bitmask (sized from the Room count) |
-| 51 | 36 | Flag_Bitfield |
-| 87 | 2 | CRC-16 over bytes 0 to 86 |
+| 19 | 9 | Player name (8 characters plus a terminator, R44.1) |
+| 28 | 32 | Explored-Room bitmask (sized from the Room count) |
+| 60 | 36 | Flag_Bitfield |
+| 96 | 2 | CRC-16 over bytes 0 to 95 |
 
-Total 89 bytes. Two slots use 178 of 8192 bytes. The Build_Tool computes these sizes from the real counts (R44.9, R6.31).
+Total 98 bytes. Two slots use 196 of 8192 bytes. The Build_Tool computes these sizes from the real counts (R44.9, R6.31).
 
 **Write procedure** (R44.25 to R44.28), as one routine in the fixed bank:
 

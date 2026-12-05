@@ -15,7 +15,7 @@ The Tiled conventions the reader expects (the "Tiled map conventions" table in d
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .diagnostics import MISSING, ErrorList, LDict, Reader, display_path
@@ -27,7 +27,8 @@ METATILE_PIXELS = 16
 PLACEMENT_KINDS = ("Enemy", "Boss", "Miniboss", "Item", "Save_Point", "Checkpoint", "Ability_Gate",
                    "Hazard_Marker", "Grapple_Point", "Reward_Marker")
 DOORWAY_KIND = "Doorway"
-OBJECT_KINDS = PLACEMENT_KINDS + (DOORWAY_KIND,)
+DOOR_KIND = "Door"
+OBJECT_KINDS = PLACEMENT_KINDS + (DOORWAY_KIND, DOOR_KIND)
 GID_FLAG_LIMIT = 0x10000000         # Tiled stores flip and rotate flags in the top four bits of a cell value
 MAX_CELL_ERRORS = 10                # a broken layer is reported with its first cells, not 10,000 lines
 
@@ -42,6 +43,20 @@ class Doorway:
     height: int
     direction: str          # as written in the map; the validation stage checks left/right/up/down (R11.13)
     entry_x: int            # the Entry_Position for a Player who arrives through this Doorway
+    entry_y: int
+    line: int
+
+
+@dataclass(frozen=True)
+class Door:
+    """An interior Door: a trigger region inside the Room that the Player opens with up (R11.22). Pixels, origin at the top-left
+    corner of the Room. The Entry_Position is where a Player arriving through this Door stands."""
+    id: str
+    x: int
+    y: int
+    width: int
+    height: int
+    entry_x: int
     entry_y: int
     line: int
 
@@ -74,6 +89,12 @@ class TiledRoom:
     minimap: tuple[int, int] | None
     doorways: tuple[Doorway, ...] = ()
     placements: tuple[Placement, ...] = ()
+    doors: tuple[Door, ...] = ()
+    # Where things were read, for the validation stages (task 7.2). They are not part of what the Room is, so they are
+    # left out of the comparison: a Room that was written back to Tiled JSON and read again must equal the original (R3.8).
+    cell_lines: tuple[int, ...] = field(default=(), compare=False)      # the line of each Metatile cell
+    layer_path: str = field(default="layers[0]", compare=False)         # the path of the `metatiles` layer, for messages
+    lines: dict = field(default_factory=dict, compare=False)            # line of width, height, room_type, entry_x, entry_y
 
 
 def _properties(reader: Reader, owner: LDict, base: str) -> LDict:
@@ -115,9 +136,9 @@ def _find_class(reader: Reader, obj: LDict, path: str) -> str | None:
 
 
 def _read_object(reader: Reader, obj: LDict, path: str, layer_name: str, doorways: list[Doorway], placements: list[Placement],
-                 doorway_lines: dict[str, int]) -> None:
+                 doorway_lines: dict[str, int], doors: list[Door]) -> None:
     kind = _find_class(reader, obj, path)
-    is_doorway = kind == DOORWAY_KIND
+    is_doorway = kind in (DOORWAY_KIND, DOOR_KIND)
     x = reader.field(obj, "x", "int", path, integral_float=True)
     y = reader.field(obj, "y", "int", path, integral_float=True)
     w = reader.field(obj, "width", "int", path, required=is_doorway, default=0, lo=1 if is_doorway else 0, integral_float=True)
@@ -126,17 +147,22 @@ def _read_object(reader: Reader, obj: LDict, path: str, layer_name: str, doorway
     props = _properties(reader, obj, path)
     pbase = f"{path}.properties"
     if is_doorway:
-        direction = reader.field(props, "direction", "str", pbase, nonempty=True)
+        direction = reader.field(props, "direction", "str", pbase, nonempty=True) if kind == DOORWAY_KIND else ""
         ex = reader.field(props, "entry_x", "int", pbase, integral_float=True)
         ey = reader.field(props, "entry_y", "int", pbase, integral_float=True)
         if name is not None and name in doorway_lines:
-            reader.error_text(obj.key_lines["name"], f"{path}.name", "a Doorway identifier that appears once in the map",
+            what = "a Doorway identifier" if kind == DOORWAY_KIND else "a Door identifier"
+            reader.error_text(obj.key_lines["name"], f"{path}.name", what + " that appears once in the map" if kind == DOORWAY_KIND
+                              else what + " that appears once in the map together with the Doorway identifiers (R11.30)",
                               f'"{name}" again (first at line {doorway_lines[name]})')
             name = None
         elif name is not None:
             doorway_lines[name] = obj.key_lines["name"]
         if None not in (name, x, y, w, h, direction, ex, ey):
-            doorways.append(Doorway(name, x, y, w, h, direction, ex, ey, obj.line))
+            if kind == DOORWAY_KIND:
+                doorways.append(Doorway(name, x, y, w, h, direction, ex, ey, obj.line))
+            else:
+                doors.append(Door(name, x, y, w, h, ex, ey, obj.line))
     elif kind is not None and None not in (name, x, y, w, h):
         placements.append(Placement(kind, name, x, y, w, h, dict(props), layer_name, obj.line))
 
@@ -183,7 +209,10 @@ def read_tiled_map(data: LDict, shown: str, name: str, errors: ErrorList) -> Til
 
     layers = reader.field(data, "layers", "list")
     metatiles: tuple[int, ...] = ()
+    cell_lines: list[int] = []
+    layer_path = "layers[0]"
     doorways: list[Doorway] = []
+    doors: list[Door] = []
     placements: list[Placement] = []
     doorway_lines: dict[str, int] = {}
     found_layers = 0
@@ -198,7 +227,8 @@ def read_tiled_map(data: LDict, shown: str, name: str, errors: ErrorList) -> Til
             if ltype == "tilelayer" and lname == METATILE_LAYER:
                 found_layers += 1
                 if found_layers == 1:
-                    metatiles = _read_metatile_layer(reader, layer, lpath, width, height, first_gid)
+                    metatiles = _read_metatile_layer(reader, layer, lpath, width, height, first_gid, cell_lines)
+                    layer_path = lpath
             elif ltype == "objectgroup":
                 objs = reader.field(layer, "objects", "list", lpath)
                 if objs is None:
@@ -207,7 +237,7 @@ def read_tiled_map(data: LDict, shown: str, name: str, errors: ErrorList) -> Til
                     opath = f"{lpath}.objects[{j}]"
                     if reader.check(obj, objs.item_lines[j], opath, "mapping") is None:
                         continue
-                    _read_object(reader, obj, opath, lname, doorways, placements, doorway_lines)
+                    _read_object(reader, obj, opath, lname, doorways, placements, doorway_lines, doors)
         if found_layers != 1:
             reader.error_text(layers.line, "layers", f'exactly one tile layer named "{METATILE_LAYER}"',
                               f"{found_layers} such layers")
@@ -215,10 +245,14 @@ def read_tiled_map(data: LDict, shown: str, name: str, errors: ErrorList) -> Til
     if len(errors.errors) != before:
         return None
     return TiledRoom(shown, name, room_type, width, height, first_gid, metatiles, entry_x, entry_y, minimap,
-                     tuple(doorways), tuple(placements))
+                     tuple(doorways), tuple(placements), tuple(doors), tuple(cell_lines), layer_path,
+                     {"width": data.key_lines.get("width", 1), "height": data.key_lines.get("height", 1),
+                      "room_type": props.key_lines.get("room_type", 1), "entry_x": props.key_lines.get("entry_x", 1),
+                      "entry_y": props.key_lines.get("entry_y", 1)})
 
 
-def _read_metatile_layer(reader: Reader, layer: LDict, path: str, width: int | None, height: int | None, first_gid: int) -> tuple[int, ...]:
+def _read_metatile_layer(reader: Reader, layer: LDict, path: str, width: int | None, height: int | None, first_gid: int,
+                         cell_lines: list[int]) -> tuple[int, ...]:
     if width is not None and layer.get("width") not in (None, width):
         reader.error(layer.key_lines["width"], f"{path}.width", f"{width} (the map width)", layer["width"])
     if height is not None and layer.get("height") not in (None, height):
@@ -253,6 +287,8 @@ def _read_metatile_layer(reader: Reader, layer: LDict, path: str, width: int | N
             reader.error(cells.item_lines[i], f"{path}.data[{i}]", problem, cell)
     if bad > MAX_CELL_ERRORS:
         reader.error_text(layer.key_lines["data"], f"{path}.data", "every cell a Metatile", f"{bad - MAX_CELL_ERRORS} more bad cells not listed")
+    if bad == 0:
+        cell_lines.extend(cells.item_lines)
     return tuple(out) if bad == 0 else ()
 
 

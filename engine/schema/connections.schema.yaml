@@ -1,11 +1,13 @@
 schema: connections
 split: true
 description: >
-  The Room connections (R11.2). One record per Doorway: the Room and Doorway it belongs to, the Room and Doorway it leads
-  to, and an optional one-way flag. A Room is the name of a map file in maps/ without .json; a Doorway is the name of a
-  Doorway object of that map. Each Doorway has at most one record.
+  The Room connections (R11.2, R11.22). One record per Doorway under `connections`, and one per Door under `doors`: the
+  Room and Doorway (or Door) it belongs to, the Room and Doorway (or Door) it leads to, and an optional one-way flag. A Room
+  is the name of a map file in maps/ without .json; a Doorway or Door is the name of an object of that class in that map.
+  Each Doorway and each Door has at most one record.
 kinds:
   doorway_connection: Doorway connection
+  door_connection: Door connection
 root:
   type: mapping
   fields:
@@ -23,4 +25,18 @@ root:
           doorway: {type: str, required: true, nonempty: true}
           to_room: {type: str, required: true, nonempty: true, ref: room}
           to_doorway: {type: str, required: true, nonempty: true}
+          one_way: {type: bool, default: false}
+    doors:
+      type: list
+      items:
+        type: mapping
+        define_key:
+          kind: door_connection
+          fields: [room, door]
+          label: Door connection
+        fields:
+          room: {type: str, required: true, nonempty: true, ref: room}
+          door: {type: str, required: true, nonempty: true}
+          to_room: {type: str, required: true, nonempty: true, ref: room}
+          to_door: {type: str, required: true, nonempty: true}
           one_way: {type: bool, default: false}

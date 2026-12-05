@@ -23,7 +23,15 @@
     half_head p1_0, p1_1, p2_0, p2_1, p3_0, p3_1
     .res $800 - 64, $00
 .endmacro
-.ifdef DEMO
+.ifdef VIEWER
+    ; View-only ROM (task 7.9, part C): the HUD bank is the game's own, 128 Tiles that the Build_Tool converted from hud.png (data/hud_chr.bin).
+    ; The last two Tiles ($7E, $7F: ASCII 126 and 127, which no font draws) are overwritten by the two stripe Tiles of the HUD_Band.
+    .incbin "hud_chr.bin", 0, $7E * 16
+    .res 8, $FF                                ; Tile $7E: colour 1
+    .res 8, $00
+    .res 8, $FF                                ; Tile $7F: colour 3
+    .res 8, $FF
+.elseif .defined(DEMO)
     ; Demo build (task 4.5): the HUD bank also holds the font of the HUD text: Tiles $10 to $39 (engine/src/demo_font.inc).
     half_head $FF, $00, $FF, $FF, $00, $00     ; HUD R0: tile $01 colour 1, tile $02 colour 3
     .res $10 * 16 - 64, $00

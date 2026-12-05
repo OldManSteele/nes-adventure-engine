@@ -5,23 +5,30 @@ stage that fails, prints the stage name and the reason, and returns a non-zero e
 `build/<project>/` and nothing is written to the Engine directory or the Game_Project (R2.7, R1.5).
 
 Only the stages that exist so far are listed in STAGES. The later stages add themselves to the list as they are written.
+Task 7.9 (part A) adds `pipeline` (the Content_Pipeline stages and the bank packer, the generated C and the link inputs), `compile`
+(cc65 and ca65), `link` (ld65 with the MMC3 configuration) and `rom` (the check of the image and the one `.nes` file, written last, so a
+failing stage leaves no ROM, R2.6). The ROM is the view-only build of the Engine (`-D VIEWER`, engine/src/viewer.c).
 The `load` stage reads every YAML and Tiled JSON file, checks every config file against its Schema (task 6.3, design 2.2
 stage 2 is part of it for now), collects every Config_Error of every file and raises them together (R4.10); a build with a
 Config_Error writes no stage list and no ROM (R4.12)."""
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
 
+from .banks import PackResult, Plan, Table
 from .diagnostics import ConfigError, ConfigErrors, ErrorList, LDict
 from .spike import ENGINE, BuildError
 from .tiledload import TiledRoom, load_tiled_map
 from .tools import REPO_ROOT
-from .validate import validate_config
+from .schema import load_schemas
+from .physics import format_report, report_from_models
+from .validate import config_stem, validate_config
 from .yamlload import load_yaml
 
 PROJECT_DIRS = ("config", "maps", "graphics", "audio", "hooks")   # the Game_Project layout (R2.1)
@@ -38,6 +45,15 @@ class BuildContext:
     rooms: dict[str, TiledRoom] = field(default_factory=dict)    # maps/*.json by file stem, filled by the load stage
     models: dict[str, LDict] = field(default_factory=dict)       # config/*.yaml after the Schema check, defaults applied
     warnings: list[ConfigError] = field(default_factory=list)
+    report_lines: list[str] = field(default_factory=list)       # the Physics_Report, printed after a successful build (R6.30)
+    limit_lines: list[str] = field(default_factory=list)        # the Limit_Report, printed after a successful build (R2.8, filled by the pipeline stage)
+    rom_name: str = ""                                          # the ROM is build/<project>/<rom_name>.nes (the game `id`, else the project directory)
+    tables: list[Table] = field(default_factory=list)           # the tables that the pipeline stage packed
+    pack: PackResult | None = None
+    rom_plan: object = None                                     # rom.RomPlan
+    objects: list[Path] = field(default_factory=list)           # object files in link order, filled by the compile stage
+    image: Path | None = None                                   # the linked image, filled by the link stage
+    rom: Path | None = None                                     # the ROM, filled by the rom stage
 
 
 Stage = tuple[str, Callable[[BuildContext], None]]
@@ -55,6 +71,8 @@ def stage_prepare(ctx: BuildContext) -> None:
         if _inside(ctx.out_dir, forbidden):
             raise BuildError("prepare", f"output directory {ctx.out_dir} is inside {what} {forbidden}")
     ctx.out_dir.mkdir(parents=True, exist_ok=True)
+    for stale in ctx.out_dir.glob("*.nes"):       # a failing build must leave no ROM, not even the one of an earlier build (R2.6)
+        stale.unlink()
 
 
 def stage_load(ctx: BuildContext) -> None:
@@ -83,9 +101,111 @@ def stage_load(ctx: BuildContext) -> None:
         ctx.rooms.clear()
         ctx.models = {}
         raise ConfigErrors("load", errors.errors)
+    stems = {n: config_stem(n, load_schemas()) for n in ctx.models}
+    report = report_from_models(ctx.models, stems)
+    if report is not None:
+        ctx.report_lines = format_report(report)
 
 
-STAGES: list[Stage] = [("prepare", stage_prepare), ("load", stage_load)]
+REQUIRED_FOR_ROM = ("areas.yaml", "metatiles.yaml")      # config files that the ROM stages cannot do without
+
+
+def stage_pipeline(ctx: BuildContext) -> None:
+    """The Content_Pipeline (design 2.2): Rooms and the Metatile_Table (7.2), Flag_Index values (7.5), Area palettes and tileset CHR (7.3),
+    sprites (7.8, when the sheets exist), the bank packer, the map and symbol files (7.4), the generated C (7.6) and the Limit_Report
+    (7.7). It writes the inputs of the compile and link stages to the output directory; every Config_Error of the stage is collected."""
+    from . import rom as romlib
+    from .banks import format_map, format_symbols, pack, tables_from_pipeline
+    from .codegen import generate, write_generated
+    from .flags import assign_flags, minibosses_with_reward
+    from .limits import compute_report, format_report as format_limits
+    from .palettes import area_tileset_chr, areas_from_models
+    from .rooms import build_rooms
+    from .sprites import build_sprites, read_sprite_defs, sheets_present
+    missing = [f"config/{n}" for n in REQUIRED_FOR_ROM if n not in ctx.models]
+    if not ctx.rooms:
+        missing.append("maps/*.json (at least one Room)")
+    if missing:
+        raise BuildError("pipeline", "the ROM needs " + ", ".join(missing) + " (the file is missing)")
+    stems = {n: config_stem(n, load_schemas()) for n in ctx.models}
+    errors = ErrorList()
+    data = build_rooms(ctx.models, stems, ctx.rooms, errors)
+    if data is None:
+        raise ConfigErrors("pipeline", errors.errors)
+    order = sorted(data.room_index, key=data.room_index.get)
+    flags = assign_flags(ctx.rooms, order, errors, minibosses_with_reward(ctx.config))
+    areas = areas_from_models(ctx.models)
+    area_chr = [area_tileset_chr(ctx.project / a["tileset"], ctx.project, errors) for a in ctx.models["areas.yaml"]["areas"]]
+    sprites = None
+    if read_sprite_defs(ctx.models) and sheets_present(ctx.models, ctx.project):
+        sprites = build_sprites(ctx.project, ctx.models, ctx.rooms, errors)
+    if errors.errors or flags is None:
+        raise ConfigErrors("pipeline", errors.errors)
+    tables = tables_from_pipeline(data, areas, area_chr) + (sprites.tables() if sprites is not None else [])
+    result = plan = None
+    for banks in romlib.VIEWER_PRG_BANKS:
+        plan, pack_errors = romlib.viewer_plan(banks), ErrorList()
+        result = pack(tables, plan, pack_errors)
+        if result is not None:
+            break
+    if result is None:
+        raise ConfigErrors("pipeline", pack_errors.errors)
+    symbols = format_symbols(result, errors)
+    if symbols is None:
+        raise ConfigErrors("pipeline", errors.errors)
+    rp = romlib.rom_plan(plan, result)
+    # The Limit_Report shows the ROM that is written: the CHR size is the 8 KB units that the tables need, not the 128 KB the packer may use.
+    rep = compute_report(ctx.models, ctx.rooms, flags=flags, pack=result, plan=dataclasses.replace(plan, chr_bytes=rp.chr_units * 0x2000),
+                         sprites=sprites)
+    ctx.warnings.extend(rep.errors.warnings)
+    if rep.errors.errors:
+        raise ConfigErrors("pipeline", rep.errors.errors)
+    out = ctx.out_dir
+    game = ctx.models.get("game.yaml") or {}
+    ctx.rom_name = str(game.get("id") or ctx.project.name)
+    write_generated(out / "generated", generate(ctx.models, ctx.rooms, plan=plan))
+    romlib.write_table_files(out / "data", tables, result)
+    hud_chr = romlib.hud_chr_bytes(ctx.project, ctx.models, errors)
+    if errors.errors:
+        raise ConfigErrors("pipeline", errors.errors)
+    (out / "data" / "hud_chr.bin").write_bytes(hud_chr)
+    (out / "tables.map").write_text(format_map(result, flags))
+    (out / "tables.lbl").write_text(symbols)
+    (out / "game_data.s").write_text(romlib.game_data_source(result, plan))
+    (out / "link.cfg").write_text(romlib.link_config(rp, result))
+    ctx.tables, ctx.pack, ctx.rom_plan = tables, result, rp
+    ctx.limit_lines = format_limits(rep)
+
+
+def stage_compile(ctx: BuildContext) -> None:
+    """cc65 and ca65 on the Engine sources of the view-only build, the generated C and the table data (warnings are errors)."""
+    from . import rom as romlib
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data")
+
+
+def stage_link(ctx: BuildContext) -> None:
+    """ld65 with the configuration of this ROM: the MMC3 layout of engine/cfg/mmc3_spike.cfg for the number of banks the packer chose."""
+    from . import rom as romlib
+    ctx.image = ctx.out_dir / "obj" / f"{ctx.rom_name}.img"
+    romlib.link(ctx.out_dir, ctx.objects, ctx.out_dir / "link.cfg", ctx.image, ctx.out_dir / f"{ctx.rom_name}.map", ctx.out_dir / f"{ctx.rom_name}.lbl")
+
+
+def stage_rom(ctx: BuildContext) -> None:
+    """Check the linked image against the packer (the iNES header, every table at its address), then write the one `.nes` file."""
+    from . import rom as romlib
+    image = ctx.image.read_bytes()
+    problems = romlib.check_image(image, ctx.rom_plan, ctx.pack, ctx.tables)
+    if problems:
+        raise BuildError("rom", "; ".join(problems))
+    rom = ctx.out_dir / f"{ctx.rom_name}.nes"
+    temp = rom.with_suffix(".nes.tmp")
+    temp.write_bytes(image)
+    temp.replace(rom)                  # written last and in one step: a failing stage never leaves a half-written ROM
+    ctx.rom = rom
+
+
+STAGES: list[Stage] = [("prepare", stage_prepare), ("load", stage_load), ("pipeline", stage_pipeline), ("compile", stage_compile),
+                       ("link", stage_link), ("rom", stage_rom)]
 
 
 def run_stages(stages: Sequence[Stage], ctx: BuildContext, out=None, err=None) -> int:
@@ -115,9 +235,14 @@ def build_project(project: Path, build_root: Path | None = None, stages: Sequenc
     for warning in ctx.warnings:
         print(warning.format(), file=err or sys.stderr)
     if status == 0:
+        for line in ctx.report_lines + ctx.limit_lines:
+            print(line, file=out or sys.stdout)
         (ctx.out_dir / "stages.txt").write_text("".join(f"{n}\n" for n in ctx.done))
         print(f"stages done: {', '.join(ctx.done)}. Output directory: {ctx.out_dir}", file=out or sys.stdout)
-        print("no ROM written: the later stages (validation, pipeline, compile, link) are not built yet", file=out or sys.stdout)
+        if ctx.rom is not None:
+            print(f"ROM written: {ctx.rom}", file=out or sys.stdout)
+        else:
+            print("no ROM written: the build ran without the rom stage", file=out or sys.stdout)
     return status
 
 

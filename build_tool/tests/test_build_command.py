@@ -4,7 +4,8 @@ import shutil
 import subprocess
 import sys
 
-from nesbuild.build import BuildContext, PROJECT_DIRS, build_project, hash_tree, run_stages
+from nesbuild.build import BuildContext, PROJECT_DIRS, STAGES, build_project, hash_tree, run_stages
+from rom_project import ROM_NAME, write_rom_project
 from nesbuild.cli import main
 from nesbuild.spike import BuildError, ENGINE
 from nesbuild.tools import REPO_ROOT
@@ -17,14 +18,40 @@ def test_template_has_the_project_layout():
         assert (TEMPLATE / d).is_dir(), d
 
 
-def test_build_of_the_template_exits_zero_and_leaves_the_engine_unchanged(tmp_path, capsys):
-    before, game_before = hash_tree(ENGINE), hash_tree(TEMPLATE)
-    assert main(["build", str(TEMPLATE), "--build-root", str(tmp_path)]) == 0
-    assert hash_tree(ENGINE) == before and hash_tree(TEMPLATE) == game_before
+STAGE_NAMES = ["prepare", "load", "pipeline", "compile", "link", "rom"]       # task 7.9, part A
+
+
+def test_the_stage_list_is_the_six_stages_in_order():
+    assert [name for name, _ in STAGES] == STAGE_NAMES
+
+
+def test_build_of_a_complete_game_exits_zero_writes_the_rom_and_leaves_the_engine_unchanged(tmp_path, capsys):
+    """The ROM comes from a complete fixture game: games/template has too few config files for a ROM until part B of task 7.9."""
+    game = write_rom_project(tmp_path / "work" / "game")
+    build = tmp_path / "build"
+    before, game_before = hash_tree(ENGINE), hash_tree(game)
+    assert main(["build", str(game), "--build-root", str(build)]) == 0
+    assert hash_tree(ENGINE) == before and hash_tree(game) == game_before
     out = capsys.readouterr().out
-    assert "stage 1/2: prepare" in out and "stage 2/2: load" in out
-    assert (tmp_path / "template" / "stages.txt").read_text() == "prepare\nload\n"
-    assert [p.name for p in tmp_path.iterdir()] == ["template"]          # nothing else was written there
+    assert all(f"stage {i}/6: {name}" in out for i, name in enumerate(STAGE_NAMES, 1))
+    assert (build / "game" / "stages.txt").read_text() == "".join(f"{n}\n" for n in STAGE_NAMES)
+    assert [p.name for p in build.iterdir()] == ["game"]                       # nothing else was written there
+    rom = build / "game" / f"{ROM_NAME}.nes"
+    assert rom.read_bytes()[:4] == b"NES\x1a" and f"ROM written: {rom}" in out and "Limit_Report" in out
+    assert [p.name for p in (build / "game").glob("*.nes")] == [rom.name]       # one iNES file
+
+
+def test_the_template_builds_through_all_six_stages_to_a_rom(tmp_path, capsys):
+    """Task 7.9, part B: games/template is a complete game. The build writes template.nes, prints no warning but the audio measurement one."""
+    before = hash_tree(ENGINE)
+    assert main(["build", str(TEMPLATE), "--build-root", str(tmp_path)]) == 0
+    assert hash_tree(ENGINE) == before
+    captured = capsys.readouterr()
+    assert all(f"stage {i}/6: {name}" in captured.out for i, name in enumerate(STAGE_NAMES, 1))
+    rom = tmp_path / "template" / "template.nes"
+    assert rom.read_bytes()[:4] == b"NES\x1a" and f"ROM written: {rom}" in captured.out
+    warnings = [ln for ln in captured.err.splitlines() if ln.startswith("warning:")] or [ln for ln in captured.out.splitlines() if ln.startswith("warning:")]
+    assert all("expected a measurement of the worst famistudio_update tick" in w for w in warnings) and len(warnings) == 1   # the one track has no measurement file
 
 
 def test_missing_directory_fails_at_the_load_stage(tmp_path, capsys):
@@ -102,8 +129,10 @@ def test_failed_build_writes_no_stage_list(tmp_path):
 
 def test_command_line_exit_codes(tmp_path):
     """The real command, as a user runs it: python -m nesbuild build <project>."""
-    good = subprocess.run([sys.executable, "-m", "nesbuild", "build", str(TEMPLATE), "--build-root", str(tmp_path)], capture_output=True, text=True)
+    game = write_rom_project(tmp_path / "work" / "game")
+    good = subprocess.run([sys.executable, "-m", "nesbuild", "build", str(game), "--build-root", str(tmp_path / "b")], capture_output=True, text=True)
     assert good.returncode == 0, good.stderr
+    assert (tmp_path / "b" / "game" / f"{ROM_NAME}.nes").is_file()
     bad = subprocess.run([sys.executable, "-m", "nesbuild", "build", str(tmp_path / "none"), "--build-root", str(tmp_path)], capture_output=True, text=True)
     assert bad.returncode == 1 and "stage 'prepare'" in bad.stderr
 

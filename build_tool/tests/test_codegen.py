@@ -1,0 +1,239 @@
+"""Task 7.6: config_generated.h, the Archetype dispatch switch and the Hook_Table (R1.1, R1.2, R5.1, R5.2, R5.7, R8.4, R8.8, R31.20; design 5.6, 6.4).
+The generated C is compiled with the pinned cc65 and warnings as errors, as the spike is (`-W error`). Like test_spike_build.py these tests need
+cc65 on the PATH and are not skipped: CI installs it."""
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+from hypothesis import given, settings, strategies as st
+
+from nesbuild.banks import Plan
+from nesbuild.build import BuildContext, stage_load
+from nesbuild.codegen import (DISPATCH_NAME, HEADER_NAME, HOOK_EVENTS, HOOK_NAME, Archetype, Hook, builtin_enemy_archetypes,
+                              check_hook_functions, config_constants, custom_enemy_archetype, defines_function, format_archetype_dispatch,
+                              format_hook_table, generate, parse_hooks, write_generated)
+from nesbuild.diagnostics import ErrorList, LDict, LList
+from nesbuild.schema import load_schemas
+
+ROOT = Path(__file__).resolve().parents[2]
+TEMPLATE = ROOT / "games" / "template"
+FIXTURE = Path(__file__).parent / "fixtures" / "schema" / "valid_game"
+
+
+def load(project: Path) -> BuildContext:
+    ctx = BuildContext(project=project.resolve(), out_dir=Path("."))
+    stage_load(ctx)
+    return ctx
+
+
+@pytest.fixture(scope="module")
+def fixture_game() -> BuildContext:
+    return load(FIXTURE)
+
+
+def defines(header: str) -> dict[str, int]:
+    return {m.group(1): int(m.group(2)) for m in re.finditer(r"(?m)^#define (\w+)\s+(-?\d+)", header)}
+
+
+# ---------------------------------------------------------------------------------------------- config_generated.h
+def test_header_holds_the_constants_of_design_6_4(fixture_game):
+    d = defines(generate(fixture_game.models, fixture_game.rooms)[HEADER_NAME])
+    for name in ("ROOM_COUNT", "AREA_COUNT", "MAX_ACTIVE_ENEMIES", "ENEMY_ENTRY_STATE_SIZE", "BOSS_STATE_SIZE", "MAX_PLACEMENTS",
+                 "SPRITE_BUDGET_TOTAL", "PRG_BANK_COUNT", "BANK_FIXED_FIRST", "PHYS_GRAVITY", "PHYS_WALKING_SPEED"):
+        assert name in d, name
+    assert d["ROOM_COUNT"] == 2 and d["MAX_ACTIVE_ENEMIES"] == 5
+    assert d["PHYS_WALKING_SPEED"] == 512 and d["PHYS_GRAVITY"] == 64          # 2.0 and 0.25 in Fixed_Point_8_8
+    assert d["PHYS_RELEASE_GRAVITY"] == 128                                    # gravity 0.25 times the default multiplier 2.0
+    assert d["SPRITE_BUDGET_TOTAL"] == 64
+    assert d["ENEMY_ENTRY_SIZE"] == d["ENEMY_ENTRY_SHARED_SIZE"] + d["ENEMY_ENTRY_STATE_SIZE"]
+    assert d["BANK_FIXED_FIRST"] == Plan().fixed_bank and d["BANK_FIXED_LAST"] == Plan().fixed_bank + 1
+
+
+def test_pending_inputs_name_their_task(fixture_game):
+    text = generate(fixture_game.models, fixture_game.rooms)[HEADER_NAME]
+    assert re.search(r"ENEMY_ENTRY_STATE_SIZE .*default until task 10\.2", text)
+    assert re.search(r"BOSS_STATE_SIZE .*default until task 11\.1", text)
+
+
+def bare_game(tmp_path: Path) -> Path:
+    """A Game_Project with the five directories and no file in them (games/template is a complete game since task 7.9, part B)."""
+    for d in ("config", "maps", "graphics", "audio", "hooks"):
+        (tmp_path / "bare" / d).mkdir(parents=True)
+    return tmp_path / "bare"
+
+
+def test_a_game_without_physics_has_no_physics_constants_and_says_why(tmp_path):
+    ctx = load(bare_game(tmp_path))
+    text = generate(ctx.models, ctx.rooms)[HEADER_NAME]
+    assert "PHYS_GRAVITY" not in text and "gives no walking_speed, terminal_fall_velocity" in text
+    assert defines(text)["MAX_ACTIVE_ENEMIES"] == 5            # the default of the Schema
+
+
+def test_max_placements_is_the_enemy_count_of_the_largest_room(fixture_game):
+    rooms = fixture_game.rooms
+    expected = max(sum(p.kind == "Enemy" for p in r.placements) for r in rooms.values())
+    consts, _ = config_constants(fixture_game.models, rooms)
+    got = {c.name: c.value for c in consts}
+    assert got["MAX_PLACEMENTS"] == expected
+    assert got["SPAWN_FLAG_BYTES"] == max(1, -(-expected // 8))
+
+
+def test_generated_files_are_deterministic_lf_and_free_of_host_text(fixture_game, tmp_path):
+    a = generate(fixture_game.models, fixture_game.rooms, [Hook("room_enter", "on_enter")])
+    b = generate(load(FIXTURE).models, load(FIXTURE).rooms, [Hook("room_enter", "on_enter")])
+    assert a == b
+    write_generated(tmp_path, a)
+    for name, text in a.items():
+        raw = (tmp_path / name).read_bytes()
+        assert raw == text.encode() and b"\r" not in raw and raw.endswith(b"\n")
+        assert str(ROOT) not in text and not re.search(r"20\d\d-\d\d-\d\d", text)
+
+
+# ---------------------------------------------------------------------------------------------- archetype_dispatch.c
+def test_built_in_archetypes_come_from_the_schema_in_order():
+    names = [a.name for a in builtin_enemy_archetypes()]
+    assert names == list(load_schemas().table("enemy_archetypes", "enemies")) and len(names) == 8
+    assert builtin_enemy_archetypes()[2].update == "sine_flyer_update"
+
+
+def test_each_role_has_one_switch_with_one_case_per_archetype():
+    custom = custom_enemy_archetype("rattler", "rattler_init", "rattler_update", "rattler_on_hit")
+    arch = [*builtin_enemy_archetypes(), custom]
+    text = format_archetype_dispatch(arch)
+    for role in ("init", "update", "on_hit"):
+        body = text.split(f"void arch_enemy_{role}(uint8_t idx)")[1].split("\n}\n")[0]
+        assert body.count("switch (") == 1 and body.count("case ") == 9
+        assert f"case ARCH_RATTLER: rattler_{role}(idx); break;" in body
+    header = generate({}, {}, custom_archetypes=[custom])[HEADER_NAME]
+    assert defines(header)["ARCH_RATTLER"] == 8 and defines(header)["ARCH_ENEMY_COUNT"] == 9 and defines(header)["ARCH_ENEMY_CUSTOM_COUNT"] == 1
+
+
+@settings(max_examples=30, deadline=None)
+@given(st.lists(st.from_regex(r"[a-z][a-z0-9_]{0,10}", fullmatch=True), unique=True, max_size=8))
+def test_custom_archetypes_get_the_next_indices_in_declaration_order(names):
+    names = [n for n in names if n.upper() not in {c.name.upper() for c in builtin_enemy_archetypes()}]
+    custom = [custom_enemy_archetype(n, f"{n}_i", f"{n}_u", f"{n}_h") for n in names]
+    header = generate({}, {}, custom_archetypes=custom)[HEADER_NAME]
+    d = defines(header)
+    assert [d[a.const] for a in custom] == list(range(8, 8 + len(custom)))
+
+
+# ---------------------------------------------------------------------------------------------- hooks.yaml and hook_table.c
+def hooks_data(*entries) -> LDict:
+    items = LList(entries)
+    items.item_lines = [3 + i * 2 for i in range(len(entries))]
+    data = LDict(hooks=items)
+    return data
+
+
+def test_hooks_file_is_read_in_order_with_lines():
+    errors = ErrorList()
+    hooks = parse_hooks(hooks_data({"event": "player_death", "function": "died"}, {"event": "room_enter", "function": "entered"}), errors)
+    assert not errors.items and hooks == [Hook("player_death", "died", 3), Hook("room_enter", "entered", 5)]
+
+
+def test_hooks_file_errors_name_file_line_and_field():
+    errors = ErrorList()
+    parse_hooks(hooks_data({"event": "jump", "function": "f"}, {"event": "room_enter", "function": "1bad"},
+                           {"event": "room_exit", "function": "a"}, {"event": "room_exit", "function": "b"}), errors)
+    text = "\n".join(e.format() for e in errors.items)
+    assert "config/hooks.yaml:3: hooks[0].event: expected one of game_start" in text
+    assert "config/hooks.yaml:5: hooks[1].function: expected a C function name" in text
+    assert 'config/hooks.yaml:9: hooks[3].event: expected each hook event once, found "room_exit" again (first on line 7)' in text
+
+
+SOURCE = """
+/* void commented_out(void) { } */
+static void helper(void) {}
+void   entered(void)
+{
+    helper();
+}
+unsigned char died(unsigned char who) { return who; }
+void only_declared(void);
+"""
+
+
+def test_the_definition_pattern_of_r8_8():
+    assert defines_function(SOURCE, "entered") and defines_function(SOURCE, "died") and defines_function(SOURCE, "helper")
+    assert not defines_function(SOURCE, "only_declared") and not defines_function(SOURCE, "commented_out")
+    assert not defines_function(SOURCE, "ente")
+
+
+def test_an_undefined_hook_function_is_a_config_error_naming_file_event_and_function():
+    errors = ErrorList()
+    check_hook_functions([Hook("room_enter", "entered", 3), Hook("player_death", "gone", 5)], {"hooks/main.c": SOURCE}, errors)
+    assert [e.format() for e in errors.items] == [
+        'config/hooks.yaml:5: hooks.player_death.function: expected a function that the hook sources define, found "gone" (not defined)']
+
+
+def test_hook_table_has_one_switch_per_function_and_default_does_nothing():
+    text = format_hook_table([Hook("player_death", "died"), Hook("room_enter", "entered")])
+    assert text.count("switch (event)") == 2
+    assert "case HOOK_EVENT_ROOM_ENTER: entered(); break;" in text and "default: break;" in text
+    assert text.index("HOOK_EVENT_ROOM_ENTER") < text.index("HOOK_EVENT_PLAYER_DEATH")      # sorted by event number, not by file order
+    assert "case" not in format_hook_table([]).replace("default", "")
+
+
+# ---------------------------------------------------------------------------------------------- no function pointers (R31.18)
+FUNCTION_POINTER = [r"\(\s*\*", r"\)\s*\(", r"=\s*\{", r"\btypedef\b", r"\bstruct\b"]
+
+
+def generated_with_everything(game):
+    custom = [custom_enemy_archetype("rattler", "rattler_init", "rattler_update", "rattler_on_hit")]
+    hooks = [Hook(e, f"hook_{e}") for e in HOOK_EVENTS]
+    return generate(game.models, game.rooms, hooks, custom)
+
+
+def test_no_function_pointer_table_is_generated(fixture_game):
+    for name, text in generated_with_everything(fixture_game).items():
+        code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+        for pattern in FUNCTION_POINTER:
+            assert not re.search(pattern, code), f"{name} matches {pattern}"
+        assert not re.search(r"\w+\s*\[[^\]]*\]\s*=", code), f"{name} has an initialized array"
+
+
+# ---------------------------------------------------------------------------------------------- compile with warnings as errors
+def stubs(archetypes: list[Archetype], hooks: list[Hook]) -> str:
+    fns = {f for a in archetypes for f in (a.init, a.update, a.on_hit)}
+    out = ["#include <stdint.h>", '#include "config_generated.h"', "uint8_t enemy_arch[MAX_ACTIVE_ENEMIES];", "uint8_t hits;"]
+    out += [f"void {f}(uint8_t idx) {{ hits += idx; }}" for f in sorted(fns)]
+    out += [f"void {h}(void) {{ hits += 1; }}" for h in sorted({h.function for h in hooks})]
+    out += ["void arch_enemy_init(uint8_t idx);", "void arch_enemy_update(uint8_t idx);", "void arch_enemy_on_hit(uint8_t idx);",
+            "void hook_call(uint8_t event);", "uint8_t hook_registered(uint8_t event);",
+            "int main(void) {", "    uint8_t i;", "    for (i = 0; i < MAX_ACTIVE_ENEMIES; ++i) { enemy_arch[i] = ARCH_ENEMY_COUNT - 1;",
+            "        arch_enemy_init(i); arch_enemy_update(i); arch_enemy_on_hit(i); }",
+            "    for (i = 0; i < HOOK_EVENT_COUNT; ++i) { if (hook_registered(i)) hook_call(i); }", "    return hits;", "}", ""]
+    return "\n".join(out)
+
+
+def run(cmd: list[str], cwd: Path) -> None:
+    result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, f"{' '.join(cmd)}\n{result.stdout}{result.stderr}"
+    assert "Warning" not in result.stdout + result.stderr
+
+
+def test_generated_c_compiles_with_warnings_as_errors(fixture_game, tmp_path):
+    files = generated_with_everything(fixture_game)
+    write_generated(tmp_path, files)
+    for name in (DISPATCH_NAME, HOOK_NAME):
+        run(["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(tmp_path), "-o", str(tmp_path / (name[:-2] + ".s")), str(tmp_path / name)], tmp_path)
+
+
+def test_a_game_with_no_hooks_and_no_physics_also_compiles(tmp_path):
+    ctx = load(bare_game(tmp_path))
+    write_generated(tmp_path, generate(ctx.models, ctx.rooms))
+    for name in (DISPATCH_NAME, HOOK_NAME):
+        run(["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(tmp_path), "-o", str(tmp_path / (name[:-2] + ".s")), str(tmp_path / name)], tmp_path)
+
+
+def test_generated_c_links_against_test_stubs(fixture_game, tmp_path):
+    custom = [custom_enemy_archetype("rattler", "rattler_init", "rattler_update", "rattler_on_hit")]
+    hooks = [Hook(e, f"hook_{e}") for e in HOOK_EVENTS]
+    write_generated(tmp_path, generate(fixture_game.models, fixture_game.rooms, hooks, custom))
+    (tmp_path / "stubs.c").write_text(stubs([*builtin_enemy_archetypes(), *custom], hooks))
+    run(["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(tmp_path), "-o", str(tmp_path / "stubs.s"), str(tmp_path / "stubs.c")], tmp_path)
+    run(["cl65", "-t", "nes", "-O", "-I", str(tmp_path), "-o", str(tmp_path / "t.nes"), str(tmp_path / DISPATCH_NAME), str(tmp_path / HOOK_NAME),
+         str(tmp_path / "stubs.c")], tmp_path)
+    assert (tmp_path / "t.nes").stat().st_size > 16

@@ -17,6 +17,10 @@ root:
   type: mapping
   fields:
     graphics: {type: str, required: true, nonempty: true}
+    palette:
+      type: list
+      size: 3
+      items: {type: int, min: 0, max: 63}
     elements:
       type: mapping
       required: true

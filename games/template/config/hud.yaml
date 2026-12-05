@@ -1,0 +1,5 @@
+# Positions are in Tiles of the HUD_Band (32 across, 4 down). `graphics` is the 128-Tile HUD bank: the font and the HUD pictures.
+graphics: graphics/hud.png
+elements:
+  player_name: {x: 1, y: 0, width: 8, height: 1, length: 8}
+  health_bar: {x: 1, y: 1, width: 10, height: 1, segment_size: 5}

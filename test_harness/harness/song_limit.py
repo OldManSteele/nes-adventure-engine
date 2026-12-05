@@ -48,3 +48,21 @@ def check_song(song: str, song_text: str, cycles: dict, ticks: range, first: int
         return None
     return refusal_message(song, song_timing(song_text, song_index), cycles[worst], worst - first, effect_streams,
                            list(channels_at(worst)), limit)
+
+
+def measurement_entry(song: str, song_text: str, cycles: dict, ticks: range, first: int, effect_streams: int, song_index: int = 0) -> dict:
+    """The worst tick of one song as one entry of the measurement file that the Build_Tool reads (task 7.5, `nesbuild.limits`). `song`
+    is the song file as the project's `audio.yaml` names it (for example `audio/town.txt`), the key the Build_Tool matches on. Pattern
+    and row are counted from 0 and the earliest of equal ticks is named, as in `check_song`."""
+    worst = max(ticks, key=lambda k: (cycles[k], -k))
+    timing = song_timing(song_text, song_index)
+    pattern, row = locate(timing, worst - first)
+    return {"song": song, "track": timing["track"], "effect_streams": effect_streams, "cycles": cycles[worst],
+            "pattern": pattern, "row": row}
+
+
+def write_measurements(path, entries: list[dict]) -> None:
+    """Write the measurement file: `{"format": 1, "tracks": [...]}`, entries sorted by song so the file is stable."""
+    import json
+    from pathlib import Path
+    Path(path).write_text(json.dumps({"format": 1, "tracks": sorted(entries, key=lambda e: e["song"])}, indent=2, sort_keys=True) + "\n")
