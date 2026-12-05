@@ -205,7 +205,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Run before starting the next task group
     - Docs: docs/task-guides/task-06/6.5-.md
 
-- [ ] 7. Content_Pipeline stages for the slice
+- [x] 7. Content_Pipeline stages for the slice
   - Docs: docs/task-guides/task-07/README.md (overview, updated when the last sub-task completes)
   - [x] 7.1 Convert physics values to Fixed_Point_8_8, validate ranges, and implement the Python Physics_Step model
     - Compute and print the Physics_Report from simulation
@@ -276,7 +276,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-07/7.9-.md (include the commands for the emulator and for the flash cartridge)
     - _Requirements: R1.3, R2.2 (first part), R2.3 to R2.6, R5.4, R5.5, R9.1, R14.20_
     - _Design: 2.2, 2.3, 2.4_
-  - [ ] 7.10 Group check: pipeline
+  - [x] 7.10 Group check: pipeline
     - Verify: Build the template twice, compare hashes, compare the Limit_Report with its golden file and run the full host suite.
     - Run before starting the next task group
     - Docs: docs/task-guides/task-07/7.10-.md

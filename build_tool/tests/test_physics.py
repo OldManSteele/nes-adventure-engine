@@ -161,7 +161,9 @@ def test_hopper_that_needs_more_than_16_pixels_per_frame_is_an_error():
 # ------------------------------------------------------------------------------------------------ the build (R15.5 to R15.10, R6.29, R6.30)
 
 def test_valid_game_builds_and_prints_the_report(tmp_path, capsys):
-    project = project_with(tmp_path)
+    # The fixture's own Rooms are too small for the pipeline stage (7.2), so the build uses the complete ROM project of 7.9.
+    from rom_project import write_rom_project
+    project = write_rom_project(tmp_path / "game")
     assert build_project(project, tmp_path / "b") == 0
     out = capsys.readouterr().out
     assert "Physics_Report:" in out and "Full_Jump height: 57.75 pixels (3.61 Metatiles)" in out
