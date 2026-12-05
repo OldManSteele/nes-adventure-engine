@@ -322,10 +322,20 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-08/8.6-.md
     - _Requirements: R16.17 to R16.20, R17.16, R17.17, R15.13, R22.11_
     - _Design: 8 (P7 to P9, P12)_
-  - [ ] 8.7 Group check: movement and collision
+  - [ ] 8.7 Build a playable stand-in demo in the template's hub Room (needs 8.2 to 8.5 and 7.9)
+    - Add the build option `-D PLAYTEST` (same sources as the harness build, the viewer and the spike demo, which stay byte-for-byte unchanged), built from `games/template` through the same six stages by a documented command: load the hub Room (Room 2, Non_Scrolling, so no Camera) with the Room loader of 7.9, run one Physics_Step per frame with the Collision_System, the Player state machine and the template's `physics.yaml` values, and read the controller (d-pad moves, A jumps, down plus A drops through a platform, START pauses, SELECT resets after death; B does nothing)
+    - Draw the Player as a stand-in box of sprite tiles the size of the Player_Hitbox at the Player_Position, directly into the OAM shadow buffer; the real `sprite_table` drawing stays in 13.3; decide at the start whether the box uses PLAYTEST-only tiles or tiles already in the Shared_Sprite_Bank, and record the choice in the guide
+    - Show the Player_State, Health, position and vertical velocity in the HUD text line (tile row 2, font of the HUD bank), inside the HUD_Safe_Area (R45.24)
+    - Extend the template generator so that the hub Room has a floor, two walls, platforms at three heights (one reachable only from another platform), a Drop_Through platform, a ceiling block, a one-Metatile gap and a hazard Metatile (add a hazard Metatile to `metatiles.yaml` if none exists); keep the Room legal under R10.22 and R10.23 and the build free of warnings
+    - Hazard contact gives damage, Knockback and invincibility flicker (8.5); death shows the state `dead`, and SELECT resets (no lives or Ready_Screen until 12.4); no Enemies, weapons, Items, saves, music, Camera or Room transitions
+    - Verify: A harness test replays a recorded input session (walk to a wall, jump onto each platform, drop through, bump the ceiling, land on the corner of the gap, touch the hazard, die and reset) twice and compares per-frame position and state hashes (P21) and the expected positions at marked frames; a test checks the PLAYTEST ROM is byte-identical on two builds and the spike, demo and viewer ROMs are unchanged; the frame cycles stay inside the budget of `engine/docs/cpu-budget.md`; the user plays the ROM in Mesen and on the cartridge and checks that walking, the jump height (57.75 pixels with the template values) and the platforms feel right.
+    - Docs: docs/task-guides/task-08/8.7-.md (commands for Mesen and for the SD card, a table of controls, what to try in the Room)
+    - _Requirements: R16.1 to R16.20, R17.1 to R17.17, R18.1, R19.1 to R19.4, R22.1 to R22.13, R9.21, R45.24_
+    - _Design: 5.2, 5.4, 5.15_
+  - [ ] 8.8 Group check: movement and collision
     - Verify: Replay every movement recording twice and require identical per-frame state hashes (P21); run the full harness suite and check the cycle budget.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-08/8.7-.md
+    - Docs: docs/task-guides/task-08/8.8-.md
 
 - [ ] 9. Rooms, Camera and transitions
   - Docs: docs/task-guides/task-09/README.md (overview, updated when the last sub-task completes)
