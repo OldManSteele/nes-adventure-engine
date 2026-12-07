@@ -1,0 +1,5 @@
+# The game's identity. `id` names the ROM file (build/combat_probe/combat_probe.nes).
+id: combat_probe
+config_version: 1
+title: Combat Probe
+player_sprite: hero

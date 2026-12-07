@@ -571,6 +571,25 @@ def check_projectiles(models: Mapping[str, Any], errors: ErrorList) -> None:
             errors.add_text(file, line, path.rsplit(".shot_pattern", 1)[0] + ".max_projectiles", "at most 4 simultaneous projectiles for a homing projectile (R23.34)", str(mx))
 
 
+def emit_projectile_box_table(models: Mapping[str, Any], defs: Sequence[SpriteDef]) -> bytes:
+    """Task 10.1 parts C and E: one fixed 16 byte row per projectile, in the order of `projectile_table` (sorted names), after a u8 count N. The combat code reads a row with one shift of the
+    kind and no directory walk. Bytes: 0 to 3 the hitbox of the projectile's Sprite_Definition (R23.25) in pixels: x before the center (w >> 1), x after it (w - 1 - (w >> 1)), y before
+    (h >> 1), y after; the hitbox is centered on the projectile's position, its first pixel is center - before and its last center + after. 4 to 7 the low bytes of the same four numbers in
+    1/16 pixel (x16 mod 256: the solid Metatile test finds out from the low byte of an edge whether the edge entered another Metatile). 8 to 15 the fields of the projectile_table entry that
+    the update reads: motion (0 straight, 1 arc, 2 homing, 3 custom), speed (1/16 px/frame), sprite index, lifetime, gravity, turn rate, fuse (0 none), radius (0 none, 255 screen). The
+    sprite_table is in a switched data bank and the projectile_table layout is pinned by the existing ROMs, so the combat build carries this table in the fixed bank."""
+    by = {d.name: d for d in defs}
+    index = {d.name: i for i, d in enumerate(defs)}
+    rows = []
+    for _n, p in sorted(_by_name(models, "projectiles", "projectiles").items()):
+        h = by[p["sprite"]].hitbox
+        det = p.get("detonation") or {}
+        radius = 0 if not det else (RADIUS_SCREEN if det.get("radius") == "screen" else int(det.get("radius", 2)))
+        box = (h.width >> 1, h.width - 1 - (h.width >> 1), h.height >> 1, h.height - 1 - (h.height >> 1))
+        rows.append(bytes(box) + bytes((v * 16) & 255 for v in box)
+                    + bytes([MOTIONS.get(p["motion"], CUSTOM_MOTION), p.get("speed", 32), index[p["sprite"]], p.get("lifetime", 120), p.get("gravity", 0),
+                             p.get("turn_rate", 0), det.get("fuse", 60) if det else 0, radius]))
+    return bytes([len(rows)]) + b"".join(rows)
 def emit_projectile_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) -> bytes:
     patterns = projectile_patterns(models)
     entries = []
@@ -764,6 +783,16 @@ class SpriteBuild:
     sprite_table: bytes
     projectile_table: bytes
     area_names: list[str]
+    weapon_table: bytes = b""            # task 10.1 part A: generated, not packed into the existing builds (see combat_tables)
+    temp_weapon_table: bytes = b""
+    projectile_box_table: bytes = b""    # task 10.1 parts C and E: u8 count, then 16 bytes a projectile: hitbox in pixels and in 1/16 pixel (low bytes) and the update fields (emit_projectile_box_table); combat builds only
+
+    def combat_tables(self) -> list[Table]:
+        """The weapon and Temporary_Weapon tables for the fixed bank. Only a combat build (task 10.1 part B) adds them to the packer;
+        `tables()` leaves them out so that every existing ROM stays byte-identical."""
+        return [Table("weapon_table", self.weapon_table, "fixed", "config/weapons.yaml"),
+                Table("temp_weapon_table", self.temp_weapon_table, "fixed", "config/weapons.yaml"),
+                Table("projectile_box_table", self.projectile_box_table, "fixed", "config/projectiles.yaml")]
 
     def tables(self) -> list[Table]:
         """The tables for the bank packer: the Sprite_Definition table (graphics bank), the projectile table (fixed bank) and the sprite
@@ -799,5 +828,7 @@ def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, 
     if placement is None:
         return None
     index = {d.name: i for i, d in enumerate(defs)}
+    from .weapons import emit_temp_weapon_table, emit_weapon_table
     return SpriteBuild(defs, index, placement, emit_sprite_table(defs, placement.tile_numbers), emit_projectile_table(models, index),
-                       [a[0] for a in areas])
+                       [a[0] for a in areas], emit_weapon_table(models, index), emit_temp_weapon_table(models, index),
+                       emit_projectile_box_table(models, defs))

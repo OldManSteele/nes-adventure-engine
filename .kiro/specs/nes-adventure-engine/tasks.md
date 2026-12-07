@@ -404,14 +404,17 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 
 - [ ] 10. Combat and Enemies for the slice
   - Docs: docs/task-guides/task-10/README.md (overview, updated when the last sub-task completes)
-  - [ ] 10.1 Implement the Main_Weapon, Temporary_Weapons, Special_Items, projectile motions, Swings, aiming and the Ammo_Warning
+  - [x] 10.1 Implement the Main_Weapon, Temporary_Weapons, Special_Items, projectile motions, Swings, aiming and the Ammo_Warning
     - Include melee Swings and hybrid swing projectiles, the Melee_Hitbox, shot patterns, projectile motions (straight, arc, homing) and detonation, including the full-screen radius; the Temporary_Weapon slot (uses or seconds, same pickup adds, a different pickup replaces, expiry returns the Main_Weapon, death removes it); Special_Items with Item_Ammo; the SELECT cycle with the Main_Weapon as a stop
     - Read each projectile from the `projectile_table`; collide with the projectile's hitbox; destroy it at the end of its lifetime; area damage hits every target whose hitbox overlaps the detonation square (R23.24 to R23.26, R23.38)
     - Verify: Harness tests: all four aim directions, fire interval, max projectiles, a use limit counting down and the Main_Weapon returning at zero, a time limit showing seconds and running while a Special_Item is selected, the same pickup adding and a different one replacing, death clearing the Temporary_Weapon, the SELECT cycle, an empty Special_Item warning and falling back with no state change (P15), melee hits each target once (P14) and the hybrid hit and projectile hit both landing, a three-projectile spread, a homing projectile turning toward the nearest target by at most its turn rate and keeping its heading with no target, a full-screen detonation hitting every on-screen target with its armor test, and drop gating by Ability; a projectile hitbox overlapping a solid Metatile by one pixel is destroyed; a target one pixel outside the detonation square is not hurt; a projectile is destroyed when its lifetime elapses.
+    - Decisions of 2026-12-07 (approved by the user, in docs/spec-proposals/combat-10-1.md): the shared damage function against stand-in targets, impact detonation and the fuse Config_Error (R23.6, R23.40), drop gating tested as the Ability check only, a 2-byte stand-in Ability_Mask, one shared fire timer (R23.3), the owning Weapon byte per Player projectile, the homing heading array and table, the shot and melee origins, a pickup equips the Temporary_Weapon (R23.41), the Ammo_Warning wording, no area damage to the Player, combat code in bank 0; the projectile row of design 3.4 (1,500 cycles) is measured and tracked, not taken from the reserve
     - Docs: docs/task-guides/task-10/10.1-.md
-    - _Requirements: R7.3, R23.1 to R23.38, R42.21_
+    - _Requirements: R7.3, R23.1 to R23.38, R23.40, R23.41, R42.21_
     - _Design: 5.5, 5.21_
   - [ ] 10.2 Implement the Enemy_Pool, the Lifecycle_State machine, contact damage, hit reactions and the shared damage function
+    - Re-measure `combat_frame` with real Enemies (10.1 measured 3,283 typical and 6,807 worst with stand-ins against the 1,500 projectile row of design 3.4) and set the row to the measured figure, taking the cycles from rows with room; if it does not fit, lower the maximum Player projectiles from 4 to 3. Homing: 4 homing projectiles with 5 targets measured 10,748 cycles after the one-search-per-frame change; steer each homing projectile every other frame, in turn, and allow at most 2 homing projectiles at once (approved 2026-12-07), then re-measure. Move the 608 bytes of combat lookup tables from code bank 0 to the fixed bank once the fixed bank's room is measured (bank 0 holds 7,707 of 8,192)
+    - Task 10.1 builds `apply_player_damage_to_target` against stand-in targets; connect it to the Enemy_Pool and the Boss_Slot. Put the Enemy code of 10.2 to 10.4 in code bank 4 (bank 0 holds the physics and the combat code of 10.1)
     - Use the Sprite_Definition hitbox as the bounding box (mirrored when facing left), the Enemy's own gravity and terminal fall velocity, and no water or ladder behavior for Enemies (R3.15, R24.21, R24.22)
     - Verify: Harness tests: every Lifecycle_State transition against the table (P13); hit reaction timing; armored and invulnerable hits leave Health unchanged (P17).
     - Docs: docs/task-guides/task-10/10.2-.md
@@ -435,12 +438,14 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R23.19 to R23.21, R23.23, R26.19, R26.20, R26.21, R26.24, R26.25, R29.29, R29.30_
     - _Design: 8 (P14 to P19)_
   - [ ] 10.6 Implement utility Special_Items and the grapple
+    - Add the grapple's range and pull speed columns to the `weapon_table` row of a utility Special_Item (task 10.1 part A gives it only the kind and the Ability index)
     - Add the GRAPPLING Player state and the 10 by 10 transition matrix, read Grapple_Points from the Room blob, pull the Player to the landing position, and play the miss sound when no point is in range (R23.39, R39.14)
     - Verify: Harness tests: a Grapple_Point in range pulls the Player to the landing position and leaves the Player standing; no point in range does nothing but the miss sound; input and gravity are ignored while grappling; a Grapple_Point guards a Doorway in the reachability analysis; a landing position on a solid Metatile is rejected.
     - Docs: docs/task-guides/task-10/10.6-.md
     - _Requirements: R23.39, R39.13, R39.14_
     - _Design: 5.4, 5.5_
   - [ ] 10.7 Build a playable arena demo for shooting Enemies and trying every weapon type (needs 10.1 to 10.6 and 9.6)
+    - Link the combat code of 10.1 into a game build: define `proj_active` as `proj_count`, add `projectile_box_table` and the weapon tables to the packer, and take `wpn_main` from the Starting_State as a constant (no RAM byte)
     - A new Game_Project `games/arena` with its own build option (`nesbuild build games/arena --arena`, ROM `build/arena-arena/arena-arena.nes`), made by a generator script like the tour's; every existing ROM stays byte-identical
     - Rooms of all three Room_Types joined by Doorways and a Door, with Patrol, Shooter and Sine_Flyer Enemies and an Enemy_Random spawner, up to the Max_Active_Enemies cap in one Room
     - The Main_Weapon plus pickups for every Temporary_Weapon kind and Special_Item that 10.1 and 10.6 build: straight, spread, arc and homing shots, a detonation (including the full-screen radius), a melee Swing, a hybrid swing projectile, a use-limited and a time-limited Temporary_Weapon, an Item_Ammo Special_Item and the grapple with Grapple_Points; the SELECT cycle and the Ammo_Warning work as in a game
@@ -470,6 +475,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 5.7_
   - [ ] 11.3 Implement Items, Drops, Drop_Eviction, Placed_Items and reward persistence
     - Add the Placed_Items call to `room_load` (design 5.19)
+    - Test drop gating by Ability with real Drops (task 10.1 tests only the Ability check, `ability_has`)
     - Verify: Harness tests: Drop_Eviction order, expiry at exactly Drop_Lifetime, protected Items never evicted, reward appears once (P29, P30).
     - Docs: docs/task-guides/task-11/11.3-.md
     - _Requirements: R40.3 to R40.8, R41.1 to R41.4, R41.7, R42.1 to R42.18, R43.1 to R43.11_
@@ -526,6 +532,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 - [ ] 13. Presentation for the slice
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
   - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, name, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight, Boss bar and the meter flash
+    - Flash the Weapon_Meter while `wpn_warn` is above 0 (the Ammo_Warning timer of task 10.1, R23.14)
     - Settle with the user where the HUD_Message_Line sits once the real HUD can be seen (row 3 is a diagnostic row in the tour); check the HUD background and text during a Fade_Transition
     - Keep the HUD update inside the remaining PPU buffer budget
     - Draw the player name, the Weapon_Meter (infinity symbol, uses, seconds, flash near expiry) and the item icons with the highlighted graphic for the equipped Special_Item (R45.4, R45.21 to R45.23)
@@ -550,6 +557,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R30.1 to R30.17, R30.20 to R30.26, R3.10 to R3.12, R9.4_
     - _Design: 5.11, 6.6_
   - [ ] 13.4 Implement audio events, priorities, jingles and music switching
+    - Play the insufficient-Ammo sound on `WF_WARNING` (the Ammo_Warning request of task 10.1, R23.14)
     - Replace the stand-in Area_Intro jingle (Blip, which loops about 5.6 times in 3 s) with the real jingle, played once (R46.1)
     - Verify: Harness tests: sound priority (higher wins, equal drops), jingle pauses and resumes the music, Boss music starts within one frame.
     - Docs: docs/task-guides/task-13/13.4-.md
@@ -677,6 +685,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 - [ ] 17. Remaining Enemy and Boss behavior
   - Docs: docs/task-guides/task-17/README.md (overview, updated when the last sub-task completes)
   - [ ] 17.1 Implement the Hopper, Charger, Dropper, Turret and Chaser Archetypes
+    - The Chaser uses the 64-step heading table that task 10.1 built for homing projectiles
     - Verify: Per-Archetype harness tests with scripted Player tracks (Hopper apex within 1 pixel with the physics Gravity and with an Enemy gravity override, Charger direction fixed, Dropper return, Turret 8 directions, Chaser turn limit).
     - Docs: docs/task-guides/task-17/17.1-.md
     - _Requirements: R25.13 to R25.34, R25.36_

@@ -1,0 +1,186 @@
+/* Test probe for the combat code (task 10.1 part B; parts C to E add operations). Built only with -D COMBAT and entered only when the harness sets `viewer_probe` to 4 (viewer.c).
+ * Same pattern as world_probe.c: the harness script writes the inputs (cp_a, cp_b, any Engine variable) at cp_before(), the loop runs the operation in cp_op once and clears it, and the
+ * script reads the results at cp_after(). It also times the routines from their first instruction to cp_after (the return half of the banked call included: an upper bound).
+ *   1  wpn_new_game(cp_a)
+ *   2  wpn_death()
+ *   3  wpn_pickup_temp(cp_a, cp_b)
+ *   4  wpn_pickup_special(cp_a)
+ *   5  cp_r = wpn_select()
+ *   6  cp_r = wpn_aim(cp_a)
+ *   7  cp_r, cp_aim = the low and high byte of wpn_try_fire(cp_a)
+ *   8  wpn_frame()
+ *   9  ability_grant(cp_a)
+ *  10  cp_r = wpn_seconds()
+ *  11  one frame of play without a Physics_Step: wpn_frame(); then a SELECT press when bit 1 of cp_b is set (cp_sel = its result, else 0), then the attack press when bit 0 is set
+ *      (cp_r, cp_aim as in 7; WF_NONE when there was none)
+ *  12  cp_r = ability_has(cp_a)
+ *  13  cp_r = wpn_timed()
+ *  14  proj_init()
+ *  15  cp_n = proj_spawn(cp_a, cp_b)               (Weapon id, Aim_Direction)
+ *  16  proj_update()
+ *  17  cp_r = proj_count(cp_a)
+ *  18  col_set_room(cp_a): the Room is the 16 wide map at cp_map (the harness writes stream_map = &cp_map, stream_w = 16) of cp_a rows
+ *  19  one frame of play: wpn_frame(); the attack press when bit 0 of cp_b is set (cp_r, cp_aim as in 7; cp_n = the projectiles created); proj_update()
+ *  20  cp_r = apply_player_damage_to_target(cp_a, cp_b, cp_src)      (target, Weapon id, Hit_Source x)
+ *  21  swing_step()
+ *  22  proj_hit_targets()
+ *  23  one frame of the main loop (part D): wpn_frame(); the attack press when bit 0 of cp_b is set (a shot is spawned; cp_r, cp_aim, cp_n as in 19); swing_step(); proj_update();
+ *      proj_hit_targets()
+ *  24  fire = combat_frame(cp_a, cp_b & 1): the whole frame of part E (cp_r, cp_aim as in 7)
+ *  25  proj_draw()
+ * wpn_main (the Main_Weapon row, weapon.h) is defined here: in a game build it is the Starting_State's constant.
+ * proj_active adds the stand-in count of part B, cp_proj[id], to the real count of part C (proj_count); the part B tests write cp_proj, the part C tests leave it 0.
+ * Everything here is test code: variables in TESTBSS, code in TESTCODE, so the Engine figures of ram-budget.md leave it out. */
+#ifdef COMBAT
+#pragma bss-name(push, "TESTBSS")
+#pragma code-name(push, "TESTCODE")
+#pragma rodata-name(push, "TESTRODATA")
+#include "weapon.h"
+#include "proj.h"
+#include "collide.h"
+#include "combat.h"
+unsigned char cp_op;
+unsigned char cp_a;
+unsigned char cp_b;
+unsigned char cp_r;
+unsigned char cp_sel;
+unsigned char cp_aim;
+unsigned char wpn_main;
+static unsigned int fire;
+unsigned int cp_src;                /* the Hit_Source x of op 20 */
+unsigned char cp_n;                 /* the number of projectiles that op 15 or 19 created */
+unsigned char cp_proj[32];
+/* The Camera_View (combat.h): the combat ROM links neither room.c nor vroom.c, so the probe supplies cam_x and vcam_y; a game build has the real ones (room.c, vroom.c). */
+unsigned int cam_x;
+unsigned int vcam_y;
+unsigned char cp_map[96];           /* a 16 x 6 Room map in RAM for the solid Metatile tests (op 18) */
+/* The stand-in targets of part D (combat.h): task 10.2 replaces them with the Enemy_Pool and the Boss_Slot. The harness writes every field. */
+unsigned char tgt_flags[TGT_COUNT];
+unsigned char tgt_xlo[TGT_COUNT];
+unsigned char tgt_xhi[TGT_COUNT];
+unsigned char tgt_ylo[TGT_COUNT];
+unsigned char tgt_yhi[TGT_COUNT];
+unsigned char tgt_w[TGT_COUNT];
+unsigned char tgt_h[TGT_COUNT];
+unsigned char tgt_armor[TGT_COUNT];
+unsigned char tgt_health[TGT_COUNT];
+unsigned char tgt_boss_vuln;
+unsigned char tgt_react[TGT_COUNT];
+unsigned char tgt_deflect[TGT_COUNT];
+unsigned char tgt_srclo[TGT_COUNT];
+unsigned char tgt_srchi[TGT_COUNT];
+/* The gate's count (weapon.h): the real projectiles of part C plus the stand-in count of part B (cp_proj, which the harness writes). Called from bank 0 by weapon.s, so bank 0 is
+ * mapped and proj_count_direct is a plain call (the same routine as proj_count, without the trampoline, so the cycles of part B's figures stay the gate's own). */
+unsigned char __fastcall__ proj_count_direct(unsigned char id);
+unsigned char __fastcall__ proj_active(unsigned char id)
+{
+    return (unsigned char)(cp_proj[id & 31] + proj_count_direct(id));
+}
+void cp_before(void)
+{
+}
+void cp_after(void)
+{
+}
+void combat_probe(void)
+{
+    proj_init();
+    for (;;) {
+        cp_before();
+        if (cp_op == 1) {
+            wpn_new_game(cp_a);
+        } else if (cp_op == 2) {
+            wpn_death();
+        } else if (cp_op == 3) {
+            wpn_pickup_temp(cp_a, cp_b);
+        } else if (cp_op == 4) {
+            wpn_pickup_special(cp_a);
+        } else if (cp_op == 5) {
+            cp_r = wpn_select();
+        } else if (cp_op == 6) {
+            cp_r = wpn_aim(cp_a);
+        } else if (cp_op == 7) {
+            fire = wpn_try_fire(cp_a);
+            cp_r = (unsigned char)fire;
+            cp_aim = (unsigned char)(fire >> 8);
+        } else if (cp_op == 8) {
+            wpn_frame();
+        } else if (cp_op == 9) {
+            ability_grant(cp_a);
+        } else if (cp_op == 10) {
+            cp_r = wpn_seconds();
+        } else if (cp_op == 11) {
+            wpn_frame();
+            cp_sel = 0;
+            fire = WF_NONE;
+            if (cp_b & 2) {
+                cp_sel = wpn_select();
+            }
+            if (cp_b & 1) {
+                fire = wpn_try_fire(cp_a);
+            }
+            cp_r = (unsigned char)fire;
+            cp_aim = (unsigned char)(fire >> 8);
+        } else if (cp_op == 12) {
+            cp_r = ability_has(cp_a);
+        } else if (cp_op == 13) {
+            cp_r = wpn_timed();
+        } else if (cp_op == 14) {
+            proj_init();
+        } else if (cp_op == 15) {
+            cp_n = proj_spawn(cp_a, cp_b);
+        } else if (cp_op == 16) {
+            proj_update();
+        } else if (cp_op == 17) {
+            cp_r = proj_count(cp_a);
+        } else if (cp_op == 18) {
+            col_set_room(cp_a);
+        } else if (cp_op == 19) {
+            wpn_frame();
+            fire = WF_NONE;
+            cp_n = 0;
+            if (cp_b & 1) {
+                fire = wpn_try_fire(cp_a);
+                if ((unsigned char)fire == WF_SHOT) {
+                    cp_n = proj_spawn(wpn_fire_id, (unsigned char)(fire >> 8));
+                }
+            }
+            cp_r = (unsigned char)fire;
+            cp_aim = (unsigned char)(fire >> 8);
+            proj_update();
+        } else if (cp_op == 20) {
+            cp_r = apply_player_damage_to_target(cp_a, cp_b, cp_src);
+        } else if (cp_op == 21) {
+            swing_step();
+        } else if (cp_op == 22) {
+            proj_hit_targets();
+        } else if (cp_op == 23) {
+            wpn_frame();
+            fire = WF_NONE;
+            cp_n = 0;
+            if (cp_b & 1) {
+                fire = wpn_try_fire(cp_a);
+                if ((unsigned char)fire == WF_SHOT) {
+                    cp_n = proj_spawn(wpn_fire_id, (unsigned char)(fire >> 8));
+                }
+            }
+            cp_r = (unsigned char)fire;
+            cp_aim = (unsigned char)(fire >> 8);
+            swing_step();
+            proj_update();
+            proj_hit_targets();
+        } else if (cp_op == 24) {
+            fire = combat_frame(cp_a, (unsigned char)(cp_b & 1));
+            cp_r = (unsigned char)fire;
+            cp_aim = (unsigned char)(fire >> 8);
+        } else if (cp_op == 25) {
+            proj_draw();
+        }
+        cp_op = 0;
+        cp_after();
+    }
+}
+#pragma rodata-name(pop)
+#pragma code-name(pop)
+#pragma bss-name(pop)
+#endif /* COMBAT */

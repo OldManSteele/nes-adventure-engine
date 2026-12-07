@@ -43,6 +43,12 @@ WORLD_ASM_LATE = ["physics", "physics_probe", "world"]
 TOUR_C_SOURCES = ["banksig", "phys_cfg", "ppu_queue", "oam", "rload", "transition", "fade", "rules", "playtest", "tour"]
 TOUR_ASM_LATE = ["physics", "world"]
 TOUR_GENERATED_LINKED = ["area_names"]
+# The combat test ROM (task 10.1 part B, `-D COMBAT` on top of `-D VIEWER`, `nesbuild build games/combat_probe --combat-probe`): the view-only ROM plus the weapon runtime (weapon.s, code
+# bank 0 with the Physics_Step, DR5) and its probe (combat_probe.c, viewer_probe 4), and the weapon and Temporary_Weapon tables in the fixed bank. No other build links weapon.s or the tables.
+COMBAT_C_SOURCES = [*VIEWER_C_SOURCES, "combat_probe"]
+# Part C: proj.s (the Player projectiles), and the physics probe is left out of this build: its 271 bytes of test RAM (and the 100 bytes of the projectile pool) do not fit the RAM
+# window next to the other probes. No combat test uses it; the harness reads and writes the ph_* variables directly.
+COMBAT_ASM_LATE = ["physics", "weapon", "proj", "combat"]
 GENERATED_C = ["archetype_dispatch", "hook_table", "area_names"]   # compiled to prove they build; the viewer has no Enemies or hooks to link (area_names is linked by the tour only)
 CHR_UNIT = 0x2000
 
@@ -64,8 +70,9 @@ WORLD_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1280      # the test code of 
 
 
 TOUR_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES               # the tour's own code is in bank 4; only its entry point and the stand-ins (tour.c) and playtest.c's data are in the fixed bank
-def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False) -> Plan:
-    fixed = TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
+COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1024     # the test code of the combat ROM (combat_probe.c, TESTCODE) and the lookup probe
+def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False) -> Plan:
+    fixed = COMBAT_FIXED_CODE_BYTES if combat else TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
     return Plan(prg_banks=prg_banks, reserved_banks=VIEWER_RESERVED_BANKS, fixed_code_bytes=fixed, chr_base=VIEWER_CHR_BASE)
 
 
@@ -195,7 +202,7 @@ def link_config(rp: RomPlan, result: PackResult) -> str:
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -209,11 +216,13 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     obj = out_dir / "obj"
     obj.mkdir(parents=True, exist_ok=True)
     playtest = playtest_room is not None
-    c_sources = TOUR_C_SOURCES if tour else PLAYTEST_C_SOURCES if playtest else WORLD_C_SOURCES if world else VIEWER_C_SOURCES
-    asm_late = TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
+    c_sources = COMBAT_C_SOURCES if combat else TOUR_C_SOURCES if tour else PLAYTEST_C_SOURCES if playtest else WORLD_C_SOURCES if world else VIEWER_C_SOURCES
+    asm_late = COMBAT_ASM_LATE if combat else TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
     cc_flags = ["-t", "nes", "-O", "-W", "error", "-D", "VIEWER", "-I", str(engine / "include"), "-I", str(generated_dir)]
     if playtest:
         cc_flags += ["-D", "PLAYTEST", "-D", f"PLAYTEST_ROOM={playtest_room}"]
+    if combat:
+        cc_flags += ["-D", "COMBAT"]
     if world or tour:
         cc_flags += ["-D", "WORLD"]
     if tour:
@@ -226,6 +235,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     defines = ["-D", "VIEWER", "-D", f"VIEWER_PRG_UNITS={rp.prg_units}", "-D", f"VIEWER_CHR_UNITS={rp.chr_units}"]
     if playtest:
         defines += ["-D", "PLAYTEST"]
+    if combat:
+        defines += ["-D", "COMBAT"]
     if world or tour:
         defines += ["-D", "WORLD"]
     if tour:

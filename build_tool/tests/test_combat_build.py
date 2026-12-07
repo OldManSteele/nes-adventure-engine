@@ -1,0 +1,99 @@
+"""Task 10.1 part B: the combat test ROM (`nesbuild build games/combat_probe --combat-probe`, `-D COMBAT`).
+Checks that the build option writes its own ROM, that the weapon runtime (engine/src/weapon.s) is in code bank 0 with 17 bytes of Engine BSS (the figures of
+docs/task-guides/task-10/10.1-weapons.md, part B), that the probe (combat_probe.c) uses test segments only, and that the weapon tables in the ROM are the ones the Build_Tool
+emitted. The pinned ROMs that must not change are checked by test_playtest_build.py and test_tour_build.py. No emulator."""
+from __future__ import annotations
+import re
+from pathlib import Path
+import pytest
+from nesbuild.banks import BANK_SIZE
+from nesbuild.cli import main
+from nesbuild.tools import REPO_ROOT
+from nesbuild.weapons import decode_temp_weapon_table, decode_weapon_table
+
+PROJECT = REPO_ROOT / "games" / "combat_probe"
+ENGINE_BSS_BYTES = 17           # Ability_Mask 2, wpn_sel 1, wpn_tmp_type 1, wpn_tmp_val 2, wpn_ammo 6 (Player row); since_shot, swing phase and timer, warn, fire_id 5 (misc row)
+
+
+@pytest.fixture(scope="module")
+def combat(tmp_path_factory):
+    root = tmp_path_factory.mktemp("combat")
+    assert main(["build", str(PROJECT), "--build-root", str(root), "--combat-probe"]) == 0
+    return root / "combat_probe-combat"
+
+
+def module_segments(map_text: str) -> dict[str, dict[str, int]]:
+    """{object file: {segment: size}} from the "Modules list" of an ld65 map."""
+    out: dict[str, dict[str, int]] = {}
+    current = None
+    for line in map_text.split("Segment list:")[0].splitlines():
+        m = re.match(r"^(\S+\.o):$", line)
+        if m:
+            current = out.setdefault(m.group(1), {})
+            continue
+        m = re.match(r"^\s+(\S+)\s+Offs=\w+\s+Size=(\w+)", line)
+        if m and current is not None:
+            current[m.group(1)] = int(m.group(2), 16)
+    return out
+
+
+def test_the_combat_build_writes_its_own_rom(combat):
+    assert (combat / "combat_probe-combat.nes").is_file()
+    assert (combat / "stages.txt").read_text().split() == ["prepare", "load", "pipeline", "compile", "link", "rom"]
+
+
+def test_the_weapon_runtime_is_in_code_bank_0_with_17_bytes_of_engine_ram(combat):
+    mods = module_segments((combat / "combat_probe-combat.map").read_text())
+    assert set(mods["weapon.o"]) == {"BSS", "BANK0"}
+    assert mods["weapon.o"]["BSS"] == ENGINE_BSS_BYTES
+    assert set(mods["combat_probe.o"]) <= {"TESTBSS", "TESTCODE", "TESTRODATA"}
+
+
+def test_the_rom_holds_the_weapon_tables_that_the_build_tool_emitted(combat):
+    rom = (combat / "combat_probe-combat.nes").read_bytes()
+    labels = {name: int(addr, 16) for addr, name in re.findall(r"al ([0-9A-F]+) \.(\w+)", (combat / "combat_probe-combat.lbl").read_text())}
+    prg_banks = rom[4] * 2
+    for name, decode, rows in (("weapon_table", decode_weapon_table, 6), ("temp_weapon_table", decode_temp_weapon_table, 3)):
+        data = (combat / "data" / f"{name}.bin").read_bytes()
+        assert len(decode(data)) == rows
+        address = labels["_" + name]
+        assert 0xC000 <= address < 0xE000                 # the fixed bank
+        offset = 16 + (prg_banks - 2) * BANK_SIZE + (address - 0xC000)
+        assert rom[offset:offset + len(data)] == data
+# ------------------------------------------------------------------------------------------------ part C: the Player projectiles
+PROJ_ENGINE_BSS = 112       # 8 arrays of 12 slots (4 Player + 8 Enemy) and 4 owner bytes = 100 + the 8 homing headings (part E) + the 4 kept homing targets (proj_tgt, design 5.5 round-robin);
+                            # 4 more than the row "Player projectiles ... 108" of ram-budget.md (a decision for the user, see the guide, part E)
+PROJ_ZEROPAGE = 13          # the pj_* pool (the 13 spare bytes of the hot variable row; part E took the last one, pj_n)
+def test_the_projectile_code_is_in_code_bank_0_with_112_bytes_of_engine_ram_and_13_of_zero_page(combat):
+    mods = module_segments((combat / "combat_probe-combat.map").read_text())
+    assert set(mods["proj.o"]) == {"BSS", "BANK0", "ZEROPAGE"}
+    assert mods["proj.o"]["BSS"] == PROJ_ENGINE_BSS
+    assert mods["proj.o"]["ZEROPAGE"] == PROJ_ZEROPAGE
+    assert "physics_probe.o" not in mods                # the combat ROM leaves the physics probe out (rom.py): its test RAM does not fit next to the projectile pool
+def test_the_rom_holds_the_projectile_box_table_that_the_build_tool_emitted(combat):
+    rom = (combat / "combat_probe-combat.rom").read_bytes() if (combat / "combat_probe-combat.rom").exists() else (combat / "combat_probe-combat.nes").read_bytes()
+    labels = {name: int(addr, 16) for addr, name in re.findall(r"al ([0-9A-F]+) \.(\w+)", (combat / "combat_probe-combat.lbl").read_text())}
+    data = (combat / "data" / "projectile_box_table.bin").read_bytes()
+    # bullet, grenade and seeker all use the 4 x 4 hitbox of `spark`: before the center 2 pixels, after it 1 (R23.25), x then y, in pixels and then in 1/16 pixel (low bytes: 32, 16, 32, 16);
+    # then motion, speed, sprite index (spark is the second Sprite_Definition after hero), lifetime, gravity, turn rate, fuse, radius (projectiles.yaml; R23.24 defaults: speed 32, lifetime 120,
+    # fuse 60, radius 2)
+    spark = 1
+    box = bytes([2, 1, 2, 1, 32, 16, 32, 16])
+    bullet = box + bytes([0, 48, spark, 120, 0, 0, 0, 0])
+    grenade = box + bytes([1, 24, spark, 120, 4, 0, 60, 2])
+    seeker = box + bytes([2, 32, spark, 120, 0, 3, 60, 255])
+    assert data == bytes([3]) + bullet + grenade + seeker
+    prg_banks = rom[4] * 2
+    address = labels["_projectile_box_table"]
+    assert 0xC000 <= address < 0xE000
+    offset = 16 + (prg_banks - 2) * BANK_SIZE + (address - 0xC000)
+    assert rom[offset:offset + len(data)] == data
+
+# ------------------------------------------------------------------------------------------------ part D: targets, the damage function and Swings
+COMBAT_ENGINE_BSS = 10      # cb_x0 2, cb_y0 2, cb_xs, cb_ys, cb_srcx 2, cb_mask, cb_view (ram-budget.md: the miscellaneous row is full, see the guide, parts D and E)
+def test_the_combat_code_is_in_code_bank_0_with_10_bytes_of_engine_ram_and_no_zero_page_of_its_own(combat):
+    mods = module_segments((combat / "combat_probe-combat.map").read_text())
+    assert set(mods["combat.o"]) == {"BSS", "BANK0"}          # it borrows the pj_* zero page pool of proj.o
+    assert mods["combat.o"]["BSS"] == COMBAT_ENGINE_BSS
+    assert mods["proj.o"]["ZEROPAGE"] == PROJ_ZEROPAGE
+    assert mods["combat_probe.o"].get("TESTBSS", 0) > 0 and set(mods["combat_probe.o"]) <= {"TESTBSS", "TESTCODE", "TESTRODATA"}   # the stand-in targets are test RAM

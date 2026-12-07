@@ -618,8 +618,25 @@ def check_special_item(v: Validator, args: dict, raw: LDict, out: LDict, path: s
                    describe(raw["item_ammo_start"]))
 
 
+def check_temporary_weapon(v: Validator, args: dict, raw: LDict, out: LDict, path: str) -> None:
+    """The use limit or time limit of a Temporary_Weapon is at most its maximum (R23.18)."""
+    mx = out.get("max")
+    for key in ("uses", "seconds"):
+        val = out.get(key)
+        if isinstance(val, int) and isinstance(mx, int) and val > mx:
+            v.err(raw.key_lines.get(key, out.line), f"{path}.{key}", f"an integer from 1 to {mx} (max)", val)
+def check_projectile(v: Validator, args: dict, raw: LDict, out: LDict, path: str) -> None:
+    """A detonation fuse is at most the projectile's lifetime (R23.40): a longer fuse never detonates."""
+    det, lifetime = out.get("detonation"), out.get("lifetime")
+    if isinstance(det, dict) and isinstance(lifetime, int) and isinstance(det.get("fuse"), int) and det["fuse"] > lifetime:
+        shown = raw.get("detonation")
+        line = shown.key_lines.get("fuse", shown.line) if isinstance(shown, LDict) and "fuse" in shown.key_lines else out.line
+        v.err_text(line, f"{path}.detonation.fuse", f"a fuse of at most {lifetime} frames (the lifetime of the projectile, R23.40)",
+                   f"{det['fuse']} (lifetime {lifetime})")
 CHECKS: dict[str, Callable[[Validator, dict, LDict, LDict, str], None]] = {
     "archetype_rules": check_archetype_rules,
     "sprite_frames": check_sprite_frames,
     "special_item": check_special_item,
+    "temporary_weapon": check_temporary_weapon,
+    "projectile": check_projectile,
 }

@@ -1,0 +1,15 @@
+title: TEMPLATE GAME
+ready: GET READY
+game_over: GAME OVER
+name_entry:
+  grid:
+    - ABCDEFGHIJKLM
+    - NOPQRSTUVWXYZ
+    - "0123456789"
+areas:
+  Meadow: MEADOW
+strings:
+  msg.dynamite: DYNAMITE
+  msg.lasso: LASSO
+  msg.pickaxe: PICKAXE
+  msg.torch: TORCH

@@ -24,6 +24,7 @@ root:
       label: name
       items:
         type: mapping
+        checks: [projectile]
         fields:
           name: {type: str, required: true, nonempty: true, define: projectile}
           motion: {type: str, required: true, nonempty: true, ref: projectile_motion}

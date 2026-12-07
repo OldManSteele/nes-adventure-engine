@@ -46,6 +46,9 @@ void lookup_probe(void);            /* lookup_probe.c: never returns */
 void world_probe(void);             /* world_probe.c (task 9.1): never returns */
 #endif
 
+#ifdef COMBAT
+void combat_probe(void);            /* combat_probe.c (task 10.1 part B): never returns */
+#endif
 static void next_room(void)
 {
     unsigned char next = rl_index + 1;
@@ -93,10 +96,16 @@ void main(void)
         if (viewer_probe == 1) {
             lookup_probe();
         } else if (viewer_probe == 2) {
+#ifndef COMBAT                          /* the combat ROM leaves the physics probe out (rom.py): its test RAM does not fit with the projectile pool */
             physics_probe();
+#endif
 #ifdef WORLD
         } else if (viewer_probe == 3) {
             world_probe();
+#endif
+#ifdef COMBAT
+        } else if (viewer_probe == 4) {
+            combat_probe();
 #endif
         }
         pad = pad_read();

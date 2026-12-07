@@ -577,12 +577,14 @@ BOUNDARY = [
     ("areas.yaml", "- [1, 17, 33]", "- [0, 0, 0]"), ("areas.yaml", "- [1, 17, 33]", "- [63, 63, 63]"), ("areas.yaml", "backdrop: 15", "backdrop: 63"),
     ("projectiles.yaml", "speed: 48", "speed: 1"), ("projectiles.yaml", "speed: 48", "speed: 127"), ("projectiles.yaml", "turn_rate: 3", "turn_rate: 16"),
     ("projectiles.yaml", "radius: 2", "radius: 4"), ("projectiles.yaml", "radius: 2", "radius: 1"), ("projectiles.yaml", "gravity: 4", "gravity: 16"),
-    ("projectiles.yaml", "lift: 20", "lift: 127"), ("projectiles.yaml", "fuse: 60", "fuse: 255"),
+    ("projectiles.yaml", "lift: 20", "lift: 127"), ("projectiles.yaml", "detonation: {fuse: 60", "lifetime: 255\n    detonation: {fuse: 255"),   # a fuse is at most the lifetime (R23.40)
+   
     ("weapons.yaml", "damage: 2", "damage: 255"), ("weapons.yaml", "damage: 2", "damage: 1"), ("weapons.yaml", "item_ammo_start: 3", "item_ammo_start: 9"),
     ("weapons.yaml", "item_ammo_start: 3", "item_ammo_start: 0"), ("weapons.yaml", "item_ammo_max: 9", "item_ammo_max: 255"),
     ("weapons.yaml", "range: 64", "range: 16"), ("weapons.yaml", "range: 64", "range: 128"), ("weapons.yaml", "pull_speed: 4.0", "pull_speed: 1.0"),
     ("weapons.yaml", "pull_speed: 4.0", "pull_speed: 8.0"), ("weapons.yaml", "count: 3", "count: 5"), ("weapons.yaml", "angle_step: 2", "angle_step: 8"),
-    ("weapons.yaml", "    seconds: 20\n", "    seconds: 99\n"), ("weapons.yaml", "    uses: 10\n", "    uses: 255\n"),
+    ("weapons.yaml", "    seconds: 20\n    max: 60\n", "    seconds: 99\n    max: 99\n"),   # a limit is at most max (R23.18)
+    ("weapons.yaml", "    uses: 10\n    max: 30\n", "    uses: 255\n    max: 255\n"),
     ("items.yaml", "amount: 10", "amount: 255"), ("items.yaml", "frames: 300", "frames: 65535"), ("items.yaml", "frames: 300", "frames: 1"),
     ("enemies.yaml", "health: 3", "health: 255"), ("enemies.yaml", "range: 10", "range: 32"), ("enemies.yaml", "range: 10", "range: 1"),
     ("enemies.yaml", "gravity: 0.25", "gravity: 0.0625"), ("enemies.yaml", "gravity: 0.25", "gravity: 1.0"),

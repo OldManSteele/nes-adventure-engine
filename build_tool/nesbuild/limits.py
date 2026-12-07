@@ -48,16 +48,17 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Player physics RAM", 33, "ram-budget.md, R6.28, task 8.5"),
     ("Camera, Room and Doorway state", 65, "ram-budget.md, task 9.4"),
     ("Metatile lookup state", 30, "ram-budget.md, task 8.1, design 5.2, R9.12"),
-    ("Player state (Health, Abilities, weapons, name)", 25, "ram-budget.md, task 8.5"),
+    ("Player state (Health, Abilities, weapons, name)", 26, "ram-budget.md, task 10.1"),
     ("Flag_Bitfield", 36, "ram-budget.md, R6.15"),
     ("Explored-Room bitmask", 32, "ram-budget.md"),
-    ("Player and Enemy projectiles", 96, "ram-budget.md"),
+    ("Combat state", 10, "ram-budget.md, task 10.1"),
+    ("Player and Enemy projectiles", 112, "ram-budget.md, task 10.1"),
     ("Boss_Slot", 64, "ram-budget.md, R6.25 (planning value: 24 shared, 32 Boss_State, 8 building-block state)"),
     ("Spawn_Queue", SPAWN_QUEUE_BYTES, "ram-budget.md, R6.12"),
     ("Room override list", 28, "ram-budget.md, R6.33"),
     ("Drops and Items", 44, "ram-budget.md, R6.12"),
     ("PPU update buffer", 128, "ram-budget.md"),
-    ("Palette buffer", 10, "ram-budget.md, task 9.4, DR6 option B"),
+    ("Palette buffer", 0, "ram-budget.md, task 10.1, DR6 option B"),
     ("HUD and Minimap shadow state", 24, "ram-budget.md"),
     ("Sound_Engine", 191, "ram-budget.md, task 3.1 (2 effect streams, optional music features)"),
     ("Save work area", 16, "ram-budget.md"),
@@ -135,7 +136,7 @@ def ram_items(max_active_enemies: int, max_enemy_placements: int, fixed: Sequenc
 
 def ram_reserve(total: int) -> int:
     """The unallocated reserve: what is left of 2048 after the allocated bytes, the unused part of the stack page and the two
-    zero-page bytes that the budget never uses. For the plan of ram-budget.md this gives its 224 bytes."""
+    zero-page bytes that the budget never uses. For the plan of ram-budget.md this gives 207 bytes (224 before task 10.1), 2 above the target of 205."""
     return RAM_TOTAL - total - STACK_PAGE_UNUSED - ZERO_PAGE_UNUSABLE
 
 

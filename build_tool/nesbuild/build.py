@@ -56,6 +56,7 @@ class BuildContext:
     playtest: bool = False                                      # build the playable stand-in demo (task 8.7, `build --playtest`) instead of the view-only ROM
     playtest_room: int | None = None                            # the Room index that the playable demo loads, found by the pipeline stage
     tour: bool = False                                          # build the tour of task 9.6 (`build --tour`): the task 9 code with the main loop of tour.c
+    combat: bool = False                                        # build the task 10.1 test ROM (`build --combat-probe`): the view-only ROM plus the weapon runtime and its probe
     world: bool = False                                         # build the task 9 test ROM (task 9.1, `build --world-probe`): the view-only ROM plus the Camera and trigger code and its probe
 
 
@@ -164,9 +165,13 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if errors.errors or flags is None:
         raise ConfigErrors("pipeline", errors.errors)
     tables = tables_from_pipeline(data, areas, area_chr) + (sprites.tables() if sprites is not None else [])
+    if ctx.combat:
+        if sprites is None:
+            raise BuildError("pipeline", "the combat ROM needs the sprite sheets of config/sprites.yaml: the weapon tables are built with the sprites")
+        tables += sprites.combat_tables()
     result = plan = None
     for banks in romlib.VIEWER_PRG_BANKS:
-        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour), ErrorList()
+        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat), ErrorList()
         result = pack(tables, plan, pack_errors)
         if result is not None:
             break
@@ -184,7 +189,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise ConfigErrors("pipeline", rep.errors.errors)
     out = ctx.out_dir
     game = ctx.models.get("game.yaml") or {}
-    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-world" if ctx.world else "-tour" if ctx.tour else "")
+    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-world" if ctx.world else "-tour" if ctx.tour else "-combat" if ctx.combat else "")
     if ctx.playtest:
         ctx.playtest_room = playtest_room_index(ctx, order, sprites)
     generated = generate(ctx.models, ctx.rooms, plan=plan, errors=errors)
@@ -214,7 +219,7 @@ def stage_compile(ctx: BuildContext) -> None:
         conv = audio.convert_tracks(ctx.project, audio.tracks_of(ctx.models), audio_dir, enabled=audio.engine_enabled_features(defines=["TOUR"]))
         (audio_dir / "audio_data.s").write_text(audio.audio_data_source(conv, "tracks.txt", empty_sfx=True))
         (ctx.out_dir / "generated" / "tour_music.h").write_text(audio.tour_music_header(ctx.models))
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir)
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat)
 
 
 def stage_link(ctx: BuildContext) -> None:
@@ -260,12 +265,12 @@ def run_stages(stages: Sequence[Stage], ctx: BuildContext, out=None, err=None) -
     return 0
 
 
-def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False) -> int:
+def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False) -> int:
     """Run the stages. With `playtest` the ROM is the playable stand-in demo of task 8.7, written to `build/<project>-playtest/<id>-playtest.nes`, so it never
-    replaces the view-only ROM of the same project. With `world` it is the task 9 test ROM (the Camera and the triggers, task 9.1), written to `build/<project>-world/<id>-world.nes`. With `tour` it is the tour of task 9.6, written to `build/<project>-tour/<id>-tour.nes`."""
+    replaces the view-only ROM of the same project. With `world` it is the task 9 test ROM (the Camera and the triggers, task 9.1), written to `build/<project>-world/<id>-world.nes`. With `tour` it is the tour of task 9.6, written to `build/<project>-tour/<id>-tour.nes`. With `combat` it is the task 10.1 test ROM, written to `build/<project>-combat/<id>-combat.nes`."""
     project = Path(project).resolve()
     root = Path(build_root).resolve() if build_root is not None else DEFAULT_BUILD_ROOT
-    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-world" if world else "-tour" if tour else "")), playtest=playtest, world=world, tour=tour)
+    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-world" if world else "-tour" if tour else "-combat" if combat else "")), playtest=playtest, world=world, tour=tour, combat=combat)
     stages = STAGES if stages is None else stages
     status = run_stages(stages, ctx, out, err)
     for warning in ctx.warnings:
