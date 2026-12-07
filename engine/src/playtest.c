@@ -185,33 +185,32 @@ static int player_y(void)
     return (int)(ph_y[1] | ((unsigned int)ph_y[2] << 8));
 }
 
-/* Does the hitbox overlap a hazard Metatile? The cells that the hitbox covers are tested through the Collision_System lookup (props_at); the cell columns and
- * rows are the first and last pixel of the hitbox divided by 16, which is what the Physics_Step's scan finds too (the first pixel, every 16 pixels and the last).
- * Rows above the Room and below it are empty. On a hit haz_x is the horizontal center of the cell (the source of the Knockback). The demo Room is 16 wide and 13
- * tall, so a column and a row are 0 to 15. The three pt_ functions are not static so that the harness can time them by their labels. */
+/* Does the hitbox overlap a hazard Metatile? The cells that the hitbox covers (its first and last pixel divided by 16, as the Physics_Step's scan) are tested by
+ * col_hazard_box (collide.s, -D PLAYTEST only), which reads each cell through the Collision_System lookup: a cell outside the Room is empty, so the test works in a Room
+ * of any type and size (task 9.7: the first version stopped at x 255 and y 207, the 8.7 demo Room, and the hazards of a wider or taller Room did not hurt; a C loop with
+ * one props_at call per cell cost about 550 cycles more on the tour's worst Camera frame). On a hit haz_x is the horizontal center of the cell (the source of the
+ * Knockback). The three pt_ functions are not static so that the harness can time them by their labels. */
+extern unsigned int col_hb_x0, col_hb_y0, col_hb_x1, col_hb_y1;
+unsigned char col_hazard_box(void);
 unsigned char pt_touching_hazard(void)
 {
     int top = player_y() + ph_hby;
     int left = player_x() + ph_hbx;
-    unsigned char c, c0, c1, r, r0, r1;
-    if (top + (int)ph_hbh <= 0 || top > 207 || left < 0 || left > 255) {
-        return 0;                                       /* wholly above or below the Room, or outside it sideways */
+    int last_x = left + (int)ph_hbw - 1;
+    int last_y = top + (int)ph_hbh - 1;
+    if (last_y < 0 || last_x < 0) {
+        return 0;                                       /* wholly above or before the Room */
     }
-    c0 = (unsigned char)(left >> 4);
-    c1 = (unsigned char)((left + ph_hbw - 1) >> 4);
-    r0 = (top < 0) ? 0 : (unsigned char)(top >> 4);
-    r1 = (unsigned char)((top + ph_hbh - 1) >> 4);
-    for (r = r0; r <= r1; ++r) {
-        for (c = c0; c <= c1; ++c) {
-            if ((props_at((unsigned int)c << 4, (unsigned int)r << 4) & COL_TYPE_MASK) == COL_HAZARD) {
-                haz_x = ((unsigned int)c << 4) + 8;
-                return 1;
-            }
-        }
+    col_hb_x0 = (left < 0) ? 0 : ((unsigned int)left & 0xFFF0);
+    col_hb_y0 = (top < 0) ? 0 : ((unsigned int)top & 0xFFF0);
+    col_hb_x1 = (unsigned int)last_x;
+    col_hb_y1 = (unsigned int)last_y;
+    if (col_hazard_box()) {
+        haz_x = col_hb_x0 + 8;
+        return 1;
     }
     return 0;
 }
-
 /* The stand-in box. Its layout depends only on the hitbox, so it is made once (box_layout): the offset of each Sprite from the top left corner of the hitbox
  * (the last column and the last row are right and bottom aligned, so the box is exactly the hitbox and its Sprites overlap when the size is not a multiple of 8).
  * Sprite 0 is the cell that holds the eye when the Player faces right (top row, last column), Sprite 1 the one for facing left (top row, first column; a box one

@@ -61,13 +61,37 @@ def tile_rows(picture: list[str]) -> list[list[int]]:
     return [[0 if ch == "." else int(ch) for ch in row] for row in picture]
 
 
-def write_indexed(path: Path, width: int, height: int, pixels: list[int], palette: list[int] = GREY) -> None:
-    """Write an indexed-colour PNG. The file has no date and no software tag, so a second run gives the same bytes."""
-    img = Image.new("P", (width, height))
-    img.putpalette(palette)
-    img.putdata(pixels)
+def write_png(path: Path, width: int, height: int, colour_type: int, data: bytes, palette: list[int] | None = None) -> None:
+    """Write an 8-bit PNG (colour type 3 indexed with `palette`, or 2 RGB) whose bytes depend only on the picture: the image data is stored in uncompressed deflate
+    blocks, so the file is the same on every machine (task 9.7: Pillow's own PNG writer compresses with the zlib its wheel was built with, and the GitHub runner's
+    files differed from the committed ones). No date and no software tag."""
+    import struct
+    import zlib
+    channels = 1 if colour_type == 3 else 3
+    stride = width * channels
+    raw = b"".join(b"\0" + data[y * stride:(y + 1) * stride] for y in range(height))
+    blocks, i = [], 0
+    while True:
+        part = raw[i:i + 65535]
+        i += len(part)
+        last = i >= len(raw)
+        blocks.append(bytes([1 if last else 0]) + struct.pack("<HH", len(part), len(part) ^ 0xFFFF) + part)
+        if last:
+            break
+    idat = b"\x78\x01" + b"".join(blocks) + struct.pack(">I", zlib.adler32(raw))
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    out = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colour_type, 0, 0, 0))
+    if colour_type == 3:
+        out += chunk(b"PLTE", bytes(palette))
+    out += chunk(b"IDAT", idat) + chunk(b"IEND", b"")
     path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(path, optimize=False)
+    path.write_bytes(out)
+
+
+def write_indexed(path: Path, width: int, height: int, pixels: list[int], palette: list[int] = GREY) -> None:
+    """Write an indexed-colour PNG (write_png): a second run, on any machine, gives the same bytes."""
+    write_png(path, width, height, 3, bytes(pixels), palette)
 
 
 def sheet(tiles: list[list[list[int]]], across: int) -> tuple[int, int, list[int]]:
@@ -172,8 +196,7 @@ def metatiles_preview(path: Path, tsx: Path, metatiles: list = METATILES) -> Non
             for r in range(8):
                 for c in range(8):
                     img.putpixel((16 * i + t % 2 * 8 + c, t // 2 * 8 + r), colours[rows[r][c]])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(path)
+    write_png(path, img.width, img.height, 2, img.tobytes())
     tsx.write_text(f'<?xml version="1.0" encoding="UTF-8"?>\n<tileset version="1.10" tiledversion="1.10.2" name="metatiles" tilewidth="16" '
                    f'tileheight="16" tilecount="{n}" columns="{n}">\n <image source="metatiles.png" width="{16 * n}" height="16"/>\n</tileset>\n')
 

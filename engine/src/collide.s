@@ -211,3 +211,69 @@ _props_at:
     ldx #0
 props_at_rts:
     rts
+.ifdef PLAYTEST
+; ---- The hazard test of the stand-in loops (playtest.c, the 8.7 demo and the tour; task 9.7). Only in builds with -D PLAYTEST, so the view-only and task 9 test ROMs do not change.
+;   unsigned char col_hazard_box(void)   1 when a cell under the box holds a hazard Metatile (Collision_Type 3), else 0
+; In: col_hb_x0, col_hb_y0 = the pixel of the first cell (a multiple of 16, at least 0), col_hb_x1, col_hb_y1 = the last pixel of the box (16 bits each). Out: on a hit, col_hb_x0
+; is the x pixel of the hazard cell. Each cell goes through col_find, so a cell past the right or the bottom edge is empty: the test works for a Room of any type and size.
+.export _col_hazard_box, _col_hb_x0, _col_hb_y0, _col_hb_x1, _col_hb_y1
+COL_HAZARD = 3
+.segment "TESTBSS"                                  ; stand-in code: test segments, so the Engine figures of ram-budget.md do not change
+_col_hb_x0:  .res 2
+_col_hb_y0:  .res 2
+_col_hb_x1:  .res 2
+_col_hb_y1:  .res 2
+.segment "TESTCODE"
+_col_hazard_box:
+@row:
+    lda _col_hb_x0
+    sta ptr2
+    lda _col_hb_x0+1
+    sta ptr2+1
+@cell:
+    lda _col_hb_y0
+    sta ptr1
+    lda _col_hb_y0+1
+    sta ptr1+1
+    jsr col_find                                    ; keeps ptr2
+    bcs @next                                       ; outside the Room: empty
+    tay
+    lda _mt_props,y
+    and #$07
+    cmp #COL_HAZARD
+    beq @hit
+@next:
+    lda ptr2                                        ; the next cell of the row while its pixel is not past the last pixel
+    clc
+    adc #16
+    sta ptr2
+    bcc :+
+    inc ptr2+1
+:   lda _col_hb_x1
+    cmp ptr2
+    lda _col_hb_x1+1
+    sbc ptr2+1
+    bcs @cell
+    lda _col_hb_y0                                  ; the next row
+    clc
+    adc #16
+    sta _col_hb_y0
+    bcc :+
+    inc _col_hb_y0+1
+:   lda _col_hb_y1
+    cmp _col_hb_y0
+    lda _col_hb_y1+1
+    sbc _col_hb_y0+1
+    bcs @row
+    lda #0
+    tax
+    rts
+@hit:
+    lda ptr2
+    sta _col_hb_x0
+    lda ptr2+1
+    sta _col_hb_x0+1
+    lda #1
+    ldx #0
+    rts
+.endif

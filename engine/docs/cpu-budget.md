@@ -243,7 +243,7 @@ Measured by `test_harness/tests/test_playtest.py::test_the_frame_cycles_stay_ins
 | Part | Cycles (max) | Row of design 3.4 | Measured by |
 |---|---|---|---|
 | Controller read, `_pad_read_stable` entry to the hazard test, with the edge logic | 448 | Input 460 | same |
-| Hazard test `pt_touching_hazard`, to the entry of `physics_step` (the frame of a hit includes `damage_player` and its banked call) | 4,282 (about 2,000 in an ordinary frame) | part of Player physics, state and collision (3,240); not built in the final Engine before task 18.2 | same |
+| Hazard test `pt_touching_hazard`, to the entry of `physics_step` (the frame of a hit includes `damage_player` and its banked call) | 2,643 after task 9.7 (`col_hazard_box` in collide.s scans the cells in assembly; was 4,282 with a `props_at` call per cell, about 2,000 in an ordinary frame) | part of Player physics, state and collision (3,240); not built in the final Engine before task 18.2 | same |
 | `physics_step` entry to the box drawing (the Physics_Step, its return and the bank restore; the 80 cycles of the wrapper's entry are not in it) | 2,814 | Player physics, state and collision 3,240 | same |
 | `pt_draw_box` (6 Sprites, C) | 6,254 | OAM build 3,500 for 64 entries; the real OAM builder is task 13.3 | same |
 | `pt_draw_hud` (at most two entries a frame) | 7,764 | HUD build 800; a demo diagnostic, not the HUD of task 13 | same |
@@ -314,7 +314,7 @@ Measured over the recorded session `test_harness/recordings/tour.txt` as it was 
 | Frame | Main loop worst | With the NMI | Main loop budget |
 |---|---|---|---|
 | gameplay, Camera not moving | 20,355 | 22,872 | 23,980 |
-| gameplay with the Camera moving (the vertical climb is the worst) | 23,430 (23,084 before the 4-digit status fields of the tour) | 29,701 with the worst NMI (26,211 before) | 23,980 |
+| gameplay with the Camera moving (the vertical climb is the worst) | 22,742 after task 9.7 (the assembly hazard scan; 23,430 before, 23,084 before the 4-digit status fields of the tour) | 26,581 with the NMI before it (29,701 with the worst NMI before 9.7) (26,211 before) | 23,980 |
 | trigger frame (Doorway or Door hit) | 20,054 | 22,359 | 23,980 |
 | Transition_Scroll frame | 22,190 | 24,476 | 23,980 |
 | fade frame | 20,268 | 24,082 | 23,980 |

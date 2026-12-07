@@ -29,9 +29,10 @@ MAKE_TEMPLATE = REPO / "build_tool" / "scripts" / "make_template.py"
 # The template's view-only and PLAYTEST ROMs (tasks 7.9 and 8.7), as recorded in the 9.2 and 9.3 guides; the tour must not change them.
 # Changed on purpose by the darker sky ($11) and the HUD's own black, red and white palette from hud.yaml (was 36f50e50... and 5ea233f7..., 9.6 guide),
 # then by the IN_TRANSITION to AIRBORNE move allowed in ph_trans of physics.s (task 9 clean-up; was d5b3ad4d... and d86af19b...),
-# then by the 8-pixel Doorway regions of the template maps (R11.21; was e80ed1de... and ebc76500...).
+# then by the 8-pixel Doorway regions of the template maps (R11.21; was e80ed1de... and ebc76500...),
+# then (PLAYTEST only) by the hazard test for Rooms of any size, col_hazard_box in collide.s (task 9.7; was 13083647...).
 TEMPLATE_SHA256 = "0aa9b223408ccd60b099504c3ebbeef025a3c16136d2f6c893dc07987595159e"
-PLAYTEST_SHA256 = "13083647781e97e2a2f64383b8112c4c2e0cd014dd91cb9ea9658424d98793cf"
+PLAYTEST_SHA256 = "6c2b569155386cdee478d08591e1f3245699f0af1b40769913320064b2461e1f"
 ROOMS = ["start", "climb", "hub", "arrival", "corridor", "vault"]
 TYPES = {"start": "Horizontal_Scrolling", "climb": "Vertical_Scrolling", "hub": "Non_Scrolling",
          "arrival": "Non_Scrolling", "corridor": "Horizontal_Scrolling", "vault": "Non_Scrolling"}
