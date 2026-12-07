@@ -310,14 +310,14 @@ Measured by `test_harness/tests/test_rules.py::test_the_transition_frame_driver_
 The first call is a one-time cost of a transition (`transition_begin` up to 7,489 plus the first step; all six figures re-measured in task 9.7 after the carry rule and the `TX_UNALIGNED` refusal: the first call of a scroll went from 10,857 to 10,955 and the last frame from 3,988 to 4,077, the carry rule's cost). The 8,291 of a fade frame is a frame that writes palettes (the 9.3 table has 8,500 for that case). A transition frame runs no Physics_Step, Enemy or Camera work, so each frame fits in 29,780 cycles. The driver's own overhead is the difference to the piece alone and is not measured separately; the figures are the worst of three chains, not a proved bound.
 
 ## The tour, whole route with the Sound_Engine (task 9.6, part 4)
-Measured over the recorded session `test_harness/recordings/tour.txt` as it was at the measurement (4,928 frames; the file is now 5,065 frames on the same route, and the figures were not measured again except the Camera frame, below; Mesen 2.1.1, Mars, Theme and Blip playing, no sound effects), `frame_begin` to `frame_end` with the interrupts inside it, by kind of frame. The main loop has 23,980 (29,780 less the NMI 1,900, the Sound_Engine 3,700 and the IRQs 200). "With the NMI" is the NMI before the frame plus the frame.
+Measured over the recorded session `test_harness/recordings/tour.txt` (5,065 frames), re-measured in task 9.7 after the `TX_UNALIGNED` refusal and the assembly hazard scan (`test_tour_session.py::test_frame_cycles_of_the_whole_route_stay_inside_the_budget_and_no_frame_lags_after_the_loads`; Mesen 2.1.1, Mars, Theme and Blip playing, no sound effects), `frame_begin` to `frame_end` with the interrupts inside it, by kind of frame. The main loop has 23,980 (29,780 less the NMI 1,900, the Sound_Engine 3,700 and the IRQs 200). "With the NMI" is the NMI before the frame plus the frame.
 | Frame | Main loop worst | With the NMI | Main loop budget |
 |---|---|---|---|
-| gameplay, Camera not moving | 20,355 | 22,872 | 23,980 |
-| gameplay with the Camera moving (the vertical climb is the worst) | 22,742 after task 9.7 (the assembly hazard scan; 23,430 before, 23,084 before the 4-digit status fields of the tour) | 26,581 with the NMI before it (29,701 with the worst NMI before 9.7) (26,211 before) | 23,980 |
-| trigger frame (Doorway or Door hit) | 20,054 | 22,359 | 23,980 |
-| Transition_Scroll frame | 22,190 | 24,476 | 23,980 |
-| fade frame | 20,268 | 24,082 | 23,980 |
-| respawn frame | 16,767 | 19,520 | 23,980 |
-| refusal frame (`transition_begin` refused the scroll, the fade begins in its place) | **24,044** | 26,283 | 23,980 |
-No frame lags after a Room load. The whole NMI (first instruction to `rti`) is at most **6,279** cycles, against the 5,800 that design 3.4 sets aside for the NMI, the Sound_Engine and the IRQs together (1,900 + 3,700 + 200 is 5,800). With the 4-digit status fields the Camera frame and the worst NMI total 29,701 of 29,780 (79 cycles left); the other rows together never passed 26,283 of 29,780, because the worst NMI (frame 2,333, a Camera row with the Sound_Engine) and the worst main-loop frame never fall in the same frame. The refusal frame is 64 over the main-loop line; it is a one-off frame of a known limit (TX_BAD_PHASE, 9.2 decision 1). Both over-budget numbers are open items for you in the 9.6 guide.
+| gameplay, Camera not moving | 20,259 | 22,469 | 23,980 |
+| gameplay with the Camera moving (the vertical climb is the worst) | 22,742 | 26,581 | 23,980 |
+| trigger frame (Doorway or Door hit) | 20,299 | 22,600 | 23,980 |
+| Transition_Scroll frame | 22,608 | 26,579 | 23,980 |
+| fade frame | 20,618 | 23,036 | 23,980 |
+| respawn frame | 16,957 | 19,095 | 23,980 |
+| refusal frame (`transition_begin` refused the scroll, the fade begins in its place) | 20,456 | 23,470 | 23,980 |
+No frame lags after a Room load. The whole NMI (first instruction to `rti`) is at most **6,271** cycles (6,279 in the 9.6 measurement), against the 5,800 that design 3.4 sets aside for the NMI, the Sound_Engine and the IRQs together (1,900 + 3,700 + 200 is 5,800); task 15 re-measures it with the full frame. The worst main-loop frame plus the worst NMI is 22,742 + 6,271 = 29,013 of 29,780 (767 cycles left; 79 before task 9.7). Every row is inside the main-loop line of 23,980: the refusal frame, 24,044 in 9.6, is 20,456 since the hazard test no longer runs a `props_at` call per cell.

@@ -75,6 +75,15 @@ def test_the_generator_rewrites_games_tour_byte_for_byte_and_does_not_touch_the_
     assert hash_tree(TEMPLATE) == before
 
 
+def test_the_generator_rewrites_games_template_byte_for_byte(tmp_path):
+    """Task 9.7: make_template.py rewrites the files it makes in the committed template (the pictures and the three maps; the config files are written by hand) with
+    the same bytes on any machine (write_png). It runs over a copy, so the hand-written files are there too."""
+    out = tmp_path / "template"
+    shutil.copytree(TEMPLATE, out)
+    subprocess.run([sys.executable, str(MAKE_TEMPLATE), "--maps", "--out", str(out)], check=True, capture_output=True, timeout=60)
+    assert hash_tree(out) == hash_tree(TEMPLATE)
+
+
 def test_there_are_six_rooms_in_two_areas_with_the_room_indexes_0_to_2_and_3_to_5(tour_front):
     ctx, data, errors = tour_front
     assert data is not None and not errors.errors

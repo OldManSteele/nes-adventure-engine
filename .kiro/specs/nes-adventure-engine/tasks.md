@@ -339,7 +339,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Run before starting the next task group
     - Docs: docs/task-guides/task-08/8.8-.md
 
-- [ ] 9. Rooms, Camera and transitions
+- [x] 9. Rooms, Camera and transitions
   - Docs: docs/task-guides/task-09/README.md (overview, updated when the last sub-task completes)
   - [x] 9.1 Implement Room load, the Camera and the Doorway trigger test
     - Add the Door trigger test of R11.23 to R11.25 (up newly pressed, grounded, center inside the region, vertical overlap, gate unlocked, no seal; blocked sound and message when locked)
@@ -393,7 +393,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-09/9.6-.md (commands for Mesen and for the SD card, a table of controls, the route, what to try, the song choice and licence, the bank and RAM figures, the diagnostic row 3)
     - _Requirements: R10.1 to R10.8, R10.12 to R10.17, R11.4 to R11.9, R11.11, R11.22 to R11.31, R12.1 to R12.17, R13.1 to R13.9, R14.1 to R14.23, R46.1, R45.24, R45.25, R51.10, R51.11, R51.16_
     - _Design: 4.1, 4.5, 4.6, 4.7, 5.19_
-  - [ ] 9.7 Group check: rooms and transitions
+  - [x] 9.7 Group check: rooms and transitions
     - Carried from task 9: decide whether the vertical Camera should follow the hitbox center or wait for landing (9.1 guide) and record it; re-measure the scripted cycle figures of the transition driver after the carry rule (first call of a scroll 10,857 in 9.4) and the cost of the other bank 2 cross-bank calls; mutation-check the SRAM assertion of the scroll P36 test (9.5)
     - Verify: Run a recorded session through all Doorway kinds (scroll, fade, direct) and check the HUD, audio continuity and full harness suite. Replay the recording of 9.6 (`test_harness/recordings/tour.txt`) twice and require identical per-frame state hashes (P21), and require that the viewer, spike, demo, PLAYTEST and tour ROM hashes are as recorded.
     - Verify: The recorded tours show the Config_Error for reciprocal Doorways whose spans differ or whose destination cells across the span hold a solid Metatile (R11.19), and a Transition_Scroll that keeps the Player's position on the other axis, velocity and state (R12.10, R12.17, R14.23).
@@ -440,10 +440,20 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-10/10.6-.md
     - _Requirements: R23.39, R39.13, R39.14_
     - _Design: 5.4, 5.5_
-  - [ ] 10.7 Group check: combat and enemies
+  - [ ] 10.7 Build a playable arena demo for shooting Enemies and trying every weapon type (needs 10.1 to 10.6 and 9.6)
+    - A new Game_Project `games/arena` with its own build option (`nesbuild build games/arena --arena`, ROM `build/arena-arena/arena-arena.nes`), made by a generator script like the tour's; every existing ROM stays byte-identical
+    - Rooms of all three Room_Types joined by Doorways and a Door, with Patrol, Shooter and Sine_Flyer Enemies and an Enemy_Random spawner, up to the Max_Active_Enemies cap in one Room
+    - The Main_Weapon plus pickups for every Temporary_Weapon kind and Special_Item that 10.1 and 10.6 build: straight, spread, arc and homing shots, a detonation (including the full-screen radius), a melee Swing, a hybrid swing projectile, a use-limited and a time-limited Temporary_Weapon, an Item_Ammo Special_Item and the grapple with Grapple_Points; the SELECT cycle and the Ammo_Warning work as in a game
+    - The HUD_Band shows Health, the selected weapon and its uses, seconds or ammo; death and SELECT respawn as in the tour; Enemies respawn when their Room is entered again
+    - Music: only the good third-party songs, Mars first, never Theme or Blip of `spike_sample.txt`. Each song must pass the DR9 per-tick limit of 3,700 cycles (Mercury, 4,403, does not) and has a `SOURCE.md` with its licence, author, URL and derivation; extend the one-sentence Mars exception in `test_harness/fixtures/audio/third_party/README.md` to `games/arena`. If one song is all that fits, every Area uses it and the Area_Intro jingle is cut from it
+    - Verify: A recorded session (`test_harness/recordings/arena.txt`, `# mark:` lines) fires every weapon kind at every Archetype, kills Enemies with each, hits the cap, picks up and runs out a use-limited and a time-limited weapon, cycles SELECT, grapples, dies once and respawns; a harness test replays it twice with equal per-frame hashes (P21) and checks at the marks the selected weapon, uses or seconds, Enemy counts, Health and the Room; no frame lags outside the load frames and the frame cycles stay inside `engine/docs/cpu-budget.md`; the ROM is byte-identical on two builds and every other pinned ROM hash is unchanged; the user plays it in Mesen and on the cartridge.
+    - Docs: docs/task-guides/task-10/10.7-arena-demo.md (commands for Mesen and the SD card, controls, the Rooms, the weapon pickups and where they are, the songs and licences, bank and RAM figures)
+    - _Requirements: R23.1 to R23.39, R24.1 to R24.7, R25.1 to R25.12, R26.1 to R26.13, R31.1 to R31.13_
+    - _Design: 5.5, 5.6, 5.16, 5.17, 5.21_
+  - [ ] 10.8 Group check: combat and enemies
     - Verify: Run a 5-minute scripted fight with the Max_Active_Enemies cap reached; check pool RAM, cycles and the full harness suite.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-10/10.7-.md
+    - Docs: docs/task-guides/task-10/10.8-.md
 
 - [ ] 11. Boss, items and flags for the slice
   - Docs: docs/task-guides/task-11/README.md (overview, updated when the last sub-task completes)
@@ -589,12 +599,13 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 5.20_
 
 - [ ] 15. Checkpoint: slice gate
-  - Re-measure the Camera and trigger row of design 3.4 (700 cycles approved; Camera frame 2,275 and triggers 1,819 measured in 9.1) and the Camera frame with the NMI (29,701 of 29,780 in 9.6); confirm that the real frame loop runs gameplay only on `TF_GAMEPLAY` frames (R14.3, R14.4)
+  - Re-measure the Camera and trigger row of design 3.4 (700 cycles approved; Camera frame 2,275 and triggers 1,819 measured in 9.1) and the Camera frame with the NMI (29,701 of 29,780 in 9.6, 26,581 after the 9.7 hazard scan); confirm that the real frame loop runs gameplay only on `TF_GAMEPLAY` frames (R14.3, R14.4)
   - Every applicable harness test passes, including the save power-loss test
   - The full Hardware_Test_Checklist passes on real hardware and the results file is committed
   - Re-measure RAM and cycles against the budgets (R50.5)
+  - Fill the Limit_Report line "ROM size and banks" for a real build and measure the bytes per screen of the Room maps; re-check the world size estimate (about 400 to 550 screens over at most 256 Rooms and 16 Areas, uncompressed one-byte Metatile maps, 256 KB PRG) and record the options to grow it (compressed Room maps, 512 KB PRG, a 2-byte Room index) for the user's decision
   - Re-measure the Input row's worst case with a corrupted controller read (609 cycles measured in task 8.4 against the 460-cycle row) once the full frame exists, and record whether the frame still fits
-  - Re-measure, once the full frame exists, the worst NMI with music playing (6,279 cycles measured in task 9.6 against the 5,800 set aside) and the frame where a Transition_Scroll is refused (24,044 cycles against the 23,980 main-loop line, once per refusal), and record whether the frame still fits
+  - Re-measure, once the full frame exists, the worst NMI with music playing (6,279 cycles measured in task 9.6 and 6,271 in 9.7, against the 5,800 set aside) and the frame where a Transition_Scroll is refused (24,044 in 9.6, 20,456 in 9.7, against the 23,980 main-loop line), and record whether the frame still fits
   - Docs: docs/task-guides/task-15/README.md
   - _Requirements: R50.4, R49.11 to R49.17, R9.8_
   - _Design: 9.3, 10_

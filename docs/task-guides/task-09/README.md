@@ -2,7 +2,7 @@
 ## What this task is for
 Task 9 makes the world move. Before it, the Engine could load one Room and draw it. After it, the Camera follows the Player through Rooms wider and taller than the screen, the Player walks through Doorways and Doors into other Rooms, the screen scrolls or fades between them, an Area change shows the Area name with a jingle, and a death sends the Player back to the last Area entry. A playable tour of six Rooms in two Areas, and three generated random tours, let you try all of it in an emulator and on the cartridge (R10, R11, R12, R13, R14, R46.1, R51.10, R51.16; design 4.1, 4.5 to 4.7, 5.19).
 What it does not do: no Enemies, Items, saves, Minimap, real HUD, ladders, hooks or Ready_Screen (tasks 10 to 19, 12.4 and 13), and no real jingle (13.4).
-Status: sub-tasks 9.1 to 9.7 are built and tested. The full suite after the last changes (the `TX_UNALIGNED` refusal of 9.7) is the user's run. The guides were cleaned up before the close: each describes what is true now, and a History list at its end keeps the dated decisions.
+Status: task 9 is complete. Full suite `ci-task9c.log`: 2,283 passed, exit 0 (commit 59ae8f4). The guides were cleaned up before the close: each describes what is true now, and a History list at its end keeps the dated decisions.
 ## Glossary
 | Term | Plain meaning |
 |---|---|
@@ -61,7 +61,7 @@ Every item has one state: done, decided, deferred to a task whose text in `tasks
 | The 8-pixel Doorway regions (R11.21) | 9.6, random tours | decided: keep 8 px |
 | Leaving the hub sideways after the climb is refused (`TX_BAD_PHASE`) and falls back to a fade | 9.2 item 1, 9.6 | decided: the quiet settle is not built |
 | Whole NMI 6,279 against the 5,800 row of design 3.4 | 9.6 | deferred to task 15 (re-measure) |
-| Camera frame with the NMI 29,701 of 29,780 (26,581 after the 9.7 hazard scan); refusal frame 24,044 against 23,980 | 9.6 | deferred to task 15 (re-measure) |
+| Camera frame with the NMI 29,701 of 29,780 (26,581 after the 9.7 hazard scan); refusal frame 24,044 against 23,980 (20,456 in 9.7, fits); NMI 6,271 against 5,800 | 9.6 | refusal frame done in 9.7; the NMI and the full frame deferred to task 15 (re-measure, bullets in tasks.md) |
 | The Camera and trigger row of 700 against the measured frames | 9.1 | deferred to task 15 |
 | Odd-width Horizontal_Scrolling Room cannot scroll at its right end | 9.2 | deferred to task 16.8 |
 | R12.2, R12.3, R13.5, R13.9 Config_Errors and the R13.1 keys | 9.2, 9.3 | deferred to task 16.3 |
