@@ -275,7 +275,7 @@ Measured by `test_harness/tests/test_transition.py::test_the_transition_frames_s
 | `transition_step`, horizontal axis, a column queued (`queue_column` inside, about 1,560 more than a frame without an entry) | 5,006 | 6,000 |
 | `transition_step`, vertical axis, a row queued (`queue_row` inside, about 1,740 more) | 5,784 | 6,000 |
 | `transition_step`, no entry (horizontal / vertical) | 3,443 / 4,014 | 4,200 |
-| `transition_begin` (once per transition; the kept coordinate is clamped into the Doorway span: 7,957 on the old chains, 7,479 on the current chains of `test_transition.py`, whose kept coordinate needs no division) | 7,957 | 8,000 |
+| `transition_begin` (once per transition; the kept coordinate is clamped into the Doorway span: 7,957 on the old chains, 7,489 on the current chains of `test_transition.py` in task 9.7, whose kept coordinate needs no division) | 7,957 | 8,000 |
 | The NMI's PPU work on a transition frame (`nmi` to `nmi_ppu_done`) | 1,380 | 2,273 (vblank) |
 A transition frame runs no Physics_Step, no Enemy, projectile or timer update and no Camera update (R14.3, R14.4; task 9.4 enforces it), so its work replaces the gameplay rows of design 3.4 instead of adding to them: with the banked call (156) and the drawing of the Player's Sprites (the stand-in box of 8.7 costs up to 6,254) a transition frame is about 12,200 cycles of the 23,980 the main loop has. `transition_begin` runs on the first frame of the transition, not on the frame of the trigger: the trigger frame already holds the Physics_Step, the Camera and the triggers (about 21,450), and about 8,000 more would make it a lag frame; the first transition frame is then `transition_begin` plus the first `transition_step`, about 13,900 with the two banked calls. The exit position of R12.4 is the same on both frames, because no Physics_Step runs once the trigger has set IN_TRANSITION.
 The NMI's `stream_flush` writes `stream_mirror` to `$A000` on every non-lag NMI in the task 9 ROM (`.ifdef WORLD`, `lda` and `sta` absolute, 8 cycles). The worst PPU work of the NMI (a column plus a full generic buffer, 2,010 above) becomes about 2,018 in that ROM, inside the 2,273 of vblank. The other ROMs do not have the write.
@@ -302,12 +302,12 @@ Measured by `test_harness/tests/test_rules.py::test_the_transition_frame_driver_
 | Call of `transition_frame` | Measured worst | Limit in the test |
 |---|---|---|
 | idle (`TF_GAMEPLAY`), probe loop included | 1,132 | 1,250 |
-| first call of a Transition_Scroll (exit hook, `transition_begin`, first step) | 10,857 | 12,000 |
+| first call of a Transition_Scroll (exit hook, `transition_begin`, first step) | 10,955 | 12,000 |
 | scroll frame | 3,881 | 4,300 |
-| first call of a fade (exit hook, `fade_begin`, first step) | 10,307 | 11,400 |
-| fade frame (a palette-writing frame) | 8,291 | 9,200 |
-| last frame (arrival, ladder test, enter hook) | 3,988 | 4,400 |
-The first call is a one-time cost of a transition (`transition_begin` up to 7,957 plus the first step; the 10,857 above was measured before the carry change and not measured again, the arrival frame adds a few dozen cycles). The 8,291 of a fade frame is a frame that writes palettes (the 9.3 table has 8,500 for that case). A transition frame runs no Physics_Step, Enemy or Camera work, so each frame fits in 29,780 cycles. The driver's own overhead is the difference to the piece alone and is not measured separately; the figures are the worst of three chains, not a proved bound.
+| first call of a fade (exit hook, `fade_begin`, first step) | 10,308 | 11,400 |
+| fade frame (a palette-writing frame) | 8,292 | 9,200 |
+| last frame (arrival, ladder test, enter hook) | 4,077 | 4,400 |
+The first call is a one-time cost of a transition (`transition_begin` up to 7,489 plus the first step; all six figures re-measured in task 9.7 after the carry rule and the `TX_UNALIGNED` refusal: the first call of a scroll went from 10,857 to 10,955 and the last frame from 3,988 to 4,077, the carry rule's cost). The 8,291 of a fade frame is a frame that writes palettes (the 9.3 table has 8,500 for that case). A transition frame runs no Physics_Step, Enemy or Camera work, so each frame fits in 29,780 cycles. The driver's own overhead is the difference to the piece alone and is not measured separately; the figures are the worst of three chains, not a proved bound.
 
 ## The tour, whole route with the Sound_Engine (task 9.6, part 4)
 Measured over the recorded session `test_harness/recordings/tour.txt` as it was at the measurement (4,928 frames; the file is now 5,065 frames on the same route, and the figures were not measured again except the Camera frame, below; Mesen 2.1.1, Mars, Theme and Blip playing, no sound effects), `frame_begin` to `frame_end` with the interrupts inside it, by kind of frame. The main loop has 23,980 (29,780 less the NMI 1,900, the Sound_Engine 3,700 and the IRQs 200). "With the NMI" is the NMI before the frame plus the frame.

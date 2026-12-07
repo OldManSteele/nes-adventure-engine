@@ -43,7 +43,7 @@
 #define TX_ACTIVE       0x01    /* tx_flags: a Transition_Scroll is running */
 #define TX_DIR_MASK     0x06    /*   bits 1 and 2: the Transition_Direction (left 0, right 1, up 2, down 3) */
 #define TX_BAD_PHASE    0x08    /*   refused: the Non_Scrolling Room that the Player leaves does not rest in one nametable page, so the mirroring switch cannot keep the picture */
-#define TX_UNALIGNED    0x10    /*   the outgoing Camera was not on a 16 pixel line: the screens meet up to 15 pixels inside the outgoing Room (the transition runs) */
+#define TX_UNALIGNED    0x10    /*   refused: the outgoing Camera is not on a 16 pixel line, so the scroll would start with a picture jump of up to 15 pixels (a Doorway region deeper than 8 pixels, R11.21) */
 #define TX_SPEED_SHIFT  5       /*   bits 5 and 6: log2 of the Transition_Speed (1, 2, 4, 8) */
 #define TX_ODD_COLUMN   0x80    /*   refused: the destination's horizontal ring origin would be odd (an Attribute_Table byte covers two columns) */
 #define ST_GROUNDED     0       /* Player_State codes (physics.h) */
@@ -181,6 +181,10 @@ unsigned char __fastcall__ transition_begin(unsigned char speed)
     }
     if (flags & TX_BAD_PHASE) {                         /* checked before anything is changed */
         tx_flags = TX_BAD_PHASE;
+        return 1;
+    }
+    if (flags & TX_UNALIGNED) {                         /* the window would start up to 15 pixels from the picture on the screen: the frame loop runs a Fade_Transition instead */
+        tx_flags = TX_UNALIGNED;
         return 1;
     }
     room_open_for_transition(dest);                     /* rl_type, rl_w, rl_h, rl_cam_max, rl_blob, stream_map and stream_w are the destination's from here on */

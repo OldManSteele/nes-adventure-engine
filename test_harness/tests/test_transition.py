@@ -25,7 +25,7 @@ emulator = pytest.mark.emulator
 LEFT, RIGHT, UP, DOWN = range(4)
 GROUNDED, IN_TRANSITION = 0, 8
 OAM_FIRST, OAM_COUNT = 10, 5          # the OAM entries that hold the outgoing Room's Sprites in these tests (the last one is hidden from the start)
-TX_BAD_PHASE, TX_ODD_COLUMN = 0x08, 0x80      # tx_flags: the reasons of a refusal (transition.c)
+TX_BAD_PHASE, TX_UNALIGNED, TX_ODD_COLUMN = 0x08, 0x10, 0x80      # tx_flags: the reasons of a refusal (transition.c)
 SPEEDS = (1, 2, 4, 8)
 SEED = 92
 
@@ -489,6 +489,21 @@ def test_a_doorway_that_cannot_scroll_is_refused_and_changes_nothing(built):
     steps = refusal_steps(built, 1, (112, 300), v)
     recs, _ = play(built, steps, REFUSE_READS)
     check_refused(recs, 3, [0] * len(v))
+
+
+@emulator
+def test_a_scroll_that_starts_with_the_camera_off_a_16_pixel_line_is_refused_and_changes_nothing(built):
+    """Task 9.7. A Doorway region deeper than 8 pixels (a warning, R11.21) can trigger while the Camera is between two 16 pixel lines. The window of the transition starts
+    on a unit line, so the picture would jump by up to 15 pixels on the first frame (measured before the fix: 2 pixels sideways at Camera 290, 9 vertically at 409). The
+    Engine now refuses with TX_UNALIGNED, as for TX_BAD_PHASE, and changes nothing; the frame loop runs a Fade_Transition for that Doorway (rules.c, TF_FALLBACK).
+    Sideways at Camera 290 (a unit of 18, so the odd-column refusal does not hide it) and vertically at Camera 409, in both directions, then the same Rooms with the Camera on a line scroll."""
+    for room, pos, attempts in ((0, (410, 168), [(RIGHT, 2, (32, 168), 0, 4), (LEFT, 2, (200, 168), 0, 4)]), (1, (112, 500), [(UP, 2, (112, 150), 0, 4), (DOWN, 2, (112, 24), 0, 4)])):
+        recs, _ = play(built, refusal_steps(built, room, pos, attempts), REFUSE_READS)
+        assert recs[2]["rl_cam"] % 16 != 0, recs[2]["rl_cam"]
+        check_refused(recs, 3, [TX_UNALIGNED] * len(attempts))
+    for room, pos, attempt in ((0, (740, 168), (RIGHT, 2, (32, 168), 0, 4)), (1, (112, 700), (UP, 2, (112, 150), 0, 4))):
+        recs, _ = play(built, refusal_steps(built, room, pos, [attempt]), REFUSE_READS)
+        assert recs[2]["rl_cam"] % 16 == 0 and recs[3]["wp_result"] == 0, (room, recs[2]["rl_cam"], recs[3]["wp_result"])
 
 
 @emulator

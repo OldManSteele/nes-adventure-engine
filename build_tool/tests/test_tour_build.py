@@ -160,6 +160,43 @@ def test_the_tour_build_prints_no_warning_but_the_three_unmeasured_songs(tour_bu
 def test_the_room_checks_give_the_tour_no_warning(tour_front):
     _ctx, data, errors = tour_front
     assert data is not None and errors.errors == [] and errors.warnings == []
+def damaged_tour(tmp_path, edit):
+    """A copy of games/tour with one map changed by `edit(name, json)`; the front end of the build run on it: (errors, warnings) as text."""
+    import json
+    game = tmp_path / "tour_copy"
+    shutil.copytree(TOUR, game)
+    for name in ("hub", "start"):
+        path = game / "maps" / f"{name}.json"
+        data = json.loads(path.read_text())
+        edit(name, data)
+        path.write_text(json.dumps(data))
+    _ctx, _data, errors = front(game)
+    return [str(e) for e in errors.errors], [str(e) for e in errors.warnings]
+
+
+def test_the_tour_with_misaligned_reciprocal_doorways_is_a_config_error_naming_both_doorways_and_spans(tmp_path):
+    """Task 9.7 (R11.19): hub.west is made 48 pixels high while start.east stays 32 (rows y 144 to 175); the Build_Tool stops with the error."""
+    def edit(name, data):
+        if name == "hub":
+            west = next(o for l in data["layers"] if l["type"] == "objectgroup" for o in l["objects"] if o["name"] == "west")
+            west["height"] = 48
+    errors, _ = damaged_tour(tmp_path, edit)
+    [e] = [m for m in errors if "exactly the same rows" in m]
+    assert "Doorway east in maps/start.json covers 144 to 175 (y 144, height 32)" in e and "Doorway west in maps/hub.json covers 144 to 191 (y 144, height 48)" in e, e
+
+
+def test_the_tour_with_a_solid_metatile_across_an_arrival_span_is_a_config_error_naming_the_room_and_the_cell(tmp_path):
+    """Task 9.7 (R11.19): a brick (Metatile 3) at row 9, column 1 of the hub. That cell lies in the arrival span of the hub's west Doorway (rows y 144 to 175, the column of
+    the Entry_Position x 16 that start.east gives), so the Build_Tool stops with the error."""
+    def edit(name, data):
+        if name == "hub":
+            layer = next(l for l in data["layers"] if l["type"] == "tilelayer")
+            layer["data"][9 * data["width"] + 1] = 3
+    errors, _ = damaged_tour(tmp_path, edit)
+    [e] = [m for m in errors if "no solid Metatile across the arrival span" in m]
+    assert "Room hub" in e and "row 9, column 1" in e, e
+
+
 # ---------------------------------------------------------------------------------------------------------------- Area names and the Transition_Speed
 def test_the_area_names_come_from_text_yaml_in_the_order_of_the_areas():
     models = {n: yaml.safe_load((TOUR / "config" / n).read_text()) for n in ("areas.yaml", "text.yaml")}

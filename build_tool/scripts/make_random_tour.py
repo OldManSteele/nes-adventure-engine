@@ -501,6 +501,7 @@ def write_tour(out: Path, seed: int) -> dict:
         shutil.copytree(template / sub, out / sub, dirs_exist_ok=True)
     for sub in ("audio", "hooks", "maps"):
         (out / sub).mkdir(parents=True, exist_ok=True)
+    (out / "hooks" / ".gitkeep").write_text("")                                         # git does not keep an empty directory, and the loader needs hooks/
     c = out / "config"
     mt.tileset_png(out / "graphics" / "tiles.png", mt.TOUR_TILES_DOWN)
     mt.metatiles_preview(out / "maps" / "metatiles.png", out / "maps" / "metatiles.tsx", mt.TOUR_METATILES)

@@ -32,7 +32,7 @@ unsigned char transition_step(void);
 #endif
 #define TX_STARTED  0
 #define TX_REFUSED  1
-extern unsigned char tx_flags;      /* bit 0: running; bits 1 and 2: the direction (left, right, up, down); bit 3: TX_BAD_PHASE; bit 4: TX_UNALIGNED; bits 5 and 6: log2 of the speed */
+extern unsigned char tx_flags;      /* bit 0: running; bits 1 and 2: the direction (left, right, up, down); bit 3: TX_BAD_PHASE and bit 4: TX_UNALIGNED (reasons of a refusal, never set while running); bits 5 and 6: log2 of the speed */
 extern unsigned int  tx_s;          /* pixels scrolled so far */
 extern unsigned char tx_w0u;        /* the ring unit of the first visible unit of the outgoing screen */
 extern int tx_px, tx_py;            /* the Player's screen position, Playfield pixels */

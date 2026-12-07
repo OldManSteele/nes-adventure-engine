@@ -2,7 +2,7 @@
 ## What this task is for
 Task 9 makes the world move. Before it, the Engine could load one Room and draw it. After it, the Camera follows the Player through Rooms wider and taller than the screen, the Player walks through Doorways and Doors into other Rooms, the screen scrolls or fades between them, an Area change shows the Area name with a jingle, and a death sends the Player back to the last Area entry. A playable tour of six Rooms in two Areas, and three generated random tours, let you try all of it in an emulator and on the cartridge (R10, R11, R12, R13, R14, R46.1, R51.10, R51.16; design 4.1, 4.5 to 4.7, 5.19).
 What it does not do: no Enemies, Items, saves, Minimap, real HUD, ladders, hooks or Ready_Screen (tasks 10 to 19, 12.4 and 13), and no real jingle (13.4).
-Status: sub-tasks 9.1 to 9.6 are built and tested; 9.7 (group check) is not started. The full suite after the last changes is the user's run. The guides were cleaned up before the close: each describes what is true now, and a History list at its end keeps the dated decisions.
+Status: sub-tasks 9.1 to 9.7 are built and tested. The full suite after the last changes (the `TX_UNALIGNED` refusal of 9.7) is the user's run. The guides were cleaned up before the close: each describes what is true now, and a History list at its end keeps the dated decisions.
 ## Glossary
 | Term | Plain meaning |
 |---|---|
@@ -28,7 +28,7 @@ Status: sub-tasks 9.1 to 9.6 are built and tested; 9.7 (group check) is not star
 | 9.5 | The suite of the transition rules over random chains. | [9.5-transition-suite.md](9.5-transition-suite.md) |
 | 9.6 | The tour: six Rooms, music, the recorded session, the Limit_Report row. | [9.6-tour.md](9.6-tour.md) |
 | 9.6 (extra) | Three generated random tours with recorded walks. | [random-tours.md](random-tours.md) |
-| 9.7 | Group check (not started). | |
+| 9.7 | Group check: the deferred items closed, `TX_UNALIGNED` refused, APU continuity, cycles re-measured. | [9.7-group-check.md](9.7-group-check.md) |
 Reference files: [cpu-budget.md](../../../engine/docs/cpu-budget.md) (measured cycles, with the tour's whole route), [asm-routines.md](../../../engine/docs/asm-routines.md), [player-states.md](../../../engine/docs/player-states.md) (IN_TRANSITION to AIRBORNE is allowed). The proposal behind the tour is [task9-demo.md](../../spec-proposals/task9-demo.md).
 ## How the parts fit together
 ```
@@ -51,7 +51,7 @@ Everdrive N8 Pro: `cp build/tour-tour/tour-tour.nes /Volumes/EVERDRIVE/` then `d
 Tests, one file at a time with `.venv/bin/python -m pytest -q --timeout=280 --no-cov -p no:cacheprovider <file>`: `test_harness/tests/test_world.py` (75 s), `test_transition.py`, `test_fade.py`, `test_rules.py`, `test_transition_suite.py`, `test_tour_boot.py`, `test_tour_loop.py`, `test_tour_session.py` (40 s), `test_random_tour_session.py` (95 s), `build_tool/tests/test_tour_build.py`, `test_random_tour.py`, `test_limit_report.py`. The full suite (about 1.5 hours) is the user's: `scripts/ci.sh` with the log command from the working rules.
 Make the recordings again (only after a change to the tours' Rooms or the physics): `.venv/bin/python test_harness/record_tour.py` and `.venv/bin/python test_harness/record_random_tour.py 1` (or 2, 3).
 Expected build output of the tour: the 3 "not measured" song warnings and no Room warning (every project uses the 8-pixel Doorway regions of R11.21). Each random tour prints 2 song warnings; the template prints only its audio warning.
-Current ROM hashes (first 8 digits; pins are in `test_playtest_build.py` and `test_tour_build.py`): spike `f726ceb1`, demo `9931acd9`, view-only fixture `b1d61ab1`, template view-only `0aa9b223`, PLAYTEST `13083647`, world-probe `c3c4cf13` (these three changed with the 8-pixel Doorway regions of the template maps; was `e80ed1de`, `ebc76500`, `6bc56ccf`), tour `5115d3a5`, tour_r1 `62e024a3`, tour_r2 `ac78cf56`, tour_r3 `376007a0`. Recordings: `tour.txt` 5,065 frames, `tour_r1.txt` 4,254, `tour_r2.txt` 4,763, `tour_r3.txt` 5,546.
+Current ROM hashes (first 8 digits; pins are in `test_playtest_build.py` and `test_tour_build.py`): spike `f726ceb1`, demo `9931acd9`, view-only fixture `b1d61ab1`, template view-only `0aa9b223`, PLAYTEST `13083647`, world-probe `429c04b3`, tour `d7efa826`, tour_r1 `5f10a57c`, tour_r2 `5113cb5d`, tour_r3 `3b874cb8` (the world-probe and the four tours changed in task 9.7 with the `TX_UNALIGNED` refusal in `transition.c`; were `c3c4cf13`, `5115d3a5`, `62e024a3`, `ac78cf56`, `376007a0`; the template view-only, PLAYTEST, spike, demo and view-only fixture ROMs are unchanged). Recordings: `tour.txt` 5,065 frames, `tour_r1.txt` 4,254, `tour_r2.txt` 4,763, `tour_r3.txt` 5,546.
 ## Open items and not verified
 Every item has one state: done, decided, deferred to a task whose text in `tasks.md` names the work, or the user's own testing (not tracked). None is open.
 | Item | From | State |
@@ -65,7 +65,7 @@ Every item has one state: done, decided, deferred to a task whose text in `tasks
 | The Camera and trigger row of 700 against the measured frames | 9.1 | deferred to task 15 |
 | Odd-width Horizontal_Scrolling Room cannot scroll at its right end | 9.2 | deferred to task 16.8 |
 | R12.2, R12.3, R13.5, R13.9 Config_Errors and the R13.1 keys | 9.2, 9.3 | deferred to task 16.3 |
-| `TX_UNALIGNED` jump of up to 15 pixels | 9.2 | deferred to task 9.7 (Verify line) |
+| `TX_UNALIGNED` jump of up to 15 pixels | 9.2 | done in 9.7: measured (2 pixels sideways, 9 vertically), fixed by a refusal that falls back to a Fade_Transition; `test_a_scroll_that_starts_with_the_camera_off_a_16_pixel_line_is_refused_and_changes_nothing` |
 | A Doorway span shorter than the hitbox | 9.2 | deferred to task 16.8 (R11.32 Config_Error) |
 | The Ready_Screen (`ready_screen_step` stand-in), Health, lives and Temporary_Weapon after a respawn | 9.3 | deferred to task 12.4 |
 | Per-Area CHR banks | 9.1, 9.3 | deferred to task 13.8 |
@@ -79,12 +79,12 @@ Every item has one state: done, decided, deferred to a task whose text in `tasks
 | Freeze over real Enemy, projectile and timer RAM; the real loop rule | 9.4, 9.5 | deferred to tasks 10.5 and 15 |
 | Spawn of Enemies (R14.12), Boss presentation, Save_Points (R14.8), Minimap (R10.4) | 9.4, 9.5 | deferred to tasks 10.4, 11.1, 12.2 and 13.2 |
 | Room load items of design 5.19 | 9.1 | deferred to tasks 10.4, 11.1, 11.3 and 17.4 |
-| APU continuity across a transition (R14.6) | 9.5 | deferred to task 9.7 (Verify line: audio continuity) |
+| APU continuity across a transition (R14.6) | 9.5 | done in 9.7: `test_tour_audio.py` |
 | The Camera far outside the central third catches up at 16 pixels a frame | 9.1 | decided: kept as behaviour |
-| The vertical Camera follows the hitbox center | 9.1 | deferred to task 9.7 |
+| The vertical Camera follows the hitbox center | 9.1 | decided in 9.7: kept as built (R10.14 keeps the Player's center in the central third; waiting for landing would be a spec change) |
 | RAM plan rows for the task 9 and tour RAM | 9.1, 9.6 | done: measured table in `ram-budget.md`; tour and probe variables are TESTBSS, no plan row added; the NMI fix is in every build. The world-probe total of 1,105 above `ram_max` (1,046) is decided (2026-12-07, approved by the user): test ROMs are not held to `ram_max`, their extra RAM is TESTBSS and TESTZP and never ships |
 | Where the HUD_Message_Line sits; the HUD text during a fade | 9.3, 9.6 | deferred to task 13.1 |
-| cc65 `?:` 16 bit subtraction pattern in other Engine code | 9.2 | deferred to task 9.7 (Verify line) |
+| cc65 `?:` 16 bit subtraction pattern in other Engine code | 9.2 | done in 9.7: every subtraction of the Engine C files reviewed, no other instance (see 9.7) |
 | Random tours: routes do not exercise every (in, out) pair of the refusal list | random tours | decided: left as is unless the user hits one |
-| Scripted cycle figures of the driver after the carry rule; cost of other cross-bank calls; SRAM assertion of the scroll P36 test not mutation-checked | 9.4, 9.5 | deferred to task 9.7 |
+| Scripted cycle figures of the driver after the carry rule; cost of other cross-bank calls; SRAM assertion of the scroll P36 test not mutation-checked | 9.4, 9.5 | done in 9.7: re-measured (`cpu-budget.md`), mutation check fails as it should |
 | GitHub Actions deselects the emulator tests | 9.1 to 9.6 | decided: Actions runs the host tests, the emulator tests run in `scripts/ci.sh` |

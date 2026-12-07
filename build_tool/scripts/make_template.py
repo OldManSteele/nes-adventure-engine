@@ -563,6 +563,7 @@ def write_tour(out: Path, template: Path) -> None:
         shutil.copytree(template / sub, out / sub, dirs_exist_ok=True)
     for sub in ("audio", "hooks"):
         (out / sub).mkdir(parents=True, exist_ok=True)
+    (out / "hooks" / ".gitkeep").write_text("")                                         # git does not keep an empty directory, and the loader needs hooks/
     (out / "maps").mkdir(parents=True, exist_ok=True)
     c = out / "config"
     tileset_png(out / "graphics" / "tiles.png", TOUR_TILES_DOWN)                       # the template's picture plus a third row for the Door
