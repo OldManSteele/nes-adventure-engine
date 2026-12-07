@@ -1,0 +1,1244 @@
+; Physics_Step of the Player (tasks 8.2 and 8.3; R16.1 to R16.21, R17.1 to R17.17; design 5.1, 5.2, 5.4, 5.15). Documented in engine/docs/asm-routines.md.
+;
+;   void __fastcall__ physics_step(unsigned char pad)      A = the buttons held this frame (frame.h pad_read bits)
+;
+; The step runs in the order of R17.1: input, the horizontal axis (move, then resolve), the vertical axis (jump start, Gravity, terminal limit, move,
+; then resolve), and the state update. It is the only code that touches the Player_Position (design 5.1). The code is in code bank 0 (the $8000
+; window, DR5); the caller reaches it through the bank trampoline (physics.h). It calls the Collision_System (`col_find`, collide.s, fixed bank).
+;
+; What is here and what the next tasks add:
+;   - 8.2: a jump starts on a new A press while standing; Gravity, the released-jump Gravity and the terminal fall velocity; Drop_Through; the collision
+;     rules of R17.7 to R17.15.
+;   - 8.3: the horizontal velocity approaches its target by the ground acceleration, the ground deceleration or the air acceleration (`approach`, R16.2 to
+;     R16.5; the default values make it instant, R15.6); Coyote_Time (R16.10 to R16.13, R16.17); Jump_Buffer (R16.14, R16.15, R16.18); the landing counter
+;     (R16.9). They are three counters and an event byte (`_ph_ev`) that the vertical phase sets and the state update (R17.1) turns into counter loads.
+;   - 8.4: the State_Byte, the state machine, the pause, the controller read.
+;   - 8.5: extra airborne jumps (a new press in the air with `ph_xleft` above 0 starts one: `ph_start_extra`, R18.1, R18.2); `damage_player` (Health, Knockback away from
+;     the source, the Knockback timer and the state KNOCKED_BACK, invincibility, death at 0 Health: R19.1 to R19.3); the state update runs the invincibility counter
+;     and the Knockback timer down and ends KNOCKED_BACK in the step in which the timer reaches 0. Hazards and the Bottomless_Pit are task 18.2.
+;
+; Counters. Each is "steps left": a load of N means the next N steps still count. The state update runs them down by one first and then loads the ones that
+; this step's events call for, so a counter loaded in a step is not reduced in the same step. Coyote_Time is loaded when support is lost without a jump or a
+; Drop_Through (EV_LOST); it is zeroed by a jump and by a landing. Jump_Buffer is loaded by a new press that nothing used (EV_PRESS stays set); it is zeroed
+; by a jump or a Drop_Through. A jump needs a press now or a remembered one, and ground support or Coyote_Time. The landing counter is loaded with the
+; landing frames on the landing step (the step counts as the first) and is zeroed by a jump or a loss of support. A count of 0 loads nothing.
+;
+; Position. Each axis is three bytes: the fraction (1/256 pixel), then the signed 16 bit pixel part, low byte first. `position += velocity` is a 24 bit
+; add with the velocity sign extended: it rounds toward negative infinity (design 5.1). Every Metatile test uses the pixel part only. The y axis follows
+; the x axis in memory, so an index of 3 selects y; the same holds for the velocities (vx, then vy, index 2).
+;
+; The Player_Hitbox is (hbx, hby, hbw, hbh) from the position. Its last pixel columns and rows are x + hbx .. x + hbx + hbw - 1 and y + hby .. y + hby + hbh - 1.
+; A Metatile test is a scan of the cells that a line of the hitbox crosses: the line is cut into steps of 16 pixels, ending on its last pixel, so a hitbox
+; that overlaps a Metatile by one pixel (a corner) still tests that Metatile (R17.9). The scan returns a mask: bit 0 a solid cell, bit 1 a platform cell.
+;
+; Rules (R17):
+;   Horizontal. The new position is clamped to the Room (the Player never leaves it sideways); then, if the Player moved, the column of the leading edge
+;   is scanned over the rows of the hitbox. A solid cell puts the edge flush against it and zeroes the horizontal velocity (R17.8). Platforms are ignored (R17.13).
+;   Vertical, standing. The row just below the hitbox is scanned. A solid cell, or a platform whose top row it is (and no Drop_Through running), supports the
+;   Player. A new A press then starts a jump (solid below, or a platform and down not held), or Drop_Through (down held, a platform below and no solid, R17.14).
+;   Without support the Player falls on this same frame.
+;   Vertical, airborne. Gravity (the released-jump Gravity while moving up with A not held, except on the frame the jump starts, R16.7, R16.21), the terminal
+;   limit, a limit of 16 pixels on the velocity (R17.6), the move, and then: moving down, the row of the new bottom pixel is scanned; a solid cell puts the
+;   bottom flush on its top and marks the Player standing, with vy = 0 (R17.9); a platform does the same when the bottom edge was above the platform's top
+;   before the move and no Drop_Through is running (R17.12). Moving up, the row of the new top pixel is scanned; a solid cell puts the top flush under it
+;   and zeroes vy (R17.10); platforms are passed (R17.13).
+;
+; A pixel outside the Room is empty (collide.s). The Player is clamped sideways, not vertically: above the top of the Room it moves freely, and below
+; the bottom it falls on (a Bottomless_Pit, R19.9, is task 18.2; a Doorway is task 9).
+;
+; Scratch: ptr1, ptr2, ptr3, tmp1 are col_find's. Here: tmp2 (axis of a scan, then the pixels of a platform landing), tmp3 (scan mask), tmp4 (y pixel before the
+; move), ptr4 (scan position), sreg (scan extent, flush offset); tmp2 and tmp3 also hold the difference in `approach`. The routines are never called from the NMI or the IRQ.
+.export _physics_step, ph_step_rts
+.export _pad_read_stable, ph_pad_rts
+.export _request_state, ph_applied
+.export _ph_state, _ph_resume, _ph_paused, ph_trans, ph_mask
+.export _ph_x, _ph_y, _ph_vx, _ph_vy, _ph_flags, _ph_drop, _ph_prev, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
+.export _ph_coyote, _ph_buffer, _ph_land, _ph_ev
+.export _ph_xleft, _ph_xmax, _ph_xvel
+.export _ph_inv, _ph_kb, _ph_health, _damage_player, ph_damage
+.import col_find, _mt_props
+.import _phys_cfg, _phys_cfg_drop, _phys_cfg_coyote, _phys_cfg_buffer, _phys_cfg_land
+.import _phys_cfg_kbx, _phys_cfg_kby, _phys_cfg_kbframes, _phys_cfg_inv
+.import incsp2
+.importzp sp, ptr1, ptr2, ptr4, tmp2, tmp3, tmp4, sreg
+.importzp _stream_w
+
+JOY1      = $4016
+PAD_READS_MAX = 8                                   ; the most reads of the controller that one call makes (task 8.4)
+PAD_RIGHT = $01
+PAD_LEFT  = $02
+PAD_DOWN  = $04
+PAD_UP    = $08
+PAD_START = $10
+PAD_SELECT = $20
+PAD_B     = $40
+PAD_A     = $80
+PH_STANDING    = $01                                ; Player_State_Flags (_ph_flags, R22.1); bits 2 and 3 are named in physics.h and are used by 8.5 and task 10
+PH_FACING_LEFT = $02
+PH_INVINCIBLE  = $08                                ; invincibility frames run (ph_inv above 0, R19.2); bit 2 is PH_ATTACKING (task 10)
+; The Player_State set (R22.2, design 5.4). The value is the State_Byte. A new state is added at the end: give it the next number, raise ST_COUNT, add a
+; row to ph_trans, a bit in the rows that may enter it, an entry to ph_mask, and a case to the switches of the step if it needs one (task 10.6: GRAPPLING = 9).
+ST_GROUNDED      = 0
+ST_AIRBORNE      = 1
+ST_CRAWLING      = 2
+ST_CLIMBING      = 3
+ST_SWIMMING      = 4
+ST_KNOCKED_BACK  = 5
+ST_DEAD          = 6
+ST_FROZEN        = 7
+ST_IN_TRANSITION = 8
+ST_COUNT         = 9                                ; states in the set; the table rows are 16 bits, so up to 16 states fit without a change of layout
+EV_JUMP   = $01                                     ; events of one step (_ph_ev)
+EV_LOST   = $02                                     ; ground support lost without a jump or Drop_Through
+EV_PRESS  = $04                                     ; a jump press that nothing has used (yet)
+EV_LANDED = $08                                     ; the Player landed on a solid Metatile or a platform
+EV_XJUMP  = $10                                     ; the jump of this step was an extra airborne jump (EV_JUMP is set as well, R18.1)
+EV_KBEND  = $20                                     ; the Knockback timer ran out in this step (the state update ends KNOCKED_BACK, R19.3)
+DMG_HIT    = 0                                      ; damage_player kinds (task 8.5): Enemy contact, an enemy projectile or a melee hit (R19.1)
+DMG_HAZARD = 1                                      ; a hazard Metatile (R19.5); the caller gives the center of the overlapped span as the source (task 18.2)
+DMG_KINDS  = 2                                      ; the number of kinds; task 18.2 adds the pit and drowning, which ignore invincibility and apply no Knockback
+DAMAGE_NONE   = 0                                   ; damage_player results: nothing happened (invincible, no step runs in the state, a kind that is none, damage 0)
+DAMAGE_HIT    = 1                                   ; Health was reduced and is above zero: Knockback and invincibility started
+DAMAGE_KILLED = 2                                   ; Health reached zero: the state is DEAD, no Knockback
+COL_SOLID    = 1
+COL_PLATFORM = 2
+COL_TYPE_MASK = 7
+CFG_WALK = 0                                        ; byte offsets in phys_cfg (phys_cfg.c)
+CFG_TERM = 2
+CFG_GRAV = 4
+CFG_JUMP = 6
+CFG_REL  = 8
+CFG_GACC = 10                                       ; ground acceleration, ground deceleration, air acceleration
+CFG_GDEC = 12
+CFG_AACC = 14
+
+.segment "BSS"
+_ph_x:      .res 3                                  ; fraction, pixel low, pixel high
+_ph_y:      .res 3                                  ; (must follow ph_x)
+_ph_vx:     .res 2                                  ; Fixed_Point_8_8, low byte first
+_ph_vy:     .res 2                                  ; (must follow ph_vx)
+_ph_flags:  .res 1
+_ph_drop:   .res 1
+_ph_prev:   .res 1
+_ph_hbx:    .res 1
+_ph_hby:    .res 1
+_ph_hbw:    .res 1
+_ph_hbh:    .res 1
+_ph_coyote: .res 1                                  ; frames of Coyote_Time left (R16.10 to R16.13)
+_ph_buffer: .res 1                                  ; frames of Jump_Buffer left (R16.14, R16.15)
+_ph_land:   .res 1                                  ; frames of the landing animation left (R16.9)
+_ph_ev:     .res 1                                  ; the events of the last step (EV_*); kept after the step so that tests and the state machine (8.4) can read them
+_ph_xleft:  .res 1                                  ; extra airborne jumps still available in this flight (task 8.5, R18.1); refilled from ph_xmax while the Player stands
+_ph_xmax:   .res 1                                  ; extra airborne jumps that the Player's Abilities grant (0 = none); written by the Ability code, which is not built yet (plan row "Player state")
+_ph_xvel:   .res 2                                  ; the jump velocity of those extra jumps, Fixed_Point_8_8 and positive (upward); 0 = the Ability omits it: Initial_Jump_Velocity (R18.2)
+_ph_inv:    .res 1                                  ; steps of invincibility left (task 8.5, R19.2): damage is ignored while it is above 0; PH_INVINCIBLE is set while it is
+_ph_kb:     .res 1                                  ; steps of Player_Knockback left (R19.1, R19.3): the state KNOCKED_BACK ends on the step in which it reaches 0
+_ph_health: .res 1                                  ; the Player's Health, 0 to 255 (plan row "Player state"); damage_player reduces it, the pick-up code of task 10 raises it
+_ph_state:  .res 1                                  ; the State_Byte of the Player (ST_*, task 8.4, R22.1); 0 = GROUNDED at power on
+_ph_resume: .res 1                                  ; the state a Player had when it became FROZEN: the state to leave FROZEN to (R22.10)
+_ph_paused: .res 1                                  ; 1 while the game is paused (R22.13); the main loop reads it to hold everything else and to show the pause text
+ph_raw:     .res 1                                  ; the buttons of this step as the caller gave them (ph_pad is the part that the state lets through)
+ph_pad:     .res 1                                  ; the buttons of this step
+ph_hbr1:    .res 1                                  ; hbx + hbw - 1: offset of the last pixel column
+ph_hbb1:    .res 1                                  ; hby + hbh - 1: offset of the last pixel row
+ph_ec:      .res 2                                  ; the fixed coordinate of a scan
+
+.segment "BANK0"
+
+; ---- The controller read (task 8.4, R22.12). A DMC sample fetch that lands inside the eight reads of $4016 repeats one read and shifts the bits (the
+; "DMC DMA" fault of the NES), so one read is not trusted. The routine reads the whole controller again and again until two consecutive reads are equal and
+; returns that value. With a clean bus that is two reads (about 310 cycles). A fault that changes one read costs one more. The loop stops after
+; PAD_READS_MAX reads in all and returns the last one, so a controller that never settles cannot hold the frame.
+;   unsigned char pad_read_stable(void)      A = buttons (A $80, B $40, Select $20, Start $10, Up $08, Down $04, Left $02, Right $01), X = 0
+; Never called from the NMI or the IRQ. Scratch: tmp2 (the previous read), tmp3 (the bits being shifted in), Y.
+_pad_read_stable:
+    jsr ph_pad_once
+    sta tmp2
+    ldy #(PAD_READS_MAX - 1)                        ; reads still allowed after the first
+@again:
+    jsr ph_pad_once
+    cmp tmp2
+    beq @done                                       ; two equal reads in a row
+    sta tmp2
+    dey
+    bne @again
+@done:
+    ldx #0
+ph_pad_rts:                                         ; harness timing hook: the rts below
+    rts
+
+; One read of controller 1: strobe, then eight reads of bit 0 of $4016, the first one being A. Out: A. Clobbers tmp3; keeps X and Y. The byte starts as 1:
+; that marker bit reaches the carry with the eighth `rol`, which ends the loop without a counter.
+ph_pad_once:
+    lda #1
+    sta JOY1
+    sta tmp3
+    lsr a
+    sta JOY1                                        ; strobe off: the shift register now returns A first
+@bit:
+    lda JOY1
+    lsr a                                           ; bit 0 into carry
+    rol tmp3
+    bcc @bit                                        ; (carry stays clear until the marker bit comes out)
+    lda tmp3
+    rts
+
+; ---- The step. A = pad.
+_physics_step:
+    sta ph_raw
+    ldx #0                                          ; the switch on the State_Byte (design 5.4, R31.18): X = 1 when the Player is held (dead, frozen or in a
+    lda _ph_state                                   ; Room_Transition: no Physics_Step, no input, nothing changes: R22.9, R14.2, R14.3), else 0
+    cmp #ST_DEAD
+    beq @held
+    cmp #ST_FROZEN
+    beq @held
+    cmp #ST_IN_TRANSITION
+    bne @play
+@held:
+    inx
+@play:
+    lda _ph_prev                                    ; Start pressed (held now, not before): pause or resume (R22.13, R14.7)
+    eor #$FF
+    and ph_raw
+    and #PAD_START
+    beq @no_start
+    lda _ph_paused
+    bne @resume
+    cpx #0
+    bne @idle_j                                     ; Start does not pause a held Player (not "normal play")
+    inc _ph_paused                                  ; pause: no Physics_Step in this frame or in the frames that follow
+    bne @idle_j
+@resume:
+    lda #0                                          ; resume: the first Physics_Step is in the following frame
+    sta _ph_paused
+    beq @idle_j
+@no_start:
+    lda _ph_paused
+    bne @idle_j
+    cpx #0
+    beq @run
+@idle_j:
+    jmp @idle
+@run:
+    ldx _ph_state                                   ; the part of the buttons that the state lets through (R19.3, R18.9, R20.4, R22.4)
+    lda ph_raw
+    and ph_mask,x
+    sta ph_pad
+    lda _ph_hbx                                     ; 1. input: the pad is the argument; derive the hitbox edges
+    clc
+    adc _ph_hbw
+    sec
+    sbc #1
+    sta ph_hbr1
+    lda _ph_hby
+    clc
+    adc _ph_hbh
+    sec
+    sbc #1
+    sta ph_hbb1
+    jsr ph_horizontal                               ; 2. horizontal move and resolve
+    jsr ph_vertical                                 ; 3. vertical move and resolve
+    lda _ph_drop                                    ; 4. state update: Drop_Through timer
+    beq @no_drop
+    dec _ph_drop
+@no_drop:
+    lda _ph_coyote                                  ; the counters run down by one, then this step's events load them (so a value loaded now
+    beq @c_done                                     ; is the number of later steps in which it still counts)
+    dec _ph_coyote
+@c_done:
+    lda _ph_buffer
+    beq @b_done
+    dec _ph_buffer
+@b_done:
+    lda _ph_land
+    beq @l_done
+    dec _ph_land
+@l_done:
+    lda _ph_inv                                     ; invincibility runs down; the flag follows the counter (R19.2)
+    beq @i_done
+    dec _ph_inv
+    bne @i_done
+    lda _ph_flags
+    and #<~PH_INVINCIBLE
+    sta _ph_flags
+@i_done:
+    lda _ph_kb                                      ; the Knockback timer runs down; the step in which it reaches 0 ends the state (below)
+    beq @k_done
+    dec _ph_kb
+    bne @k_done
+    lda _ph_ev
+    ora #EV_KBEND
+    sta _ph_ev
+@k_done:
+    lda _ph_ev
+    and #EV_LOST
+    beq @no_lost
+    lda _phys_cfg_coyote                            ; support lost without a jump or Drop_Through: Coyote_Time (0 stays 0, R16.13)
+    sta _ph_coyote
+@no_lost:
+    lda _ph_ev
+    and #EV_PRESS
+    beq @no_press
+    lda _phys_cfg_buffer                            ; a press that nothing used: remember it (0 remembers nothing, R16.15)
+    sta _ph_buffer
+@no_press:
+    lda _ph_ev
+    and #(EV_JUMP | EV_LOST)
+    beq @no_leave
+    lda #0                                          ; a jump or a fall ends the landing animation
+    sta _ph_land
+@no_leave:
+    lda _ph_ev
+    and #EV_LANDED
+    beq @no_land
+    lda #0                                          ; a landing: the animation runs, and Coyote_Time of the fall is spent
+    sta _ph_coyote
+    lda _phys_cfg_land
+    sta _ph_land
+@no_land:
+    lda _ph_state                                   ; the state update (R22.6): the switch on the State_Byte; at most one request, so at most one transition
+    cmp #ST_GROUNDED
+    beq @s_grounded
+    cmp #ST_AIRBORNE
+    beq @s_airborne
+    cmp #ST_KNOCKED_BACK                            ; the Knockback timer ran out: back to the ground or the air (R19.3); the other states change on a request only
+    bne @idle
+    lda _ph_ev
+    and #EV_KBEND
+    beq @idle
+    lda _ph_flags
+    and #PH_STANDING
+    beq @k_air
+    lda #ST_GROUNDED
+    jmp @s_request
+@k_air:
+    lda #ST_AIRBORNE
+    jmp @s_request
+@s_airborne:
+    lda _ph_flags                                   ; airborne and standing: land
+    and #PH_STANDING
+    beq @idle
+    lda #ST_GROUNDED
+    jmp @s_request
+@s_grounded:
+    lda _ph_flags                                   ; grounded and no ground support: fall
+    and #PH_STANDING
+    bne @idle
+    lda #ST_AIRBORNE
+@s_request:
+    jsr ph_request
+@idle:
+    lda ph_raw                                      ; the buttons for the next press test (the raw ones: a button held through a Knockback is not a new press)
+    sta _ph_prev
+ph_step_rts:                                        ; harness timing hook: the rts below
+    rts
+
+; ---- request_state (task 8.4, R22.6, R22.7). In: A = the state that is asked for. Out: A = 1 and Z clear when the Player_State changed; A = 0 and Z set when
+; the request was blocked: the table forbids the move, the Player is in that state already (not a transition), or A is not a state. A blocked request
+; changes nothing. The move to FROZEN keeps the state it left in `_ph_resume`. The table is `ph_trans`: row = the old state, bit = the new state.
+; Clobbers X and Y. Not for use from the NMI or the IRQ.
+;   unsigned char __fastcall__ request_state(unsigned char new_state)
+_request_state:
+ph_request:
+    cmp #ST_COUNT
+    bcs ph_req_blocked
+    pha
+    lda _ph_state
+    asl a
+    tax                                             ; X = the offset of the row of the old state
+    pla
+    pha
+    cmp #8
+    bcc @low
+    sbc #8                                          ; carry is set: the bit number in the high byte of the row
+    tay
+    lda ph_trans+1,x
+    bcs @test                                       ; (always: the carry is still set)
+@low:
+    tay
+    lda ph_trans,x
+@test:
+    and ph_bit,y
+    beq ph_req_refused
+ph_applied:                                         ; harness hook: a transition is applied here
+    pla
+    ldx _ph_state
+    cmp #ST_FROZEN
+    bne @store
+    stx _ph_resume
+@store:
+    sta _ph_state
+    lda #1
+    rts
+ph_req_refused:
+    pla
+ph_req_blocked:
+    lda #0
+    rts
+
+; ---- damage_player (task 8.5, R19.1 to R19.3; design 5.15). One function for every source that hurts the Player: Enemy contact, an enemy projectile, a melee hit
+; (kind DMG_HIT) and a hazard Metatile (DMG_HAZARD). It is called between Physics_Steps, never inside one, and not from the NMI or the IRQ.
+;   unsigned char __fastcall__ damage_player(unsigned char amount, unsigned char kind, int source_x)
+;     amount    the damage, 1 to 255 (the Enemy's contact damage, the Enemy_Weapon's damage or the hazard damage)
+;     kind      DMG_HIT or DMG_HAZARD; any other value is refused and does nothing
+;     source_x  the horizontal center of the damage source in Room pixels (signed 16 bit): the center of the Enemy's box or the projectile, or the center of
+;               the overlapped hazard span (R19.6); the Player's center is the position plus hbx plus hbw / 2 (rounded down)
+;   Returns A = DAMAGE_NONE (0), DAMAGE_HIT (1) or DAMAGE_KILLED (2), X = 0.
+; Nothing happens (DAMAGE_NONE) when: the amount is 0; the kind is not one of the two; the Player is DEAD, FROZEN or IN_TRANSITION (no Physics_Step runs in them and
+; R14.5 allows no damage); or invincibility frames are running (R19.2, R19.7). Otherwise Health goes down by the amount.
+;   Health stays above 0: the horizontal velocity becomes the Knockback velocity away from source_x (when the centers are equal the Player moves right if it
+;   faces left and left otherwise, R19.1, R19.6), the vertical velocity becomes the Knockback velocity upward, the standing flag is cleared with no EV_LOST (so no
+;   Coyote_Time starts, R16.11) and the landing animation ends (a fall ends it, R16.9). The invincibility counter and PH_INVINCIBLE are set (R19.2), the Knockback
+;   timer is loaded and the state goes to KNOCKED_BACK through request_state, so that input is ignored (R19.3). A Knockback duration of 0 applies no Knockback
+;   at all (no velocity change, the standing flag and the landing counter stay, no state request): Health goes down and the invincibility starts, nothing else.
+;   Health reaches 0 (or the amount is more than the Health): Health = 0 and the state goes to DEAD (the death path of R40.2 is task 12's), with no Knockback and
+;   no invincibility (R19.1, R19.8).
+; The "Player damaged" hook event of R19.5 is task 13.6's. Scratch: ptr1, ptr2, tmp2, tmp3; clobbers X and Y.
+_damage_player:
+    sta ptr1                                        ; source_x arrives in A and X (the last argument of a __fastcall__ function)
+    stx ptr1+1
+    ldy #0
+    lda (sp),y                                      ; kind (pushed last)
+    sta tmp3
+    iny
+    lda (sp),y                                      ; amount
+    sta tmp2
+    jsr incsp2                                      ; the callee removes the two bytes (keeps A and X)
+    jmp ph_damage
+ph_dmg_none:                                        ; (the two exits are above the core, so that every branch to them is a short one)
+    ldx #0
+    lda #DAMAGE_NONE
+    rts
+ph_dmg_kill:
+    lda #0
+    sta _ph_health
+    lda #ST_DEAD
+    jsr ph_request
+    ldx #0
+    lda #DAMAGE_KILLED
+    rts
+ph_damage:                                          ; the core: ptr1 = source_x, tmp2 = amount, tmp3 = kind (the probe and the assembly callers enter here)
+    lda tmp3
+    cmp #DMG_KINDS
+    bcs ph_dmg_none
+    lda tmp2
+    beq ph_dmg_none
+    lda _ph_state                                   ; no damage while no Physics_Step runs (held states)
+    cmp #ST_DEAD
+    beq ph_dmg_none
+    cmp #ST_FROZEN
+    beq ph_dmg_none
+    cmp #ST_IN_TRANSITION
+    beq ph_dmg_none
+    lda _ph_inv
+    bne ph_dmg_none
+    lda _ph_health
+    sec
+    sbc tmp2
+    bcc ph_dmg_kill                                       ; more damage than Health
+    beq ph_dmg_kill
+    sta _ph_health
+    lda _phys_cfg_kbframes                          ; Knockback duration 0: no Knockback at all (no velocity, no standing flag change, no state request)
+    bne @knock
+    jmp @inv                                        ; only the invincibility below applies
+@knock:
+    lda _ph_x+1                                     ; the Player's horizontal center: x + hbx + hbw / 2
+    clc
+    adc _ph_hbx
+    sta ptr2
+    lda _ph_x+2
+    adc #0
+    sta ptr2+1
+    lda _ph_hbw
+    lsr a
+    clc
+    adc ptr2
+    sta ptr2
+    bcc @center
+    inc ptr2+1
+@center:
+    lda ptr2                                        ; Player center against source_x
+    cmp ptr1
+    bne @differ
+    lda ptr2+1
+    cmp ptr1+1
+    bne @differ
+    lda _ph_flags                                   ; equal centers: away from the direction the Player faces (R19.1)
+    and #PH_FACING_LEFT
+    bne @right
+    beq @left
+@differ:
+    lda ptr2
+    cmp ptr1                                        ; signed 16 bit compare: Player center - source_x (the carry feeds the high bytes)
+    lda ptr2+1
+    sbc ptr1+1
+    bvc @signed
+    eor #$80
+@signed:
+    bmi @left_of_source                             ; Player center below source_x: the Player is left of the source
+@right:
+    lda _phys_cfg_kbx                               ; knocked to the right
+    sta _ph_vx
+    lda _phys_cfg_kbx+1
+    sta _ph_vx+1
+    jmp @vertical
+@left_of_source:
+@left:
+    sec                                             ; knocked to the left
+    lda #0
+    sbc _phys_cfg_kbx
+    sta _ph_vx
+    lda #0
+    sbc _phys_cfg_kbx+1
+    sta _ph_vx+1
+@vertical:
+    sec                                             ; upward: minus the vertical Knockback velocity
+    lda #0
+    sbc _phys_cfg_kby
+    sta _ph_vy
+    lda #0
+    sbc _phys_cfg_kby+1
+    sta _ph_vy+1
+    lda _ph_flags                                   ; off the ground without the "support lost" event: no Coyote_Time
+    and #<~PH_STANDING
+    sta _ph_flags
+    lda #0
+    sta _ph_land                                    ; the landing animation ends
+@inv:
+    lda _phys_cfg_inv                               ; invincibility (0 frames: none)
+    sta _ph_inv
+    beq @no_inv
+    lda _ph_flags
+    ora #PH_INVINCIBLE
+    sta _ph_flags
+@no_inv:
+    lda _phys_cfg_kbframes                          ; the Knockback timer and the state (0 frames: ph_kb stays 0, no request)
+    sta _ph_kb
+    beq @hit
+    lda #ST_KNOCKED_BACK
+    jsr ph_request
+@hit:
+    ldx #0
+    lda #DAMAGE_HIT
+    rts
+
+; ---- Horizontal axis. The velocity approaches the target (the walking speed in the held direction, or zero) by the ground acceleration, the ground
+; deceleration or the air acceleration (R16.2 to R16.5, design 5.15). An acceleration at or above the walking speed reaches the target in one step.
+ph_horizontal:
+    lda _ph_state                                   ; a Knockback owns the horizontal velocity: input does not change it (R19.3); a wall still stops it
+    cmp #ST_KNOCKED_BACK
+    beq ph_move_x
+    lda ph_pad
+    and #(PAD_LEFT | PAD_RIGHT)
+    cmp #PAD_RIGHT
+    beq @right
+    cmp #PAD_LEFT
+    beq @left
+    lda #0                                          ; neither, or both: the target is zero
+    sta ph_ec
+    sta ph_ec+1
+    ldy #CFG_GDEC
+    bne @pick
+@right:
+    lda _ph_flags
+    and #<~PH_FACING_LEFT
+    sta _ph_flags
+    lda _phys_cfg+CFG_WALK
+    sta ph_ec
+    lda _phys_cfg+CFG_WALK+1
+    sta ph_ec+1
+    ldy #CFG_GACC
+    bne @pick
+@left:
+    lda _ph_flags
+    ora #PH_FACING_LEFT
+    sta _ph_flags
+    sec
+    lda #0
+    sbc _phys_cfg+CFG_WALK
+    sta ph_ec
+    lda #0
+    sbc _phys_cfg+CFG_WALK+1
+    sta ph_ec+1
+    ldy #CFG_GACC
+@pick:
+    lda _ph_flags                                   ; in the air: the air acceleration, toward the target or toward zero
+    and #PH_STANDING
+    bne @approach
+    ldy #CFG_AACC
+@approach:
+    jsr ph_approach_x
+ph_move_x:
+    ldx #0
+    jsr ph_clamp16                                  ; at most 16 pixels a step (R17.6)
+    ldx #0
+    ldy #0
+    jsr ph_addv
+    jsr ph_room_clamp
+    lda _ph_vx
+    ora _ph_vx+1
+    beq @done
+    lda _ph_vx+1
+    bmi @leftward
+    ldx #0                                          ; moving right: the column of the last pixel
+    lda ph_hbr1
+    jsr ph_pixadd
+    sta ph_ec
+    sty ph_ec+1
+    jsr ph_scan_col
+    lda tmp3
+    and #1
+    beq @done
+    lda ph_hbr1                                     ; solid: the last pixel column goes to the pixel before the Metatile
+    sta sreg
+    lda ph_ec
+    ldy ph_ec+1
+    ldx #0
+    jsr ph_flush_lo
+    jmp @stop
+@leftward:
+    ldx #0                                          ; moving left: the column of the first pixel
+    lda _ph_hbx
+    jsr ph_pixadd
+    sta ph_ec
+    sty ph_ec+1
+    jsr ph_scan_col
+    lda tmp3
+    and #1
+    beq @done
+    lda _ph_hbx
+    sta sreg
+    lda ph_ec
+    ldy ph_ec+1
+    ldx #0
+    jsr ph_flush_hi
+@stop:
+    lda #0
+    sta _ph_vx
+    sta _ph_vx+1
+@done:
+    rts
+
+; ---- Vertical axis.
+ph_vertical:
+    lda #0
+    sta _ph_ev
+    lda _ph_prev                                    ; a press: held now, not before
+    eor #$FF
+    and ph_pad
+    and #PAD_A
+    beq @nopress
+    lda #EV_PRESS
+    sta _ph_ev
+@nopress:
+    lda _ph_flags
+    and #PH_STANDING
+    bne @standing
+    lda _ph_coyote                                  ; airborne: Coyote_Time lets a press, or a remembered press, start a ground jump (R16.11)
+    beq @extra
+    lda _ph_ev
+    and #EV_PRESS
+    bne @coyote_jump
+    ldx _ph_state                                   ; a remembered press starts no jump in a state that ignores the jump button (R18.9, R19.3)
+    lda ph_mask,x
+    and #PAD_A
+    beq @to_air
+    lda _ph_buffer
+    beq @to_air
+@coyote_jump:
+    jsr ph_start_jump
+    jmp @airborne
+@extra:                                             ; no Coyote_Time: a new press starts an extra airborne jump (R18.1) while one is left. Only a Player that
+    lda _ph_ev                                      ; is grounded or airborne takes one (not swimming, climbing or knocked back: R21.3, R20.7, R19.3); a held
+    and #EV_PRESS                                   ; state or a masked press never gets here with a press. A remembered press (Jump_Buffer) is not used: an
+    beq @to_air                                     ; extra jump needs a press of this step, and a press that finds none left is remembered for the landing
+    lda _ph_xleft
+    beq @to_air
+    lda _ph_state
+    cmp #(ST_AIRBORNE + 1)
+    bcs @to_air
+    jsr ph_start_extra
+@to_air:
+    jmp @airborne
+@standing:
+    lda _ph_xmax                                    ; a Player on the ground has all its extra airborne jumps (R18.1); they also come back on a landing, below,
+    sta _ph_xleft                                   ; and on grabbing a ladder (R20.3, task 17 to 19)
+    jsr ph_below                                    ; the row of pixels just under the hitbox
+    sta ph_ec
+    sty ph_ec+1
+    jsr ph_scan_row
+    lda tmp3
+    and #1
+    bne @supported                                  ; solid below
+    lda tmp3
+    and #2
+    beq @lost                                       ; nothing below
+    lda ph_ec                                       ; a platform supports only by its top row, and not during Drop_Through
+    and #$0F
+    bne @lost
+    lda _ph_drop
+    bne @unsupported                                ; Drop_Through is running: the fall is not a lost support (no Coyote_Time)
+@supported:
+    lda _ph_ev                                      ; a press, or a remembered press (Jump_Buffer): a jump or a Drop_Through
+    and #EV_PRESS
+    bne @want
+    ldx _ph_state                                   ; (a remembered press starts no jump in a state that ignores the jump button: R18.9, R19.3)
+    lda ph_mask,x
+    and #PAD_A
+    beq @rest
+    lda _ph_buffer
+    beq @rest
+@want:
+    lda ph_pad
+    and #PAD_DOWN
+    beq @jump                                       ; no down: jump
+    lda tmp3
+    and #3
+    cmp #2
+    bne @jump                                       ; a solid Metatile below: down plus jump is a jump (R16.16)
+    lda _phys_cfg_drop                              ; platform and no solid: Drop_Through, no jump (R17.14)
+    sta _ph_drop
+    lda _ph_ev                                      ; the press is used
+    and #<~EV_PRESS
+    sta _ph_ev
+    lda #0
+    sta _ph_buffer
+    beq @unsupported
+@jump:
+    jsr ph_start_jump
+    jmp @unsupported
+@lost:
+    lda _ph_ev                                      ; support lost without a jump or Drop_Through: Coyote_Time starts (R16.10, R16.11)
+    ora #EV_LOST
+    sta _ph_ev
+@unsupported:
+    lda _ph_flags
+    and #<~PH_STANDING
+    sta _ph_flags
+    jmp @airborne
+@rest:
+    lda #0
+    sta _ph_vy
+    sta _ph_vy+1
+    rts
+
+@airborne:
+    ldy #CFG_GRAV                                   ; Gravity, or the released-jump Gravity while moving up with A not held
+    lda _ph_vy+1
+    bpl @gadd
+    lda _ph_ev
+    and #EV_JUMP
+    bne @gadd
+    lda ph_pad
+    and #PAD_A
+    bne @gadd
+    ldy #CFG_REL
+@gadd:
+    clc
+    lda _ph_vy
+    adc _phys_cfg,y
+    sta _ph_vy
+    lda _ph_vy+1
+    adc _phys_cfg+1,y
+    sta _ph_vy+1
+    lda _ph_vy+1                                    ; the terminal fall velocity (R16.8, R17.2)
+    bmi @tdone
+    cmp _phys_cfg+CFG_TERM+1
+    bcc @tdone
+    bne @tclamp
+    lda _ph_vy
+    cmp _phys_cfg+CFG_TERM
+    bcc @tdone
+    beq @tdone
+@tclamp:
+    lda _phys_cfg+CFG_TERM
+    sta _ph_vy
+    lda _phys_cfg+CFG_TERM+1
+    sta _ph_vy+1
+@tdone:
+    ldx #2
+    jsr ph_clamp16
+    lda _ph_y+1                                     ; the y pixel before the move, for the platform rule
+    sta tmp4
+    ldx #3
+    ldy #2
+    jsr ph_addv
+    lda _ph_vy+1
+    bmi @up
+    ora _ph_vy
+    beq @vdone                                      ; at the apex: no movement
+    ldx #3                                          ; moving down: the row of the new bottom pixel
+    lda ph_hbb1
+    jsr ph_pixadd
+    sta ph_ec
+    sty ph_ec+1
+    jsr ph_scan_row
+    lda tmp3
+    and #1
+    bne @land
+    lda tmp3
+    and #2
+    beq @vdone
+    lda _ph_drop
+    bne @vdone                                      ; Drop_Through: platforms are passed (R17.15)
+    lda _ph_y+1                                     ; pixels moved down this step
+    sec
+    sbc tmp4
+    sta tmp2
+    lda ph_ec                                       ; where the bottom pixel is in its Metatile row
+    and #$0F
+    cmp tmp2
+    bcs @vdone                                      ; it was in this row before the move: the platform is not solid for this move (R17.12)
+@land:
+    lda ph_hbb1                                     ; bottom flush on the top of the Metatile (R17.9)
+    sta sreg
+    lda ph_ec
+    ldy ph_ec+1
+    ldx #3
+    jsr ph_flush_lo
+    lda #0
+    sta _ph_vy
+    sta _ph_vy+1
+    lda _ph_flags
+    ora #PH_STANDING
+    sta _ph_flags
+    lda _ph_ev
+    ora #EV_LANDED
+    sta _ph_ev
+    lda _ph_xmax                                    ; a landing restores the extra airborne jumps (R18.1)
+    sta _ph_xleft
+@vdone:
+    rts
+@up:
+    ldx #3                                          ; moving up: the row of the new top pixel
+    lda _ph_hby
+    jsr ph_pixadd
+    sta ph_ec
+    sty ph_ec+1
+    jsr ph_scan_row
+    lda tmp3
+    and #1
+    beq @vdone
+    lda _ph_hby                                     ; top flush under the Metatile (R17.10)
+    sta sreg
+    lda ph_ec
+    ldy ph_ec+1
+    ldx #3
+    jsr ph_flush_hi
+    lda #0
+    sta _ph_vy
+    sta _ph_vy+1
+    rts
+
+; ---- Helpers.
+
+; A jump starts: vy = -Initial_Jump_Velocity; the press, the Jump_Buffer and the Coyote_Time are used up (R16.6, R16.12, R16.15); the jump button counts as
+; held on this frame (R16.21). The caller clears PH_STANDING when it was set.
+ph_start_jump:
+    lda _ph_ev
+    and #<~EV_PRESS
+    ora #EV_JUMP
+    sta _ph_ev
+    lda #0
+    sta _ph_buffer
+    sta _ph_coyote
+    sec
+    sbc _phys_cfg+CFG_JUMP
+    sta _ph_vy
+    lda #0
+    sbc _phys_cfg+CFG_JUMP+1
+    sta _ph_vy+1
+    rts
+
+; An extra airborne jump (task 8.5, R18.1, R18.2): the same as a jump (the press and the Jump_Buffer are used up, EV_JUMP is set, the jump button counts as
+; held on this frame), one extra jump fewer, and the velocity of the Ability, or the Initial_Jump_Velocity when the Ability gives none (ph_xvel = 0).
+ph_start_extra:
+    dec _ph_xleft
+    jsr ph_start_jump                               ; vy = -Initial_Jump_Velocity
+    lda _ph_ev
+    ora #EV_XJUMP
+    sta _ph_ev
+    lda _ph_xvel
+    ora _ph_xvel+1
+    beq @done
+    sec
+    lda #0
+    sbc _ph_xvel
+    sta _ph_vy
+    lda #0
+    sbc _ph_xvel+1
+    sta _ph_vy+1
+@done:
+    rts
+
+; vx moves toward the target in ph_ec by the step phys_cfg[Y] without passing it (design 5.15 `approach`). Clobbers tmp2, tmp3.
+ph_approach_x:
+    sec
+    lda ph_ec                                       ; diff = target - vx (both are within 16.0 pixels, so it fits 16 bits)
+    sbc _ph_vx
+    sta tmp2
+    lda ph_ec+1
+    sbc _ph_vx+1
+    sta tmp3
+    ora tmp2
+    beq @done
+    lda tmp3
+    bmi @below
+    lda _phys_cfg+1,y                               ; the target is above vx: the step reaches it when step >= diff
+    cmp tmp3
+    bcc @add
+    bne @set
+    lda _phys_cfg,y
+    cmp tmp2
+    bcs @set
+@add:
+    clc
+    lda _ph_vx
+    adc _phys_cfg,y
+    sta _ph_vx
+    lda _ph_vx+1
+    adc _phys_cfg+1,y
+    sta _ph_vx+1
+@done:
+    rts
+@below:
+    sec                                             ; the target is below vx: |diff|
+    lda #0
+    sbc tmp2
+    sta tmp2
+    lda #0
+    sbc tmp3
+    sta tmp3
+    lda _phys_cfg+1,y
+    cmp tmp3
+    bcc @sub
+    bne @set
+    lda _phys_cfg,y
+    cmp tmp2
+    bcs @set
+@sub:
+    sec
+    lda _ph_vx
+    sbc _phys_cfg,y
+    sta _ph_vx
+    lda _ph_vx+1
+    sbc _phys_cfg+1,y
+    sta _ph_vx+1
+    rts
+@set:
+    lda ph_ec
+    sta _ph_vx
+    lda ph_ec+1
+    sta _ph_vx+1
+    rts
+
+
+; pixel part of an axis plus an 8 bit offset. In: X = 0 (x) or 3 (y), A = offset. Out: A = low, Y = high. Keeps X.
+ph_pixadd:
+    clc
+    adc _ph_x+1,x
+    pha
+    lda _ph_x+2,x
+    adc #0
+    tay
+    pla
+    rts
+
+; The y pixel just under the last row of the hitbox. Out: A = low, Y = high.
+ph_below:
+    ldx #3
+    lda ph_hbb1
+    jsr ph_pixadd
+    clc
+    adc #1
+    bcc @n
+    iny
+@n:
+    rts
+
+; position (X = 0 or 3) += velocity (Y = 0 or 2), a 24 bit add with the velocity sign extended.
+ph_addv:
+    lda _ph_vx+1,y
+    bmi @neg
+    lda #0
+    beq @ext
+@neg:
+    lda #$FF
+@ext:
+    sta tmp2
+    clc
+    lda _ph_x,x
+    adc _ph_vx,y
+    sta _ph_x,x
+    lda _ph_x+1,x
+    adc _ph_vx+1,y
+    sta _ph_x+1,x
+    lda _ph_x+2,x
+    adc tmp2
+    sta _ph_x+2,x
+    rts
+
+; limit a velocity (X = 0 for vx, 2 for vy) to -16.0 .. 16.0 pixels a frame (R17.6)
+ph_clamp16:
+    lda _ph_vx+1,x
+    bmi @neg
+    cmp #$10
+    bcc @ok
+    lda #0
+    sta _ph_vx,x
+    lda #$10
+    sta _ph_vx+1,x
+@ok:
+    rts
+@neg:
+    cmp #$F0
+    bcs @ok
+    lda #0
+    sta _ph_vx,x
+    lda #$F0
+    sta _ph_vx+1,x
+    rts
+
+; pixel = (V & $FFF0) - 1 - sreg, fraction 0, on the axis X. In: A = V low, Y = V high. V is the last pixel that overlapped: the Metatile row or column of
+; it starts at V & $FFF0, so the last pixel of the hitbox goes to the pixel before it, and the position is that minus the offset of the last pixel.
+ph_flush_lo:
+    and #$F0
+    clc
+    sbc sreg
+    sta _ph_x+1,x
+    tya
+    sbc #0
+    sta _ph_x+2,x
+    lda #0
+    sta _ph_x,x
+    rts
+
+; pixel = (V & $FFF0) + 16 - sreg, fraction 0, on the axis X. In: A = V low, Y = V high. The first pixel of the hitbox goes to the pixel after the Metatile.
+ph_flush_hi:
+    and #$F0
+    clc
+    adc #16
+    pha
+    tya
+    adc #0
+    tay
+    pla
+    sec
+    sbc sreg
+    sta _ph_x+1,x
+    tya
+    sbc #0
+    sta _ph_x+2,x
+    lda #0
+    sta _ph_x,x
+    rts
+
+; The width of the Room in pixels (stream_w * 16). Out: A = low, Y = high. Clobbers sreg.
+ph_room_limit:
+    lda _stream_w
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta sreg
+    lda _stream_w+1
+    asl a
+    asl a
+    asl a
+    asl a
+    ora sreg
+    tay
+    lda _stream_w
+    asl a
+    asl a
+    asl a
+    asl a
+    rts
+
+; Keep the hitbox inside the Room sideways. A clamp zeroes vx.
+ph_room_clamp:
+    ldx #0
+    lda _ph_hbx
+    jsr ph_pixadd                                   ; the first pixel column
+    tya
+    bpl @right_edge
+    sec                                             ; left of the Room: the first pixel column goes to 0
+    lda #0
+    sbc _ph_hbx
+    sta _ph_x+1
+    lda #0
+    sbc #0
+    sta _ph_x+2
+    lda #0
+    sta _ph_x
+    sta _ph_vx
+    sta _ph_vx+1
+    rts
+@right_edge:
+    ldx #0
+    lda ph_hbr1
+    jsr ph_pixadd                                   ; the last pixel column
+    sta tmp2
+    sty tmp3
+    jsr ph_room_limit
+    sta ph_ec
+    sty ph_ec+1
+    lda tmp3
+    cmp ph_ec+1
+    bcc @inside
+    bne @clamp
+    lda tmp2
+    cmp ph_ec
+    bcc @inside
+@clamp:                                             ; at or past the right edge: the last pixel column goes to width * 16 - 1
+    lda ph_hbr1
+    sta sreg
+    lda ph_ec
+    ldy ph_ec+1
+    ldx #0
+    jsr ph_flush_lo
+    lda #0
+    sta _ph_vx
+    sta _ph_vx+1
+@inside:
+    rts
+
+; Scan a column of cells at x = ph_ec over the rows of the hitbox (the y pixels hby .. hby + hbh - 1).
+ph_scan_col:
+    ldx #3
+    lda _ph_hby
+    jsr ph_pixadd
+    sta ptr4
+    sty ptr4+1
+    lda _ph_hbh
+    sec
+    sbc #1
+    sta sreg
+    lda #1
+    sta tmp2
+    jmp ph_scan
+
+; Scan a row of cells at y = ph_ec over the columns of the hitbox (the x pixels hbx .. hbx + hbw - 1).
+ph_scan_row:
+    ldx #0
+    lda _ph_hbx
+    jsr ph_pixadd
+    sta ptr4
+    sty ptr4+1
+    lda _ph_hbw
+    sec
+    sbc #1
+    sta sreg
+    lda #0
+    sta tmp2
+    ; falls into ph_scan
+
+; Look up the cells along a line. In: ptr4 = first pixel along the line, sreg = extent (last pixel minus first, 0 to 255), tmp2 = 0 if the line runs along
+; x (the fixed coordinate ph_ec is y) or 1 if it runs along y (ph_ec is x). Probes at the first pixel, then every 16 pixels, and at the last pixel.
+; Out: tmp3 = mask, bit 0 a solid cell, bit 1 a platform cell. Pixels outside the Room are empty.
+ph_scan:
+    lda #0
+    sta tmp3
+@probe:
+    lda tmp2
+    bne @along_y
+    lda ptr4
+    sta ptr2
+    lda ptr4+1
+    sta ptr2+1
+    lda ph_ec
+    sta ptr1
+    lda ph_ec+1
+    sta ptr1+1
+    jmp @look
+@along_y:
+    lda ptr4
+    sta ptr1
+    lda ptr4+1
+    sta ptr1+1
+    lda ph_ec
+    sta ptr2
+    lda ph_ec+1
+    sta ptr2+1
+@look:
+    jsr col_find
+    bcs @advance
+    tay
+    lda _mt_props,y
+    and #COL_TYPE_MASK
+    cmp #COL_SOLID
+    bne @not_solid
+    lda tmp3
+    ora #1
+    sta tmp3
+    jmp @advance
+@not_solid:
+    cmp #COL_PLATFORM
+    bne @advance
+    lda tmp3
+    ora #2
+    sta tmp3
+@advance:
+    lda sreg
+    beq @done
+    cmp #17
+    bcc @last
+    sbc #16                                         ; carry is set: the extent is 17 or more
+    sta sreg
+    lda #16
+    bne @step
+@last:
+    ldy #0
+    sty sreg
+@step:
+    clc
+    adc ptr4
+    sta ptr4
+    bcc @again
+    inc ptr4+1
+@again:
+    jmp @probe
+@done:
+    rts
+
+; ---- The State_Transition_Table of the Player (task 8.4, R22.3, R22.4). One 16 bit row for each state, in the order of the ST_* numbers: bit N of the row of
+; state S is set when the move from S to N is allowed. A clear bit is a Blocked_Transition, and so is every bit of the diagonal (the same state is no
+; transition). Documented, with the reason for each blocked move, in engine/docs/player-states.md; the same table, written independently, is in
+; test_harness/harness/player_states.py and the test compares the two by trying every move.
+ph_trans:
+    ; GROUNDED:      to every state but itself
+    .word (1<<ST_AIRBORNE)|(1<<ST_CRAWLING)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    ; AIRBORNE:      no crawling (it starts while standing, R18.5)
+    .word (1<<ST_GROUNDED)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    ; CRAWLING:      no airborne (a crawling Player that loses support stays crawling, R18.7), no climbing (R20.3)
+    .word (1<<ST_GROUNDED)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    ; CLIMBING:      no crawling (R22.4)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    ; SWIMMING:      no crawling (R22.4), no climbing (R20.3)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    ; KNOCKED_BACK:  no input-driven move: no crawling, no climbing (R19.3, R22.4)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_SWIMMING)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    ; DEAD:          only the respawn, which stands the Player on its feet (R22.4, R14.23)
+    .word (1<<ST_GROUNDED)
+    ; FROZEN:        back to the state it left (ph_resume); nothing else happens to a frozen Player (R22.9)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CRAWLING)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)
+    ; IN_TRANSITION: the Player stands on arrival, keeps jumping after a Transition_Scroll, or still climbs if the entry has a ladder (R14.23)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CLIMBING)
+ph_bit:
+    .byte $01, $02, $04, $08, $10, $20, $40, $80
+
+; The buttons that the Physics_Step takes from the pad in each state (the pad bits of pad_read). A cleared bit is an input that the state ignores:
+; CRAWLING no jump (R18.9); CLIMBING no horizontal movement and no attack (R20.4); KNOCKED_BACK only B, Select and Start get through, so no direction and
+; no jump (R19.3, R22.4); DEAD, FROZEN and IN_TRANSITION none (the step does not run in them, R22.9, R14.2).
+ph_mask:
+    .byte $FF                                       ; GROUNDED
+    .byte $FF                                       ; AIRBORNE
+    .byte (~PAD_A) & $FF                            ; CRAWLING
+    .byte (~(PAD_LEFT | PAD_RIGHT | PAD_B)) & $FF   ; CLIMBING
+    .byte $FF                                       ; SWIMMING
+    .byte PAD_B | PAD_SELECT | PAD_START            ; KNOCKED_BACK
+    .byte $00                                       ; DEAD
+    .byte $00                                       ; FROZEN
+    .byte $00                                       ; IN_TRANSITION
+.assert * - ph_mask = ST_COUNT, error, "ph_mask has one entry for each Player_State"
+.assert ph_bit - ph_trans = 2 * ST_COUNT, error, "ph_trans has one 16 bit row for each Player_State"

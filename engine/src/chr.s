@@ -48,6 +48,13 @@
     .byte $FF, $81, $81, $81, $81, $81, $81, $FF     ; tile $04, bit plane 0: the outline
     .byte $00, $7E, $7E, $7E, $7E, $7E, $7E, $00     ; tile $04, bit plane 1: the inside
     .res $800 - 80, $00
+.elseif .defined(PLAYTEST)
+    ; Playable stand-in demo (task 8.7): the same three solid Tiles, plus Tile $04, the "face" of the stand-in box: colour 2 with a 2 by 2 pixel eye of
+    ; colour 3 at columns 4 and 5, rows 2 and 3. The sprite pattern table is $1000 (R2 = 4, crt0.s), so these are the sprite tile numbers 1 to 4.
+    half_head $00, $FF, $FF, $00, $FF, $FF
+    .byte $00, $00, $0C, $0C, $00, $00, $00, $00     ; tile $04, bit plane 0: the eye
+    .byte $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF     ; tile $04, bit plane 1: the body
+    .res $800 - 80, $00
 .else
     half $00, $FF, $FF, $00, $FF, $FF     ; Area R0: tile $01 colour 2, $02 colour 1, $03 colour 3 (task 2.4 uses all three)
 .endif

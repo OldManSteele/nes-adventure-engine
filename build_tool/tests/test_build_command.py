@@ -1,5 +1,6 @@
 """The single build command (task 6.1; R2.3, R2.6, R2.7, R1.5; design 2.2, 2.4): exit codes, the stage name in the failure output,
 output only under build/<project>/, and the Engine directory unchanged (hash before and after)."""
+import json
 import shutil
 import subprocess
 import sys
@@ -54,6 +55,25 @@ def test_the_template_builds_through_all_six_stages_to_a_rom(tmp_path, capsys):
     assert all("expected a measurement of the worst famistudio_update tick" in w for w in warnings) and len(warnings) == 1   # the one track has no measurement file
 
 
+def test_a_real_build_prints_the_room_warnings_and_a_clean_one_prints_none(tmp_path, capsys):
+    """Stage 3 copies the warnings of the Room checks into the build's warning output, in the same format as the others (found in task 9.6)."""
+    game = tmp_path / "game"
+    shutil.copytree(TEMPLATE, game)
+    assert main(["build", str(game), "--build-root", str(tmp_path / "b0")]) == 0
+    clean = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("warning:")]
+    assert len(clean) == 1 and "tracks[theme]" in clean[0]                      # only the audio measurement one
+    path = game / "maps" / "start.json"
+    doc = json.loads(path.read_text())
+    east = next(o for layer in doc["layers"] for o in layer.get("objects", []) if o.get("name") == "east" and o.get("class") == "Doorway")
+    assert (east["x"], east["width"]) == (760, 8)
+    east["x"], east["width"] = 752, 16                                            # 16 pixels deep, flush with the right edge: R11.21 warns (the rule is 8)
+    path.write_text(json.dumps(doc))
+    assert main(["build", str(game), "--build-root", str(tmp_path / "b1")]) == 0
+    warnings = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("warning:")]
+    depth = [w for w in warnings if "doorways[east]" in w]
+    assert len(warnings) == 2 and len(depth) == 1
+    assert depth[0].startswith("warning: maps/start.json:") and "expected a trigger region 8 pixels deep and flush with the right edge" in depth[0]
+    assert "found depth 16 pixels, 0 pixels from the right edge" in depth[0]
 def test_missing_directory_fails_at_the_load_stage(tmp_path, capsys):
     game = tmp_path / "game"
     shutil.copytree(TEMPLATE, game)

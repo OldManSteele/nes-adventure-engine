@@ -14,7 +14,6 @@ tables follow it (`Plan.chr_base`). The Engine directory is only read (R1.5)."""
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
@@ -28,9 +27,23 @@ VIEWER_PRG_BANKS = (16, 32)                 # the sizes the pipeline tries, in o
 VIEWER_RESERVED_BANKS = tuple(range(8))     # banks 0 to 7: the spike windows, the music bank and the signature banks
 VIEWER_FIXED_CODE_BYTES = SPIKE_FIXED_CODE_BYTES   # the part of the $C000 bank that the linker keeps for code and constants (DR5; ld65 fails if the Engine needs more)
 VIEWER_CHR_BASE = 0x2000                    # the Engine's own CHR (engine/src/chr.s), before the packer's tables
-VIEWER_C_SOURCES = ["banksig", "ppu_queue", "oam", "rload", "viewer"]     # banksig first: signatures start each window
-VIEWER_ASM_ONLY = ["viewer_mt"]            # assembler sources that only the view-only ROM has (the Metatile_Table arrays for stream.s)
-GENERATED_C = ["archetype_dispatch", "hook_table"]               # compiled to prove they build; the viewer has no Enemies or hooks to link
+VIEWER_C_SOURCES = ["banksig", "phys_cfg", "ppu_queue", "oam", "rload", "lookup_probe", "viewer"]     # banksig first: signatures start each window
+VIEWER_ASM_ONLY = ["viewer_mt", "collide"]   # assembler sources that only the view-only ROM has (the Metatile_Table arrays for stream.s; the Metatile lookup, task 8.1)
+VIEWER_ASM_LATE = ["physics", "physics_probe"]   # code bank 0 (the Physics_Step, task 8.2, and its test probe): linked after banksig, so that the signature byte stays first in the window
+# The playable stand-in demo (task 8.7, `-D PLAYTEST` on top of `-D VIEWER`): the same sources, but `playtest.c` replaces `viewer.c` and the two probes are left out
+# (they exist for the harness tests only), so the build has no probe buffer and no probe entry. chr.s adds the stand-in Tile for PLAYTEST.
+PLAYTEST_C_SOURCES = ["banksig", "phys_cfg", "ppu_queue", "oam", "rload", "playtest"]
+PLAYTEST_ASM_LATE = ["physics"]
+# The task 9 test ROM (`-D WORLD` on top of `-D VIEWER`, task 9.1): the view-only ROM plus the Camera and the Doorway and Door triggers (world.s, code bank 0 with the Physics_Step, DR5) and
+# their test probe (world_probe.c, viewer_probe 3). The view-only and PLAYTEST ROMs do not link either, so their bytes do not change. The tour of task 9.6 reuses world.s.
+WORLD_C_SOURCES = ["banksig", "phys_cfg", "ppu_queue", "oam", "rload", "transition", "fade", "rules", "lookup_probe", "world_probe", "viewer"]
+WORLD_ASM_LATE = ["physics", "physics_probe", "world"]
+# The tour (task 9.6, `-D TOUR`, `nesbuild build games/tour --tour`): the task 9 code of the WORLD build with the main loop of tour.c instead of the probe. playtest.c is compiled again
+# with -D TOUR (its loop becomes `tour_run`, built into code bank 4, DR5) and tour.c is the entry point in the fixed bank. area_names.c (generated) supplies area_name for fade.c.
+TOUR_C_SOURCES = ["banksig", "phys_cfg", "ppu_queue", "oam", "rload", "transition", "fade", "rules", "playtest", "tour"]
+TOUR_ASM_LATE = ["physics", "world"]
+TOUR_GENERATED_LINKED = ["area_names"]
+GENERATED_C = ["archetype_dispatch", "hook_table", "area_names"]   # compiled to prove they build; the viewer has no Enemies or hooks to link (area_names is linked by the tour only)
 CHR_UNIT = 0x2000
 
 
@@ -44,9 +57,16 @@ class RomPlan:
         return self.plan.prg_banks // 2
 
 
-def viewer_plan(prg_banks: int) -> Plan:
-    return Plan(prg_banks=prg_banks, reserved_banks=VIEWER_RESERVED_BANKS, fixed_code_bytes=VIEWER_FIXED_CODE_BYTES,
-                chr_base=VIEWER_CHR_BASE)
+PLAYTEST_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 3072   # the playable demo's own code (playtest.c, TESTCODE) is larger than the 48 bytes the view-only build has left
+
+
+WORLD_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1280      # the test code of the task 9 ROM (rload.c additions, world_probe.c; TESTCODE) is more than the 48 bytes that remain (+256 in task 9.4 for the rules probe)
+
+
+TOUR_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES               # the tour's own code is in bank 4; only its entry point and the stand-ins (tour.c) and playtest.c's data are in the fixed bank
+def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False) -> Plan:
+    fixed = TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
+    return Plan(prg_banks=prg_banks, reserved_banks=VIEWER_RESERVED_BANKS, fixed_code_bytes=fixed, chr_base=VIEWER_CHR_BASE)
 
 
 def rom_plan(plan: Plan, result: PackResult) -> RomPlan:
@@ -175,9 +195,12 @@ def link_config(rp: RomPlan, result: PackResult) -> str:
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
-    link, in link order. A compiler warning is an error (the same options as the spike build)."""
+    link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
+    demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
+    task 9 test ROM: `-D WORLD`, the Camera and trigger code of world.s, transition.c and fade.c in code bank 2 and the probe of world_probe.c. With `tour` the build is the
+    tour of task 9.6: `-D TOUR -D WORLD -D PLAYTEST -D PLAYTEST_ROOM=0`, the loop of tour.c and playtest.c (code bank 4) and the generated area_names.c."""
     statuses = check_tools()
     bad = [s for s in statuses if not s.ok]
     if bad:
@@ -185,19 +208,40 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path)
     engine = spike.ENGINE
     obj = out_dir / "obj"
     obj.mkdir(parents=True, exist_ok=True)
+    playtest = playtest_room is not None
+    c_sources = TOUR_C_SOURCES if tour else PLAYTEST_C_SOURCES if playtest else WORLD_C_SOURCES if world else VIEWER_C_SOURCES
+    asm_late = TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
     cc_flags = ["-t", "nes", "-O", "-W", "error", "-D", "VIEWER", "-I", str(engine / "include"), "-I", str(generated_dir)]
-    for name in VIEWER_C_SOURCES:
+    if playtest:
+        cc_flags += ["-D", "PLAYTEST", "-D", f"PLAYTEST_ROOM={playtest_room}"]
+    if world or tour:
+        cc_flags += ["-D", "WORLD"]
+    if tour:
+        cc_flags += ["-D", "TOUR", "-D", "PLAYTEST", "-D", "PLAYTEST_ROOM=0"]
+    for name in c_sources:
         _compile_c(out_dir, obj, engine / "src" / f"{name}.c", name, cc_flags)
     for name in GENERATED_C:
         _compile_c(out_dir, obj, generated_dir / f"{name}.c", name, cc_flags)
     famistudio = str(engine / FAMISTUDIO_DIR)
     defines = ["-D", "VIEWER", "-D", f"VIEWER_PRG_UNITS={rp.prg_units}", "-D", f"VIEWER_CHR_UNITS={rp.chr_units}"]
-    for name in [*ASM_SOURCES, *VIEWER_ASM_ONLY]:
+    if playtest:
+        defines += ["-D", "PLAYTEST"]
+    if world or tour:
+        defines += ["-D", "WORLD"]
+    if tour:
+        defines += ["-D", "TOUR", "-D", "PLAYTEST"]
+    for name in [*ASM_SOURCES, *VIEWER_ASM_ONLY, *asm_late]:
+        src = engine / "src" / f"{name}.s"
+        extra: list[str] = []
+        if name == "audio_data" and audio_dir is not None:      # the tour: the converted tracks (audio.convert_tracks) instead of the hand-written data
+            src, extra = audio_dir / "audio_data.s", ["-I", str(audio_dir), "--bin-include-dir", str(audio_dir)]
         _run(f"assemble {name}.s", ["ca65", "-t", "nes", *defines, "-I", famistudio, "-I", str(engine / "src"), "--bin-include-dir", famistudio,
-                                    "--bin-include-dir", str(data_dir), "-o", str(obj / f"{name}.o"), str(engine / "src" / f"{name}.s")], out_dir)
+                                    "--bin-include-dir", str(data_dir), *extra, "-o", str(obj / f"{name}.o"), str(src)], out_dir)
     _run("assemble game_data.s", ["ca65", "-t", "nes", "--bin-include-dir", str(data_dir), "-o", str(obj / "game_data.o"),
                                   str(out_dir / "game_data.s")], out_dir)
-    return ([obj / f"{n}.o" for n in LINK_ORDER_ASM] + [obj / f"{n}.o" for n in VIEWER_ASM_ONLY] + [obj / f"{n}.o" for n in VIEWER_C_SOURCES] + [obj / "game_data.o"]
+    return ([obj / f"{n}.o" for n in LINK_ORDER_ASM] + [obj / f"{n}.o" for n in VIEWER_ASM_ONLY] + [obj / f"{n}.o" for n in c_sources] + [obj / f"{n}.o" for n in asm_late]
+            + ([obj / f"{n}.o" for n in TOUR_GENERATED_LINKED] if tour else [])
+            + [obj / "game_data.o"]
             + [obj / f"{n}.o" for n in LINK_LAST])
 
 
@@ -238,9 +282,3 @@ def check_image(image: bytes, rp: RomPlan, result: PackResult, tables: Sequence[
         if image[offset:offset + p.size] != data[p.name]:
             problems.append(f"table {p.name} is not at its place in the image (bank {p.bank_text}, address ${p.address:04X})")
     return problems
-
-
-def code_bytes_in_fixed_bank(map_text: str) -> int | None:
-    """Bytes of the `$C000` bank that the Engine code and constants use, read from the ld65 map (PRGC memory area), for the report."""
-    m = re.search(r"^PRGC\s+([0-9A-F]{6})\s+[0-9A-F]{6}\s+([0-9A-F]{6})", map_text, re.M)
-    return int(m.group(2), 16) if m else None

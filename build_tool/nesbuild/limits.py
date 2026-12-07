@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Mapping, Sequence
 
 from .banks import BANK_SIZE, PackResult, Plan
 from .diagnostics import ErrorList
@@ -45,9 +45,10 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Hardware stack", 64, "ram-budget.md"),
     ("OAM_Shadow_Buffer", 256, "ram-budget.md, R6.10"),
     ("cc65 software stack", 128, "ram-budget.md"),
-    ("Player physics RAM", 32, "ram-budget.md, R6.28"),
-    ("Camera, Room and Doorway state", 32, "ram-budget.md"),
-    ("Player state (Health, Abilities, weapons, name)", 24, "ram-budget.md"),
+    ("Player physics RAM", 33, "ram-budget.md, R6.28, task 8.5"),
+    ("Camera, Room and Doorway state", 65, "ram-budget.md, task 9.4"),
+    ("Metatile lookup state", 30, "ram-budget.md, task 8.1, design 5.2, R9.12"),
+    ("Player state (Health, Abilities, weapons, name)", 25, "ram-budget.md, task 8.5"),
     ("Flag_Bitfield", 36, "ram-budget.md, R6.15"),
     ("Explored-Room bitmask", 32, "ram-budget.md"),
     ("Player and Enemy projectiles", 96, "ram-budget.md"),
@@ -56,13 +57,13 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Room override list", 28, "ram-budget.md, R6.33"),
     ("Drops and Items", 44, "ram-budget.md, R6.12"),
     ("PPU update buffer", 128, "ram-budget.md"),
-    ("Palette buffer", 32, "ram-budget.md"),
+    ("Palette buffer", 10, "ram-budget.md, task 9.4, DR6 option B"),
     ("HUD and Minimap shadow state", 24, "ram-budget.md"),
-    ("Sound_Engine", 196, "ram-budget.md, task 3.1 (2 effect streams, optional music features)"),
+    ("Sound_Engine", 191, "ram-budget.md, task 3.1 (2 effect streams, optional music features)"),
     ("Save work area", 16, "ram-budget.md"),
     ("Enemy_Random", 2, "ram-budget.md, R6.21"),
-    ("Miscellaneous Engine variables", 22, "ram-budget.md"),
-    ("Game_Hook scratch", 32, "ram-budget.md"),
+    ("Miscellaneous Engine variables", 5, "ram-budget.md, task 8.5"),
+    ("Game_Hook scratch", 11, "ram-budget.md"),
     ("Streaming entry buffer", 74, "ram-budget.md, DR7"),
     ("cc65 library data", 0, "ram-budget.md, DR6"),
 )
@@ -370,7 +371,7 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
                    pack: PackResult | None = None, plan: Plan | None = None, measurements: Mapping[str, dict] | None = None,
                    tools: Sequence[tuple[str, str]] | None = None, sprites: Any = None,
                    sprite_pending: str = "the sprite sheets are not all present",
-                   ram_fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM) -> LimitReport:
+                   ram_fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM, fade_doorways: Sequence[Any] | None = None) -> LimitReport:
     """Every figure of the Limit_Report that the Build_Tool can compute now. Errors and warnings go to `report.errors`."""
     rep = LimitReport()
     errors = rep.errors
@@ -405,8 +406,11 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
     rep.rows += song_rows
     rep.rows += sprite_rows(sprites, sprite_pending)
     rep.rooms = check_scanlines(rooms, order, models, sprites, errors)
-    rep.rows.append(Row("Doorways", "Fade_Transition Doorways", None,
-                        pending="the graph stage, design 2.2 stage 3, R11.20"))
+    if fade_doorways is None:
+        rep.rows.append(Row("Doorways", "Fade_Transition Doorways", None, pending="the Rooms did not pass the graph checks, design 2.2 stage 3, R11.20"))
+    else:       # the Doorways and Doors that run as a Fade_Transition, in Room-index order, with the reason the Build_Tool gave (R11.20)
+        listing = "; ".join(f"{m.room}.{m.doorway} to {m.to_room} ({m.reason})" for m in fade_doorways)
+        rep.rows.append(Row("Doorways", "Fade_Transition Doorways", len(fade_doorways), note=listing or "none"))
     rep.tools = list(tools) if tools is not None else default_tools()
     return rep
 
@@ -469,7 +473,15 @@ def limit_report_for_project(project: Path, measurements_file: Path | None = Non
     if read_sprite_defs(ctx.models) and sheets_present(ctx.models, ctx.project):
         sprites = build_sprites(ctx.project, ctx.models, ctx.rooms, sprite_errors)
         pending = "fix the Config_Errors of the sprites"
-    rep = compute_report(ctx.models, ctx.rooms, measurements=measured, sprites=sprites, sprite_pending=pending)
+    fades = None
+    if ctx.rooms:
+        from .rooms import build_rooms
+        from .validate import config_stem
+        from .schema import load_schemas
+        graph_errors = ErrorList()
+        data = build_rooms(ctx.models, {n: config_stem(n, load_schemas()) for n in ctx.models}, ctx.rooms, graph_errors)
+        fades = data.fade_doorways() if data is not None else None
+    rep = compute_report(ctx.models, ctx.rooms, measurements=measured, sprites=sprites, sprite_pending=pending, fade_doorways=fades)
     errors.items += sprite_errors.items
     rep.errors.items = errors.items + rep.errors.items
     return rep, format_report(rep)

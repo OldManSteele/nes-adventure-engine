@@ -173,9 +173,10 @@ def test_a_deliberate_overrun_passes_when_lag_is_allowed_and_is_still_measured(b
     assert int(result.info["measure_frame_cycles_max"]) > 29780
 
 
-EXPECTED_LAG = ("frame lag: frame 31 did not finish before the next NMI (328437 cycles of main-loop logic, one NMI interval is "
+# 328392 (was 328381): the NMI fix of task 9.1 adds 1 cycle to each of the 11 NMIs inside the overrun frame (audio_nmi: bne taken instead of beq not taken with the Sound_Engine on).
+EXPECTED_LAG = ("frame lag: frame 31 did not finish before the next NMI (328392 cycles of main-loop logic, one NMI interval is "
                 "29780 cycles; lag flag set); 5 of 24 measured frames lagged, the first is shown")
-EXPECTED_OVER = ("frame cycles: frame 31 used 328437 cycles, over the limit of 29780 (one NMI interval); "
+EXPECTED_OVER = ("frame cycles: frame 31 used 328392 cycles, over the limit of 29780 (one NMI interval); "
                  "5 of 24 measured frames were over, the first is shown")
 
 

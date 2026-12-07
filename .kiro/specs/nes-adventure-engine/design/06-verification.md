@@ -44,7 +44,7 @@ Each property is tested where noted. "Host" means Python tests with Hypothesis. 
 | P32 | Save round trip for every flag, including Miniboss flags. | R44.10 | Emu |
 | P33 | Flag persistence: collect, die, and the Item stays collected. Collect, save, Continue, and it stays collected. Collect, Game Over, Continue from an older save, and it exists again. | R44.21 | Emu |
 | P34 | Interrupting a save after any byte leaves a valid previous or new record, never a partial one. | R44.29 | Emu (per-byte) and HW (≥ 20 power-offs) |
-| P35 | Transition_Scroll final Player screen position equals the Doorway Entry_Position. | R12.17 | Emu |
+| P35 | Transition_Scroll final Player screen position equals the Doorway Entry_Position on the Transition_Axis and the exit position, clamped into the span, on the other axis; velocity and state are kept. | R12.17 | Emu |
 | P36 | HUD_Band stays unscrolled and the Playfield carries the Camera scroll on every frame of a recorded session, for each Room_Type, including both transition kinds. | R45.14 | Emu |
 
 ---

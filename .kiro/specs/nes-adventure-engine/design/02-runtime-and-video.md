@@ -80,8 +80,8 @@ NTSC gives about 29,780 CPU cycles per frame.
 | NMI: DMA, PPU flush, register setup | 1,900 |
 | Sound_Engine update | 3,700 |
 | IRQ handler(s) | 200 |
-| Input | 200 |
-| Player physics, state and collision | 3,500 |
+| Input | 460 |
+| Player physics, state and collision | 3,240 |
 | Enemy_Pool update (8 entries, avg 700) | 5,500 |
 | Projectiles (4 + 8) and hit tests | 1,500 |
 | Boss update | 2,000 |
@@ -90,11 +90,12 @@ NTSC gives about 29,780 CPU cycles per frame.
 | Streaming build | 1,500 |
 | HUD build | 800 |
 | Game_Hooks (per-frame) | 1,000 |
-| **Subtotal** | **26,100** |
-| 10 percent reserve (R9.24) | 2,978 |
-| Unassigned | 700 |
+| Camera and Doorway/Door triggers | 700 |
+| **Subtotal** | **26,800** |
+| Reserve (R9.24 asks for at least 10 percent, 2,978) | 2,978 |
+| Unassigned | 0 |
 
-The documented budget lives in `engine/docs/cpu-budget.md`. The harness reads the cycle counter per frame and compares against it.
+The Input row is 460 cycles because the controller read (`pad_read_stable`) reads twice to survive a DMC fault (R22.12): 301 cycles measured on a clean bus, 457 with its banked call. The 260 cycles added to Input are taken from the Player physics row (3,500 to 3,240), whose measured worst case is 3,003 with the banked call; the subtotal, the reserve and the unassigned cycles do not change. The Camera and Doorway/Door triggers row (task 9.1) is 700 cycles, all of it the 700 unassigned cycles, so the subtotal goes from 26,100 to 26,800 and the unassigned cycles from 700 to 0; the reserve stays at 2,978, the 10 percent of R9.24 (26,800 + 2,978 = 29,778). The row covers the Camera follow logic and the tests of the Doorways and Doors of a Room; the build of the Streaming column or row is already in the 1,500 of the Streaming build row. The measured worst cases are in `engine/docs/cpu-budget.md` (section "Camera and Room triggers (task 9.1)"). The measured Camera worst case (506 with no new column, up to 2,324 with a row) and trigger worst case (281 to 1,819) are planning figures that exceed the row in the worst frames. The 8.7 frame has real headroom (17,873 of 23,980), and task 15 re-measures the full frame. Items that go over their row are tracked this way (box drawing, status line, hazard scan), not by taking cycles from the reserve. The documented budget lives in `engine/docs/cpu-budget.md`. The harness reads the cycle counter per frame and compares against it.
 
 The NMI keeps IRQs masked for its PPU work (OAM DMA, buffer flush, PPU registers, Scroll_Split set-up), which must end inside vblank (measured worst 2,010 of 2,273 cycles). It then executes `cli` and runs the sound update, so the split IRQ, due about 5,870 cycles after the NMI starts, can interrupt the update as it interrupts the main loop. Its latency is the instruction in progress (at most 7 cycles), and the split timing is unchanged. The sound update therefore does not count against the time before the split, only against the frame and the next NMI. With a converted FamiStudio export the update costs up to 3,437 cycles (3,629 with two effects) at a loop tick, because each instrument reload costs about 200 cycles, and the worst NMI is 5,822 cycles, leaving at least 23,958 cycles of the frame (task 3.2). The harness tests `test_irqs_are_masked_for_the_ppu_work_and_unmasked_for_the_sound_update_and_the_split_is_unchanged` and the padded tests in `test_audio.py`, where the IRQ lands in the sound update on every frame, fail if the PPU work runs with IRQs enabled, if the update runs with them masked, or if the split, the bank state or the tick count go wrong. See DR9 in design.md section 12.
 
@@ -184,20 +185,22 @@ Streaming is a pure function of the Camera position and the Room map in ROM. It 
 The state is a 16-bit pixel counter, a direction, a speed and the exit and entry positions. All of it is statically allocated (R14.22).
 
 1. Before frame 1, the mirroring and nametable base are set to match the Transition_Axis (R12.12, R12.13). For a Non_Scrolling start, mirroring is switched in the same vblank as the base nametable select and scroll values, so the picture does not change.
-2. Each frame: advance the scroll by `Transition_Speed`, stream a column or row of the destination Room each time a 16-pixel boundary is crossed (R12.11), and move the Player sprite linearly. The sprite position is `exit + (entry − exit) × n / N`, computed with an incremental Bresenham step so it is exact on the last frame (R12.10, R12.17).
+2. Each frame: advance the scroll by `Transition_Speed`, stream a column or row of the destination Room each time a 16-pixel boundary is crossed (R12.11), and move the Player sprite linearly along the Transition_Axis only. The sprite position on that axis is `exit + (entry − exit) × n / N`, computed with an incremental Bresenham step so it is exact on the last frame; the other coordinate stays at the exit value clamped into the destination Doorway span, and the Player's velocity and state are kept (R12.10, R12.17, R14.23).
 3. The outgoing Room's Enemy and projectile sprites are drawn at their world positions minus the scroll, so they scroll out (R12.7). They are not updated.
 4. The Playfield scrolls. The HUD split runs unchanged.
 5. At the end, the Camera is set to the destination bound (R12.16). The Engine fires the Room enter hook, spawns Enemies and starts new Area music if the Area changed (R14.12 to R14.14).
 
 For a vertical Transition_Scroll the ring origin of the destination Room is chosen so that its first row follows the last row of the outgoing Room. `ring_origin` is stored in the Room runtime state.
+Known limit: a Transition_Scroll out of a Non_Scrolling Room that spans two nametables along the other axis is refused, and the Engine falls back to a Fade_Transition for that Doorway.
 
 ### 4.6 Fade_Transition (R13)
 
 1. **Fade out.** Background palettes 0 to 2 and all sprite palettes step toward black by lowering the NES color luma in 4 steps. The step length is `fade_frames / 4`. Palette 3 (HUD) is untouched.
-2. **Load while black.** Rendering stays on so the HUD stays visible. The Playfield is already black, so the destination nametable is written during the black frames at a rate of one Metatile row per frame (about 800 cycles of PPU writes). The Engine sets mirroring, Area CHR banks, Camera and the Player position here (R13.3).
+2. **Load while black.** Rendering stays on so the HUD stays visible. The Playfield is already black, so the destination nametable is written during the black frames at a rate of one Metatile column or row per frame (about 800 cycles of PPU writes): 17 frames at most (a Horizontal_Scrolling Room 17, a one-screen Room 16, a Vertical_Scrolling Room 14). The Engine sets mirroring, Area CHR banks, Camera and the Player position here (R13.3).
 3. **Fade in** with the destination palettes.
 
-Total length is `2 × fade_frames + 13` load frames. R14.9 requires this to fit in the maximum Room_Transition duration. The Build_Tool therefore adds a check that `2 × fade_frames + 13 ≤ max_transition_frames`, with the default values giving 45 of 64 frames. See §11, item 8.
+Total length is `2 × fade_frames + 17` load frames at most. R14.9 requires this to fit in the maximum Room_Transition duration. The Build_Tool therefore adds a check that `2 × fade_frames + 17 ≤ max_transition_frames`, with the default values giving 49 of 64 frames. See §11, item 8.
+The backdrop colour at `$3F00` is shared with the HUD_Band, so it fades to black with the Playfield: during a Fade_Transition the HUD's colour 0 background is black, while the entries of HUD palette 3 stay unchanged. HUD Tiles use no colour 0 (R45.28), so the HUD_Band stays unchanged during a fade.
 
 ### 4.7 Direct_Load (R14.18 to R14.21)
 

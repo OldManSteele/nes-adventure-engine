@@ -24,7 +24,9 @@ from .tiledload import TiledRoom
 BOSS_STATE_BYTES = 32           # design 5.7: Boss_State is up to 32 bytes. Task 11.1 gives each Boss_Archetype its real size.
 BOSS_SLOT_BYTES = 64            # design 5.7, ram-budget.md
 SPRITE_BUDGET_FIELDS = ("player", "player_projectiles", "bosses", "enemies", "enemy_projectiles", "drops_items", "effects")
-HEADER_NAME, DISPATCH_NAME, HOOK_NAME = "config_generated.h", "archetype_dispatch.c", "hook_table.c"
+HEADER_NAME, DISPATCH_NAME, HOOK_NAME, AREA_NAMES_NAME = "config_generated.h", "archetype_dispatch.c", "hook_table.c", "area_names.c"
+AREA_NAME_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ")      # the characters of the HUD font (hud.png: digits, capital letters and the space)
+AREA_NAME_MAX = 28                                                         # fade.h: the Area_Intro shows at most 28 characters, inside the Title_Safe_Area (R45.25)
 # The hook events of R8.1, in the order that gives each its number. The Engine defines the events; a game only picks functions for them.
 # Task 13.6 documents the arguments of each (R8.2) and may add events at the end.
 HOOK_EVENTS = ("game_start", "room_enter", "room_exit", "frame_update", "enemy_defeated", "item_collected", "ability_acquired",
@@ -85,6 +87,32 @@ def physics_constants(physics: Mapping[str, Any] | None) -> tuple[list[Const], l
     return consts, missing
 
 
+def player_constants(models: Mapping[str, Any]) -> list[Const]:
+    """`PLAYER_SPRITE` (the index of the Player's Sprite_Definition in `sprite_table`: the definitions are numbered in the order of their names,
+    sprites.py) and `START_MAX_HEALTH` (the `max_health` of starting_state.yaml). The Engine reads the Player_Hitbox from the sprite_table entry
+    this index names (task 8.7, R3.9). A constant whose input is missing is not written."""
+    from .sprites import read_sprite_defs
+    out: list[Const] = []
+    name = (models.get("game.yaml") or {}).get("player_sprite")
+    names = [d.name for d in read_sprite_defs(models)]
+    if name in names:
+        out.append(Const("PLAYER_SPRITE", names.index(name), "index of the Player's Sprite_Definition in sprite_table (R3.9)"))
+    health = (models.get("starting_state.yaml") or {}).get("max_health")
+    if isinstance(health, int) and not isinstance(health, bool):
+        out.append(Const("START_MAX_HEALTH", health, "starting_state.yaml max_health (R19.1)"))
+    return out
+
+
+HUD_DEFAULT_PALETTE = (0x16, 0x2A, 0x30)    # the Engine's documented default HUD palette (R45.28): red, green, white
+
+
+def hud_constants(models: Mapping[str, Any]) -> list[Const]:
+    """`HUD_PALETTE_1` to `_3`: colours 1 to 3 of background palette 3, the HUD's (R45.12), from the `palette` of hud.yaml (R45.28; the Schema
+    checks 0 to 63), or the default when the field or the file is missing. Colour 0 is the Area backdrop, which every palette shares."""
+    pal = (models.get("hud.yaml") or {}).get("palette") or HUD_DEFAULT_PALETTE
+    return [Const(f"HUD_PALETTE_{i + 1}", int(v), f"HUD background palette 3, colour {i + 1} (hud.yaml palette, R45.28)") for i, v in enumerate(pal)]
+
+
 def sprite_budget(physics: Mapping[str, Any] | None) -> list[tuple[str, int]]:
     spec = _schema_fields("physics")["sprite_budget"]["fields"]
     given = (physics or {}).get("sprite_budget") or {}
@@ -128,6 +156,8 @@ def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], 
         Const("DATA_BANK_COUNT", len(plan.data_banks), "switchable banks left for ROM_Data_Tables, after the reserved banks"),
         Const("CHR_BYTES", plan.chr_bytes, "CHR-ROM size in bytes (R9.5)"),
     ]
+    c += player_constants(models)
+    c += hud_constants(models)
     phys, missing = physics_constants(physics)
     return c + phys, missing
 
@@ -273,15 +303,48 @@ def format_hook_table(hooks: Sequence[Hook]) -> str:
     return "\n".join(out)
 
 
-# ------------------------------------------------------------------------------------------------ all three
+# ------------------------------------------------------------------------------------------------ area_names.c
+def area_names(models: Mapping[str, Any], errors: ErrorList | None = None) -> list[str]:
+    """The text shown in the Area_Intro for each Area, in the order of `areas` in areas.yaml (the Area index). The text is the entry of the Area under `areas` in
+    text.yaml, written as it is (the Build_Tool does not change the case), or the Area name when text.yaml has no entry. The HUD font has only digits, capital letters
+    and the space, so any other character, or more than AREA_NAME_MAX characters, is a Config_Error when `errors` is given (task 9.6)."""
+    areas = [a for a in ((models.get("areas.yaml") or {}).get("areas") or [])]
+    texts = (models.get("text.yaml") or {}).get("areas") or {}
+    out: list[str] = []
+    for area in areas:
+        name = str(area.get("name", ""))
+        text = str(texts.get(name, name))
+        bad = sorted({c for c in text if c not in AREA_NAME_CHARS})
+        if errors is not None and (bad or len(text) > AREA_NAME_MAX):
+            errors.add_text("config/text.yaml", getattr(texts, "key_lines", {}).get(name, 1), f"areas[{name}]",
+                            f"an Area name of at most {AREA_NAME_MAX} digits, capital letters and spaces (the HUD font)",
+                            f'"{text}" ({len(text)} characters' + (f", not in the font: {' '.join(bad)}" if bad else "") + ")")
+        out.append(text)
+    return out
+
+
+def format_area_names(names: Sequence[str]) -> str:
+    """`area_name(area)`, the function that fade.c calls for the Area_Intro (fade.h): a 0-terminated string of the HUD font, one `case` per Area (R31.18: a `switch`, no
+    table and no initialised array). Code and strings go to code bank 2 (DR5) with fade.c, which calls it with a plain jsr. Only the tour links this file; every other build compiles it to prove that it builds."""
+    out = ["/* area_names.c: generated by the Build_Tool (task 9.6). Do not edit. The Area names come from `areas` in config/text.yaml, in the order of the Areas. */",
+           '#include "config_generated.h"', '#pragma code-name(push, "BANK2")', '#pragma rodata-name(push, "BANK2")', ""]
+    out += ["const unsigned char *area_name(unsigned char area)", "{", "    switch (area) {"]
+    out += [f'    case {i}: return (const unsigned char *)"{name}";' for i, name in enumerate(names)]
+    out += ['    default: return (const unsigned char *)"";', "    }"]
+    out += ["}", '#pragma rodata-name(pop)', '#pragma code-name(pop)', ""]
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------------------------------------ all four
 def generate(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], hooks: Sequence[Hook] = (),
-             custom_archetypes: Sequence[Archetype] = (), plan: Plan | None = None) -> dict[str, str]:
-    """The three generated files, file name -> text."""
+             custom_archetypes: Sequence[Archetype] = (), plan: Plan | None = None, errors: ErrorList | None = None) -> dict[str, str]:
+    """The four generated files, file name -> text."""
     consts, missing = config_constants(models, rooms, plan, custom_enemy_archetypes=len(custom_archetypes))
     archetypes = [*builtin_enemy_archetypes(), *custom_archetypes]
     return {HEADER_NAME: format_config_header(consts, missing, archetypes),
             DISPATCH_NAME: format_archetype_dispatch(archetypes),
-            HOOK_NAME: format_hook_table(hooks)}
+            HOOK_NAME: format_hook_table(hooks),
+            AREA_NAMES_NAME: format_area_names(area_names(models, errors))}
 
 
 def write_generated(directory, files: Mapping[str, str]) -> None:

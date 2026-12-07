@@ -1,0 +1,11 @@
+title: TOUR R2
+ready: GET READY
+game_over: GAME OVER
+name_entry:
+  grid:
+    - ABCDEFGHIJKLM
+    - NOPQRSTUVWXYZ
+    - "0123456789"
+areas:
+  Cave: CAVE
+  Dusk: DUSK

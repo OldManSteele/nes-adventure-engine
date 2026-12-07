@@ -31,7 +31,7 @@ def cmd_build_spike(args: argparse.Namespace) -> int:
 
 def cmd_build(args: argparse.Namespace) -> int:
     from .build import build_project
-    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None)
+    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour)
 
 
 def cmd_build_demo(args: argparse.Namespace) -> int:
@@ -92,6 +92,12 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("build", help="build a Game_Project (the single build command, R2.3); output goes to build/<project>/")
     b.add_argument("project", help="path of the Game_Project directory, for example games/template")
     b.add_argument("--build-root", default=None, help="directory that holds build/<project>/ (default: build/ in the repository)")
+    b.add_argument("--playtest", action="store_true",
+                   help="build the playable stand-in demo of the Non_Scrolling Room `hub` (task 8.7) instead of the view-only ROM; output goes to build/<project>-playtest/")
+    b.add_argument("--world-probe", action="store_true",
+                   help="build the task 9 test ROM (the Camera and the Doorway and Door triggers with their probe, task 9.1) instead of the view-only ROM; output goes to build/<project>-world/")
+    b.add_argument("--tour", action="store_true",
+                   help="build the tour of task 9.6 (a playable walk through six Rooms in two Areas, `games/tour`) instead of the view-only ROM; output goes to build/<project>-tour/")
     b.set_defaults(func=cmd_build)
     bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
     bs.add_argument("--out", default="build/spike", help="output directory")

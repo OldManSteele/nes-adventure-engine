@@ -1,0 +1,11 @@
+title: TOUR R1
+ready: GET READY
+game_over: GAME OVER
+name_entry:
+  grid:
+    - ABCDEFGHIJKLM
+    - NOPQRSTUVWXYZ
+    - "0123456789"
+areas:
+  Dusk: DUSK
+  Meadow: MEADOW

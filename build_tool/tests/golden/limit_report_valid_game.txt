@@ -54,9 +54,10 @@ RAM:
     Hardware stack                                                  64    3.1%  ram-budget.md
     OAM_Shadow_Buffer                                              256   12.5%  ram-budget.md, R6.10
     cc65 software stack                                            128    6.3%  ram-budget.md
-    Player physics RAM                                              32    1.6%  ram-budget.md, R6.28
-    Camera, Room and Doorway state                                  32    1.6%  ram-budget.md
-    Player state (Health, Abilities, weapons, name)                 24    1.2%  ram-budget.md
+    Player physics RAM                                              33    1.6%  ram-budget.md, R6.28, task 8.5
+    Camera, Room and Doorway state                                  65    3.2%  ram-budget.md, task 9.4
+    Metatile lookup state                                           30    1.5%  ram-budget.md, task 8.1, design 5.2, R9.12
+    Player state (Health, Abilities, weapons, name)                 25    1.2%  ram-budget.md, task 8.5
     Flag_Bitfield                                                   36    1.8%  ram-budget.md, R6.15
     Explored-Room bitmask                                           32    1.6%  ram-budget.md
     Player and Enemy projectiles                                    96    4.7%  ram-budget.md
@@ -65,13 +66,13 @@ RAM:
     Room override list                                              28    1.4%  ram-budget.md, R6.33
     Drops and Items                                                 44    2.1%  ram-budget.md, R6.12
     PPU update buffer                                              128    6.3%  ram-budget.md
-    Palette buffer                                                  32    1.6%  ram-budget.md
+    Palette buffer                                                  10    0.5%  ram-budget.md, task 9.4, DR6 option B
     HUD and Minimap shadow state                                    24    1.2%  ram-budget.md
-    Sound_Engine                                                   196    9.6%  ram-budget.md, task 3.1 (2 effect streams, optional music features)
+    Sound_Engine                                                   191    9.3%  ram-budget.md, task 3.1 (2 effect streams, optional music features)
     Save work area                                                  16    0.8%  ram-budget.md
     Enemy_Random                                                     2    0.1%  ram-budget.md, R6.21
-    Miscellaneous Engine variables                                  22    1.1%  ram-budget.md
-    Game_Hook scratch                                               32    1.6%  ram-budget.md
+    Miscellaneous Engine variables                                   5    0.2%  ram-budget.md, task 8.5
+    Game_Hook scratch                                               11    0.5%  ram-budget.md
     Streaming entry buffer                                          74    3.6%  ram-budget.md, DR7
     cc65 library data                                                0    0.0%  ram-budget.md, DR6
     Enemy_Pool (5 x 24 bytes)                                      120    5.9%  R6.10, R6.20: Max_Active_Enemies times the per-Enemy entry size
@@ -87,7 +88,7 @@ Music:
   track intro_jingle: not measured (audio/intro.txt: no measurement file)
   track item_jingle: not measured (audio/item.txt: no measurement file)
 Doorways:
-  Fade_Transition Doorways                                      not yet available (the graph stage, design 2.2 stage 3, R11.20)
+  Fade_Transition Doorways                                      not yet available (the Rooms did not pass the graph checks, design 2.2 stage 3, R11.20)
 Per Room (worst-case Sprite count per scanline, R6.11):
   start: not yet available (the sprite sheets are not all present, so there is no sprite_table)
   hall: not yet available (the sprite sheets are not all present, so there is no sprite_table)

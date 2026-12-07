@@ -1,0 +1,5 @@
+# A random tour (seed 1). `id` names the ROM file (`nesbuild build games/tour_r1 --tour`).
+id: tour_r1
+config_version: 1
+title: Tour R1
+player_sprite: hero

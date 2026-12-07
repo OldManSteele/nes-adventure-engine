@@ -245,7 +245,7 @@ SIZES = {"Non_Scrolling": (16, 13), "Horizontal_Scrolling": (32, 13), "Vertical_
 SCROLL = {"Non_Scrolling": None, "Horizontal_Scrolling": "horizontal", "Vertical_Scrolling": "vertical"}
 
 
-def region_on_edge(room_type, direction, depth=16, gap=0):
+def region_on_edge(room_type, direction, depth=8, gap=0):
     """A Doorway region on the edge of `direction`, in the middle of that edge."""
     pw, ph = SIZES[room_type][0] * 16, SIZES[room_type][1] * 16
     return {"left": (gap, 96, depth, 32), "right": (pw - gap - depth, 96, depth, 32),
@@ -433,7 +433,7 @@ def test_entry_position_in_a_wall_or_on_a_doorway_of_the_destination():
     assert any("doorways[out].entry_position: expected an Entry_Position where the standing Player_Hitbox overlaps no solid Metatile" in m
                and "overlaps the solid Metatile at row 6, column 1" in m for m in errs), errs
     world = pair()
-    world.rooms["a"] = replace(a, doorways=(replace(a.doorways[0], entry_x=8, entry_y=96),))   # hitbox 8 to 24 touches the doorway at 0 to 16
+    world.rooms["a"] = replace(a, doorways=(replace(a.doorways[0], entry_x=4, entry_y=96),))   # hitbox 4 to 20 touches the doorway at 0 to 8
     _, errs, _ = run(world)
     assert any("overlaps no Doorway trigger region" in m and "overlaps Doorway back" in m for m in errs)
 
@@ -462,35 +462,64 @@ def test_entry_outside_the_span_of_the_reciprocal_doorway():
     assert any("inside the perpendicular span of the reciprocal Doorway back (96 to 127), found (16, 160)" in m for m in errs)
 
 
-def test_reciprocal_spans_of_different_length_are_a_warning_naming_both_doorways():
+def shifted(world, name, **kw):
+    r = world.rooms[name]
+    world.rooms[name] = replace(r, doorways=(replace(r.doorways[0], **kw),))
+    return world
+def test_reciprocal_spans_of_different_length_are_an_error_naming_both_files_doorways_and_spans():
+    _, errs, warns = run(shifted(pair(), "b", height=48))
+    assert warns == []
+    [e] = [m for m in errs if "exactly the same rows" in m]
+    assert ("Doorway out in maps/a.json covers 96 to 127 (y 96, height 32) and Doorway back in maps/b.json covers 96 to 143 (y 96, height 48)") in e
+def test_reciprocal_horizontal_pair_shifted_by_16_pixels_is_an_error():
+    _, errs, _ = run(shifted(pair(), "b", y=112))
+    assert any("exactly the same rows (y and height)" in m and "Doorway out in maps/a.json covers 96 to 127 (y 96, height 32) "
+               "and Doorway back in maps/b.json covers 112 to 143 (y 112, height 32)" in m for m in errs)
+def test_reciprocal_vertical_pair_shifted_by_16_pixels_is_an_error():
+    _, errs, _ = run(shifted(pair("Vertical_Scrolling", "Vertical_Scrolling", "down"), "b", x=112))
+    assert any("exactly the same columns (x and width)" in m and "Doorway out in maps/a.json covers 96 to 127 (x 96, width 32) "
+               "and Doorway back in maps/b.json covers 112 to 143 (x 112, width 32)" in m for m in errs)
+def test_aligned_vertical_pair_passes():
+    _, errs, warns = run(pair("Vertical_Scrolling", "Vertical_Scrolling", "down"))
+    assert errs == [] and warns == []
+def test_a_solid_cell_in_the_arrival_span_is_an_error_naming_room_doorway_and_cell():
     world = pair()
-    b = world.rooms["b"]
-    world.rooms["b"] = replace(b, doorways=(replace(b.doorways[0], height=48),))
-    checks, errs, warns = run(world)
-    assert errs == [] and checks.ok
-    [w] = warns
-    assert "Doorway out of Room a and Doorway back of Room b" in w and "spans of 32 and 48 pixels" in w
-
-
+    cells = [0] * (32 * 13)
+    cells[7 * 32 + 1] = 1                       # row 7, column 1: brick, in the arrival column of b, inside y 96 to 127
+    world.rooms["b"] = replace(world.rooms["b"], metatiles=tuple(cells))
+    _, errs, _ = run(world)
+    assert ("maps/a.json:10: doorways[out].entry_position: expected no solid Metatile across the arrival span of Doorway back in Room b "
+            "at the Entry_Position column (span 96 to 127), found a solid Metatile at row 7, column 1") in errs
+def test_a_one_way_doorway_is_skipped_by_the_alignment_and_arrival_checks():
+    world = pair()
+    world.links[:] = [world.links[0]]
+    one = replace(world.links[0], one_way=True)
+    world.links[0] = one
+    shifted(world, "b", y=112, height=48)
+    cells = [0] * (32 * 13)
+    cells[7 * 32 + 1] = 1
+    world.rooms["b"] = replace(world.rooms["b"], metatiles=tuple(cells))
+    _, errs, _ = run(world)
+    assert not any("exactly the same" in m or "arrival span" in m for m in errs)
 # -- R11.21 depth and flush warning
 
 @pytest.mark.parametrize("direction", DIRECTIONS)
-def test_one_metatile_flush_region_gives_no_warning(direction):
+def test_eight_pixel_flush_region_gives_no_warning(direction):
     a = mk_room("a", "Non_Scrolling", [doorway("Non_Scrolling", "x", direction, "Non_Scrolling", OPPOSITE[direction])])
     _, errs, warns = run(World({"a": a}, TABLE, {"a": "one"}, {"one": 0}, []))
     assert warns == []
 
 
 @pytest.mark.parametrize("direction", DIRECTIONS)
-@pytest.mark.parametrize("depth,gap,found", [(8, 0, "depth 8 pixels, 0 pixels from the"), (32, 0, "depth 32 pixels, 0 pixels from the"),
-                                             (16, 8, "depth 16 pixels, 8 pixels from the"), (24, 8, "depth 24 pixels, 8 pixels from the")])
+@pytest.mark.parametrize("depth,gap,found", [(16, 0, "depth 16 pixels, 0 pixels from the"), (32, 0, "depth 32 pixels, 0 pixels from the"),
+                                             (8, 8, "depth 8 pixels, 8 pixels from the"), (24, 8, "depth 24 pixels, 8 pixels from the")])
 def test_shallow_deep_or_inset_region_gives_the_depth_warning(direction, depth, gap, found):
     a = mk_room("a", "Non_Scrolling", [doorway("Non_Scrolling", "x", direction, "Non_Scrolling", OPPOSITE[direction],
                                                   region=region_on_edge("Non_Scrolling", direction, depth, gap))])
     errors = ErrorList()
     check_world(World({"a": a}, TABLE, {"a": "one"}, {"one": 0}, []), errors)
     [w] = msgs(errors, "warning")
-    assert w.startswith("warning: maps/a.json:10: doorways[x]: expected a trigger region 16 pixels deep and flush with the " + direction)
+    assert w.startswith("warning: maps/a.json:10: doorways[x]: expected a trigger region 8 pixels deep and flush with the " + direction)
     assert w.endswith(f"{found} {direction} edge")
     assert [m for m in msgs(errors) if "trigger region" in m] == []      # a warning, not an error
 
@@ -669,8 +698,8 @@ def make_project(tmp_path, swap=False, name=None):
     joined by a Doorway pair and by a Door pair. `swap` lists the objects in the opposite order (the output must not change)."""
     project = tmp_path / (name or ("p2" if swap else "p1"))
     shutil.copytree(VALID, project)
-    start_objects = [obj("Doorway", "east", 496, 160, 16, 32, 16, 160, "right"), obj("Door", "in", 96, 160, 16, 32, 128, 160)]
-    hall_objects = [obj("Doorway", "west", 0, 160, 16, 32, 464, 160, "left"), obj("Door", "out", 96, 160, 16, 32, 128, 160)]
+    start_objects = [obj("Doorway", "east", 504, 160, 8, 32, 16, 160, "right"), obj("Door", "in", 96, 160, 16, 32, 128, 160)]
+    hall_objects = [obj("Doorway", "west", 0, 160, 8, 32, 464, 160, "left"), obj("Door", "out", 96, 160, 16, 32, 128, 160)]
     if swap:
         start_objects.reverse()
         hall_objects.reverse()
@@ -704,7 +733,7 @@ def test_a_project_builds_its_room_blobs_and_they_decode(tmp_path):
     assert start["offsets"]["doorways"] == HEADER_SIZE + DOOR_SIZE
     assert start["offsets"]["map"] == HEADER_SIZE + DOOR_SIZE + DOORWAY_SIZE
     assert len(data.blobs["start"]) == HEADER_SIZE + DOOR_SIZE + DOORWAY_SIZE + 32 * 13
-    assert start["doorways"] == [{"index": 0, "region": (496, 160, 16, 32), "direction": "right", "dest_room": 1, "dest_doorway": 0,
+    assert start["doorways"] == [{"index": 0, "region": (504, 160, 8, 32), "direction": "right", "dest_room": 1, "dest_doorway": 0,
                                   "entry": (16, 160), "mode": "scroll", "flags": 0, "gate": 255}]
     assert start["doors"] == [{"index": 0, "region": (96, 160, 16, 32), "dest_room": 1, "dest_door": 0, "entry": (128, 160), "flags": 0, "gate": 255}]
     assert start["map"] == bytes([0] * (12 * 32) + [1] * 32)             # sky above, a brick floor in the bottom row

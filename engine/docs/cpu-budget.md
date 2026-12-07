@@ -177,8 +177,147 @@ Two songs of a CC0 pack (Mercury and Mars), reduced to the 2A03 channels, played
 | Song | Music alone: min / mean / max | Two effects: max | Worst tick | Per-song limit (3,700) |
 |---|---|---|---|---|
 | Mars, no DPCM | 755 / 1,140 / 3,335 | 3,532 | pattern starts | accepted |
-| Mercury, no DPCM | 717 / 1,300 / 4,007 | 4,412 | pattern 5, row 0 (frame 1,729 of the loop) | refused |
+| Mercury, no DPCM | 717 / 1,300 / 4,007 | 4,403 (4,412 before task 8.1: the figure counts the interrupts that land in the tick, and removing the 17 cycles of `initlib` moved the start-up phase) | pattern 5, row 0 (frame 1,729 of the loop) | refused |
 | Mars, DPCM (not supported) | 755 / 1,144 / 3,491 | 3,773 | pattern starts | refused as DPCM |
 | Mercury, DPCM (not supported) | 720 / 1,339 / 4,386 | 4,794 | pattern starts | refused as DPCM |
 
 The worst ticks are pattern starts, where every channel reads its stream and loads its instrument. The plan of 3,700 cycles (design 3.4, DR9) stays. A song whose worst tick, with the game's effect streams busy, is over 3,700 cycles is refused, naming the song, track, pattern and row (`test_harness/harness/song_limit.py`). The worst whole NMI of the accepted song (Mars) is 5,448 to 5,692 cycles, leaving at least 24,088 of the frame; Mercury's is 7,252 with DPCM (22,528 left). With DPCM playing, the DMC's sample fetches delay the split IRQ's timed writes by up to 5 dots on 1 to 16 of about 370 frames; DPCM is therefore refused (design.md section 11 item 15).
+## Metatile lookup (task 8.1)
+`engine/src/collide.s`, measured in the view-only ROM of the template Game_Project by `test_harness/tests/test_metatile_lookup.py` (Mesen 2.1.1, NTSC): 11,000 pixel positions, 1,000 in each of 3 template Rooms and 8 synthetic Room sizes. Cycles from the first instruction of the routine to the end of its `rts`; the `jsr` (6) and the caller's argument pushes are not in them. A sample during which the NMI or the split IRQ ran is left out.
+| Routine | Path | Cycles (worst) | Budget | Task |
+|---|---|---|---|---|
+| `col_find` (register interface) | width 16, inside the Room | 86 | 110 | 8.1 |
+| | other width (row pointer table), inside | 100 | 110 | 8.1 |
+| | outside the Room | 43 (width 16), 81 (table) | 110 | 8.1 |
+| `tile_at` (C interface) | width 16, inside / outside | 139 / 96 | 175 | 8.1 |
+| | table, inside / outside | 153 / 134 | 175 | 8.1 |
+| `props_at` (C interface) | width 16, inside / outside | 147 / 99 | 185 | 8.1 |
+| | table, inside / outside | 162 / 137 | 185 | 8.1 |
+How the budget was chosen: design 3.4 gives Player physics, state and collision 3,240 cycles a frame (3,500 until the Input row was raised), and the Physics_Step makes at most 5 lookups per axis (design 5.2), 10 for the Player. Ten lookups at the `col_find` budget of 110 cost 1,100, 34 percent of that allowance. The C entries add the copy of two arguments, the pop of the software stack and the return value: 65 cycles for `tile_at`, 75 for `props_at`, which gives 175 and 185. Ten Player lookups through the C interface at its budget of 175 cost 1,750 cycles, 54 percent of the allowance, before the `jsr` (6) and the caller's argument pushes, so the Physics_Step of task 8.2 should call `col_find` (or a routine that tests a whole edge in one call) and leave the C interface to code that is not hot (Items, projectiles).
+`col_set_room` runs once per Room load: 574 cycles measured for a width of 256 (the row pointer table; the figure includes about 15 cycles of the probe's loop), a little less for width 16.
+
+## Open items and not verified
+
+None recorded in this file. The guide of each task lists its own open items.
+## Physics_Step (tasks 8.2, 8.3 and 8.4)
+Measured by `test_harness/tests/test_physics_step.py` (Mesen 2.1.1, NTSC) in the view-only ROM of the template Game_Project: 50 random input sequences of 3,600 steps in random Rooms (16 x 13, 16 x 16 and 19 x 13 Metatiles, with solid, platform and ladder cells and pits), hitbox 10 x 22 (the template hero). Cycles are counted from the first instruction of `physics_step` to the end of its `rts`; a step during which the NMI or the IRQ ran is left out (the interrupt adds its own cycles). The Physics_Step runs in code bank 0, so the main loop pays one banked call per frame (DR5: 136 cycles in the wrapper, about 156 with the call site) on top of these figures.
+| Item | Cycles | Limit | Measured by |
+|---|---|---|---|
+| `physics_step`, normal physics (walking 1.5, terminal 4.0; instant acceleration), 170,876 steps | 2,676 max, 1,495 mean, 655 min | 3,240 less the 156 of the banked call = 3,084 (design 3.4: Player physics, state and collision) | `test_p9_50_random_sequences_of_3600_steps` |
+| `physics_step`, the largest speeds (walking 8.0, terminal 16.0, Gravity 1.0), 12 sequences, 40,966 steps | 2,690 max, 1,526 mean | same | `test_p9_with_the_largest_speeds` |
+| `physics_step`, slow accelerations (0.5, 0.25, 0.125: `approach` takes its add and subtract paths), 12 sequences, 40,932 steps | 2,647 max, 1,558 mean | same | `test_p8_and_p9_with_slow_accelerations` |
+Task 8.2 measured 2,467 max and 1,363 mean; task 8.3 adds `approach`, the Coyote_Time and Jump_Buffer checks, the counter updates and the event byte. The worst case after 8.3 is 2,690, which with the 156 cycles of the banked call is 2,846 of the 3,240 cycles of design 3.4 (88 percent). The figures are the largest seen in random play, not a proved bound; the worst path makes the same 5 lookups as before and the 8.3 code adds straight-line work (the worst case rose by 209 cycles in the normal runs and by 250 in the fast runs).
+### After task 8.4 (the Player state machine, pause and controller read)
+The state machine is part of `physics_step`, in the same banked call: no new call is made for it. The dispatch on the State_Byte, the Start toggle, the button mask and the state update add straight-line work to every step. Re-measured with the same tests:
+| Item | Cycles | Limit | Measured by |
+|---|---|---|---|
+| `physics_step`, normal physics, 170,326 steps | 2,836 max, 1,590 mean, 807 min (2,676, 1,495, 655 after 8.3) | 3,084 | `test_p9_50_random_sequences_of_3600_steps` |
+| `physics_step`, the largest speeds, 40,816 steps | 2,847 max, 1,626 mean (2,690, 1,526) | 3,084 | `test_p9_with_the_largest_speeds` |
+| `physics_step`, slow accelerations, 40,776 steps | 2,804 max, 1,652 mean (2,647, 1,558) | 3,084 | `test_p8_and_p9_with_slow_accelerations` |
+| `physics_step` with random Start presses, pauses, held states and state requests (P12), 176,228 steps | 2,828 max, 601 mean, 56 min (a step that is paused or held does almost nothing) | 3,084 | `test_p12_50_random_sequences_of_3600_steps` |
+| `pad_read_stable`, clean bus (two reads) | 301 | design 3.4 gives Input 460 (decided) | `test_the_controller_read_returns_the_buttons_and_survives_one_corrupted_read` |
+| `pad_read_stable`, one corrupted read in the second pass (four reads) | 609 | same | same test |
+| `request_state` | not measured separately: a table lookup of under 60 cycles, called between steps, not in every frame; the one the step makes itself is inside the figures above | | |
+The worst `physics_step` after 8.4 is 2,847 cycles. With the 156 cycles of the banked call that is 3,003 of the 3,240 of design 3.4 (93 percent; 2,846 after 8.3). The state machine therefore costs up to about 157 cycles of the worst case. The figures are the largest seen in random play, not a proved bound.
+Input: design 3.4 gave Input 200 cycles. `pad_read_stable` needs two full reads (about 150 cycles each) to see that two reads agree, so it costs 301 cycles when the bus is clean, plus 156 for its banked call if it is called from C: 457. The user decided (option a of open item 1 in the guide of 8.4) to accept the read as built and raise the Input row to 460 cycles. The 260 cycles are taken from the Player physics row, which goes from 3,500 to 3,240; its measured worst case is 3,003 with the banked call, so 237 cycles of slack remain. The frame total of the two rows, `physics_step` 3,003 plus the read 457, is 3,460 of their 3,700. The subtotal of design 3.4 (26,100), the reserve and the unassigned cycles are unchanged. The read in the spike, harness and demo ROMs (`pad_read`, `frame.s`) is unchanged.
+The worst path makes 5 Metatile lookups (`col_find`, 100 cycles at most each): 3 on the column of the leading edge and 2 on a row of the hitbox, or 2 on the support row and 2 for the landing or ceiling row. Design 5.2 allowed 5 lookups on each axis, 10 in all. A taller hitbox adds one lookup per 16 pixels of height; a wider one adds one per 16 pixels of width.
+
+
+### After task 8.5 (extra airborne jumps, damage, Knockback and invincibility)
+`damage_player` is a separate call between steps; the step gained the extra jump test and the two counters (the invincibility counter, the Knockback timer and the end of KNOCKED_BACK). Re-measured with the same tests; the figures of 8.4 are in brackets:
+
+| Item | Cycles | Limit | Measured by |
+|---|---|---|---|
+| `physics_step`, normal physics, 170,172 steps | 2,858 max (2,836) | 3,084 | `test_p9_50_random_sequences_of_3600_steps` |
+| `physics_step`, the largest speeds, 40,779 steps | 2,870 max (2,847) | 3,084 | `test_p9_with_the_largest_speeds` |
+| `physics_step`, slow accelerations, 40,776 steps | 2,821 max (2,804) | 3,084 | `test_p8_and_p9_with_slow_accelerations` |
+| `physics_step` with random Start presses, pauses, held states and state requests (P12), 176,221 steps | 2,850 max (2,828) | 3,084 | `test_p12_50_random_sequences_of_3600_steps` |
+| `physics_step` with random damage, Knockback, invincibility, requests and 0 to 4 extra jumps, 46,665 steps | 2,832 max; an extra jump step 2,298 max, a step that ends Knockback 2,096 max | 3,084 | `test_random_play_with_damage_knockback_invincibility_and_extra_jumps_follows_the_model` |
+| the same at the largest speeds and a Knockback of 8 pixels, 23,381 steps | 2,846 max | 3,084 | `test_random_play_with_the_largest_speeds_follows_the_model_and_fits_the_budget` |
+| an extra jump with a wall on the leading edge and a ceiling above (5 lookups), constructed | 2,220 (2,040 for the same step with no extra jump) | 3,084 | `test_the_worst_cases_of_the_new_paths_fit_the_step_budget` |
+| `damage_player`, from its first instruction to its return, including the pop of the two stack arguments | 73 to 100 when nothing happens, 346 to 351 for a hit (156 when the Knockback duration is 0), 189 to 191 for a kill | called between steps; no row in design 3.4 yet (Combat and Enemies) | `test_random_play_with_damage_knockback_invincibility_and_extra_jumps_follows_the_model` |
+
+The worst `physics_step` after 8.5 is 2,870 cycles, from 2,847. With the 156 cycles of the banked call that is 3,026 of the 3,240 of design 3.4 (93 percent): 214 cycles of slack remain (237 after 8.4). The two counters and the extra jump test cost 17 to 23 cycles in every step; the code that is only run on an extra jump, on a request to end Knockback and in `damage_player` is not in the worst random path, which is a landing step. A step that did a landing and ended Knockback at once is the largest sum of new work on the existing worst path (the end costs a `request_state`, under 60 cycles): about 2,930 with that, 3,086 with the banked call, which still fits (an estimate, not measured as one step). The figures are the largest seen in random play, not a proved bound. `damage_player` is called once for each hit, not each frame, so it is not part of the steady figure; its banked call adds about 156 and the pushes of its three arguments about 40.
+## The playable stand-in demo (task 8.7)
+Measured by `test_harness/tests/test_playtest.py::test_the_frame_cycles_stay_inside_the_budget` over the recorded session of the demo ROM (`nesbuild build <project> --playtest`, the template's hub Room, 1,240 frames of the main loop after the Room load; Mesen 2.1.1, NTSC). Each part runs from one label to the next of the main loop (`test_harness/lua/playtest_check.lua`); the maxima come from different frames. The demo has no Sound_Engine, so the NMI is only its PPU work.
+| Part | Cycles (max) | Row of design 3.4 | Measured by |
+|---|---|---|---|
+| Controller read, `_pad_read_stable` entry to the hazard test, with the edge logic | 448 | Input 460 | same |
+| Hazard test `pt_touching_hazard`, to the entry of `physics_step` (the frame of a hit includes `damage_player` and its banked call) | 4,282 (about 2,000 in an ordinary frame) | part of Player physics, state and collision (3,240); not built in the final Engine before task 18.2 | same |
+| `physics_step` entry to the box drawing (the Physics_Step, its return and the bank restore; the 80 cycles of the wrapper's entry are not in it) | 2,814 | Player physics, state and collision 3,240 | same |
+| `pt_draw_box` (6 Sprites, C) | 6,254 | OAM build 3,500 for 64 entries; the real OAM builder is task 13.3 | same |
+| `pt_draw_hud` (at most two entries a frame) | 7,764 | HUD build 800; a demo diagnostic, not the HUD of task 13 | same |
+| The whole main loop frame, `frame_begin` to `frame_end` | 17,873 | 23,980 left to the main loop once the NMI (1,900), the Sound_Engine (3,700) and the IRQs (200) are taken from the 29,780 of the frame | same |
+| NMI PPU work (OAM DMA, flush with the status line, registers, split set-up), frames that did not lag | 1,032 | 2,273 (vblank) | same |
+No frame lags after the Room load (the load itself takes one lag frame). The C code of the box and the status line is the cost: cc65 spends about 500 cycles on each Sprite, and `ppu_queue` about 190 cycles on each byte. Both are demo code; 13.3 and the HUD task replace them.
+
+## Camera and Room triggers (task 9.1)
+Measured by `test_harness/tests/test_world.py::test_the_camera_and_trigger_cycles_stay_inside_the_budget` in the task 9 test ROM (`nesbuild build <project> --world-probe` with the template Game_Project; Mesen 2.1.1, NTSC). Each figure runs from the first instruction of the routine to the end of its `rts`; a call with an NMI or IRQ inside is not counted, and the banked call (about 156 cycles, DR5) is not in it. Camera: 18 random Player paths of up to 16 pixels a frame over Rooms of 32, 47 and 256 Metatiles wide and 26, 40 and 240 tall, both directions to both clamps. Triggers: 1,200 random calls in Rooms with 0, 1, 2 and 4 Doorways and as many Doors.
+| Item | Cycles (max) | Limit in the test | Row of design 3.4 |
+|---|---|---|---|
+| `camera_update`, no Streaming entry | 503 (Horizontal), 506 (Vertical) (471 before the bank move) | 600 | Camera and Doorway/Door triggers 700 (see below) |
+| `camera_update` with a column (`stream_build` inside, up to 1,361) | 1,989 (1,914 before the bank move) | 2,400 | Streaming build 1,500 for the builder; the Camera part is in Camera and Doorway/Door triggers 700 |
+| `camera_update` with a row (`stream_build_row` inside, up to 1,392) | 2,275 (2,324 before the bank move) | 2,400 | the same |
+| `camera_start` (once per Direct_Load, rendering off) | 543 | 900 | none: a load frame (rendering off) |
+| `triggers_test`, no Doorway and no Door | 281 | 300 + 340 per region | Camera and Doorway/Door triggers 700 (see below) |
+| `triggers_test`, 1 Doorway and 1 Door | 1,052 (888 before the bank move) | 980 | the same |
+| `triggers_test`, 2 and 2 | 1,310 (1,146 before) | 1,660 | the same |
+| `triggers_test`, 4 and 4 | 1,819 | 3,020 | the same |
+Design 3.4 has a row "Camera and Doorway/Door triggers" of 700 cycles (added with task 9.1, approved by the user): all of it from the unassigned cycles, so the subtotal is 26,800 (was 26,100), the unassigned cycles 0 and the reserve stays at 2,978, the 10 percent of R9.24 (26,800 + 2,978 = 29,778). The Camera's own part is up to about 930 cycles in a frame with a row (2,324 less the builder, which the Streaming build row of 1,500 already holds), and the triggers cost about 150 to 250 cycles per region the Player is near. For the tour of 9.6 (a Room has at most 2 Doorways and 1 Door) the estimate is about 2,500 cycles for the Camera with its banked call and about 1,100 for the triggers with theirs, against the 6,107 cycles that the 8.7 frame leaves (17,873 of 23,980). The measured worst cases (Camera 506 with no new column, up to 2,275 with a row; triggers 281 to 1,819) are planning figures that exceed the row of 700 in the worst frames. The 8.7 frame has real headroom (17,873 of 23,980), and task 15 re-measures the full frame. Over-row items are tracked this way (box drawing, status line, hazard scan). 9.6 measures the real figure.
+Task 9.4 moved world.s, transition.c and fade.c to code bank 2: a `triggers_test` hit calls `request_state` (bank 0) through the trampoline, which adds 164 cycles measured (the table rows above are after the move; the limit column in test_world.py allows `REQUEST_STATE_BANKED` = 160 plus the old figure). The Camera makes no banked call; the table rows above are the latest measured worst cases (503/506 plain, 1,989/2,275 with an entry, 543 for camera_start).
+
+The NMI now restores `$8000` from `mmc3_select` in every build when the Sound_Engine is off (task 9.1, decision 1): `audio_nmi` runs `lda`, `bne` (not taken), `lda`, `sta`, `rts` (19 cycles) instead of `lda`, `beq` (taken), `rts` (13), so 6 cycles more per NMI with the Sound_Engine off, and 1 more with it on (`bne` taken, 3, instead of `beq` not taken, 2). The PPU work of the NMI (2,010 of 2,273 in the worst case) ends before `audio_nmi` is called and is unchanged. The NMI plan of design 3.4 is 1,900 for the PPU work, and the measured 2,010 was already over it; the limit that counts is vblank (2,273), so 263 cycles are spare as before.
+
+## Transition_Scroll (task 9.2)
+Measured by `test_harness/tests/test_transition.py::test_the_transition_frames_stay_inside_the_cycle_budget` in the task 9 test ROM of the template (Mesen 2.1.1, NTSC): the two chains of the test (start to hub to climb to hub to start through the real Doorways, and hub to start to hub to climb to hub to start with records of the other directions) at Transition_Speed 1 and 8, 2,376 transition frames. `transition_step` and `transition_begin` are C code without an `rts` label, so each figure runs from the first instruction to the probe's `wp_after`: the return half of the banked call and the store of the result are inside (an upper bound), the first half of the banked call (about 85 cycles) is not, and the cycles of the split IRQ that lands inside are taken out (a call with an NMI inside is dropped).
+| Item | Cycles (max) | Limit in the test |
+|---|---|---|
+| `transition_step`, horizontal axis, a column queued (`queue_column` inside, about 1,560 more than a frame without an entry) | 5,006 | 6,000 |
+| `transition_step`, vertical axis, a row queued (`queue_row` inside, about 1,740 more) | 5,784 | 6,000 |
+| `transition_step`, no entry (horizontal / vertical) | 3,443 / 4,014 | 4,200 |
+| `transition_begin` (once per transition; the kept coordinate is clamped into the Doorway span: 7,957 on the old chains, 7,479 on the current chains of `test_transition.py`, whose kept coordinate needs no division) | 7,957 | 8,000 |
+| The NMI's PPU work on a transition frame (`nmi` to `nmi_ppu_done`) | 1,380 | 2,273 (vblank) |
+A transition frame runs no Physics_Step, no Enemy, projectile or timer update and no Camera update (R14.3, R14.4; task 9.4 enforces it), so its work replaces the gameplay rows of design 3.4 instead of adding to them: with the banked call (156) and the drawing of the Player's Sprites (the stand-in box of 8.7 costs up to 6,254) a transition frame is about 12,200 cycles of the 23,980 the main loop has. `transition_begin` runs on the first frame of the transition, not on the frame of the trigger: the trigger frame already holds the Physics_Step, the Camera and the triggers (about 21,450), and about 8,000 more would make it a lag frame; the first transition frame is then `transition_begin` plus the first `transition_step`, about 13,900 with the two banked calls. The exit position of R12.4 is the same on both frames, because no Physics_Step runs once the trigger has set IN_TRANSITION.
+The NMI's `stream_flush` writes `stream_mirror` to `$A000` on every non-lag NMI in the task 9 ROM (`.ifdef WORLD`, `lda` and `sta` absolute, 8 cycles). The worst PPU work of the NMI (a column plus a full generic buffer, 2,010 above) becomes about 2,018 in that ROM, inside the 2,273 of vblank. The other ROMs do not have the write.
+`transition_step` is C because it runs only in transition frames. If a later task needs those cycles (for example a heavier Player drawing during the transition), the step can move to assembly; the same holds for `transition_begin`, whose cost is mostly cc65's stack-based 16 bit arithmetic.
+
+## Fade_Transition and Direct_Load (task 9.3)
+
+Measured by `test_harness/tests/test_fade.py::test_the_fade_frames_stay_inside_the_cycle_budget` in the task 9 test ROM of a copy of the template with two Areas (Mesen 2.1.1, NTSC): a chain of seven fades (a Door within an Area, a Doorway fade into another Area, a Door within the new Area, a respawn, a Door back with the Area_Intro, a New Game style respawn, and one with a fade of 8 frames and an intro of 60), 742 calls of `fade_step`. `fade_step` is C code without an `rts` label, so each figure runs from its first instruction to the probe's `wp_after`: the return half of the banked call and the store of the result are inside (an upper bound), the first half of the banked call (about 85 cycles) is not, the cycles of a split IRQ that lands inside are taken out (a call with an NMI inside is dropped).
+| Frame of the fade | Cycles (max) | Limit in the test |
+|---|---|---|
+| Fade-out or fade-in frame that writes the palettes (3 entries, 27 bytes, built in the PPU buffer) | 7,990 / 8,127 | 8,500 / 8,600 |
+| Fade-out or fade-in frame without a palette change | 641 / 668 | 800 |
+| Area_Intro frame that writes a band entry (5 frames, 32 bytes each) | 5,421 | 5,800 |
+| Area_Intro frame without one | 572 | 800 |
+| Ready_Screen frame (the stand-in) | 357 | 800 |
+| Load frame that opens the destination (`room_open_for_fade`, `camera_start`, first unit) | 2,440 | 3,000 |
+| Load frame (one `queue_column` or `queue_row`) | 2,704 | 3,000 |
+| The NMI's PPU work on the worst frame of the chain (palette entries, a column, the band) | 1,456 | 2,273 (vblank) |
+
+A fade frame runs no Physics_Step, Enemy, Camera or Streaming work, so with the banked call (about 156) and the 8.7 stand-in box (6,254) the worst frame is about 14,500 of the 23,980 cycles. No frame lags, load frames included (`lag_count` is the same at the end as at the start of each fade). The palette change costs about 300 cycles a byte in cc65 code; a first version that tested the level inside the per-byte loop measured 11,273 (palettes) and 9,728 (band) and was cut to the figures above. The budget does not need it faster. The fade has no row in design 3.4: it is one of the frames in which the Player, Enemies and Camera do not run.
+
+## Transition frame driver (task 9.4 part B)
+Measured by `test_harness/tests/test_rules.py::test_the_transition_frame_driver_stays_inside_the_cycle_budget` (Mesen 2.1.1, NTSC; a scroll right, a scroll up, and a Door fade; from the first instruction of `transition_frame` to the probe's `wp_after`, so the banked call's return half and the probe's store are inside; the idle figure also holds the probe's 16 byte stand-in loop of about 400 cycles).
+| Call of `transition_frame` | Measured worst | Limit in the test |
+|---|---|---|
+| idle (`TF_GAMEPLAY`), probe loop included | 1,132 | 1,250 |
+| first call of a Transition_Scroll (exit hook, `transition_begin`, first step) | 10,857 | 12,000 |
+| scroll frame | 3,881 | 4,300 |
+| first call of a fade (exit hook, `fade_begin`, first step) | 10,307 | 11,400 |
+| fade frame (a palette-writing frame) | 8,291 | 9,200 |
+| last frame (arrival, ladder test, enter hook) | 3,988 | 4,400 |
+The first call is a one-time cost of a transition (`transition_begin` up to 7,957 plus the first step; the 10,857 above was measured before the carry change and not measured again, the arrival frame adds a few dozen cycles). The 8,291 of a fade frame is a frame that writes palettes (the 9.3 table has 8,500 for that case). A transition frame runs no Physics_Step, Enemy or Camera work, so each frame fits in 29,780 cycles. The driver's own overhead is the difference to the piece alone and is not measured separately; the figures are the worst of three chains, not a proved bound.
+
+## The tour, whole route with the Sound_Engine (task 9.6, part 4)
+Measured over the recorded session `test_harness/recordings/tour.txt` as it was at the measurement (4,928 frames; the file is now 5,065 frames on the same route, and the figures were not measured again except the Camera frame, below; Mesen 2.1.1, Mars, Theme and Blip playing, no sound effects), `frame_begin` to `frame_end` with the interrupts inside it, by kind of frame. The main loop has 23,980 (29,780 less the NMI 1,900, the Sound_Engine 3,700 and the IRQs 200). "With the NMI" is the NMI before the frame plus the frame.
+| Frame | Main loop worst | With the NMI | Main loop budget |
+|---|---|---|---|
+| gameplay, Camera not moving | 20,355 | 22,872 | 23,980 |
+| gameplay with the Camera moving (the vertical climb is the worst) | 23,430 (23,084 before the 4-digit status fields of the tour) | 29,701 with the worst NMI (26,211 before) | 23,980 |
+| trigger frame (Doorway or Door hit) | 20,054 | 22,359 | 23,980 |
+| Transition_Scroll frame | 22,190 | 24,476 | 23,980 |
+| fade frame | 20,268 | 24,082 | 23,980 |
+| respawn frame | 16,767 | 19,520 | 23,980 |
+| refusal frame (`transition_begin` refused the scroll, the fade begins in its place) | **24,044** | 26,283 | 23,980 |
+No frame lags after a Room load. The whole NMI (first instruction to `rti`) is at most **6,279** cycles, against the 5,800 that design 3.4 sets aside for the NMI, the Sound_Engine and the IRQs together (1,900 + 3,700 + 200 is 5,800). With the 4-digit status fields the Camera frame and the worst NMI total 29,701 of 29,780 (79 cycles left); the other rows together never passed 26,283 of 29,780, because the worst NMI (frame 2,333, a Camera row with the Sound_Engine) and the worst main-loop frame never fall in the same frame. The refusal frame is 64 over the main-loop line; it is a one-off frame of a known limit (TX_BAD_PHASE, 9.2 decision 1). Both over-budget numbers are open items for you in the 9.6 guide.

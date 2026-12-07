@@ -22,6 +22,7 @@
 #include "split.h"
 #include "rload.h"
 #include "ppu.h"
+#include "physics.h"
 
 #define PAD_SELECT          0x20
 #define PAD_START           0x10
@@ -34,9 +35,16 @@
 
 unsigned char viewer_state;         /* 0 while booting, 1 once the picture is on */
 unsigned int  viewer_frames;        /* frames run by the main loop since the picture came on */
+unsigned char viewer_probe;         /* the harness sets it to 1 to run the Metatile lookup probe (lookup_probe.c, task 8.1) or to 2 to run the Physics_Step probe
+                                     * (physics_probe.s, task 8.2) instead of the tour */
 unsigned char viewer_paused;        /* 1 while START has paused the tour */
 unsigned char viewer_phase;         /* PHASE_* of a scrolling Room */
 static unsigned int hold;           /* frames spent in the current phase */
+
+void lookup_probe(void);            /* lookup_probe.c: never returns */
+#ifdef WORLD
+void world_probe(void);             /* world_probe.c (task 9.1): never returns */
+#endif
 
 static void next_room(void)
 {
@@ -82,6 +90,15 @@ void main(void)
     room_load(0);
     viewer_state = 1;
     for (;;) {
+        if (viewer_probe == 1) {
+            lookup_probe();
+        } else if (viewer_probe == 2) {
+            physics_probe();
+#ifdef WORLD
+        } else if (viewer_probe == 3) {
+            world_probe();
+#endif
+        }
         pad = pad_read();
         pressed = pad & (unsigned char)~last;       /* buttons that went down this frame */
         last = pad;

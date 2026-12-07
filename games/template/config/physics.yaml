@@ -4,3 +4,6 @@ terminal_fall_velocity: 4.0
 landing_frames: 4
 gravity: 0.25
 initial_jump_velocity: 4.5
+# Invincibility after a hit, in frames (R19.2, R19.4). 60 is the largest Knockback duration the Schema accepts (knockback_frames 0 to 60), so it is at least
+# the Knockback duration for any knockback_frames; the template keeps the default knockback_frames of 12, which this value covers five times over.
+invincibility_frames: 60

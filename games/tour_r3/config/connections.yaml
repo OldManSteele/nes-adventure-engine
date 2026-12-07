@@ -1,0 +1,23 @@
+# Which Doorway or Door leads to which, both ways (R11.12, R11.27). Made by make_random_tour.py.
+connections:
+  - {room: h0, doorway: east, to_room: h1, to_doorway: west}
+  - {room: h0, doorway: west, to_room: h2, to_doorway: east}
+  - {room: h1, doorway: west, to_room: h0, to_doorway: east}
+  - {room: h1, doorway: east, to_room: h3, to_doorway: west}
+  - {room: h2, doorway: east, to_room: h0, to_doorway: west}
+  - {room: h2, doorway: west, to_room: n4, to_doorway: east}
+  - {room: h3, doorway: west, to_room: h1, to_doorway: east}
+  - {room: n4, doorway: east, to_room: h2, to_doorway: west}
+  - {room: n4, doorway: up, to_room: n6, to_doorway: down}
+  - {room: n4, doorway: west, to_room: n5, to_doorway: east}
+  - {room: n5, doorway: east, to_room: n4, to_doorway: west}
+  - {room: n6, doorway: down, to_room: n4, to_doorway: up}
+  - {room: n6, doorway: up, to_room: n7, to_doorway: down}
+  - {room: n7, doorway: down, to_room: n6, to_doorway: up}
+  - {room: n7, doorway: up, to_room: n8, to_doorway: down}
+  - {room: n8, doorway: down, to_room: n7, to_doorway: up}
+  - {room: n8, doorway: up, to_room: v9, to_doorway: down}
+  - {room: v9, doorway: down, to_room: n8, to_doorway: up}
+doors:
+  - {room: h1, door: gate, to_room: h2, to_door: gate}
+  - {room: h2, door: gate, to_room: h1, to_door: gate}

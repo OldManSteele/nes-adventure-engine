@@ -1,0 +1,31 @@
+# Two Areas, ten Rooms (random tour). The order of `rooms` is the Room index.
+# NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed.
+areas:
+  - name: Cave
+    tileset: graphics/tiles.png
+    backdrop: 1
+    background_palettes:
+      - [44, 28, 12]
+      - [22, 39, 6]
+      - [48, 16, 0]
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: theme
+    rooms: [h0, h1, h2, h3, n4, n5]
+  - name: Canyon
+    tileset: graphics/tiles.png
+    backdrop: 23
+    background_palettes:
+      - [39, 23, 8]
+      - [6, 22, 7]
+      - [55, 39, 23]
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: theme
+    rooms: [n6, n7, n8, v9]

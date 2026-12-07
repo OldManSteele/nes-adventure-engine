@@ -16,6 +16,7 @@ import pytest
 import yaml
 from harness import load_symbols, ring, run_rom
 from nesbuild.build import build_project
+from nesbuild.codegen import HUD_DEFAULT_PALETTE
 from nesbuild.rooms import decode_room_blob
 
 HARNESS_DIR = Path(__file__).resolve().parents[1]
@@ -146,7 +147,7 @@ def _palette_errors(built: Built, pal: bytes) -> list[str]:
     a = built.area
     bg = [b for p in a["background_palettes"] for b in (a["backdrop"], *p)]
     sprite = [b for p in a["sprite_palettes"] for b in (a["backdrop"], *p)]
-    hud = [a["backdrop"], 0x16, 0x2A, 0x30]
+    hud = [a["backdrop"], *(yaml.safe_load((built.project / "config" / "hud.yaml").read_text()).get("palette") or HUD_DEFAULT_PALETTE)]   # R45.28
     want = bytes(bg + hud + sprite)
     return [] if pal == want else [f"palettes {pal.hex()}, want {want.hex()}"]
 

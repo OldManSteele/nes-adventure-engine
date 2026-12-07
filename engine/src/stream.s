@@ -34,6 +34,9 @@
 .export _stream_build, stream_build, stream_build_done
 .export stream_flush, stream_flush_done, stream_flush_none, _stream_write_now
 .export _stream_buf, _stream_build_row, stream_build_row, stream_build_row_done, stream_build_row_own_done
+.ifdef WORLD
+.export _stream_mirror
+.endif
 .exportzp _srow_ptr, _srow_ptr2, _srow_has2, _srow_bottom, _stream_kind, _stream_cam_y
 .exportzp _stream_pending, _stream_queued, _stream_flushed, _stream_active
 .exportzp _stream_cam_x, _stream_cam_nt, _stream_map, _stream_w
@@ -76,6 +79,10 @@ _stream_flushed: .res 1     ; entries written by the NMI (wraps)
 
 .segment "BSS"
 _stream_buf:     .res STREAM_BUF_SIZE
+.ifdef WORLD
+_stream_mirror:  .res 1     ; the nametable mirroring that belongs to the staged Camera (task 9.2): the NMI writes it to $A000 first, then copies the Camera and writes the entry,
+                            ; so a Room_Transition changes the mirroring, the scroll and the Streaming entry in the same vblank (R12.13). 0: vertical, 1: horizontal (R10.18)
+.endif
 
 .segment "LOWCODE"
 
@@ -198,6 +205,10 @@ stream_build_done:
 stream_flush:
     lda _stream_active
     beq stream_flush_none
+.ifdef WORLD
+    lda _stream_mirror      ; before the entry is written: its address is a nametable of this mirroring
+    sta $A000
+.endif
     lda _stream_cam_x
     sta _camera_x
     lda _stream_cam_nt

@@ -56,7 +56,7 @@ VARIANTS = {
 }
 EXPECTED_SONG_REFUSAL = {     # the per-song limit on the worst update tick (design 3.4, DR9): Mars passes, Mercury is refused
     "mars-2a03-nodpcm": None,
-    "mercury-2a03-nodpcm": ("mercury-2a03-nodpcm.txt: track 'New song' is refused: its worst famistudio_update tick costs 4412 cycles with 2 effect streams "
+    "mercury-2a03-nodpcm": ("mercury-2a03-nodpcm.txt: track 'New song' is refused: its worst famistudio_update tick costs 4403 cycles with 2 effect streams "
                             "active, over the limit of 3700 cycles. The worst tick is at pattern 5, row 0 (both counted from 0; frame 1729 of the "
                             "loop; channels reading their stream: pulse1, pulse2, triangle, noise). Thin that pattern: fewer channels starting at "
                             "once, fewer instrument changes."),

@@ -4,12 +4,11 @@ The build is a list of named stages (design 2.2). The runner runs them in order,
 stage that fails, prints the stage name and the reason, and returns a non-zero exit status (R2.6). All output goes to
 `build/<project>/` and nothing is written to the Engine directory or the Game_Project (R2.7, R1.5).
 
-Only the stages that exist so far are listed in STAGES. The later stages add themselves to the list as they are written.
 Task 7.9 (part A) adds `pipeline` (the Content_Pipeline stages and the bank packer, the generated C and the link inputs), `compile`
 (cc65 and ca65), `link` (ld65 with the MMC3 configuration) and `rom` (the check of the image and the one `.nes` file, written last, so a
 failing stage leaves no ROM, R2.6). The ROM is the view-only build of the Engine (`-D VIEWER`, engine/src/viewer.c).
 The `load` stage reads every YAML and Tiled JSON file, checks every config file against its Schema (task 6.3, design 2.2
-stage 2 is part of it for now), collects every Config_Error of every file and raises them together (R4.10); a build with a
+stage 2), collects every Config_Error of every file and raises them together (R4.10); a build with a
 Config_Error writes no stage list and no ROM (R4.12)."""
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
 
-from .banks import PackResult, Plan, Table
+from .banks import PackResult, Table
 from .diagnostics import ConfigError, ConfigErrors, ErrorList, LDict
 from .spike import ENGINE, BuildError
 from .tiledload import TiledRoom, load_tiled_map
@@ -54,6 +53,10 @@ class BuildContext:
     objects: list[Path] = field(default_factory=list)           # object files in link order, filled by the compile stage
     image: Path | None = None                                   # the linked image, filled by the link stage
     rom: Path | None = None                                     # the ROM, filled by the rom stage
+    playtest: bool = False                                      # build the playable stand-in demo (task 8.7, `build --playtest`) instead of the view-only ROM
+    playtest_room: int | None = None                            # the Room index that the playable demo loads, found by the pipeline stage
+    tour: bool = False                                          # build the tour of task 9.6 (`build --tour`): the task 9 code with the main loop of tour.c
+    world: bool = False                                         # build the task 9 test ROM (task 9.1, `build --world-probe`): the view-only ROM plus the Camera and trigger code and its probe
 
 
 Stage = tuple[str, Callable[[BuildContext], None]]
@@ -110,6 +113,22 @@ def stage_load(ctx: BuildContext) -> None:
 REQUIRED_FOR_ROM = ("areas.yaml", "metatiles.yaml")      # config files that the ROM stages cannot do without
 
 
+PLAYTEST_ROOM_NAME = "hub"
+
+
+def playtest_room_index(ctx: BuildContext, order: Sequence[str], sprites) -> int:
+    """The Room the playable demo loads (task 8.7): the Room named `hub` when it is Non_Scrolling, else the first Non_Scrolling Room (the demo has
+    no Camera). The demo also needs the Player's Sprite_Definition and its sheet, because it reads the Player_Hitbox from the `sprite_table`."""
+    player = (ctx.models.get("game.yaml") or {}).get("player_sprite")
+    if sprites is None or player not in sprites.sprite_index:
+        raise BuildError("pipeline", "the playtest ROM needs the Player's Sprite_Definition (game.yaml player_sprite) and the sprite sheets of config/sprites.yaml: "
+                                     "it reads the Player_Hitbox from the sprite_table")
+    flat = [n for n in order if ctx.rooms[n].room_type == "Non_Scrolling"]
+    if not flat:
+        raise BuildError("pipeline", "the playtest ROM needs a Non_Scrolling Room (it has no Camera), and the project has none")
+    return list(order).index(PLAYTEST_ROOM_NAME if PLAYTEST_ROOM_NAME in flat else flat[0])
+
+
 def stage_pipeline(ctx: BuildContext) -> None:
     """The Content_Pipeline (design 2.2): Rooms and the Metatile_Table (7.2), Flag_Index values (7.5), Area palettes and tileset CHR (7.3),
     sprites (7.8, when the sheets exist), the bank packer, the map and symbol files (7.4), the generated C (7.6) and the Limit_Report
@@ -130,6 +149,8 @@ def stage_pipeline(ctx: BuildContext) -> None:
     stems = {n: config_stem(n, load_schemas()) for n in ctx.models}
     errors = ErrorList()
     data = build_rooms(ctx.models, stems, ctx.rooms, errors)
+    ctx.warnings.extend(errors.warnings)     # the Room checks (R11.21, R10.22 and the rest) warn through this list
+    seen = len(errors.warnings)
     if data is None:
         raise ConfigErrors("pipeline", errors.errors)
     order = sorted(data.room_index, key=data.room_index.get)
@@ -139,12 +160,13 @@ def stage_pipeline(ctx: BuildContext) -> None:
     sprites = None
     if read_sprite_defs(ctx.models) and sheets_present(ctx.models, ctx.project):
         sprites = build_sprites(ctx.project, ctx.models, ctx.rooms, errors)
+    ctx.warnings.extend(errors.warnings[seen:])
     if errors.errors or flags is None:
         raise ConfigErrors("pipeline", errors.errors)
     tables = tables_from_pipeline(data, areas, area_chr) + (sprites.tables() if sprites is not None else [])
     result = plan = None
     for banks in romlib.VIEWER_PRG_BANKS:
-        plan, pack_errors = romlib.viewer_plan(banks), ErrorList()
+        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour), ErrorList()
         result = pack(tables, plan, pack_errors)
         if result is not None:
             break
@@ -156,14 +178,19 @@ def stage_pipeline(ctx: BuildContext) -> None:
     rp = romlib.rom_plan(plan, result)
     # The Limit_Report shows the ROM that is written: the CHR size is the 8 KB units that the tables need, not the 128 KB the packer may use.
     rep = compute_report(ctx.models, ctx.rooms, flags=flags, pack=result, plan=dataclasses.replace(plan, chr_bytes=rp.chr_units * 0x2000),
-                         sprites=sprites)
+                         sprites=sprites, fade_doorways=data.fade_doorways())
     ctx.warnings.extend(rep.errors.warnings)
     if rep.errors.errors:
         raise ConfigErrors("pipeline", rep.errors.errors)
     out = ctx.out_dir
     game = ctx.models.get("game.yaml") or {}
-    ctx.rom_name = str(game.get("id") or ctx.project.name)
-    write_generated(out / "generated", generate(ctx.models, ctx.rooms, plan=plan))
+    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-world" if ctx.world else "-tour" if ctx.tour else "")
+    if ctx.playtest:
+        ctx.playtest_room = playtest_room_index(ctx, order, sprites)
+    generated = generate(ctx.models, ctx.rooms, plan=plan, errors=errors)
+    if errors.errors:
+        raise ConfigErrors("pipeline", errors.errors)
+    write_generated(out / "generated", generated)
     romlib.write_table_files(out / "data", tables, result)
     hud_chr = romlib.hud_chr_bytes(ctx.project, ctx.models, errors)
     if errors.errors:
@@ -180,7 +207,14 @@ def stage_pipeline(ctx: BuildContext) -> None:
 def stage_compile(ctx: BuildContext) -> None:
     """cc65 and ca65 on the Engine sources of the view-only build, the generated C and the table data (warnings are errors)."""
     from . import rom as romlib
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data")
+    audio_dir = None
+    if ctx.tour:        # the tour only (task 9.6 part 3): the converted tracks replace the Engine's hand-written music data, and tour.c gets its song numbers
+        from . import audio
+        audio_dir = ctx.out_dir / "audio"
+        conv = audio.convert_tracks(ctx.project, audio.tracks_of(ctx.models), audio_dir, enabled=audio.engine_enabled_features(defines=["TOUR"]))
+        (audio_dir / "audio_data.s").write_text(audio.audio_data_source(conv, "tracks.txt", empty_sfx=True))
+        (ctx.out_dir / "generated" / "tour_music.h").write_text(audio.tour_music_header(ctx.models))
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir)
 
 
 def stage_link(ctx: BuildContext) -> None:
@@ -226,10 +260,12 @@ def run_stages(stages: Sequence[Stage], ctx: BuildContext, out=None, err=None) -
     return 0
 
 
-def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None) -> int:
+def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False) -> int:
+    """Run the stages. With `playtest` the ROM is the playable stand-in demo of task 8.7, written to `build/<project>-playtest/<id>-playtest.nes`, so it never
+    replaces the view-only ROM of the same project. With `world` it is the task 9 test ROM (the Camera and the triggers, task 9.1), written to `build/<project>-world/<id>-world.nes`. With `tour` it is the tour of task 9.6, written to `build/<project>-tour/<id>-tour.nes`."""
     project = Path(project).resolve()
     root = Path(build_root).resolve() if build_root is not None else DEFAULT_BUILD_ROOT
-    ctx = BuildContext(project=project, out_dir=root / project.name)
+    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-world" if world else "-tour" if tour else "")), playtest=playtest, world=world, tour=tour)
     stages = STAGES if stages is None else stages
     status = run_stages(stages, ctx, out, err)
     for warning in ctx.warnings:

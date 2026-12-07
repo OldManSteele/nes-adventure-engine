@@ -1,5 +1,5 @@
-/* Room loader (task 7.9, part C). Built only with -D VIEWER for now; the functions are named and structured so that task 9.1 can use them and
- * extend them with the Camera rules and the Doorway and Door triggers. Header: engine/include/rload.h. Guide: docs/task-guides/task-07/7.9-view-only-rom.md.
+/* Room loader (task 7.9, part C). Built with -D VIEWER (the view-only ROM and, with -D WORLD, the task 9 ROMs); task 9.1 extends it with the Camera rules
+ * and the Doorway and Door triggers. Header: engine/include/rload.h. Guide: docs/task-guides/task-07/7.9-view-only-rom.md.
  * R2.2, R5.4, R5.5, R9.1, R12.12, R14.20; design 3.1, 4.3, 4.4, 6.1.
  *
  * What it reads (all produced by the Build_Tool, tables in the fixed bank unless noted):
@@ -18,17 +18,26 @@
  * a few pixels a frame and Streaming queues one column (Horizontal_Scrolling) or one row (Vertical_Scrolling) when it crosses a 16 pixel boundary.
  * A Non_Scrolling Room is drawn as 16 columns of a horizontal ring and never moves.
  *
+ * Task 9.1 (-D WORLD, the task 9 test ROM): the Camera state is in world.s, room_load records the Room blob (rl_blob) for the Doorway and Door triggers, calls
+ * camera_start (the Player centred, clamped) and draws the columns or rows around that Camera. Without -D WORLD this file is as it was in 7.9 and 8.1.
+ *
  * Limits of this part: the Area CHR banks are those of Area 0 (the first tileset after the Engine's 8 KB, see AREA_R0), the HUD text is the Room index. */
 #ifdef VIEWER
 #pragma bss-name(push, "TESTBSS")
 #pragma code-name(push, "TESTCODE")
 #pragma rodata-name(push, "TESTRODATA")
+#include "config_generated.h"     /* HUD_PALETTE_1 to _3 (hud.yaml, R45.28) */
+#undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir (_room_count) */
 #include "rload.h"
+#include "collide.h"
 #include "room.h"
 #include "split.h"
 #include "frame.h"
 #include "mmc3.h"
 #include "ppu.h"
+#ifdef WORLD
+#include "world.h"
+#endif
 
 #define PALETTE_ADDR_HI     0x3F
 #define HEADER_TYPE         0
@@ -52,18 +61,27 @@ extern const unsigned char area_table[];
 extern const unsigned char metatile_table[];
 
 unsigned char rl_index;
-unsigned char rl_type;
+#ifndef WORLD
+unsigned char rl_type;      /* with -D WORLD the Camera state (rl_type, rl_cam, rl_cam_max, rl_ring, rl_blob) is Engine RAM in world.s (task 9.1) */
+#endif
 unsigned char rl_area;
 unsigned int  rl_w, rl_h;
+#ifndef WORLD
 unsigned int  rl_cam;
 unsigned int  rl_cam_max;
+#endif
 unsigned char rl_loads;
 unsigned char mt_pal_ram[256];      /* viewer_mt.s exports it as mt_pal */
 
 static const unsigned char *rl_map;     /* the Metatile_Map, in the data window */
+#ifndef WORLD
 static unsigned int rl_ring;            /* Vertical_Scrolling: the ring pixel of the first Playfield scanline (design 4.3) */
+#else
+extern unsigned int rl_ring;            /* the same, in world.s */
+#endif
 static unsigned char mt_pal_ready;
-static unsigned char hud_palette[4] = { 0x0F, 0x16, 0x2A, 0x30 };   /* the HUD's own background palette 3 (R45.12); entry 0 is the Area backdrop */
+static unsigned char hud_palette[4] = { 0x0F, HUD_PALETTE_1, HUD_PALETTE_2, HUD_PALETTE_3 };   /* the HUD's own background palette 3 (R45.12), from hud.yaml
+                                        (R45.28, config_generated.h); entry 0 is the Area backdrop, which every palette shares */
 
 /* The partner of a ring slot (R45.20): the other slot that shares an Attribute_Table byte, 255 if none. Slots 0 to 11 pair up as (0,1) (2,3) ...,
  * slot 12 stands alone (tile rows 28 and 29), slots 13 to 26 pair up from 13 and slot 27 stands alone. The harness derives the same table from
@@ -95,6 +113,9 @@ static void open_room(unsigned char index)
     unsigned int i = (unsigned int)index * 3;
     blob = (const unsigned char *)((unsigned int)room_dir[i + 1] | ((unsigned int)room_dir[i + 2] << 8));
     mmc3_set_r7(room_dir[i]);
+#ifdef WORLD
+    rl_blob = blob;
+#endif
     rl_index = index;
     rl_type = blob[HEADER_TYPE];
     rl_area = blob[HEADER_AREA];
@@ -110,6 +131,9 @@ static void open_room(unsigned char index)
     }
     rl_cam = 0;
     rl_ring = 0;
+#ifdef WORLD
+    rl_orig = 0;
+#endif
 }
 
 /* The Area palettes (background 0 to 2, the HUD's palette 3, the four Sprite palettes), written with rendering off. */
@@ -254,6 +278,9 @@ void room_load(unsigned char index)
     open_room(index);
     vertical = (rl_type == RL_VERTICAL);
     MMC3_MIRROR = vertical;             /* 1: horizontal mirroring (page A over page B) for a Vertical_Scrolling Room, 0: vertical mirroring (R10.18) */
+#ifdef WORLD
+    stream_mirror = vertical;           /* the NMI writes this value to the register at every frame (stream.s), with the staged Camera */
+#endif
     stream_pending = 0;
     stream_queued = 0;
     stream_flushed = 0;
@@ -261,8 +288,35 @@ void room_load(unsigned char index)
     split_vertical = 0;
     stream_map = rl_map;
     stream_w = rl_w;
+    col_set_room((unsigned char)rl_h);  /* the Metatile lookup of the Collision_System reads the same map (task 8.1) */
     write_palettes();
     draw_nametables(vertical ? 0x28 : 0x24);
+#ifdef WORLD
+    camera_start();                     /* the Camera that centres the Player on the Scroll_Axis, clamped (task 9.1); it stages it as well */
+    camera_x = stream_cam_x;
+    camera_nt = stream_cam_nt;
+    camera_y = stream_cam_y;
+    col = rl_cam >> 4;                  /* the first unit of the Camera: the rows or columns that are at least partly visible start here */
+    if (vertical) {
+        last = col + VROOM_ROWS_AHEAD;
+        if (last >= rl_h) {
+            last = rl_h - 1;
+        }
+        for (; col <= last; ++col) {
+            stream_build_row(prepare_row(col));
+            stream_write_now();
+        }
+    } else {
+        last = (rl_type == RL_NON_SCROLLING) ? rl_w - 1 : col + 16;
+        if (last >= rl_w) {
+            last = rl_w - 1;
+        }
+        for (; col <= last; ++col) {
+            stream_build((unsigned char)col);
+            stream_write_now();
+        }
+    }
+#else
     camera_x = 0;
     camera_nt = 0;
     camera_y = vertical ? 32 : CAMERA_Y;
@@ -286,6 +340,7 @@ void room_load(unsigned char index)
             stream_write_now();
         }
     }
+#endif
     stream_active = 1;
     split_vertical = vertical;
     (void)PPU_STATUS;                   /* clear a pending vblank flag so that the NMI does not fire at once */
@@ -297,6 +352,58 @@ void room_load(unsigned char index)
     PPU_CTRL = PPUCTRL_ENGINE;
     ++rl_loads;
 }
+
+#ifdef WORLD
+/* Task 9.2: make Room `index` the loaded Room without drawing it, for a Transition_Scroll, which streams it in (transition.c). Maps its bank in the data window and sets
+ * the Room state, the Camera extent, the Metatile lookup of the Collision_System and the map and width of Streaming. The Camera, the ring origin and the picture are the
+ * caller's. */
+void room_open_for_transition(unsigned char index)
+{
+    open_room(index);
+    stream_map = rl_map;
+    stream_w = rl_w;
+    col_set_room((unsigned char)rl_h);
+}
+
+/* The Room_Type of Room `index`, read through the data window, which is left as it was (task 9.2: the Transition_Scroll checks the destination before it opens it). */
+unsigned char room_peek_type(unsigned char index)
+{
+    unsigned int i = (unsigned int)index * 3;
+    unsigned char old = bank_r7;
+    unsigned char type;
+    const unsigned char *blob = (const unsigned char *)((unsigned int)room_dir[i + 1] | ((unsigned int)room_dir[i + 2] << 8));
+    mmc3_set_r7(room_dir[i]);
+    type = blob[HEADER_TYPE];
+    mmc3_set_r7(old);
+    return type;
+}
+
+/* Task 9.3: the Area index of Room `index` (the Room_Header byte 1), the data window left as it was. */
+unsigned char room_peek_area(unsigned char index)
+{
+    unsigned int i = (unsigned int)index * 3;
+    unsigned char old = bank_r7;
+    unsigned char area;
+    const unsigned char *blob = (const unsigned char *)((unsigned int)room_dir[i + 1] | ((unsigned int)room_dir[i + 2] << 8));
+    mmc3_set_r7(room_dir[i]);
+    area = blob[HEADER_AREA];
+    mmc3_set_r7(old);
+    return area;
+}
+
+/* Task 9.3: open Room `index` for a Fade_Transition or a Direct_Load while the playfield is black (R13.3): the Room state and the Metatile lookup as for a Transition_Scroll,
+ * the mirroring and the second split of its Room_Type (the NMI writes stream_mirror with the staged Camera, so nothing here touches the PPU), and the Area CHR banks (the
+ * loader has one tileset, Area 0's, see AREA_R0). The Camera and the picture are the caller's (fade.c). */
+void room_open_for_fade(unsigned char index)
+{
+    room_open_for_transition(index);
+    stream_mirror = (rl_type == RL_VERTICAL);
+    split_vertical = stream_mirror;
+    area_r0 = AREA_R0;
+    area_r1 = AREA_R1;
+    ++rl_loads;
+}
+#endif
 
 unsigned char room_at_end(void)
 {

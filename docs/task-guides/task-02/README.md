@@ -1,21 +1,13 @@
 # Task 2 for dummies: frame loop and PPU foundation
+
 This guide explains task 2 of the NES Adventure Engine spec. You do not need to know the NES, C, assembly or Lua. Task 1 ([overview](../task-01/README.md)) gave us the repository, the toolchain and a spike ROM. Task 2 gives that ROM a heartbeat, a memory layout, a still HUD, and two kinds of scrolling Room. Each part has its own guide. This page gives the overview and the terms they share.
 
 ## What this task is for
+
 A NES game draws 60 pictures per second. Everything the game does for a picture must fit in the time between two pictures, and every change to the screen must be made in the short gap (vblank) when the console is not drawing. Task 2 proves that the hard parts of that work before any game exists: a frame loop that never runs late, a HUD that stays still while the world scrolls under it, and new map columns or rows that appear at the screen edge without a glitch. If this base is shaky, every later feature (sprites, physics, Rooms) breaks in ways that are hard to find. It comes before the audio and harness spikes because they build on a ROM that runs stably.
 
-## The parts
-| Part | Guide | One line |
-|---|---|---|
-| 2.1 | [NMI handler and frame loop](2.1-nmi-handler-frame-loop.md) | The 60 Hz heartbeat, the handshake with the main loop, the lag flag and the cycle counter. |
-| 2.2 | [Zero page, pools and OAM](2.2-zero-page-pools-oam.md) | Where data lives in the NES's tiny memory, and a build check that stops it outgrowing the budget. |
-| 2.3 | [HUD split with the MMC3 IRQ](2.3-mmc3-irq-scroll-split.md) | The top 32 lines stay still, the rest scrolls. |
-| 2.4 | [Horizontal streaming Room](2.4-horizontal-streaming-room.md) | A Room wider than the screen, a Camera, and one new column per 16 pixels of scrolling. |
-| 2.5 | [Vertical Room and second split](2.5-vertical-room-second-split.md) | A Room taller than the screen, a ring of 28 rows, and a second scroll write at the wrap point. |
-| 2.6 | [PPU scroll check](2.6-ppu-scroll-check.md) | One shared Lua check that the HUD is unscrolled and the Playfield equals the Camera on every frame. |
-| 2.7 | [Group check: video foundation](2.7-video-group-check.md) | A 20-minute soak of both Room types, run twice, plus the whole suite. |
+## Glossary
 
-## Shared glossary
 Each part guide repeats the terms it needs. These are the ones used by more than one part.
 | Term | Plain meaning |
 |---|---|
@@ -35,7 +27,20 @@ Each part guide repeats the terms it needs. These are the ones used by more than
 | **Soak** | A very long run (here 72,000 frames, 20 minutes of game time) that checks every frame. |
 | **Mesen / headless / Lua** | The emulator, run without a window, and the script language it runs. The tests read real PPU and RAM state through Lua. |
 
+## The parts
+
+| Part | Guide | One line |
+|---|---|---|
+| 2.1 | [NMI handler and frame loop](2.1-nmi-handler-frame-loop.md) | The 60 Hz heartbeat, the handshake with the main loop, the lag flag and the cycle counter. |
+| 2.2 | [Zero page, pools and OAM](2.2-zero-page-pools-oam.md) | Where data lives in the NES's tiny memory, and a build check that stops it outgrowing the budget. |
+| 2.3 | [HUD split with the MMC3 IRQ](2.3-mmc3-irq-scroll-split.md) | The top 32 lines stay still, the rest scrolls. |
+| 2.4 | [Horizontal streaming Room](2.4-horizontal-streaming-room.md) | A Room wider than the screen, a Camera, and one new column per 16 pixels of scrolling. |
+| 2.5 | [Vertical Room and second split](2.5-vertical-room-second-split.md) | A Room taller than the screen, a ring of 28 rows, and a second scroll write at the wrap point. |
+| 2.6 | [PPU scroll check](2.6-ppu-scroll-check.md) | One shared Lua check that the HUD is unscrolled and the Playfield equals the Camera on every frame. |
+| 2.7 | [Group check: video foundation](2.7-video-group-check.md) | A 20-minute soak of both Room types, run twice, plus the whole suite. |
+
 ## How the parts fit together
+
 1. 2.1 supplies the frame loop: NMI, handshake, lag flag, cycle counter, and the cap on PPU writes per vblank. Everything else runs inside it.
 2. 2.2 fixes where variables live (zero page, pools, OAM) and fails the build when a budget is passed.
 3. 2.3 adds the IRQ split to the NMI: HUD at scroll (0, 0), Playfield at the Camera.
@@ -44,6 +49,7 @@ Each part guide repeats the terms it needs. These are the ones used by more than
 6. 2.7 runs everything together for 20 minutes of game time per Room type, with all checks on every frame.
 
 ## How to run everything
+
 From the repository root (setup as in the [task 1 overview](../task-01/README.md)):
 ```sh
 sh scripts/ci.sh                                     # everything, including both soaks
@@ -54,7 +60,8 @@ SOAK_FRAMES=3600 .venv/bin/python -m pytest -q test_harness/tests/test_soak.py  
 ```
 A full run ends with pytest reporting all tests passed, then `deterministic: sha256 ...`. The soaks write their figures to `build/soak/<room>_<frames>.json`. Run times are in [2.7](2.7-video-group-check.md).
 
-## What is still open
+## Open items and not verified
+
 1. **Real hardware: not verified for any part.** Only Mesen 2.1.1 was used. The Scroll_Split timing margins and the 263 spare cycles in the worst NMI (2010 of 2273 cycles: a vertical Room row, a second-split frame and a full generic PPU entry set, task 2.5; [cpu-budget.md](../../../engine/docs/cpu-budget.md)) are the numbers to watch at checkpoint 5.
 2. **Emulator tests do not run on Linux CI** (open item from [task 1.3](../task-01/1.3-ci-determinism-check.md)). The soaks are marked `emulator` too, so on Linux they do not run until that is solved.
 3. **Design decisions approved and recorded** (all in `.kiro/specs/nes-adventure-engine/`; hardware confirmation is still due at checkpoint 5):

@@ -1,8 +1,8 @@
 #ifndef RLOAD_H
 #define RLOAD_H
-/* Room loader (task 7.9, part C; R2.2, R5.4, R5.5, R9.1, R14.20, R12.12; design 3.1, 4.4, 6.1). Code: engine/src/rload.c, built only with -D VIEWER
- * for now. It reads one Room from the Room blob in the banked tables of the Build_Tool (room_dir, area_table, metatile_table) and draws it with
- * the Streaming builders of stream.s. Task 9.1 extends it with the Camera rules and the Doorway and Door triggers.
+/* Room loader (task 7.9, part C; R2.2, R5.4, R5.5, R9.1, R14.20, R12.12; design 3.1, 4.4, 6.1). Code: engine/src/rload.c, built with -D VIEWER
+ * (the view-only ROM and the task 9 ROMs). It reads one Room from the Room blob in the banked tables of the Build_Tool (room_dir, area_table, metatile_table) and draws it with
+ * the Streaming builders of stream.s. With -D WORLD it also keeps the Camera rules and the Doorway and Door triggers (task 9.1, engine/include/world.h).
  *
  * The three functions below are the interface:
  *   room_load(i)            Direct_Load of Room i with the Camera at the start of the Room, the Area palettes and the HUD_Band.
@@ -23,6 +23,17 @@ extern unsigned int  rl_cam;        /* Camera: pixels from the start of the Room
 extern unsigned int  rl_cam_max;    /* the largest Camera position (0 in a Non_Scrolling Room) */
 extern unsigned char rl_loads;      /* Rooms loaded since reset (wraps): lets the harness see a Direct_Load */
 
+#ifdef WORLD
+extern const unsigned char *rl_blob; /* task 9.1 (-D WORLD): the Room blob of the loaded Room in the data window (world.s) */
+extern unsigned int rl_ring;         /* Vertical_Scrolling: the ring pixel of the first Playfield scanline (world.s) */
+#endif
+#ifdef WORLD
+void room_open_for_transition(unsigned char index);     /* task 9.2: make Room `index` the loaded Room without drawing it (the Transition_Scroll streams it in) */
+unsigned char room_peek_type(unsigned char index);      /* the Room_Type code of Room `index`, the data window left as it was */
+unsigned char room_peek_area(unsigned char index);      /* task 9.3: the Area index of Room `index`, the data window left as it was */
+void room_open_for_fade(unsigned char index);           /* task 9.3: make Room `index` the loaded Room for a Fade_Transition or a Direct_Load while the playfield is black:
+                                                           room_open_for_transition plus the mirroring and the second split of its Room_Type and the Area CHR banks; draws nothing */
+#endif
 void room_load(unsigned char index);
 void room_scroll_forward(unsigned char pixels);
 unsigned char room_at_end(void);

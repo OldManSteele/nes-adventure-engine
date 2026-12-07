@@ -3,14 +3,17 @@
     .venv/bin/python build_tool/scripts/make_template.py            # writes the PNG files into games/template/graphics and maps
     .venv/bin/python build_tool/scripts/make_template.py --maps     # also rewrites the three Tiled maps (this erases edits made in Tiled)
     .venv/bin/python build_tool/scripts/make_template.py --out DIR  # write into another Game_Project directory
+    .venv/bin/python build_tool/scripts/make_template.py --tour     # write games/tour (task 9.6): a copy of the template plus the six Rooms of the tour
 
 The pictures are drawn here from text, so they can be reviewed as text and rebuilt byte for byte:
   graphics/tiles.png   the Area tileset: 16 Tiles (8 across, 2 down), 4 colours (indices 0 to 3)
   graphics/hud.png     the HUD bank: 128 Tiles (16 across, 8 down); Tile n is the character with ASCII code n + 32 (Tile 0 is a space,
-                       Tile 16 is '0', Tile 33 is 'A'); only digits and capital letters are drawn, the other Tiles stay blank
+                       Tile 16 is '0', Tile 33 is 'A'); only digits and capital letters are drawn, the other Tiles stay blank;
+                       every pixel is colour 2 (black) or 3 (white): colour 0 is the shared backdrop and would show the Area's sky
   graphics/hero.png    the Player sprite sheet: two frames of 2 x 3 Tiles
   graphics/spark.png   the projectile sprite: one Tile
   maps/metatiles.png, maps/metatiles.tsx   the Metatiles as a Tiled tileset (a picture to paint with; the game never reads them)
+Since task 8.7 `--maps --only hub` rewrites only the hub Room (the other two may hold edits made in Tiled).
 The Rooms are `room_start` (Horizontal_Scrolling), `room_climb` (Vertical_Scrolling) and `room_hub` (Non_Scrolling).
 The width of the first and the height of the second can be chosen, so a test can make a second Game_Project with other Room sizes."""
 from __future__ import annotations
@@ -39,8 +42,18 @@ TILE_PICTURES = {
     9: ["22232222", "22222322", "33222222", "22222223", "22322222", "22222232", "32222222", "22223222"],   # ground, deeper
     10: ["22222222", "2......2", "2.1111.2", "2.1..1.2", "2.1..1.2", "2.1111.2", "2......2", "22222222"],    # wall pattern, window
     11: ["22222222", "2......2", "2.1..1.2", "2..11..2", "2..11..2", "2.1..1.2", "2......2", "22222222"],    # wall pattern, cross
+    12: ["........", "...22...", "...22...", "..2112..", "..2112..", "..2112..", ".211112.", ".211112."],   # spikes, top left (the tips); 13 is the same
+    13: ["........", "...22...", "...22...", "..2112..", "..2112..", "..2112..", ".211112.", ".211112."],
+    14: ["21111112", "21111112", "21111112", "21111112", "21111112", "22222222", "22222222", "22222222"],   # spikes, bottom left (the base); 15 is the same
+    15: ["21111112", "21111112", "21111112", "21111112", "21111112", "22222222", "22222222", "22222222"],
+    # the tour's Door (tiles 16 to 19, used only by games/tour; the template's picture holds 16 Tiles): a red frame, a dark red shadow and a dark opening (palette 1)
+    16: ["22222222", "22222222", "22111111"] + ["22133333"] * 5,                    # door top, top left (the lintel and the left post)
+    17: ["22222222", "22222222", "11111122"] + ["33333122"] * 5,                    # door top, top right
+    18: ["22133333"] * 8,                                                           # left post (the bottom half of the door uses it twice)
+    19: ["33333122"] * 8,                                                           # right post
 }
 TILES_ACROSS, TILES_DOWN = 8, 2
+TOUR_TILES_DOWN = 3                                                                 # the tour's picture: 8 by 3 Tiles, 20 used
 GREY = [0, 0, 0, 85, 85, 85, 170, 170, 170, 255, 255, 255]       # the colours stored in the PNG; the build never reads them (R5.11)
 
 
@@ -68,8 +81,8 @@ def sheet(tiles: list[list[list[int]]], across: int) -> tuple[int, int, list[int
     return across * 8, down * 8, pixels
 
 
-def tileset_png(path: Path) -> None:
-    tiles = [tile_rows(TILE_PICTURES.get(n, ["........"] * 8)) for n in range(TILES_ACROSS * TILES_DOWN)]
+def tileset_png(path: Path, down: int = TILES_DOWN) -> None:
+    tiles = [tile_rows(TILE_PICTURES.get(n, ["........"] * 8)) for n in range(TILES_ACROSS * down)]
     write_indexed(path, *sheet(tiles, TILES_ACROSS))
 
 
@@ -95,13 +108,14 @@ def hud_png(path: Path) -> None:
     glyphs = font_glyphs()
     tiles = []
     for n in range(128):
-        rows = [[0] * 8 for _ in range(8)]
+        # colour 0 is the shared backdrop ($3F00), which shows the Area's sky, so no HUD pixel uses it: the background is colour 2 (black)
+        rows = [[2] * 8 for _ in range(8)]
         rows_bits = glyphs.get(chr(n + 32))
         if rows_bits:
             for r, bits in enumerate(rows_bits):
                 for c in range(5):
                     if bits >> (4 - c) & 1:
-                        rows[r][c + 1] = 1            # colour 1 of the HUD palette; one blank column left and two right, one blank row below
+                        rows[r][c + 1] = 3            # colour 3 of the HUD palette (white); one blank column left and two right, one blank row below
         tiles.append(rows)
     write_indexed(path, *sheet(tiles, 16))
 
@@ -135,20 +149,23 @@ METATILES = [  # name, four Tiles, palette, collision; the index in this list is
     ("plank", (5, 5, 0, 0), 2, "platform"),
     ("ladder", (6, 7, 6, 7), 2, "ladder"),
     ("wall", (10, 11, 11, 10), 1, "empty"),
+    ("spikes", (12, 13, 14, 15), 1, "hazard"),             # task 8.7: the hazard Metatile of the playable demo (R19.5)
 ]
-SKY, GROUND, BRICK, PLANK, LADDER, WALL = range(6)
+SKY, GROUND, BRICK, PLANK, LADDER, WALL, SPIKES = range(7)
+TOUR_METATILES = METATILES + [("door_top", (16, 17, 18, 19), 1, "empty"), ("door_bottom", (18, 19, 18, 19), 1, "empty")]    # the tour's Door picture (not solid)
+DOOR_TOP, DOOR_BOTTOM = 7, 8
 # an approximate RGB for each NES colour the template uses, for the Tiled preview only
-NES_RGB = {0x21: (60, 188, 252), 0x1A: (0, 168, 0), 0x17: (172, 124, 0), 0x07: (120, 44, 8), 0x16: (216, 40, 0), 0x06: (136, 20, 0),
+NES_RGB = {0x21: (60, 188, 252), 0x11: (0, 88, 248), 0x1A: (0, 168, 0), 0x17: (172, 124, 0), 0x07: (120, 44, 8), 0x16: (216, 40, 0), 0x06: (136, 20, 0),
            0x27: (248, 152, 56), 0x37: (252, 224, 168), 0x2A: (88, 216, 84), 0x3C: (164, 228, 252)}
 PALETTES = [[0x1A, 0x17, 0x07], [0x16, 0x27, 0x06], [0x37, 0x17, 0x07]]    # the three background palettes of the Area
-BACKDROP = 0x21
+BACKDROP = 0x11
 
 
-def metatiles_preview(path: Path, tsx: Path) -> None:
+def metatiles_preview(path: Path, tsx: Path, metatiles: list = METATILES) -> None:
     """A picture of every Metatile and a Tiled tileset (.tsx) that uses it, so a Room can be painted in Tiled."""
-    n = len(METATILES)
+    n = len(metatiles)
     img = Image.new("RGB", (16 * n, 16))
-    for i, (_name, tiles, pal, _coll) in enumerate(METATILES):
+    for i, (_name, tiles, pal, _coll) in enumerate(metatiles):
         colours = [NES_RGB[BACKDROP]] + [NES_RGB[c] for c in PALETTES[pal]]
         for t, tile in enumerate(tiles):
             rows = tile_rows(TILE_PICTURES.get(tile, ["........"] * 8))
@@ -181,6 +198,15 @@ class Grid:
 def tiled_map(room_type: str, grid: Grid, entry: tuple[int, int], doorways: list[dict]) -> dict:
     objects = []
     for n, d in enumerate(doorways, 1):
+        d = dict(d)       # R11.21: every Doorway region is 8 pixels deep and flush with its Room edge; the span along the edge is kept
+        if d["direction"] == "left":
+            d["x"], d["w"] = 0, 8
+        elif d["direction"] == "right":
+            d["x"], d["w"] = 16 * grid.w - 8, 8
+        elif d["direction"] == "up":
+            d["y"], d["h"] = 0, 8
+        else:
+            d["y"], d["h"] = 16 * grid.h - 8, 8
         objects.append({"id": n, "class": "Doorway", "name": d["name"], "x": d["x"], "y": d["y"], "width": d["w"], "height": d["h"], "visible": True,
                         "properties": [{"name": "direction", "type": "string", "value": d["direction"]},
                                        {"name": "entry_x", "type": "int", "value": d["entry"][0]},
@@ -203,16 +229,17 @@ def room_start(width: int = 48) -> dict:
         for r in range(1, 5):
             g.put(r, c, WALL)
             g.put(r, c + 1, WALL)
+    g.hline(11, 0, width - 1, GROUND)                      # two ground rows, 11 and 12 (floor top y = 176)
     g.hline(12, 0, width - 1, GROUND)
-    g.vline(0, 0, 11, BRICK)                               # no walkable outermost column (R10.23)
-    g.vline(width - 1, 0, 9, BRICK)                        # ...except the Doorway on the right, rows 10 and 11
-    for c0, row, length in ((6, 9, 4), (14, 7, 5), (23, 9, 4), (31, 6, 5), (width - 14, 9, 4)):
+    g.vline(0, 0, 10, BRICK)                               # no walkable outermost column (R10.23)
+    g.vline(width - 1, 0, 8, BRICK)                        # ...except the Doorway on the right, rows 9 and 10
+    for c0, row, length in ((6, 8, 4), (14, 6, 5), (23, 8, 4), (31, 5, 5), (width - 14, 8, 4)):
         if c0 + length <= width - 2:                       # a narrow Room has fewer ledges
             g.hline(row, c0, c0 + length - 1, PLANK)
-    g.vline(19, 10, 11, BRICK)                             # a low step of two bricks
-    g.vline(20, 11, 11, BRICK)
-    right = {"name": "east", "x": 16 * width - 16, "y": 160, "w": 16, "h": 32, "direction": "right", "entry": (128, 168)}   # the Player arrives in the hub
-    return tiled_map("Horizontal_Scrolling", g, (24, 12 * 16 - STAND), [right])
+    g.vline(19, 9, 10, BRICK)                              # a low step of two bricks
+    g.vline(20, 10, 10, BRICK)
+    right = {"name": "east", "x": 16 * width - 16, "y": 144, "w": 16, "h": 32, "direction": "right", "entry": (16, 152)}   # the Player arrives in the hub
+    return tiled_map("Horizontal_Scrolling", g, (24, 11 * 16 - STAND), [right])
 
 
 def room_climb(height: int = 40) -> dict:
@@ -224,33 +251,46 @@ def room_climb(height: int = 40) -> dict:
     g.vline(0, 0, height - 1, BRICK)
     g.vline(15, 0, height - 1, BRICK)
     g.hline(0, 0, 15, BRICK)
-    g.hline(height - 1, 1, 14, GROUND)                     # the bottom row is not walkable, except through the Doorway's ladder
+    g.hline(height - 1, 1, 14, GROUND)                     # the two bottom rows are ground, except through the Doorway's ladder
+    g.hline(height - 2, 1, 14, GROUND)
     g.vline(7, 1, height - 1, LADDER)
-    for n, r in enumerate(range(height - 5, 3, -4)):       # a ledge every 4 rows, left then right
+    for n, r in enumerate(range(height - 6, 2, -4)):       # a ledge every 4 rows, left then right
         if n % 2 == 0:
             g.hline(r, 1, 6, PLANK)
         else:
             g.hline(r, 8, 14, PLANK)
     down = {"name": "down", "x": 112, "y": 16 * height - 16, "w": 16, "h": 16, "direction": "down", "entry": (112, 24)}    # arrives in the hub on its ladder
-    return tiled_map("Vertical_Scrolling", g, (48, 16 * (height - 1) - STAND), [down])
+    return tiled_map("Vertical_Scrolling", g, (48, 16 * (height - 2) - STAND), [down])
 
 
 def room_hub(width: int = 16, height: int = 13) -> dict:
-    """Room 2, Non_Scrolling, 16 by 13 Metatiles (the only legal size): the joint of the other two Rooms. Doorway left (to Room 0), up (to Room 1)."""
+    """Room 2, Non_Scrolling, 16 by 13 Metatiles (the only legal size): the joint of the other two Rooms, and since task 8.7 the Room of the playable demo.
+    Doorway left (to Room 0), up (to Room 1). Full jump 38.25 px, Tap_Jump 20.25 px with the template physics, the floor top is at y = 176 (two ground rows, 11 and 12):
+      row 9  (top y 144, rise 32 from the floor)  plank A, columns 3 to 5: needs a Full_Jump; Drop_Through (nothing solid below it)
+      row 7  (top y 112, rise 64 from the floor)  plank B, columns 8 to 10: reachable only from A (rise 32)
+      row 5  (top y  80)                          plank C, columns 10 to 11 and 13 to 14, with a one Metatile gap (column 12): reachable from B (rise 32)
+      row 8  (y 128 to 143)                       a brick block, columns 11 to 12: the ceiling block, 10 px above a standing Player's head
+      row 10                                      spikes (hazard), column 9, on the floor between the entry and the right wall: jump over them
+    No pit: the floor and both walls are solid except the left Doorway opening (rows 9 and 10), which the Player cannot fall through."""
     g = Grid(width, height)
     g.hline(height - 1, 0, width - 1, GROUND)
-    g.vline(width - 1, 0, height - 2, BRICK)
-    g.vline(0, 0, 9, BRICK)                                # the Doorway on the left, rows 10 and 11
+    g.hline(height - 2, 0, width - 1, GROUND)
+    g.vline(width - 1, 0, height - 3, BRICK)
+    g.vline(0, 0, 8, BRICK)                                # the Doorway on the left, rows 9 and 10
     g.hline(0, 1, width - 2, BRICK)                        # a ceiling with an opening over the ladder (column 7)
     g.put(0, 7, LADDER)
-    g.vline(7, 1, height - 2, LADDER)
-    for r, c0, c1 in ((2, 2, 5), (3, 9, 13)):              # the wall pattern
+    g.vline(7, 1, height - 3, LADDER)
+    for r, c0, c1 in ((1, 2, 5), (2, 9, 13)):              # the wall pattern
         g.hline(r, c0, c1, WALL)
-    g.hline(8, 2, 5, PLANK)
-    g.hline(8, 9, 13, PLANK)
-    left = {"name": "west", "x": 0, "y": 160, "w": 16, "h": 32, "direction": "left", "entry": (16 * 64 - 48, 168)}      # arrives in Room 0 near its right end
+    g.hline(9, 3, 5, PLANK)                                # A
+    g.hline(7, 8, 10, PLANK)                               # B
+    g.hline(5, 10, 11, PLANK)                              # C, left part
+    g.hline(5, 13, 14, PLANK)                              # C, right part: the gap is column 12
+    g.hline(8, 11, 12, BRICK)                              # the ceiling block
+    g.put(10, 9, SPIKES)
+    left = {"name": "west", "x": 0, "y": 144, "w": 16, "h": 32, "direction": "left", "entry": (16 * 48 - 32, 152)}      # arrives in Room 0 near its right end
     up = {"name": "up", "x": 112, "y": 0, "w": 16, "h": 16, "direction": "up", "entry": (112, 16 * 40 - 48)}              # arrives in Room 1 on its ladder
-    return tiled_map("Non_Scrolling", g, (96, 16 * 12 - STAND), [left, up])
+    return tiled_map("Non_Scrolling", g, (96, 16 * 11 - STAND), [left, up])
 
 
 def fix_partner_entries(start: dict, climb: dict, hub: dict) -> None:
@@ -264,9 +304,9 @@ def fix_partner_entries(start: dict, climb: dict, hub: dict) -> None:
                 p["value"] = x
             if p["name"] == "entry_y":
                 p["value"] = y
-    set_entry(doorway(hub, "west"), pw - 48, 168)             # hub.west leads into Room 0, within its last screen, left of its right Doorway
+    set_entry(doorway(hub, "west"), pw - 32, 152)             # hub.west leads into Room 0, flush against its right Doorway (region x pw - 16): the frame ends at the region
     set_entry(doorway(hub, "up"), 112, ph - 48)               # hub.up leads into Room 1 on the ladder at its bottom
-    set_entry(doorway(start, "east"), 32, 168)                # start.east leads into the hub, inside the span of its west Doorway
+    set_entry(doorway(start, "east"), 16, 152)                # start.east leads into the hub, flush against its west Doorway (region x 0 to 15)
     set_entry(doorway(climb, "down"), 112, 24)                # climb.down leads into the hub, on its ladder below the up Doorway
 
 
@@ -275,6 +315,275 @@ def make_rooms(width: int = 48, height: int = 40) -> dict[str, dict]:
     fix_partner_entries(start, climb, hub)
     return {"start": start, "climb": climb, "hub": hub}
 
+
+
+# --------------------------------------------------------------------------------------------- the tour (task 9.6, `--tour`)
+# A second Game_Project, `games/tour`: a copy of games/template (its config files, graphics, `start` and `hub`) plus the tour content. The template is only read.
+# Area 1 MEADOW: start (Horizontal_Scrolling, Room 0), climb (Vertical_Scrolling, Room 1), hub (Non_Scrolling, Room 2). Area 2 CANYON: arrival (Non_Scrolling, Room 3),
+# corridor (Horizontal_Scrolling, Room 4), vault (Non_Scrolling, Room 5). Connections (both ways): start.east - hub.west and hub.up - climb.down (Transition_Scroll),
+# climb.up - arrival.down (Fade_Transition with the Area_Intro), arrival.east - corridor.west (Transition_Scroll), corridor.gate - vault.gate (a Door: Fade_Transition).
+TOUR_CLIMB_HEIGHT = 31         # Metatiles: odd, so that ledges every two rows from the entry plank (row 29) end at row 3, under the top Doorway
+TOUR_CORRIDOR_WIDTH = 64       # Metatiles (1,024 pixels, even: R10.25)
+HOLE_COL = 7                   # the column (pixels 112 to 127) of the Doorways at the bottom and the top of the climb and of the arrival Room
+
+
+def room_tour_climb(height: int = TOUR_CLIMB_HEIGHT) -> dict:
+    """Room 1, Vertical_Scrolling, 16 by `height` Metatiles. A column of planks (one-way platforms) every 2 rows, alternately on the left (columns 1 to 8) and on the
+    right (columns 7 to 14), so that two columns overlap and the next ledge is straight above: a rise of 32 pixels, which only a Full_Jump (38.25 px) reaches. No ladder.
+    Bottom: a Doorway in the hole at column 7 of the bottom ground row, with a plank in the upper ground row (row height-2) to stand on: down plus A drops through it. Top: a Doorway in the
+    hole at column 7 of row 0, reached by jumping up from the plank at row 3."""
+    g = Grid(16, height)
+    for r in range(3, height - 3, 6):                      # the wall pattern
+        for c in (2, 4, 10, 12):
+            g.put(r, c, WALL)
+    g.vline(0, 0, height - 1, BRICK)
+    g.vline(15, 0, height - 1, BRICK)
+    g.hline(0, 0, 15, BRICK)
+    g.put(0, HOLE_COL, SKY)                                # the top Doorway opening
+    for row in (height - 1, height - 2):
+        g.hline(row, 1, 14, GROUND)
+    g.put(height - 1, HOLE_COL, SKY)                       # the bottom Doorway opening, in the bottom ground row only
+    g.put(height - 2, HOLE_COL, PLANK)                     # the entry plank, flush with the floor (the Player lands 2 Metatiles above the bottom edge)
+    for n, r in enumerate(range(height - 4, 2, -2)):       # rows height-4 down to 3
+        if n % 2 == 0:
+            g.hline(r, 1, 8, PLANK)
+        else:
+            g.hline(r, 7, 14, PLANK)
+    down = {"name": "down", "x": 16 * HOLE_COL, "y": 16 * height - 16, "w": 16, "h": 16, "direction": "down", "entry": (16 * HOLE_COL, 24)}       # climb.down leads into the hub, on its ladder column below the up Doorway (as in the template)
+    up = {"name": "up", "x": 16 * HOLE_COL, "y": 0, "w": 16, "h": 16, "direction": "up", "entry": (16 * HOLE_COL, 16 * 11 - STAND)}
+    return tiled_map("Vertical_Scrolling", g, (16 * HOLE_COL, 16 * (height - 2) - STAND), [down, up])
+
+
+def room_arrival() -> dict:
+    """Room 3, Non_Scrolling, 16 by 13. A Doorway down in the hole at column 7 of the two ground rows (a plank above it to stand on) and a Doorway right (rows 9 and 10)."""
+    g = Grid(16, 13)
+    for row in (11, 12):
+        g.hline(row, 0, 15, GROUND)
+    g.put(12, HOLE_COL, SKY)                               # the hole in the bottom ground row only
+    g.put(11, HOLE_COL, PLANK)                             # the entry plank, flush with the floor
+    g.vline(0, 0, 10, BRICK)
+    g.vline(15, 0, 8, BRICK)                               # the Doorway on the right, rows 9 and 10
+    g.hline(0, 1, 14, BRICK)
+    for r, c0, c1 in ((2, 2, 5), (3, 9, 13)):              # the wall pattern
+        g.hline(r, c0, c1, WALL)
+    g.hline(7, 3, 5, PLANK)                                # a ledge, for the look of the Room
+    g.put(10, 4, SPIKES)                                   # part 4: the Canyon's hazard (a death with SELECT needs one), left of the entry and out of the way east
+    down = {"name": "down", "x": 16 * HOLE_COL, "y": 192, "w": 16, "h": 16, "direction": "down", "entry": (16 * HOLE_COL, 16 * 3 - STAND)}
+    east = {"name": "east", "x": 240, "y": 144, "w": 16, "h": 32, "direction": "right", "entry": (16, 152)}
+    return tiled_map("Non_Scrolling", g, (96, 16 * 11 - STAND), [down, east])
+
+
+def room_corridor(width: int = TOUR_CORRIDOR_WIDTH) -> dict:
+    """Room 4, Horizontal_Scrolling, `width` by 13 Metatiles. A flat floor, brick at both ends, a Doorway on the left (rows 9 and 10) and a Door (16 by 32 pixels,
+    grid aligned, on empty Metatiles in front of the wall pattern) near the far end."""
+    g = Grid(width, 13)
+    for c in range(4, width - 4, 8):                       # the wall pattern, a frieze
+        for r in range(1, 5):
+            g.put(r, c, WALL)
+            g.put(r, c + 1, WALL)
+    g.hline(11, 0, width - 1, GROUND)
+    g.hline(12, 0, width - 1, GROUND)
+    g.vline(0, 0, 8, BRICK)                                # the Doorway on the left, rows 9 and 10
+    g.vline(width - 1, 0, 10, BRICK)
+    for c0, row, length in ((12, 8, 4), (24, 7, 5), (38, 8, 4), (48, 6, 4)):
+        g.hline(row, c0, c0 + length - 1, PLANK)
+    g.put(9, width - 6, DOOR_TOP)                         # the Door's picture, two empty Metatiles under its region
+    g.put(10, width - 6, DOOR_BOTTOM)
+    west = {"name": "west", "x": 0, "y": 144, "w": 16, "h": 32, "direction": "left", "entry": (16 * 14, 152)}
+    door_x = 16 * (width - 6)
+    doc = tiled_map("Horizontal_Scrolling", g, (32, 152), [west])
+    doc["layers"][1]["objects"].append({"id": 2, "class": "Door", "name": "gate", "x": door_x, "y": 144, "width": 16, "height": 32, "visible": True,
+                                        "properties": [{"name": "entry_x", "type": "int", "value": 16 * 7},
+                                                       {"name": "entry_y", "type": "int", "value": 152}]})
+    return doc
+
+
+def room_vault() -> dict:
+    """Room 5, Non_Scrolling, 16 by 13. One closed screen with a floor and a Door (the way back) at column 7."""
+    g = Grid(16, 13)
+    g.hline(11, 0, 15, GROUND)
+    g.hline(12, 0, 15, GROUND)
+    g.vline(0, 0, 10, BRICK)
+    g.vline(15, 0, 10, BRICK)
+    g.hline(0, 1, 14, BRICK)
+    for r, c0, c1 in ((2, 2, 5), (2, 10, 13), (4, 4, 11)):    # the wall pattern
+        g.hline(r, c0, c1, WALL)
+    g.hline(8, 11, 13, PLANK)
+    g.put(9, 7, DOOR_TOP)
+    g.put(10, 7, DOOR_BOTTOM)
+    doc = tiled_map("Non_Scrolling", g, (16 * 7, 152), [])
+    doc["layers"][1]["objects"].append({"id": 1, "class": "Door", "name": "gate", "x": 16 * 7, "y": 144, "width": 16, "height": 32, "visible": True,
+                                        "properties": [{"name": "entry_x", "type": "int", "value": 16 * (TOUR_CORRIDOR_WIDTH - 6)},
+                                                       {"name": "entry_y", "type": "int", "value": 152}]})
+    return doc
+
+
+def tour_rooms(template: Path, height: int = TOUR_CLIMB_HEIGHT, width: int = TOUR_CORRIDOR_WIDTH) -> dict[str, dict]:
+    """The six Rooms: `start` and `hub` are read from the template (`hub` keeps its Rooms and gets only the Entry_Position of its up Doorway, which now leads to the
+    plank at the bottom of the new climb), the other four are made here."""
+    rooms = {n: json.loads((template / "maps" / f"{n}.json").read_text()) for n in ("start", "hub")}
+    for o in rooms["hub"]["layers"][1]["objects"]:
+        if o["name"] == "up":
+            for p in o["properties"]:
+                if p["name"] == "entry_x":
+                    p["value"] = 16 * HOLE_COL
+                if p["name"] == "entry_y":
+                    p["value"] = 16 * (height - 2) - STAND
+    # Part 4: the hub's up Doorway (over the ladder column) cannot be reached on foot before ladders exist (task 18.3): plank C is 96 pixels below it. A plank D, row 3 (top 48),
+    # columns 7 to 10, is one rise of 32 above plank C (column 10) and puts the head of a Full_Jump from column 7 into the Doorway. Nothing else in the hub changes.
+    data = rooms["hub"]["layers"][0]["data"]
+    for c in range(7, 11):
+        data[3 * 16 + c] = PLANK + 1
+    rooms.update({"climb": room_tour_climb(height), "arrival": room_arrival(), "corridor": room_corridor(width), "vault": room_vault()})
+    return rooms
+
+
+TOUR_AREAS = """# Two Areas, six Rooms. The order of `rooms` is the Room index: start 0, climb 1, hub 2 (Meadow), arrival 3, corridor 4, vault 5 (Canyon).
+# NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed. Both Areas share graphics/tiles.png.
+areas:
+  - name: Meadow
+    tileset: graphics/tiles.png
+    backdrop: 17                  # blue sky
+    background_palettes:
+      - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground)
+      - [22, 39, 6]               # palette 1: brick red, orange, dark red (bricks and the wall pattern)
+      - [55, 23, 7]               # palette 2: cream, brown, dark brown (planks)
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: meadow
+    rooms: [start, climb, hub]
+  - name: Canyon
+    tileset: graphics/tiles.png
+    backdrop: 23                  # sandy orange sky
+    background_palettes:
+      - [39, 23, 8]               # palette 0: orange rock, brown, dark brown (the ground)
+      - [6, 22, 7]                # palette 1: dark red, red, brown (bricks and the wall pattern)
+      - [55, 39, 23]              # palette 2: cream, orange, brown (planks)
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: canyon
+    rooms: [arrival, corridor, vault]
+"""
+TOUR_CONNECTIONS = """# Which Doorway or Door leads to which, both ways (R11.12, R11.27).
+# start - hub and hub - climb: Transition_Scroll (same Area). climb - arrival: Fade_Transition with the Area_Intro (two Areas, R11.8).
+# arrival - corridor: Transition_Scroll. corridor - vault: a Door, Fade_Transition without the Area_Intro (R11.22).
+# start (Horizontal_Scrolling) and climb (Vertical_Scrolling) connect only through hub (Non_Scrolling), and so do arrival and corridor through arrival (R11.6, R11.7).
+connections:
+  - {room: start, doorway: east, to_room: hub, to_doorway: west}
+  - {room: hub, doorway: west, to_room: start, to_doorway: east}
+  - {room: hub, doorway: up, to_room: climb, to_doorway: down}
+  - {room: climb, doorway: down, to_room: hub, to_doorway: up}
+  - {room: climb, doorway: up, to_room: arrival, to_doorway: down}
+  - {room: arrival, doorway: down, to_room: climb, to_doorway: up}
+  - {room: arrival, doorway: east, to_room: corridor, to_doorway: west}
+  - {room: corridor, doorway: west, to_room: arrival, to_doorway: east}
+doors:
+  - {room: corridor, door: gate, to_room: vault, to_door: gate}
+  - {room: vault, door: gate, to_room: corridor, to_door: gate}
+"""
+TOUR_AUDIO = """# The tour's three tracks (task 9.6 part 3). meadow is Mars (SketchyLogic, CC0 1.0), canyon is the Theme of spike_sample.txt, intro is Blip of spike_sample.txt, the
+# stand-in Area_Intro jingle (R46.1, task 13.4). The three files are written by make_template.py (see audio/SOURCE.md); the Build_Tool merges them into one project, song k = track k.
+tracks:
+  - {name: meadow, file: audio/meadow.txt}
+  - {name: canyon, file: audio/canyon.txt}
+  - {name: intro, file: audio/intro.txt}
+title_music: meadow
+ready_jingle: meadow
+game_over_jingle: meadow
+area_intro_jingle: intro
+"""
+MARS_FILE = ROOT / "test_harness" / "fixtures" / "audio" / "third_party" / "sketchylogic-nes-shooter" / "mars-2a03-nodpcm.txt"
+SPIKE_SAMPLE = ROOT / "test_harness" / "fixtures" / "audio" / "spike_sample.txt"
+TOUR_AUDIO_SOURCE = """# Audio of the tour
+Three tracks, one FamiStudio text export each. `config/audio.yaml` lists them; the Build_Tool merges them into one project (song 0 meadow, 1 canyon, 2 intro).
+| File | Used for | What it is |
+|---|---|---|
+| `meadow.txt` | the Meadow Area music (song 0) | **Mars** from "NES Shooter Music (5 tracks, 3 jingles)", see below |
+| `canyon.txt` | the Canyon Area music (song 1) | the `Theme` song of the project's own `test_harness/fixtures/audio/spike_sample.txt` (original test data, CC0), in FamiTracker tempo |
+| `intro.txt` | the Area_Intro jingle (song 2), a stand-in | the `Blip` song of the same file, in FamiTracker tempo. The real jingle comes with task 13.4 and R46.1 |
+## meadow.txt: Mars
+| Field | Value |
+|---|---|
+| Title | Mars (a track of "NES Shooter Music (5 tracks, 3 jingles)") |
+| Author | SketchyLogic |
+| URL | https://opengameart.org/content/nes-shooter-music-5-tracks-3-jingles |
+| License | CC0 1.0 (public domain dedication), confirmed by the user on the page above on 2026-12-03 |
+| Derivation | `Mars.ftm` (FamiTracker) was exported with the pinned FamiStudio 4.5.4 (`famistudio-txt-export`) and reduced to the 2A03 channels, because an MMC3 board has no expansion audio: `build_tool/nesbuild/strip_expansion.py --no-dpcm` removed the VRC6 channels and instruments and the DPCM channel and sample (DPCM is not supported, design.md section 11 item 15). The 2A03 channels are unchanged. `meadow.txt` is a byte-for-byte copy of `test_harness/fixtures/audio/third_party/sketchylogic-nes-shooter/mars-2a03-nodpcm.txt` (see the SOURCE.md there). |
+The user lifted the project's third-party audio rule for Mars and for `games/tour` only (see `test_harness/fixtures/audio/third_party/README.md`).
+## canyon.txt and intro.txt
+Derived by `build_tool/scripts/make_template.py` from `spike_sample.txt`, one song each. The file is in FamiStudio tempo, and Mars needs FamiTracker tempo (137 and speed 5, 5.47 frames a row), which a FamiStudio-tempo song cannot share a Sound_Engine with. So the two songs were re-written in FamiTracker tempo with the same timing in frames: `Theme` has tempo 150, speed 10 (10 frames a row, times and durations divided by 10); `Blip` has tempo 150, speed 2 (2 frames a row, times and durations and the pattern length divided by 2). Notes, instruments and envelopes are unchanged.
+"""
+
+
+def derive_spike_songs() -> tuple[str, str]:
+    """(canyon.txt, intro.txt): the Theme and the Blip song of spike_sample.txt, each alone, in FamiTracker tempo (Theme: tempo 150, speed 10; Blip: tempo 150, speed 2) with the same timing in frames."""
+    import re
+    lines = SPIKE_SAMPLE.read_text().rstrip("\n").split("\n")
+    head: list[str] = []
+    songs: dict[str, list[str]] = {}
+    cur = None
+    for ln in lines:
+        if ln.startswith("\tSong "):
+            cur = "canyon" if 'Name="Theme"' in ln else "intro"
+            songs[cur] = []
+        (songs[cur] if cur else head).append(ln)
+
+    def convert(body: list[str], divisor: int, speed: int) -> str:
+        out = []
+        for ln in head + body:
+            if ln.startswith("Project "):
+                ln = ln.replace('TempoMode="FamiStudio"', 'TempoMode="FamiTracker"')
+            elif ln.startswith("\tSong "):
+                ln = re.sub(r' NoteLength="\d+" Groove="\d+" GroovePaddingMode="\w+"', f' FamiTrackerTempo="150" FamiTrackerSpeed="{speed}"', ln)
+                ln = re.sub(r'PatternLength="(\d+)"', lambda m: f'PatternLength="{int(m.group(1)) // divisor if divisor == 2 else m.group(1)}"', ln)
+            else:
+                ln = re.sub(r'(Time|Duration)="(\d+)"', lambda m: f'{m.group(1)}="{int(m.group(2)) // divisor}"', ln)
+            out.append(ln)
+        return "\n".join(out) + "\n"
+    return convert(songs["canyon"], 10, 10), convert(songs["intro"], 2, 2)
+TOUR_GAME = """# The tour's identity. `id` names the ROM file (build/tour-tour/tour-tour.nes, `nesbuild build games/tour --tour`).
+id: tour
+config_version: 1
+title: Tour
+player_sprite: hero
+"""
+TOUR_TEXT_AREAS = "areas:\n  Meadow: MEADOW\n  Canyon: CANYON\n"
+
+
+def write_tour(out: Path, template: Path) -> None:
+    """Write the Game_Project `out` (games/tour): the template's files (read only), then the tour's own."""
+    import shutil
+    for sub in ("config", "graphics"):
+        shutil.copytree(template / sub, out / sub, dirs_exist_ok=True)
+    for sub in ("audio", "hooks"):
+        (out / sub).mkdir(parents=True, exist_ok=True)
+    (out / "maps").mkdir(parents=True, exist_ok=True)
+    c = out / "config"
+    tileset_png(out / "graphics" / "tiles.png", TOUR_TILES_DOWN)                       # the template's picture plus a third row for the Door
+    metatiles_preview(out / "maps" / "metatiles.png", out / "maps" / "metatiles.tsx", TOUR_METATILES)
+    (c / "metatiles.yaml").write_text((template / "config" / "metatiles.yaml").read_text()
+                                      + "  - {name: door_top, tiles: [16, 17, 18, 19], palette: 1}                  # the Door's picture, not solid\n"
+                                      + "  - {name: door_bottom, tiles: [18, 19, 18, 19], palette: 1}\n")
+    (c / "areas.yaml").write_text(TOUR_AREAS)
+    (c / "connections.yaml").write_text(TOUR_CONNECTIONS)
+    (c / "audio.yaml").write_text(TOUR_AUDIO)
+    canyon, intro = derive_spike_songs()
+    (out / "audio" / "meadow.txt").write_bytes(MARS_FILE.read_bytes())
+    (out / "audio" / "canyon.txt").write_text(canyon)
+    (out / "audio" / "intro.txt").write_text(intro)
+    (out / "audio" / "SOURCE.md").write_text(TOUR_AUDIO_SOURCE)
+    (c / "game.yaml").write_text(TOUR_GAME)
+    text = (template / "config" / "text.yaml").read_text().replace("TEMPLATE GAME", "TOUR")
+    head = text.split("areas:")[0]
+    (c / "text.yaml").write_text(head + TOUR_TEXT_AREAS)
+    for name, doc in tour_rooms(template).items():
+        (out / "maps" / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
 
 # --------------------------------------------------------------------------------------------- writing
 def write_graphics(out: Path) -> None:
@@ -286,8 +595,11 @@ def write_graphics(out: Path) -> None:
     metatiles_preview(out / "maps" / "metatiles.png", out / "maps" / "metatiles.tsx")
 
 
-def write_maps(out: Path, width: int = 48, height: int = 40) -> None:
+def write_maps(out: Path, width: int = 48, height: int = 40, only: tuple[str, ...] = ()) -> None:
+    """Write the three Tiled maps, or only the named ones (`only`; the other maps may hold edits made in Tiled)."""
     for name, doc in make_rooms(width, height).items():
+        if only and name not in only:
+            continue
         (out / "maps").mkdir(parents=True, exist_ok=True)
         (out / "maps" / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
 
@@ -296,12 +608,17 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=ROOT / "games" / "template", help="the Game_Project directory (default games/template)")
     ap.add_argument("--maps", action="store_true", help="also write the three Tiled maps (erases edits made in Tiled)")
+    ap.add_argument("--only", nargs="+", choices=("start", "climb", "hub"), default=(), help="with --maps: write only these maps (the hub Room is the one of task 8.7)")
     ap.add_argument("--width", type=int, default=48, help="width of Room 0 in Metatiles (32 to 256)")
     ap.add_argument("--height", type=int, default=40, help="height of Room 1 in Metatiles (26 to 240)")
+    ap.add_argument("--tour", action="store_true", help="write the Game_Project games/tour (task 9.6): a copy of games/template plus six Rooms in two Areas; --out names another directory, the template is only read")
     a = ap.parse_args()
+    if a.tour:
+        write_tour(a.out if a.out != ROOT / "games" / "template" else ROOT / "games" / "tour", ROOT / "games" / "template")
+        return
     write_graphics(a.out)
     if a.maps:
-        write_maps(a.out, a.width, a.height)
+        write_maps(a.out, a.width, a.height, tuple(a.only))
 
 
 if __name__ == "__main__":

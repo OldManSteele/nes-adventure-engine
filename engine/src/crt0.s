@@ -3,7 +3,7 @@
 .export _nmi_frames, _nmi_flag, _nmi_errors
 .export nmi, nmi_ppu_done              ; cycle counter hook (see frame.s)
 .export nmi_irq_on, nmi_audio_call, nmi_audio_done, nmi_end   ; the cli, the sound update and the end of the NMI (tasks 3.1, 3.2, see audio.s)
-.import _main, zerobss, copydata, initlib
+.import _main, zerobss, copydata
 .import __RAM_START__, __RAM_SIZE__
 .import mmc3_set_r6, mmc3_set_r7
 .importzp _bank_r7
@@ -77,14 +77,14 @@ reset:
     lda #1
     jsr mmc3_set_r7
 
-    ; cc65 runtime: software stack at the top of RAM, then BSS, DATA and constructors.
+    ; cc65 runtime: software stack at the top of RAM, then BSS and DATA. Constructors are not run (see below).
     lda #<(__RAM_START__ + __RAM_SIZE__ + $80)
     sta sp
     lda #>(__RAM_START__ + __RAM_SIZE__ + $80)
     sta sp+1
     jsr zerobss
     jsr copydata
-    jsr initlib
+                            ; no initlib: nothing uses cc65 constructors (DR6, task 8.1); build_tool/tests/test_no_constructors.py checks that
     lda #$88                ; NMI on, background table $0000, sprite table $1000, 8x8 sprites (R9.27)
     sta _ppu_ctrl
     sta $2000               ; enable NMI (rendering stays off in the spike)

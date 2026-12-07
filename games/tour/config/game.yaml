@@ -1,0 +1,5 @@
+# The tour's identity. `id` names the ROM file (build/tour-tour/tour-tour.nes, `nesbuild build games/tour --tour`).
+id: tour
+config_version: 1
+title: Tour
+player_sprite: hero

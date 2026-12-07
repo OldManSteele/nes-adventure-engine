@@ -192,7 +192,7 @@ def test_p5_two_builds_of_unchanged_inputs_are_byte_identical(spec, seed_a, seed
         assert a[name] == b[name], name
     assert {"metatile_table.bin", "area_table.bin", "room.start.bin", "room.hall.bin", "game.map", "game.lbl", "room_dir.bin"} <= a.keys()
     assert "area0_chr.bin" in a and len(a["area0_chr.bin"]) == 16 * len(spec["tiles"]) // 64      # the CHR was made, not skipped
-    assert sum(n.endswith(".c") or n.endswith(".h") for n in a) == 3                          # the three generated files
+    assert sum(n.endswith(".c") or n.endswith(".h") for n in a) == 4                          # the four generated files (task 9.6 added area_names.c to the three of task 7.6)
 
 
 # ------------------------------------------------------------------------------------------------ other processes and environments

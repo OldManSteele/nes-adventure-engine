@@ -218,9 +218,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 5.1, 5.15_
   - [x] 7.2 Build the Metatile_Table, Room_Header, Metatile_Map and Room blob emitters
     - Validate Door rules (R11.22 to R11.30), and add the object class `Door` to the Tiled loader of 6.2 and a `doors` section to the connections Schema of 6.3
-    - Validate Metatile indices, Room dimensions, Doorway rules and Entry_Position rules, and warn when a Doorway trigger region is not one Metatile deep and flush with its Room edge (R11.21)
+    - Validate Metatile indices, Room dimensions, Doorway rules and Entry_Position rules, and warn when a Doorway trigger region is not 8 pixels deep and flush with its Room edge (R11.21)
     - Assign Fade_Transition (whenever the two Rooms lie in different Areas) or Transition_Scroll to each Doorway, and reject a Doorway whose axis differs from a scrolling Room's Scroll_Axis (R11.6, R11.7)
-    - Verify: A table of invalid rooms (bad index, wrong size, missing reciprocal, bad entry position) each yields the expected Config_Error; a Door with a missing partner, a wrong size, an off-grid position, a ladder overlap or an Entry_Position in a wall gives the R11.22 to R11.30 error; a Doorway region of one Metatile flush with the edge gives no warning, and a shallower, deeper or inset region gives the R11.21 warning naming the Doorway and depth; a test checks the Fade or Scroll decision for every combination of Room_Type and Area, and that every horizontal-to-vertical connection without a Non_Scrolling Room, and every up or down Doorway on a Horizontal_Scrolling Room, yields the Config_Error of R11.6.
+    - Verify: A table of invalid rooms (bad index, wrong size, missing reciprocal, bad entry position) each yields the expected Config_Error; a Door with a missing partner, a wrong size, an off-grid position, a ladder overlap or an Entry_Position in a wall gives the R11.22 to R11.30 error; a Doorway region 8 pixels deep flush with the edge gives no warning, and a shallower, deeper or inset region gives the R11.21 warning naming the Doorway and depth; a test checks the Fade or Scroll decision for every combination of Room_Type and Area, and that every horizontal-to-vertical connection without a Non_Scrolling Room, and every up or down Doorway on a Horizontal_Scrolling Room, yields the Config_Error of R11.6.
     - Docs: docs/task-guides/task-07/7.2-.md
     - _Requirements: R5.4, R9.9, R9.10, R9.11, R9.13, R9.19, R10.6, R10.9 to R10.11, R11.1 to R11.3, R11.6 to R11.9, R11.12 to R11.19, R11.21 to R11.30, R4.6, R4.7_
     - _Design: 6.2, 6.3_
@@ -283,28 +283,28 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 
 ### Engine core
 
-- [ ] 8. Collision and Player movement
+- [x] 8. Collision and Player movement
   - Docs: docs/task-guides/task-08/README.md (overview, updated when the last sub-task completes)
-  - [ ] 8.1 Write the assembly Metatile lookup and the C-callable interface
+  - [x] 8.1 Write the assembly Metatile lookup and the C-callable interface
     - Document the routine in `engine/docs/asm-routines.md`
     - Remove the `initlib` call from crt0.s (DR6; about 37 bytes of RAM); confirm with the full suite that nothing relies on cc65 constructors, and record the RAM figure.
     - Verify: Harness test compares the lookup against a reference Python lookup for 10,000 random positions in several Rooms; routine timing is recorded against its cycle budget.
     - Docs: docs/task-guides/task-08/8.1-.md
     - _Requirements: R9.12, R9.14, R9.23_
     - _Design: 5.2_
-  - [ ] 8.2 Implement the Physics_Step: input, horizontal move and resolve, vertical move and resolve, state update
+  - [x] 8.2 Implement the Physics_Step: input, horizontal move and resolve, vertical move and resolve, state update
     - Solid and platform rules, Drop_Through, corner landing, clamps
     - Place code per DR5: only the interrupt core, bank switching, Sound_Engine, Collision_System, runtime, dispatch and fixed tables in the fixed banks; subsystems in code banks, one banked call per subsystem per frame.
     - Verify: Harness tests: flush landing on a corner, platform from above and below, ceiling bump, wall slide; invariant tests P9 over 50 random input sequences of 3600 frames.
     - Docs: docs/task-guides/task-08/8.2-.md
     - _Requirements: R17.1 to R17.17_
     - _Design: 5.2, 5.4_
-  - [ ] 8.3 Implement ground and air movement, jumping, Coyote_Time, Jump_Buffer and the landing frame
+  - [x] 8.3 Implement ground and air movement, jumping, Coyote_Time, Jump_Buffer and the landing frame
     - Verify: Harness tests: Coyote_Time at 0, 4 and 15; Jump_Buffer at 0, 4 and 15; tap and full jump heights match the Physics_Report; P8 over 50 random sequences.
     - Docs: docs/task-guides/task-08/8.3-.md
     - _Requirements: R16.1 to R16.20_
     - _Design: 5.15_
-  - [ ] 8.4 Implement the Player state machine and its transition table
+  - [x] 8.4 Implement the Player state machine and its transition table
     - `switch` dispatch on one State_Byte, one transition per step, blocked transitions
     - Pause and controller mapping
     - Read the controller until two consecutive reads match (the standard fix for DMC DMA corrupting $4016 reads), and test it with a harness fault that corrupts one read.
@@ -312,70 +312,95 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-08/8.4-.md
     - _Requirements: R22.1 to R22.13, R31.18_
     - _Design: 5.4_
-  - [ ] 8.5 Implement extra airborne jumps and damage with Knockback and invincibility
+  - [x] 8.5 Implement extra airborne jumps and damage with Knockback and invincibility
     - Verify: Harness tests: extra jump count, damage direction on equal centers, invincibility frames, Knockback blocked input; death at zero Health.
     - Docs: docs/task-guides/task-08/8.5-.md
     - _Requirements: R18.1, R18.2, R19.1 to R19.4_
     - _Design: 5.15_
-  - [ ] 8.6 Write harness tests for the movement and collision properties
+  - [x] 8.6 Write harness tests for the movement and collision properties
     - Verify: This task is the test suite for 8.2 to 8.5 and must run in CI.
     - Docs: docs/task-guides/task-08/8.6-.md
     - _Requirements: R16.17 to R16.20, R17.16, R17.17, R15.13, R22.11_
     - _Design: 8 (P7 to P9, P12)_
-  - [ ] 8.7 Build a playable stand-in demo in the template's hub Room (needs 8.2 to 8.5 and 7.9)
+  - [x] 8.7 Build a playable stand-in demo in the template's hub Room (needs 8.2 to 8.5 and 7.9)
     - Add the build option `-D PLAYTEST` (same sources as the harness build, the viewer and the spike demo, which stay byte-for-byte unchanged), built from `games/template` through the same six stages by a documented command: load the hub Room (Room 2, Non_Scrolling, so no Camera) with the Room loader of 7.9, run one Physics_Step per frame with the Collision_System, the Player state machine and the template's `physics.yaml` values, and read the controller (d-pad moves, A jumps, down plus A drops through a platform, START pauses, SELECT resets after death; B does nothing)
     - Draw the Player as a stand-in box of sprite tiles the size of the Player_Hitbox at the Player_Position, directly into the OAM shadow buffer; the real `sprite_table` drawing stays in 13.3; decide at the start whether the box uses PLAYTEST-only tiles or tiles already in the Shared_Sprite_Bank, and record the choice in the guide
     - Show the Player_State, Health, position and vertical velocity in the HUD text line (tile row 2, font of the HUD bank), inside the HUD_Safe_Area (R45.24)
     - Extend the template generator so that the hub Room has a floor, two walls, platforms at three heights (one reachable only from another platform), a Drop_Through platform, a ceiling block, a one-Metatile gap and a hazard Metatile (add a hazard Metatile to `metatiles.yaml` if none exists); keep the Room legal under R10.22 and R10.23 and the build free of warnings
+    - Fill the engine's four Player hitbox RAM bytes (the ones `physics_step` reads, see docs/task-guides/task-08/8.2-physics-step.md) from the Player's Sprite_Definition in `sprite_table`, emitted by the Build_Tool
+    - Set `invincibility_frames` in the template's `games/template/config/physics.yaml`, because 16.6 comes later and the engine's fallback is 0; choose a value that satisfies R19.4 with the template's Knockback duration (the `knockback_frames` default of 12 in `physics.py`; the template file does not set it) and say in the guide how it was chosen
     - Hazard contact gives damage, Knockback and invincibility flicker (8.5); death shows the state `dead`, and SELECT resets (no lives or Ready_Screen until 12.4); no Enemies, weapons, Items, saves, music, Camera or Room transitions
-    - Verify: A harness test replays a recorded input session (walk to a wall, jump onto each platform, drop through, bump the ceiling, land on the corner of the gap, touch the hazard, die and reset) twice and compares per-frame position and state hashes (P21) and the expected positions at marked frames; a test checks the PLAYTEST ROM is byte-identical on two builds and the spike, demo and viewer ROMs are unchanged; the frame cycles stay inside the budget of `engine/docs/cpu-budget.md`; the user plays the ROM in Mesen and on the cartridge and checks that walking, the jump height (57.75 pixels with the template values) and the platforms feel right.
+    - Verify: A harness test replays a recorded input session (walk to a wall, jump onto each platform, drop through, bump the ceiling, land on the corner of the gap, touch the hazard, die and reset) twice and compares per-frame position and state hashes (P21) and the expected positions at marked frames; a test checks the PLAYTEST ROM is byte-identical on two builds and the spike, demo and viewer ROMs are unchanged; the frame cycles stay inside the budget of `engine/docs/cpu-budget.md`; a test reads the four hitbox bytes from RAM and compares them with the Player's Sprite_Definition in `sprite_table`, and a test checks that `invincibility_frames` is set in the template file and is at least the Knockback duration (R19.4); the user plays the ROM in Mesen and on the cartridge and checks that walking, the jump height (38.25 pixels Full_Jump and 20.25 pixels Tap_Jump with the template values) and the platforms feel right.
     - Docs: docs/task-guides/task-08/8.7-.md (commands for Mesen and for the SD card, a table of controls, what to try in the Room)
     - _Requirements: R16.1 to R16.20, R17.1 to R17.17, R18.1, R19.1 to R19.4, R22.1 to R22.13, R9.21, R45.24_
     - _Design: 5.2, 5.4, 5.15_
-  - [ ] 8.8 Group check: movement and collision
+  - [x] 8.8 Group check: movement and collision
     - Verify: Replay every movement recording twice and require identical per-frame state hashes (P21); run the full harness suite and check the cycle budget.
     - Run before starting the next task group
     - Docs: docs/task-guides/task-08/8.8-.md
 
 - [ ] 9. Rooms, Camera and transitions
   - Docs: docs/task-guides/task-09/README.md (overview, updated when the last sub-task completes)
-  - [ ] 9.1 Implement Room load, the Camera and the Doorway trigger test
+  - [x] 9.1 Implement Room load, the Camera and the Doorway trigger test
     - Add the Door trigger test of R11.23 to R11.25 (up newly pressed, grounded, center inside the region, vertical overlap, gate unlocked, no seal; blocked sound and message when locked)
     - Extend the Room loader of 7.9 with the Camera rules and the Doorway and Door triggers
     - Verify: Harness test: Camera stays within the central third and clamps at both bounds; a Doorway test with and without the movement direction; a Door test with up pressed or held, grounded or airborne or climbing, center inside or outside, locked or unlocked, which fires no attack on the opening frame.
     - Docs: docs/task-guides/task-09/9.1-.md
     - _Requirements: R10.1 to R10.8, R10.12 to R10.17, R11.4, R11.5, R11.11, R11.23 to R11.25_
     - _Design: 4.1, 5.19_
-  - [ ] 9.2 Implement Transition_Scroll
+  - [x] 9.2 Implement Transition_Scroll
     - Linear Player carry, outgoing sprites, streaming, mirroring switch, exact end position
     - Verify: Harness test checks every frame of a transition: scroll step, Player position, no gap in the nametable and final position equals the Entry_Position (P35) for each Transition_Speed 1, 2, 4 and 8.
     - Docs: docs/task-guides/task-09/9.2-.md
     - _Requirements: R12.1 to R12.17_
     - _Design: 4.5_
-  - [ ] 9.3 Implement Fade_Transition and Direct_Load
+  - [x] 9.3 Implement Fade_Transition and Direct_Load
     - Place the Area_Intro text inside the Title_Safe_Area (R45.25)
-    - Palette fade that leaves HUD palette 3 alone and a row-per-frame destination load
+    - Palette fade that leaves HUD palette 3 alone and a column-or-row-per-frame destination load (17 frames at most; the Build_Tool check is 2 x fade + 17, 49 of 64 with the defaults); the backdrop at `$3F00` fades to black with the Playfield, so the HUD's colour 0 background is black during the fade
     - Build the fade palettes directly in the PPU queue entry, not in a separate 32-byte buffer (DR6).
     - Add the Area_Intro to every Fade_Transition (Area name on the black playfield, Area intro jingle, destination Area music at the start of the fade-in, entry as a Checkpoint); show the Area_Intro, change the music and record the entry Checkpoint only when the Area changes, so a Door within an Area fades with no Area_Intro, no music restart and no Checkpoint; reuse the fade for the respawn, New Game and Continue sequence (R13.6 to R13.9, R11.23, R51.5, R51.10, R51.16)
     - Verify: Harness test: palette 3 unchanged on every fade frame; transition length equals 2 x fade + load frames plus the Area_Intro time; the outgoing music stops when the playfield is black, the Area intro jingle plays during the intro and the destination Area music starts at the first fade-in frame; the entry is the active Respawn_Location with no SRAM write; a Door within one Area shows no Area_Intro, keeps the music playing and leaves the Respawn_Location unchanged, and a Door into another Area shows the Area_Intro; Direct_Load leaves the Player standing with zero velocity; respawn, New Game and Continue fade out, show the Ready_Screen and fade in with no Area_Intro.
     - Docs: docs/task-guides/task-09/9.3-.md
     - _Requirements: R13.1 to R13.9, R14.17 to R14.21, R51.16_
     - _Design: 4.6, 4.7_
-  - [ ] 9.4 Implement the common transition rules
+  - [x] 9.4 Implement the common transition rules
     - Freeze entities and timers, ignore input and pause, fire hooks, switch Area music
+    - Bank 0 is nearly full (8,075 of 8,192 bytes after 9.3): solve this first with a second switchable code bank and a small banked call for the state machine; the sub-agent measures the cost
+    - When `transition_begin` refuses a Transition_Scroll Doorway (`TX_BAD_PHASE`, `TX_ODD_COLUMN` or another refusal), the frame loop falls back to a Fade_Transition for that Doorway (task 9.3, no Area_Intro, same Area), so the game never stays in IN_TRANSITION without a transition
+    - The frame loop calls `transition_begin` one frame after the trigger frame; the Player has not moved in between (no Physics_Step runs once the trigger has set IN_TRANSITION), so the R12.4 exit position is the same
     - Verify: Harness test: during a transition, hashes of Enemy, projectile and timer RAM are unchanged and no damage is applied; hook order is exit, then enter; after a transition the Player is standing with zero velocity, or still climbing with zero velocity when the entry overlaps a ladder (R14.23).
     - Docs: docs/task-guides/task-09/9.4-.md
     - _Requirements: R14.1 to R14.16, R14.22, R14.23_
     - _Design: 5.19_
-  - [ ] 9.5 Write harness tests for transitions
+  - [x] 9.5 Write harness tests for transitions
     - Verify: This task is the test suite for 9.1 to 9.4 and must run in CI.
     - Docs: docs/task-guides/task-09/9.5-.md
     - _Requirements: R12.17, R45.14_
     - _Design: 8 (P35, P36)_
-  - [ ] 9.6 Group check: rooms and transitions
-    - Verify: Run a recorded session through all Doorway kinds (scroll, fade, direct) and check the HUD, audio continuity and full harness suite.
+  - [x] 9.6 Build a playable tour of six Rooms, the Camera and the transitions (needs 9.1 to 9.4 and 8.7)
+    - Add a second Game_Project `games/tour` made by `build_tool/scripts/make_template.py --tour` as a copy of `games/template` (the template, its Rooms, tests and golden files stay unchanged, so the spike, demo, viewer and PLAYTEST ROMs stay byte-for-byte unchanged and isolated), and the separate build option `-D TOUR` (`nesbuild build games/tour --tour`, output `build/tour-tour/tour-tour.nes`; the `-D PLAYTEST` option and the 8.7 ROM are not touched), with its own main loop `engine/src/tour.c` built from the same Engine sources; record in the guide whether `tour.c` calls the routines of `playtest.c` or copies them
+    - Put the task 9 code (Camera, Doorway and Door tests, the transition drivers and the fade) in a switchable code bank and call it through the existing banked call (DR5), not in the `$C000` fixed bank; record the link-map sizes of the fixed bank and of the switchable and `$E000` banks in the guide, and the new RAM rows for the user to approve for `engine/docs/ram-budget.md`
+    - Area 1 named MEADOW, Rooms start (Horizontal_Scrolling), climb (Vertical_Scrolling) and the 8.7 hub (Non_Scrolling, unchanged); Area 2 named CANYON, Rooms arrival (Non_Scrolling), corridor (Horizontal_Scrolling) and vault (Non_Scrolling); Room indexes 0 to 2 and 3 to 5. Connections, both ways: start right to hub left, hub up to climb bottom (a Transition_Scroll each), climb top to arrival bottom (Fade_Transition with the Area_Intro, R11.8), arrival right to corridor left (Transition_Scroll), corridor Door to vault Door (Fade_Transition without the Area_Intro, R11.22 to R11.31). The climb is a column of ledges reached by jumping; no ladders. Every Entry_Position is legal under R11.16 to R11.18 and R11.29, and the build prints no warning but the known ones
+    - Run the Camera, the Doorway and Door triggers, Transition_Scroll, Fade_Transition and the common rules of 9.1 to 9.4 in the tour's main loop with the stand-in box of 8.7 as the Player, and read the controller as in 8.7 (up opens a Door)
+    - After a refusal by `transition_begin` the main loop falls back to a Fade_Transition for that Doorway and calls `transition_begin` one frame after the trigger frame (the Player has not moved, so the R12.4 exit position is the same); the tour's Doorways never refuse, so the harness test of 9.5 covers the fallback
+    - The tour names the OAM entries that belong to the outgoing Room (`tx_oam_first`, `tx_oam_count`) when it starts a Transition_Scroll; the outgoing Sprites are moved in OAM, not redrawn
+    - After death (the hub spikes) SELECT starts the respawn sequence of R51.10 and R51.16 without lives, Ready_Screen or Game Over (those are 12.4): fade out, Direct_Load of the active Respawn_Location while the playfield is black, fade in, no Area_Intro, Health full (R51.11), the Area music of the Respawn_Location's Area starting when the fade-in begins. The Respawn_Location is the Starting_State (Room 0, start) until an Area change, then the destination Room and Entry_Position of the last Fade_Transition into a different Area (R13.8, R44.6): the entry of Room 3 (arrival) after the climb, and the entry of Room 1 (climb) after walking back down; a Door or a Transition_Scroll records none. Say in the guide that this is the Checkpoint rule of R13.8, not a reset to the start of the current Room
+    - Wire the audio data pipeline into the tour build only: the converted tracks in the Music_Bank, `audio_init` called, Mars as the Meadow song (copied to `games/tour/audio/meadow.txt` with `games/tour/audio/SOURCE.md` recording the CC0 1.0 licence, the author, the URL and the derivation; the user lifted the third-party rule for Mars only and for `games/tour` only, so add one sentence naming that exception to `test_harness/fixtures/audio/third_party/README.md` and leave the rule in force for everything else), the project's own `Theme` of `spike_sample.txt` as the Canyon song (no lift needed), and `Blip` of `spike_sample.txt` as the stand-in Area_Intro jingle (the real jingle comes with 13.4 and R46.1); play the jingle on the Area change; enable the optional FamiStudio features that Mars needs in the tour build only; say in the guide why Mercury is not used (worst tick 4,403 cycles against the DR9 limit of 3,700)
+    - Show the status line of 8.7 in tile row 2 and, in tile row 3, the Room index, the Camera x and y and the Area (a diagnostic row inside the HUD_Safe_Area R45.24, not the HUD_Message_Line; the place of the HUD_Message_Line stays the user's decision, and the guide says so)
+    - Show the Area name (MEADOW or CANYON, capitals, the only letters of the HUD font) in the Area_Intro inside the Title_Safe_Area (R45.25)
+    - The Build_Tool emits an Area name table from the Game_Config, replacing the stand-in `area_name()` of the test ROM
+    - Verify: A recorded session (`test_harness/recordings/tour.txt`, marks as `# mark: name`) walks the whole route from (1) to (6) and back to (1), including the climb, both mirroring switches, the Area_Intro in both directions and the Door in both directions, and one death with SELECT in each Area; a harness test replays it twice and compares per-frame position, state, Room and Camera hashes (P21), and checks at the marks: the Room index, the Area, the Player position (the Entry_Position of each Doorway and Door after each transition), the Camera position at each Camera bound, the transition lengths (64 frames sideways, 52 vertically at speed 4, 2 x fade + load + 180 for the Area change, 2 x fade + load for the Door), the Area_Intro only on the Area change, the music request changing only on the Area change, palette 3 unchanged on every fade frame, the Player standing with zero velocity after each transition, and after each death the Room, Entry_Position and Area of the Respawn_Location above with no Area_Intro; a test checks the tour ROM is byte-identical on two builds and that the spike, demo, viewer and PLAYTEST ROM hashes and the 8.7 tests are unchanged; the frame cycles of the tour (a frame with the Camera and the Sound_Engine, and a transition frame) stay inside the budget of `engine/docs/cpu-budget.md` and no frame lags after a Room load except the load frames that 9.3 defines; the Build_Tool report lists the two Fade_Transition Doorways and the Door; the user plays the tour in Mesen and on the cartridge, walks to the vault and back to the start, and checks the scrolling, the fades, the music and the feel of the climb.
+    - Docs: docs/task-guides/task-09/9.6-.md (commands for Mesen and for the SD card, a table of controls, the route, what to try, the song choice and licence, the bank and RAM figures, the diagnostic row 3)
+    - _Requirements: R10.1 to R10.8, R10.12 to R10.17, R11.4 to R11.9, R11.11, R11.22 to R11.31, R12.1 to R12.17, R13.1 to R13.9, R14.1 to R14.23, R46.1, R45.24, R45.25, R51.10, R51.11, R51.16_
+    - _Design: 4.1, 4.5, 4.6, 4.7, 5.19_
+  - [ ] 9.7 Group check: rooms and transitions
+    - Carried from task 9: decide whether the vertical Camera should follow the hitbox center or wait for landing (9.1 guide) and record it; re-measure the scripted cycle figures of the transition driver after the carry rule (first call of a scroll 10,857 in 9.4) and the cost of the other bank 2 cross-bank calls; mutation-check the SRAM assertion of the scroll P36 test (9.5)
+    - Verify: Run a recorded session through all Doorway kinds (scroll, fade, direct) and check the HUD, audio continuity and full harness suite. Replay the recording of 9.6 (`test_harness/recordings/tour.txt`) twice and require identical per-frame state hashes (P21), and require that the viewer, spike, demo, PLAYTEST and tour ROM hashes are as recorded.
+    - Verify: The recorded tours show the Config_Error for reciprocal Doorways whose spans differ or whose destination cells across the span hold a solid Metatile (R11.19), and a Transition_Scroll that keeps the Player's position on the other axis, velocity and state (R12.10, R12.17, R14.23).
+    - Verify: Test `TX_UNALIGNED` (a Transition_Scroll that starts with the Camera off a 16-pixel line) and fix the Engine if the Player or the picture jumps.
+    - Verify: Review the Engine C code for the cc65 pattern found in 9.2 (a 16-bit subtraction inside `?:` compiled as 8-bit, losing the borrow) and fix every instance.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-09/9.6-.md
+    - Docs: docs/task-guides/task-09/9.7-.md
 
 - [ ] 10. Combat and Enemies for the slice
   - Docs: docs/task-guides/task-10/README.md (overview, updated when the last sub-task completes)
@@ -398,11 +423,13 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R7.1, R7.2, R25.1 to R25.12_
     - _Design: 5.16_
   - [ ] 10.4 Implement Enemy_Random and the spawn and despawn system with the Spawn_Queue
+    - Add the Room load calls of design 5.19 to `room_load` (reseed Enemy_Random, reset the flicker counter, create the Enemy placements) and the Enemy spawn on arrival of R14.12
     - Verify: Harness tests: defeat, leave, return gives one Enemy at the original position (P19); spawn order by distance; deferral when the pool or the sprite budget is full; same seed gives the same Enemy_Random sequence (P18).
     - Docs: docs/task-guides/task-10/10.4-.md
     - _Requirements: R27.6 to R27.14, R29.1 to R29.26_
     - _Design: 5.6_
   - [ ] 10.5 Write harness tests for combat and spawning
+    - Register the real Enemy_Pool, projectile and timer RAM in the freeze check of the task 9.5 suite (R14.3 to R14.5), which today covers a stand-in region
     - Verify: This task is the test suite for 10.1 to 10.4 and must run in CI.
     - Docs: docs/task-guides/task-10/10.5-.md
     - _Requirements: R23.19 to R23.21, R23.23, R26.19, R26.20, R26.21, R26.24, R26.25, R29.29, R29.30_
@@ -421,6 +448,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 - [ ] 11. Boss, items and flags for the slice
   - Docs: docs/task-guides/task-11/README.md (overview, updated when the last sub-task completes)
   - [ ] 11.1 Implement the Boss_Slot, the Boss_Vulnerable_Flag, title card, exit sealing and the defeat sequence
+    - Add the Boss call to `room_load` (design 5.19) and the Boss presentation on arrival (R14.12)
     - Verify: Harness tests: seal on entry, no recreation after defeat (P31), title card only on first entry, hit rejection when not vulnerable; a Boss Room that holds an Enemy_Placement, Placed_Item, Save_Point or Checkpoint is rejected (R32.9).
     - Docs: docs/task-guides/task-11/11.1-.md
     - _Requirements: R31.14 to R31.17, R32.1 to R32.9, R33.1 to R33.4, R33.15, R33.17_
@@ -431,6 +459,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R34.1 to R34.4_
     - _Design: 5.7_
   - [ ] 11.3 Implement Items, Drops, Drop_Eviction, Placed_Items and reward persistence
+    - Add the Placed_Items call to `room_load` (design 5.19)
     - Verify: Harness tests: Drop_Eviction order, expiry at exactly Drop_Lifetime, protected Items never evicted, reward appears once (P29, P30).
     - Docs: docs/task-guides/task-11/11.3-.md
     - _Requirements: R40.3 to R40.8, R41.1 to R41.4, R41.7, R42.1 to R42.18, R43.1 to R43.11_
@@ -459,6 +488,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R44.1, R44.7 to R44.9, R44.11 to R44.14, R44.18 to R44.20, R44.25 to R44.28_
     - _Design: 5.9_
   - [ ] 12.2 Implement Continue, New Game, corrupt-save handling, Checkpoints and Auto_Save
+    - Test the Save_Point behaviour of R14.8 across a Room transition
     - Verify: Harness tests: Continue picks the newest valid slot; corrupt slot handling; a death leaves the flags, Abilities and maxima unchanged and does not read SRAM; Auto_Save position and flags; a Checkpoint on a solid Metatile is rejected (R44.31).
     - Docs: docs/task-guides/task-12/12.2-.md
     - _Requirements: R44.2 to R44.6, R44.15 to R44.17, R44.22 to R44.24, R44.30, R44.31, R40.1, R47.4_
@@ -469,6 +499,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R44.10, R44.21, R44.29, R49.7_
     - _Design: 8 (P32 to P34)_
   - [ ] 12.4 Implement the title screen, Story_Scroll, Ready_Screen, lives, death sequence and Game Over
+    - Replace the `ready_screen_step()` stand-in of task 9.3 with the real Ready_Screen; it must not use the playfield nametable before the load
     - Place the text of the title, Story_Scroll, name entry, Ready_Screen and Game Over screens inside the Title_Safe_Area (R45.25)
     - Title with New Game and Continue, the erase confirmation, a 900 frame idle time to the Story_Scroll with the title music playing on, any button back to the title
     - Name entry screen after New Game (character grid, ERASE, START, 8 characters; the name is stored in the Save_Record and shown on the HUD)
@@ -485,6 +516,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 - [ ] 13. Presentation for the slice
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
   - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, name, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight, Boss bar and the meter flash
+    - Settle with the user where the HUD_Message_Line sits once the real HUD can be seen (row 3 is a diagnostic row in the tour); check the HUD background and text during a Fade_Transition
     - Keep the HUD update inside the remaining PPU buffer budget
     - Draw the player name, the Weapon_Meter (infinity symbol, uses, seconds, flash near expiry) and the item icons with the highlighted graphic for the equipped Special_Item (R45.4, R45.21 to R45.23)
     - Add the HUD_Message_Line (R45.27): draw a message string in the line for the message time, clear it, replace it by a newer message, and reject a string wider than the line
@@ -501,12 +533,14 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R10.4, R45.5, R45.6, R45.18, R45.19_
     - _Design: 5.10_
   - [ ] 13.3 Implement the Sprite_Budget, the OAM builder, Flicker_Policy and the Playfield offset
+    - Replace the stand-in box of tasks 9.2, 9.3 and 9.6: draw the Player Sprite at the Transition_Scroll position, hide it at the black frames of a Fade_Transition and draw it again at the Entry_Position
     - Draw each object from its `sprite_table` entry: palette bits from the Sprite_Palette (R30.25), left-facing objects mirrored with the flip bit and reversed columns (R30.26), the Animation step counter and the Animation chosen by the Player_State or the Lifecycle_State and Behavior_State (R3.11, R3.12)
     - Verify: Harness test with maximum sprites: Player entries first, each category within budget, every sprite appears exactly once (P20), no Playfield sprite row above the Playfield top; a facing-left object has the flip bit set and its columns reversed with the origin offset applied in the drawn frame; an Animation that is not defined plays `idle`; a looping Animation restarts and a non-looping one holds its last step.
     - Docs: docs/task-guides/task-13/13.3-.md
     - _Requirements: R30.1 to R30.17, R30.20 to R30.26, R3.10 to R3.12, R9.4_
     - _Design: 5.11, 6.6_
   - [ ] 13.4 Implement audio events, priorities, jingles and music switching
+    - Replace the stand-in Area_Intro jingle (Blip, which loops about 5.6 times in 3 s) with the real jingle, played once (R46.1)
     - Verify: Harness tests: sound priority (higher wins, equal drops), jingle pauses and resumes the music, Boss music starts within one frame.
     - Docs: docs/task-guides/task-13/13.4-.md
     - _Requirements: R46.1 to R46.6, R46.9, R46.11, R46.12_
@@ -518,6 +552,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R47.1 to R47.3, R39.4_
     - _Design: 5.13, 3.5_
   - [ ] 13.6 Implement the Game_Hooks mechanism and the hook events
+    - Replace the `hook_fire` stand-in of task 9.4 with the real exit and enter hooks (R14.20); record that the enter hook fires for a respawn after `arrive`
     - Verify: Harness test: each hook event fires with the documented arguments in the documented order; a hook that overruns the frame is reported by name; unregistered events do nothing.
     - Docs: docs/task-guides/task-13/13.6-.md
     - _Requirements: R8.1 to R8.8, R8.10_
@@ -527,10 +562,17 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Verify: A host test builds the ROM twice with one hash; a harness test checks that the rulers are drawn at the expected positions; the checklist names the item and the results template has the four numbers and the television model.
     - Docs: docs/task-guides/task-13/13.7-.md
     - _Requirements: R49.19, R49.20_
-  - [ ] 13.8 Group check: presentation
+  - [ ] 13.8 Load each Area's own tileset CHR banks on a Room load and a Fade_Transition into another Area
+    - Today the Room loader uses the CHR banks of Area 0; read the Area of the destination Room from `area_table` and set the background and sprite CHR banks of that Area (R10.2, R10.5)
+    - Set the banks while the Playfield is black on a Fade_Transition or Direct_Load into another Area; keep them for a Transition_Scroll or any change inside one Area; never change the HUD bank
+    - Verify: Harness test with two Areas that use different tilesets: after each Area change the Playfield shows the Tiles of the new Area (compare the pattern table bank registers and the drawn Tiles); a scroll within one Area keeps the banks; the HUD bank is unchanged throughout.
+    - Docs: docs/task-guides/task-13/13.8-.md
+    - _Requirements: R10.2, R10.5, R13.3_
+    - _Design: 3.1, 4.6_
+  - [ ] 13.9 Group check: presentation
     - Verify: Run a full-feature recording (HUD, sprites at the budget limit, audio events) and require zero lag frames and the full harness suite green.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-13/13.8-.md
+    - Docs: docs/task-guides/task-13/13.9-.md
 
 - [ ] 14. Template Game_Project and slice content
   - Docs: docs/task-guides/task-14/README.md (overview, updated when the last sub-task completes)
@@ -547,9 +589,12 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 5.20_
 
 - [ ] 15. Checkpoint: slice gate
+  - Re-measure the Camera and trigger row of design 3.4 (700 cycles approved; Camera frame 2,275 and triggers 1,819 measured in 9.1) and the Camera frame with the NMI (29,701 of 29,780 in 9.6); confirm that the real frame loop runs gameplay only on `TF_GAMEPLAY` frames (R14.3, R14.4)
   - Every applicable harness test passes, including the save power-loss test
   - The full Hardware_Test_Checklist passes on real hardware and the results file is committed
   - Re-measure RAM and cycles against the budgets (R50.5)
+  - Re-measure the Input row's worst case with a corrupted controller read (609 cycles measured in task 8.4 against the 460-cycle row) once the full frame exists, and record whether the frame still fits
+  - Re-measure, once the full frame exists, the worst NMI with music playing (6,279 cycles measured in task 9.6 against the 5,800 set aside) and the frame where a Transition_Scroll is refused (24,044 cycles against the 23,980 main-loop line, once per refusal), and record whether the frame still fits
   - Docs: docs/task-guides/task-15/README.md
   - _Requirements: R50.4, R49.11 to R49.17, R9.8_
   - _Design: 9.3, 10_
@@ -577,9 +622,10 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Design: 2.6, 5.20_
   - [ ] 16.3 Implement the remaining validation rules
     - Enemy, Boss, Miniboss, Weapon, Hit_Reaction, Item, HUD, audio and text checks
+    - Add the Schema keys for the fade duration and the Area_Intro time (R13.1, R13.9) with the R13.5 check (2 x fade + 17 frames against the maximum Room_Transition duration) and the R13.9 checks
     - Verify: Every rule has a failing fixture asserting the exact message, plus a passing fixture at each boundary.
     - Docs: docs/task-guides/task-16/16.3-.md
-    - _Requirements: R12.2, R12.3, R15.7 to R15.10, R18.11, R19.4, R23.18, R24.8 to R24.15, R24.21, R26.15 to R26.18, R26.22, R29.2, R29.3, R30.2 to R30.5, R33.5, R33.6, R33.9, R33.14, R33.17, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R36.20, R38.5, R38.11, R38.14 to R38.17, R40.9, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R46.7, R47.3_
+    - _Requirements: R12.2, R12.3, R15.7 to R15.10, R18.11, R23.18, R24.8 to R24.15, R24.21, R26.15 to R26.18, R26.22, R29.2, R29.3, R30.2 to R30.5, R33.5, R33.6, R33.9, R33.14, R33.17, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R36.20, R38.5, R38.11, R38.14 to R38.17, R40.9, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R46.7, R47.3_
     - _Design: 5.20_
   - [ ] 16.4 Implement custom Archetype registration, validation and code generation
     - Enemy and boss sections of the Archetypes_File, link checks, bank placement, index assignment, limits and Behavior_State_Count
@@ -588,10 +634,34 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R7.11, R28.1 to R28.21, R37.1 to R37.17, R31.19 to R31.25, R8.7_
     - _Design: 5.14, 6.4_
   - [ ] 16.5 Write host tests for every new validation rule and for the Archetypes_File round trip
-    - Verify: This task is the test suite for 16.1 to 16.4 and must run in CI with coverage reporting.
+    - Verify: This task is the test suite for 16.1 to 16.4 and 16.6 to 16.8 and must run in CI with coverage reporting. Tasks 16.6, 16.7 and 16.8 write their own host tests (see their Verify lines: the `invincibility_frames` default, range and R19.4 check, the extra jump table values and sum limit, the hazard support check, and the odd-width scroll check); this task checks that those tests are collected and run in CI with coverage reporting.
     - Docs: docs/task-guides/task-16/16.5-.md
     - _Requirements: R28.23, R37.19, R49.6_
     - _Design: 8 (P1), 9.1_
+  - [ ] 16.6 Add the `invincibility_frames` rules and emit the extra jump values from `abilities.yaml`
+    - `invincibility_frames` (R19.2): add a default and a range (0 to 255, the range the engine's `phys_cfg.c` accepts) to `engine/schema/physics.schema.yaml`, a field in `build_tool/.../physics.py`, and emit `CFG_INVINCIBILITY_FRAMES` always, so that the template and `phys_cfg.c` no longer depend on the engine's own fallback of 0. Add the R19.4 check: a Knockback duration longer than `invincibility_frames` is a Config_Error naming both fields and both values (this task owns R19.4; 16.3 does not repeat it)
+    - Extra jumps (R18.1, R18.2): the Build_Tool emits, per Ability with an `extra_jump` effect, its `count` and its jump velocity (the Initial_Jump_Velocity when omitted) in the Ability table, so that the code that gains, loses and loads Abilities can fill the Engine's `ph_xmax` (extra jump count) and `ph_xvel` (extra jump velocity) without reading YAML. Filling the two RAM values stays with that Ability code (task 8.5 guide, open item 2)
+    - When the Player holds several Abilities with an `extra_jump` effect, `ph_xmax` is the sum of their counts and `ph_xvel` is the highest of their velocities, where an omitted velocity counts as the Initial_Jump_Velocity. The Build_Tool emits a Config_Error when the sum of the counts of all `extra_jump` Abilities exceeds 4 (the largest `count` of one Ability), so `ph_xmax` never needs a runtime cap
+    - Verify: Host tests: a missing `invincibility_frames` gets the default; 0 and 255 pass and 256 and -1 are rejected with the exact message; Knockback equal to invincibility passes and one frame longer fails with both fields and values named; the generated constant is present with and without the field in the file; an `extra_jump` Ability with and without `jump_velocity` gives the right table row; the approved rule for two Abilities gives the right sum and highest velocity, and a sum above 4 gives the Config_Error.
+    - Docs: docs/task-guides/task-16/16.6-.md
+    - _Requirements: R18.1, R18.2, R19.2, R19.4_
+    - _Design: 5.15, 5.20_
+  - [ ] 16.7 Implement the hazard support check for Metatile_Maps
+    - For every hazard Metatile in every Metatile_Map, read the Collision_Type of the Metatile directly below it (through metatiles.yaml); only solid counts as support. A Platform_Metatile, a ladder, water, an empty Metatile, another hazard Metatile and the bottom edge of the Room do not count. A hazard Metatile does not block movement, so the Player can walk through it; the support makes the Player stand on it instead of falling through
+    - Emit a Config_Error naming the Room, the column and the row of the hazard Metatile and the Collision_Type found below it, in the form `Room <room>: hazard Metatile at column <c>, row <r> has no solid Metatile below it (found <collision_type>)`, where <collision_type> is empty, platform, hazard, ladder, water, or `room edge` for the bottom edge
+    - Check each hazard Metatile on its own: a stack of hazard Metatiles on a solid block passes only for the lowest one, so every hazard above the lowest fails with `found hazard`
+    - Verify: Host tests with the exact message: a hazard on a solid Metatile passes; a hazard above an empty Metatile, a platform, water, a ladder, another hazard (a stack of two on a solid block reports the upper one only) and the bottom edge of the Room each fail with the exact message; a row of hazards on a solid floor passes; the check reads a vertical scrolling Room and a horizontal scrolling Room.
+    - Docs: docs/task-guides/task-16/16.7-.md
+    - _Requirements: R10.24_
+    - _Design: 5.20_
+  - [ ] 16.8 Implement the odd-width scroll check
+    - For every Doorway in the Transition_Scroll mode, emit the Config_Error of R10.25 when it leaves a Horizontal_Scrolling Room of odd width to the right, or enters a Horizontal_Scrolling Room of odd width from its right end (Transition_Direction left, destination of odd width). This is the Build_Tool side of the Engine refusal `TX_ODD_COLUMN` of task 9.2 (guide `docs/task-guides/task-09/9.2-transition-scroll.md`, open item 2). The destination may be a Non_Scrolling or a Horizontal_Scrolling Room; the guide's condition makes no exception for either, because the parity of the ring column is what matters. A Fade_Transition Doorway and a Doorway on the left end of an odd-width Room are not checked. Vertical Rooms are not checked (vertical rings pair by physical slot, so any height is allowed)
+    - Also emit the Config_Error of R11.32 for every Doorway whose trigger span across its Transition_Direction is shorter than the Player_Hitbox along that axis (a side Doorway shorter than the hitbox height, an up or down Doorway narrower than the hitbox width), naming the Room, the Doorway, the span and the hitbox size
+    - Message: `Room <room>: Doorway <doorway>: a Transition_Scroll to the right from a Horizontal_Scrolling Room of odd width <width> is not allowed (the Room after it would share colour-attribute bytes with it); make the width even or use a Fade_Transition`, and for the entering case `Room <destination>: Doorway <doorway>: a Transition_Scroll into Room <destination> from the right end of a Horizontal_Scrolling Room of odd width <width> is not allowed (the Room after it would share colour-attribute bytes with it); make the width even or use a Fade_Transition`
+    - Verify: Host tests with the exact messages: an odd-width (for example 47) Horizontal_Scrolling Room with a Transition_Scroll Doorway on its right end to a Horizontal_Scrolling neighbour fails with the leaving message; the same Room with a Non_Scrolling neighbour fails with the same message (the guide makes no exception for a Non_Scrolling neighbour; this is a separate fixture); a Transition_Scroll from a Non_Scrolling Room into the right end of an odd-width Room (Transition_Direction left) fails with the entering message; an even-width Room (48) with the same neighbours passes; the left end of the odd-width Room passes; a Fade_Transition Doorway at the right end of the odd-width Room passes; a Vertical_Scrolling Room of odd height passes; a build of `games/template` still prints no new error; a side Doorway whose span is shorter than the hitbox height, and an up or down Doorway narrower than the hitbox width, each fail with the R11.32 error naming the Room, the Doorway, the span and the hitbox size; a span equal to the hitbox size passes.
+    - Docs: docs/task-guides/task-16/16.8-.md (the rule, why an Attribute_Table byte covers two columns, how to fix a Room: make the width even or use a Fade_Transition; the Doorway span rule and how to widen the Doorway)
+    - _Requirements: R10.25, R11.32_
+    - _Design: 5.20_
 
 - [ ] 17. Remaining Enemy and Boss behavior
   - Docs: docs/task-guides/task-17/README.md (overview, updated when the last sub-task completes)
@@ -611,6 +681,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R7.10, R33.7 to R33.12, R33.16, R34.5 to R34.10, R34.12_
     - _Design: 5.7_
   - [ ] 17.4 Implement the Arena_Hazard and Weak_Point Archetypes with the override list
+    - Add the override list call to `room_load` (design 5.19)
     - Verify: Harness tests: Arena_Hazard has at most one active hazard (P28) and restores the Metatiles; Weak_Point health changes only when exposed (P24).
     - Docs: docs/task-guides/task-17/17.4-.md
     - _Requirements: R35.1 to R35.15, R6.33_
@@ -645,11 +716,16 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R18.3 to R18.10, R23.17_
     - _Design: 5.15_
   - [ ] 18.2 Implement hazards, the Bottomless_Pit and drowning damage
-    - Verify: Harness tests: hazard Knockback direction, invincibility blocks hazards, pit death regardless of invincibility, drowning ignores invincibility.
+    - The Bottomless_Pit kills the Player within a few frames of leaving the bottom of the Room, before the 16-bit Y position can wrap (the 8.6 reproduction wraps at step 2,055 with a terminal velocity of 16; see docs/task-guides/task-08/8.6-movement-and-collision-properties.md). The engine's Y handling stays as it is (no clamp)
+    - Arena_Hazard and dynamic override cases: the hazard support check of R10.24 (task 16.7) reads the static Metatile_Map only, so a dynamic Metatile that becomes a hazard (an Arena_Hazard rising floor hazard or an override) must keep a solid Metatile below it
+    - Fold the hazard test that task 8.7's playtest frame loop does as a second scan of the cells the Physics_Step already scans (see docs/task-guides/task-08/8.7-playable-demo.md) into the Physics_Step's own scan, so hazard contact is detected in one pass and the cost stays inside the Player physics row
+    - Verify: Harness tests: hazard Knockback direction, invincibility blocks hazards, pit death regardless of invincibility, drowning ignores invincibility; a test starts a fall from a Room with no floor and asserts death well before 2,000 steps.
     - Docs: docs/task-guides/task-18/18.2-.md
-    - _Requirements: R19.5 to R19.9_
+    - _Requirements: R19.5 to R19.9, R10.24_
     - _Design: 5.15_
   - [ ] 18.3 Implement ladders and swimming with breath
+    - Decide whether Up held counts as moving in the Transition_Direction at a top Doorway on a ladder (R11.4, 9.1 guide)
+    - The Breath_Timer and the climb and swim state bytes (about 3 to 5 bytes in all; see docs/task-guides/task-08/README.md open item G and the 8.5 guide) do not fit the 33-byte Player physics row. Size the real bytes at the start of the task and take them from plan rows of ram-budget.md that have measured slack (the method used for the Metatile lookup row in 8.1), keeping the reserve at 205 or more. Add a Player swimming and climbing state row to the plan table, and mirror it in build_tool/nesbuild/limits.py ENGINE_RAM and in the golden files with exact values.
     - Verify: Harness tests: ladder centering (P10), Ladder_Top rules, swimming constants, Breath_Timer range (P11).
     - Docs: docs/task-guides/task-18/18.3-.md
     - _Requirements: R20.1 to R20.10, R21.1 to R21.9_

@@ -3,7 +3,7 @@
 areas:
   - name: Meadow
     tileset: graphics/tiles.png
-    backdrop: 33                  # light blue sky
+    backdrop: 17                  # blue sky
     background_palettes:
       - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground)
       - [22, 39, 6]               # palette 1: brick red, orange, dark red (bricks and the wall pattern)

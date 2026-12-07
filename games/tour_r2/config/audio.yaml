@@ -1,0 +1,8 @@
+# Two tracks: `theme` is the Area music of both Areas (the project's own Theme in FamiTracker tempo), `intro` is the Area_Intro jingle (Blip).
+tracks:
+  - {name: theme, file: audio/theme.txt}
+  - {name: intro, file: audio/intro.txt}
+title_music: theme
+ready_jingle: theme
+game_over_jingle: theme
+area_intro_jingle: intro

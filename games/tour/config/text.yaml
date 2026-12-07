@@ -1,0 +1,11 @@
+title: TOUR
+ready: GET READY
+game_over: GAME OVER
+name_entry:
+  grid:
+    - ABCDEFGHIJKLM
+    - NOPQRSTUVWXYZ
+    - "0123456789"
+areas:
+  Meadow: MEADOW
+  Canyon: CANYON

@@ -5,9 +5,11 @@
 ; tile_tl, tile_tr, tile_bl, tile_br, props. stream.s reads the first four as separate arrays, so each name is the address of its quarter
 ; of the table (no copy, no RAM). The fifth array is not usable as it is: `props` holds the palette in bits 3 and 4 beside the Collision_Type
 ; and stream.s wants the palette as a plain 0 to 3, so `mt_pal` is a table in RAM that rload.c fills from `props` (rload.c, mt_pal_init).
-.export _mt_tl, _mt_tr, _mt_bl, _mt_br, _mt_pal
+; `mt_props` is the fifth array as it is: the Collision_System reads the Collision_Type from its bits 0 to 2 (collide.s, task 8.1).
+.export _mt_tl, _mt_tr, _mt_bl, _mt_br, _mt_pal, _mt_props
 .import _metatile_table, _mt_pal_ram
 
+_mt_props = _metatile_table + 1024
 _mt_tl = _metatile_table
 _mt_tr = _metatile_table + 256
 _mt_bl = _metatile_table + 512

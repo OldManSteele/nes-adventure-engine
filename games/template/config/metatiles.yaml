@@ -7,3 +7,4 @@ metatiles:
   - {name: plank, tiles: [5, 5, 0, 0], palette: 2, collision: platform}
   - {name: ladder, tiles: [6, 7, 6, 7], palette: 2, collision: ladder}
   - {name: wall, tiles: [10, 11, 11, 10], palette: 1}
+  - {name: spikes, tiles: [12, 13, 14, 15], palette: 1, collision: hazard}

@@ -1,0 +1,31 @@
+# Two Areas, six Rooms. The order of `rooms` is the Room index: start 0, climb 1, hub 2 (Meadow), arrival 3, corridor 4, vault 5 (Canyon).
+# NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed. Both Areas share graphics/tiles.png.
+areas:
+  - name: Meadow
+    tileset: graphics/tiles.png
+    backdrop: 17                  # blue sky
+    background_palettes:
+      - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground)
+      - [22, 39, 6]               # palette 1: brick red, orange, dark red (bricks and the wall pattern)
+      - [55, 23, 7]               # palette 2: cream, brown, dark brown (planks)
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: meadow
+    rooms: [start, climb, hub]
+  - name: Canyon
+    tileset: graphics/tiles.png
+    backdrop: 23                  # sandy orange sky
+    background_palettes:
+      - [39, 23, 8]               # palette 0: orange rock, brown, dark brown (the ground)
+      - [6, 22, 7]                # palette 1: dark red, red, brown (bricks and the wall pattern)
+      - [55, 39, 23]              # palette 2: cream, orange, brown (planks)
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: canyon
+    rooms: [arrival, corridor, vault]

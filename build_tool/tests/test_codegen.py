@@ -237,3 +237,11 @@ def test_generated_c_links_against_test_stubs(fixture_game, tmp_path):
     run(["cl65", "-t", "nes", "-O", "-I", str(tmp_path), "-o", str(tmp_path / "t.nes"), str(tmp_path / DISPATCH_NAME), str(tmp_path / HOOK_NAME),
          str(tmp_path / "stubs.c")], tmp_path)
     assert (tmp_path / "t.nes").stat().st_size > 16
+
+
+def test_the_hud_palette_constants_come_from_hud_yaml_or_the_default():
+    """R45.28: HUD_PALETTE_1 to _3 are the `palette` of hud.yaml; without the field (or the file) they are the Engine's default (red, green, white)."""
+    def pal(models):
+        return [(k.name, k.value) for k in config_constants(models, {})[0] if k.name.startswith("HUD_PALETTE_")]
+    assert pal({"hud.yaml": {"palette": [22, 15, 48]}}) == [("HUD_PALETTE_1", 22), ("HUD_PALETTE_2", 15), ("HUD_PALETTE_3", 48)]
+    assert pal({"hud.yaml": {"graphics": "graphics/hud.png"}}) == pal({}) == [("HUD_PALETTE_1", 0x16), ("HUD_PALETTE_2", 0x2A), ("HUD_PALETTE_3", 0x30)]

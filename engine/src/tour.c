@@ -1,0 +1,358 @@
+/* The tour (task 9.6, part 2 of 4). Built only with -D TOUR (on top of -D VIEWER and -D WORLD), see build_tool/nesbuild/rom.py and `nesbuild build <project> --tour`.
+ * Guide: docs/task-guides/task-09/9.6-tour.md. Proposal: docs/spec-proposals/task9-demo.md.
+ *
+ * What it is: the entry point and the main loop of the tour. The loop (`tour_run`, code bank 4, DR5) reads the controller and runs one frame of the game as rules.h
+ * describes it: transition_frame first; on TF_GAMEPLAY the hazard damage, physics_step, camera_update and triggers_test, in that order; on any other result no gameplay at all.
+ * It CALLS the routines of playtest.c (the set-up, the hazard test, the box, the status line of 8.7), it does not copy them: the Build_Tool compiles playtest.c a second time
+ * with -D TOUR, which puts its code in the same bank 4 (see playtest.c, `tour_init`, `pt_hazard_damage`, `pt_draw_box_at`).
+ *
+ * The frame (the 9.4 order; rules.h):
+ *   pad = pad_read_stable(); r = transition_frame(pad);
+ *   TF_GAMEPLAY   dead: SELECT starts the respawn (transition_respawn, R51.10, R51.16); alive: pt_hazard_damage (before the Physics_Step), physics_step(pad), camera_update(),
+ *                 triggers_test(pad) (not when dead); the box is drawn at the Player_Position minus the Camera.
+ *   TF_RUNNING    a Transition_Scroll: the box at (tx_px, tx_py); a fade or a respawn: the box hidden. No Physics_Step, no damage, no triggers.
+ *   TF_COMPLETED  the Player has arrived (the destination Room is loaded): after a respawn Health is full (R51.11); the box is drawn at the Player_Position minus the Camera.
+ *   Then the status rows (row 2: the 8.7 line; row 3: the diagnostic row) and wait_frame().
+ * A refusal by transition_begin falls back to a Fade_Transition inside transition_frame (rules.c), one frame after the trigger frame, so nothing here handles it.
+ *
+ * The OAM entries of the outgoing Room (R12.7): tx_oam_first = 16 and tx_oam_count = 0. The box (OAM entries 0 to 15 at most) is the Player, which a Transition_Scroll carries
+ * as tx_px, tx_py and the loop redraws every frame; the tour has no Enemy or projectile Sprites (tasks 13 and 23), so the range of the outgoing Room's Sprites is empty.
+ *
+ * The Respawn_Location (R13.8, R44.6, R51.8): rs_room, rs_x, rs_y (fade.h). The Starting_State (Room 0 at its Entry_Position) at the start; fade_step replaces it when a
+ * Fade_Transition completes into another Area (FD_CHECK); a Door or a Transition_Scroll records none. It is the Checkpoint rule of R13.8, not a reset to the start of the current Room.
+ * The music requests (mu_seq, mu_req, mu_area) are turned into Sound_Engine requests by tour_music(), once a frame right after transition_frame: MU_STOP stops the music (the
+ * playfield is black), MU_JINGLE plays the Area_Intro jingle, MU_AREA plays the music of the Area. A Door within an Area and a Transition_Scroll make no request, so the music plays on.
+ *
+ * Row 3 of the HUD_Band (tile row 3, columns 2 to 28, inside the HUD_Safe_Area R45.24) is a diagnostic row, not the HUD_Message_Line (where that line sits is the user's
+ * decision): ROOM n  CX nnn  CY nnn  AREA NAME. Fields are queued only when they changed, at most one a frame.
+ *
+ * Also here: the stand-ins that the task 9 code needs from the game (fade.h, rules.h): `hook_fire` (the template has no hooks; Game_Hooks are task 13.6) and
+ * `ready_screen_step` (the Ready_Screen is task 12.4). `area_name` comes from the generated area_names.c (the Area names of config/text.yaml).
+ * Everything here is test code: variables in TESTBSS, code in TESTCODE (the loop in BANK4), as in playtest.c, so the Engine figures of ram-budget.md leave it out. */
+#ifdef TOUR
+#pragma bss-name(push, "TESTBSS")
+#pragma code-name(push, "TESTCODE")
+#pragma rodata-name(push, "TESTRODATA")
+#include "config_generated.h"
+#undef ROOM_COUNT                   /* rload.h defines its own ROOM_COUNT (the absolute symbol of game_data.s); the generated value is not used here */
+#include "frame.h"
+#include "ppu.h"
+#include "oam.h"
+#include "mmc3.h"
+#include "physics.h"
+#include "rload.h"
+#include "world.h"
+#include "rules.h"
+#include "fade.h"
+#include "audio.h"
+#include "tour_music.h"        /* generated: TOUR_SONG_INTRO and tour_area_song() (audio.yaml and areas.yaml) */
+
+#ifndef CFG_TRANSITION_SPEED
+#error "the tour needs CFG_TRANSITION_SPEED in config_generated.h (physics.yaml transition_speed)"
+#endif
+#ifndef START_MAX_HEALTH
+#error "the tour needs START_MAX_HEALTH in config_generated.h (starting_state.yaml max_health)"
+#endif
+
+/* area_name is in code bank 2 (generated area_names.c, with fade.c); the loop is in bank 4, so it goes through the banked call. */
+#pragma wrapped-call(push, call_bank, 2)
+const unsigned char *area_name(unsigned char area);
+#pragma wrapped-call(pop)
+
+/* playtest.c, compiled with -D TOUR (code bank 4, plain jsr from here). */
+void tour_init(void);
+void pt_hazard_damage(void);
+void pt_draw_box_at(int px, int py, unsigned char hidden);
+void pt_draw_hud(void);
+extern unsigned char playtest_state;
+extern unsigned int  playtest_frames;
+extern unsigned int  playtest_entry_x;
+extern unsigned int  playtest_entry_y;
+extern unsigned char playtest_pad;
+
+#define BOX_OAM_FIRST   16          /* after the 16 Sprites that the box can use (playtest.c BOX_MAX_SPRITES) */
+#define ROW3_ADDR       0x2062      /* tile row 3, column 2 */
+#define ROW3_LEN        27
+#define ROW3_ROOM       5           /* offsets in the row: "ROOM n  CX nnn  CY nnn  " then the Area name (6 characters) */
+#define ROW3_CX         10
+#define ROW3_CY         17
+#define ROW3_AREA       21
+#define ROW3_AREA_LEN   6
+#define FONT_SPACE      0
+#define FONT_0          16
+#define T(c) ((unsigned char)((c) - 32))            /* hud.png: Tile n is the character with ASCII code n + 32 */
+
+/* Stand-in for the Game_Hooks of task 13.6: the tour's project has none. */
+void hook_fire(unsigned char event, unsigned char room)
+{
+    (void)event;
+    (void)room;
+}
+
+/* Stand-in for the Ready_Screen of task 12.4: none, so the respawn goes straight on. */
+unsigned char ready_screen_step(void)
+{
+    return 0;
+}
+
+#pragma wrapped-call(push, call_bank, 4)
+void tour_run(void);                /* the loop below, code bank 4 */
+#pragma wrapped-call(pop)
+
+void main(void)
+{
+    tf_speed = CFG_TRANSITION_SPEED;    /* the Transition_Speed of physics.yaml (default 4 pixels a frame, R12.1) */
+    audio_init();                       /* maps the music bank, loads the songs and starts song 0, the music of Area 0 (the Meadow); the NMI runs the Sound_Engine from here on */
+    tour_run();                         /* loads Room 0 and runs the loop; never returns */
+}
+
+#pragma code-name(push, "BANK4")
+static unsigned char row3[ROW3_LEN];
+static unsigned char row3_all;              /* pieces of the first full row still to queue (3 at the start, 0 when done) */
+static unsigned char row3_next;             /* the field that the next frame looks at first (round robin) */
+static unsigned char sent_room, sent_area;
+static unsigned int  sent_cx, sent_cy;
+
+/* v (0 to 999) as three HUD font Tiles at p. */
+static void put3w(unsigned char *p, unsigned int v)
+{
+    unsigned char d = 0;
+    while (v >= 100) {
+        v -= 100;
+        ++d;
+    }
+    p[0] = FONT_0 + d;
+    d = 0;
+    while (v >= 10) {
+        v -= 10;
+        ++d;
+    }
+    p[1] = FONT_0 + d;
+    p[2] = FONT_0 + (unsigned char)v;
+}
+
+static unsigned int cam_x(void)
+{
+    return (rl_type == RL_VERTICAL) ? 0 : rl_cam;
+}
+
+static unsigned int cam_y(void)
+{
+    return (rl_type == RL_VERTICAL) ? rl_cam : 0;
+}
+
+/* The Area name of the loaded Room, cut to ROW3_AREA_LEN characters, as font Tiles (a space is Tile 0). */
+static void area_text(unsigned char area)
+{
+    const unsigned char *p = area_name(area);
+    unsigned char i, c;
+    for (i = 0; i < ROW3_AREA_LEN; ++i) {
+        c = p[i];
+        if (c == 0) {
+            break;
+        }
+        row3[ROW3_AREA + i] = (unsigned char)(c - 32);
+    }
+    for (; i < ROW3_AREA_LEN; ++i) {
+        row3[ROW3_AREA + i] = FONT_SPACE;
+    }
+}
+
+static void row3_init(void)
+{
+    unsigned char i;
+    for (i = 0; i < ROW3_LEN; ++i) {
+        row3[i] = FONT_SPACE;
+    }
+    row3[0] = T('R');
+    row3[1] = T('O');
+    row3[2] = T('O');
+    row3[3] = T('M');
+    row3[7] = T('C');
+    row3[8] = T('X');
+    row3[14] = T('C');
+    row3[15] = T('Y');
+    row3_all = 3;
+}
+
+/* Field k of row 3 (0 Room, 1 Camera x, 2 Camera y, 3 Area): when its value differs from the one that was sent, rebuild its Tiles and queue them. Returns 1 when queued. */
+static unsigned char row3_field(unsigned char k)
+{
+    unsigned int v;
+    switch (k) {
+    case 0:
+        if (rl_index != sent_room) {
+            row3[ROW3_ROOM] = FONT_0 + rl_index;
+            if (ppu_queue(ROW3_ADDR + ROW3_ROOM, row3 + ROW3_ROOM, 1)) {
+                sent_room = rl_index;
+                return 1;
+            }
+        }
+        break;
+    case 1:
+        v = cam_x();
+        if (v != sent_cx) {
+            put3w(row3 + ROW3_CX, v);
+            if (ppu_queue(ROW3_ADDR + ROW3_CX, row3 + ROW3_CX, 3)) {
+                sent_cx = v;
+                return 1;
+            }
+        }
+        break;
+    case 2:
+        v = cam_y();
+        if (v != sent_cy) {
+            put3w(row3 + ROW3_CY, v);
+            if (ppu_queue(ROW3_ADDR + ROW3_CY, row3 + ROW3_CY, 3)) {
+                sent_cy = v;
+                return 1;
+            }
+        }
+        break;
+    default:
+        if (rl_area != sent_area) {
+            area_text(rl_area);
+            if (ppu_queue(ROW3_ADDR + ROW3_AREA, row3 + ROW3_AREA, ROW3_AREA_LEN)) {
+                sent_area = rl_area;
+                return 1;
+            }
+        }
+        break;
+    }
+    return 0;
+}
+
+/* Update row 3 and queue what changed: the whole row in three pieces of 9 Tiles at the start, then one field at most a frame. Not static: the harness times it by its label. */
+void tour_draw_row3(void)
+{
+    unsigned char n;
+    if (row3_all) {
+        if (row3_all == 3) {
+            row3[ROW3_ROOM] = FONT_0 + rl_index;
+            put3w(row3 + ROW3_CX, cam_x());
+            put3w(row3 + ROW3_CY, cam_y());
+            area_text(rl_area);
+            sent_room = rl_index;
+            sent_cx = cam_x();
+            sent_cy = cam_y();
+            sent_area = rl_area;
+        }
+        if (ppu_queue(ROW3_ADDR + (unsigned char)((3 - row3_all) * 9), row3 + (unsigned char)((3 - row3_all) * 9), 9)) {
+            --row3_all;
+        }
+        return;
+    }
+    for (n = 0; n < 4; ++n) {
+        if (row3_field(row3_next)) {
+            row3_next = (row3_next == 3) ? 0 : (unsigned char)(row3_next + 1);
+            return;
+        }
+        row3_next = (row3_next == 3) ? 0 : (unsigned char)(row3_next + 1);
+    }
+}
+
+/* The box at the Player_Position minus the Camera (the Camera is along the Scroll_Axis of the loaded Room). */
+static void draw_player(void)
+{
+    int px = (int)(ph_x[1] | ((unsigned int)ph_x[2] << 8));
+    int py = (int)(ph_y[1] | ((unsigned int)ph_y[2] << 8));
+    if (rl_type == RL_VERTICAL) {
+        py -= (int)rl_cam;
+    } else {
+        px -= (int)rl_cam;
+    }
+    pt_draw_box_at(px, py, 0);
+}
+
+/* After a respawn (R51.11): full Health and no leftovers of the death. The state, the position and the timers are the Direct_Load's. */
+static void revive(void)
+{
+    ph_health = START_MAX_HEALTH;
+    ph_inv = 0;
+    ph_kb = 0;
+    ph_ev = 0;
+    ph_flags = PH_STANDING;
+    ph_paused = 0;
+    ph_xleft = 0;
+    ph_xmax = 0;
+    ph_xvel = 0;
+}
+
+/* The music requests of fade.c (fade.h) as Sound_Engine requests (audio.h). The NMI carries a request out at the end of this frame, so a song change is in effect on the next one. */
+static unsigned char mu_done;               /* mu_seq as of the last request handled */
+static void tour_music(void)
+{
+    if (mu_seq == mu_done) {
+        return;
+    }
+    mu_done = mu_seq;
+    switch (mu_req) {
+    case MU_STOP:
+        AUDIO_STOP_MUSIC();
+        break;
+    case MU_JINGLE:
+        AUDIO_PLAY_MUSIC(TOUR_SONG_INTRO);
+        break;
+    case MU_AREA:
+        AUDIO_PLAY_MUSIC(tour_area_song(mu_area));
+        break;
+    default:
+        break;
+    }
+}
+
+void tour_run(void)
+{
+    unsigned char pad;
+    unsigned char last = 0;
+    unsigned char pressed;
+    unsigned char r;
+
+    tour_init();
+    rs_room = PLAYTEST_ROOM;            /* the Starting_State is the Respawn_Location until an Area change (R13.8) */
+    rs_x = playtest_entry_x;
+    rs_y = playtest_entry_y;
+    tx_oam_first = BOX_OAM_FIRST;       /* the outgoing Room's Sprites: none (see the top of this file) */
+    tx_oam_count = 0;
+    row3_init();
+    for (;;) {
+        pad = pad_read_stable();
+        playtest_pad = pad;
+        pressed = pad & (unsigned char)~last;           /* buttons that went down this frame */
+        last = pad;
+        r = transition_frame(pad);
+        tour_music();
+        if (r == TF_GAMEPLAY) {
+            if (ph_state == PH_ST_DEAD) {
+                if (pressed & PH_PAD_SELECT) {
+                    (void)transition_respawn();         /* the fade runs from the next frame */
+                }
+            } else {
+                pt_hazard_damage();                     /* before the Physics_Step: R19.2 counts the frames from this one */
+            }
+            physics_step(pad);
+            camera_update();
+            if (ph_state != PH_ST_DEAD) {
+                (void)triggers_test(pad);               /* a hit leaves IN_TRANSITION; the next frame's transition_frame begins the transition */
+            }
+            draw_player();
+        } else if (r == TF_RUNNING) {
+            if (tf_mode == TF_M_SCROLL) {
+                pt_draw_box_at(tx_px, tx_py, 0);
+            } else {
+                pt_draw_box_at(0, 0, 1);                /* a fade or a respawn: the Player is not drawn (R14, 9.4) */
+            }
+        } else {
+            if (tf_flags & TF_RESPAWN) {
+                revive();
+            }
+            draw_player();
+        }
+        pt_draw_hud();
+        tour_draw_row3();
+        wait_frame();
+        ++playtest_frames;
+    }
+}
+#pragma code-name(pop)
+#endif /* TOUR */

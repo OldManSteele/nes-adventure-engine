@@ -135,12 +135,26 @@ def expansion_error(export_name: str, tracks: list[str], chips: list[str]) -> Au
                                  "only the 2A03 channels are supported (R49.18)" for t in tracks))
 # ---- the features that the engine configuration has on ----
 _DEFINE = re.compile(r"^\s*(FAMISTUDIO_\w+)\s*=\s*(\d+)\s*(?:;.*)?$")
-def enabled_features(audio_s_text: str) -> set[str]:
-    """The FAMISTUDIO_* defines that a configuration file sets to a non-zero value (comments do not count)."""
-    return {m.group(1) for ln in audio_s_text.splitlines() if (m := _DEFINE.match(ln)) and int(m.group(2)) != 0}
-def engine_enabled_features(engine: Path | None = None) -> set[str]:
+_IFDEF = re.compile(r"^\s*\.if(n?)def\s+(\w+)\s*(?:;.*)?$", re.I)
+_ENDIF = re.compile(r"^\s*\.endif\b", re.I)
+def enabled_features(audio_s_text: str, defines: Iterable[str] = ()) -> set[str]:
+    """The FAMISTUDIO_* defines that a configuration file sets to a non-zero value (comments do not count). A define inside `.ifdef NAME` ... `.endif` counts only when
+    NAME is in `defines` (the symbols of the build, for example TOUR); `.ifndef` is the reverse. Blocks nest."""
+    defines = set(defines)
+    stack: list[bool] = []
+    found = set()
+    for ln in audio_s_text.splitlines():
+        if (m := _IFDEF.match(ln)):
+            stack.append((m.group(2) in defines) != bool(m.group(1)))
+        elif _ENDIF.match(ln):
+            if stack:
+                stack.pop()
+        elif all(stack) and (m := _DEFINE.match(ln)) and int(m.group(2)) != 0:
+            found.add(m.group(1))
+    return found
+def engine_enabled_features(engine: Path | None = None, defines: Iterable[str] = ()) -> set[str]:
     engine = Path(engine) if engine is not None else REPO_ROOT / "engine"
-    return enabled_features((engine / "src" / "audio.s").read_text())
+    return enabled_features((engine / "src" / "audio.s").read_text(), defines)
 _FLAG = re.compile(r"^;\s*(FAMISTUDIO_\w+)\s*=\s*\d+\s*$")
 def required_flags(music_s_text: str) -> list[str]:
     """The defines that FamiStudio lists in the header of the music file ('; Required flags for <project>:')."""
@@ -241,7 +255,7 @@ def _features_per_track(export: Path, songs: list[int], enabled: set[str], out_d
     return result
 def song_names(text: str) -> list[str]:
     return [p[1].get("Name", "") for ln in text.splitlines() if (p := _split(ln)) and p[0] == "Song"]
-def audio_data_source(conv: AudioConversion, export_name: str) -> str:
+def audio_data_source(conv: AudioConversion, export_name: str, empty_sfx: bool = False) -> str:
     """The assembler file that places the converted data in the music bank under the names that audio.s imports."""
     # With DPCM, the sample list of music.s is relative to FAMISTUDIO_DPCM_PTR, a constant that famistudio_ca65.s computes from
     # FAMISTUDIO_DPCM_OFF. audio.s must export it with `.export FAMISTUDIO_DPCM_PTR: absolute` (music.s imports it as absolute).
@@ -249,9 +263,128 @@ def audio_data_source(conv: AudioConversion, export_name: str) -> str:
              '.segment "BANK5"', f'.include "{conv.music_s.name}"']
     if conv.sfx_s is not None:
         lines.append(f'.include "{conv.sfx_s.name}"')
+    if conv.sfx_s is None and empty_sfx:
+        lines.append(empty_sfx_table().rstrip("\n"))        # `sounds` is imported by audio.s even when the game has no effects (task 9.6)
     if conv.dpcm is not None:
         # the sample data is read by the DMC at FAMISTUDIO_DPCM_OFF ($C000 to $FFC0, a multiple of 64): the linker configuration
         # must define a DPCM segment there (a configuration without one fails to link, which is what an engine with DPCM off needs)
         lines += ['.segment "DPCM"', f'.incbin "{conv.dpcm.name}"']
     lines += [f"music_data = {conv.music_label}", ".export music_data"]
     return "\n".join(lines) + "\n"
+
+
+# ---- several tracks, several files (task 9.6, part 3) ----
+# audio.yaml names one export file per track, but the Sound_Engine plays one music data block (one FamiStudio project). merge_exports puts the tracks
+# into one project: song k of the project is track k of audio.yaml. The files must agree on the tempo mode (the engine is built for one of them) and must
+# not define two different things under one name.
+_TOP = re.compile(r"^\t(?=\S)")
+
+
+def _blocks(text: str) -> tuple[str, list[tuple[str, str, list[str]]]]:
+    """The Project line and the blocks below it, each as (kind, name, lines): a block is a line with one tab of indentation and the deeper lines after it."""
+    lines = text.rstrip("\n").split("\n")
+    blocks: list[tuple[str, str, list[str]]] = []
+    for ln in lines[1:]:
+        if _TOP.match(ln):
+            p = _split(ln)
+            blocks.append((p[0] if p else "", p[1].get("Name", "") if p else "", [ln]))
+        elif blocks:
+            blocks[-1][2].append(ln)
+    return lines[0], blocks
+
+
+def merge_exports(files: list[Path]) -> str:
+    """One FamiStudio text export with the song of every file, in the order of `files`. A file has exactly one Song. Instruments, arpeggios and DPCM samples of the
+    files are shared by name: the same name with different lines is an error (so is a repeated Song name)."""
+    project: str | None = None
+    tempo = None
+    shared: dict[tuple[str, str], list[str]] = {}
+    order: list[tuple[str, str]] = []
+    songs: list[tuple[str, list[str]]] = []
+    for f in files:
+        text = Path(f).read_text()
+        check_export_text(text, Path(f).name)
+        head, blocks = _blocks(text)
+        p = _split(head)
+        mode = p[1].get("TempoMode", "FamiStudio") if p else ""
+        if tempo is None:
+            project, tempo = head, mode
+        elif mode != tempo:
+            raise AudioError(f"{Path(f).name}: tempo mode {mode} but {tempo} in the first track: the Sound_Engine is built for one tempo mode, so every track of a "
+                             "Game_Project needs the same one")
+        n_songs = sum(1 for k, _, _ in blocks if k == "Song")
+        if n_songs != 1:
+            raise AudioError(f"{Path(f).name}: a track file holds exactly one song, this one holds {n_songs}")
+        for kind, name, lines in blocks:
+            if kind == "Song":
+                if any(name == s for s, _ in songs):
+                    raise AudioError(f"{Path(f).name}: song name '{name}' is used by two tracks")
+                songs.append((name, lines))
+            elif (kind, name) in shared:
+                if shared[(kind, name)] != lines:
+                    raise AudioError(f"{Path(f).name}: {kind.lower()} '{name}' is defined differently in another track file; rename one of them")
+            else:
+                shared[(kind, name)] = lines
+                order.append((kind, name))
+    out = [project or ""]
+    for key in order:
+        out += shared[key]
+    for _, lines in songs:
+        out += lines
+    return "\n".join(out) + "\n"
+
+
+def convert_tracks(project: Path, tracks: list[dict], out_dir: Path, enabled=_ENGINE_CONFIG) -> AudioConversion:
+    """Merge the track files of audio.yaml (`tracks`: name and file, project-relative) and convert the result: song k is track k. Writes `tracks.txt` (the merged export) and
+    the converted data to `out_dir`."""
+    files = []
+    for t in tracks:
+        f = Path(project) / t["file"]
+        if not f.is_file():
+            raise AudioError(f"audio.yaml: track '{t['name']}': the file {t['file']} does not exist")
+        files.append(f)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    merged = out_dir / "tracks.txt"
+    merged.write_text(merge_exports(files))
+    return convert_export(merged, out_dir, music_songs=range(len(files)), sfx_songs=[], enabled=enabled)
+
+
+def empty_sfx_table() -> str:
+    """The `sounds` table of a build with no sound effects (audio.s imports it): one list, no effect."""
+    return ".export sounds\nsounds:\n    .word effects, effects\neffects:\n"
+
+
+def _config_records(models, stem: str, key: str) -> list:
+    from .limits import _records
+    return _records(models, stem, key)
+
+
+def tracks_of(models) -> list[dict]:
+    """The `tracks` of audio.yaml as plain dicts (name, file), in file order: the song index of a track is its place in this list."""
+    return [{"name": str(t["name"]), "file": str(t["file"])} for t in _config_records(models, "audio", "tracks")]
+
+
+def tour_music_header(models) -> str:
+    """tour_music.h for tour.c (task 9.6 part 3): the song index of the Area_Intro jingle (`area_intro_jingle` of audio.yaml) and `tour_area_song(area)`, the song of each Area
+    (`music` of areas.yaml, a track name), one `case` per Area (R31.18: a switch, no table). An Area without `music` plays song 0."""
+    names = [t["name"] for t in tracks_of(models)]
+    out = ["/* tour_music.h: generated by the Build_Tool (task 9.6 part 3). Do not edit. Song k is track k of audio.yaml: " + ", ".join(f"{k} {n}" for k, n in enumerate(names)) + ". */"]
+    jingle = None
+    for file in sorted(models):
+        data = models[file]
+        if file.split(".", 1)[0] == "audio" and isinstance(data, dict) and data.get("area_intro_jingle"):
+            jingle = str(data["area_intro_jingle"])
+    if jingle is None or jingle not in names:
+        raise AudioError(f"audio.yaml: area_intro_jingle '{jingle}' is not one of the tracks ({', '.join(names)})")
+    out.append(f"#define TOUR_SONG_INTRO {names.index(jingle)}")
+    out += ["static unsigned char tour_area_song(unsigned char area)", "{", "    switch (area) {"]
+    for k, area in enumerate(_config_records(models, "areas", "areas")):
+        music = area.get("music")
+        if music is None:
+            continue
+        if str(music) not in names:
+            raise AudioError(f"areas.yaml: Area '{area.get('name')}': music '{music}' is not one of the tracks ({', '.join(names)})")
+        out.append(f"    case {k}: return {names.index(str(music))};")
+    out += ["    default: return 0;", "    }", "}", ""]
+    return "\n".join(out)

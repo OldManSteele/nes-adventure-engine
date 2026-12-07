@@ -12,7 +12,7 @@ Conventions that the spec leaves open (they are listed in docs/task-guides/task-
   stands after using it. It is the Player's position, the top-left corner of the Player's frame, so the standing Player_Hitbox
   covers x + offset_x, y + offset_y, width by height.
 - A Doorway trigger region "lies on" the edge of its direction when it reaches into the outermost Metatile strip of the Room
-  (R11.14). A region that is not flush with the edge or not one Metatile deep is a warning (R11.21), not an error."""
+  (R11.14). A region that is not flush with the edge or not 8 pixels deep is a warning (R11.21), not an error."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from .metatiles import (ROOM_TYPE_CODE, SCROLL_AXIS, MetatileTable, check_dimens
 from .tiledload import Door, Doorway, TiledRoom
 
 METATILE = 16
+DOORWAY_DEPTH = 8                                           # R11.21
 DIRECTIONS = ("left", "right", "up", "down")
 DIRECTION_CODE = {d: i for i, d in enumerate(DIRECTIONS)}
 OPPOSITE = {"left": "right", "right": "left", "up": "down", "down": "up"}
@@ -269,9 +270,9 @@ class _Checker:
                        "a Horizontal_Scrolling Room and a Vertical_Scrolling Room connect only through a Non_Scrolling Room",
                        f"direction {d.direction}, Transition_Axis {TRANSITION_AXIS[d.direction]}")
             ok = False
-        if ok and (depth != METATILE or gap != 0):
+        if ok and (depth != DOORWAY_DEPTH or gap != 0):
             self.warn(room.file, d.line, path,
-                      f"a trigger region {METATILE} pixels deep and flush with the {d.direction} edge "
+                      f"a trigger region {DOORWAY_DEPTH} pixels deep and flush with the {d.direction} edge "
                       "(a Room_Transition begins when the Player_Hitbox first overlaps this region)",
                       f"depth {depth} pixels, {gap} pixels from the {d.direction} edge")
         return ok
@@ -427,11 +428,28 @@ class _Checker:
                            f"an Entry_Position inside the perpendicular span of the reciprocal Doorway {dst.id} ({lo} to {hi - 1})",
                            _position_text(src.entry_x, src.entry_y))
             mine = _span(src) if src.direction in DIRECTIONS else None
-            if mine is not None and mine[1] - mine[0] != hi - lo and (room.name, src.id) < (dest.name, dst.id):
-                self.warn(room.file, src.line, f"doorways[{src.id}]",
-                          f"reciprocal Doorways with spans of equal length (Doorway {src.id} of Room {room.name} and Doorway {dst.id} of Room {dest.name})",
-                          f"spans of {mine[1] - mine[0]} and {hi - lo} pixels")
-
+            if mine is not None and mine != (lo, hi) and (room.name, src.id) < (dest.name, dst.id):
+                what = ("rows (y and height)", "y", "height") if TRANSITION_AXIS[src.direction] == "horizontal" else ("columns (x and width)", "x", "width")
+                self.error(room.file, src.line, f"doorways[{src.id}]",
+                           f"reciprocal Doorways whose trigger regions cover exactly the same {what[0]}",
+                           f"Doorway {src.id} in {room.file} covers {mine[0]} to {mine[1] - 1} ({what[1]} {mine[0]}, {what[2]} {mine[1] - mine[0]}) "
+                           f"and Doorway {dst.id} in {dest.file} covers {lo} to {hi - 1} ({what[1]} {lo}, {what[2]} {hi - lo})")
+            self.check_arrival_span(room, dest, src, dst, lo, hi)
+    def check_arrival_span(self, room: TiledRoom, dest: TiledRoom, src: Doorway, dst: Doorway, lo: int, hi: int) -> None:
+        """A Player arriving anywhere in the span at the Entry_Position column (left or right) or row (up or down) stands free.
+        The checked cells are the Player_Hitbox at the Entry_Position along the Transition_Axis and the whole span across it
+        (a Player whose hitbox lies inside the trigger region arrives with its hitbox inside the span)."""
+        w, h, ox, oy = self.w.hitbox
+        if TRANSITION_AXIS[dst.direction] == "horizontal":
+            rect = (src.entry_x + ox, lo, w, hi - lo)
+        else:
+            rect = (lo, src.entry_y + oy, hi - lo, h)
+        hit = _first_cell_of(dest, self.w.table, rect, ("solid",))
+        if hit is not None:
+            self.error(room.file, src.line, f"doorways[{src.id}].entry_position",
+                       f"no solid Metatile across the arrival span of Doorway {dst.id} in Room {dest.name} at the Entry_Position "
+                       f"{'column' if TRANSITION_AXIS[dst.direction] == 'horizontal' else 'row'} (span {lo} to {hi - 1})",
+                       f"a solid Metatile at row {hit[0]}, column {hit[1]}")
     def mode_for(self, link_rooms) -> str:
         room, dest = link_rooms
         return MODE_FADE if self.w.area_of.get(room.name) != self.w.area_of.get(dest.name) else MODE_SCROLL

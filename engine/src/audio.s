@@ -30,6 +30,13 @@ FAMISTUDIO_CFG_NTSC_SUPPORT = 1
 FAMISTUDIO_CFG_SFX_SUPPORT  = 1
 FAMISTUDIO_CFG_SFX_STREAMS  = 2
 
+; The tour (task 9.6, -D TOUR) plays Mars (no DPCM, 2A03 only): it needs FamiTracker tempo and the volume track. Only the tour build sets them, so every other ROM keeps
+; the bytes it has. The Build_Tool reads this block with the symbol TOUR (nesbuild.audio.enabled_features) to check the songs against the features that are on.
+.ifdef TOUR
+FAMISTUDIO_USE_FAMITRACKER_TEMPO = 1
+FAMISTUDIO_USE_VOLUME_TRACK      = 1
+.endif
+
 .define FAMISTUDIO_CA65_ZP_SEGMENT   ZEROPAGE
 .define FAMISTUDIO_CA65_RAM_SEGMENT  BSS
 .define FAMISTUDIO_CA65_CODE_SEGMENT AUDIO
@@ -89,7 +96,16 @@ _audio_init:
 ; land anywhere in here. Keep this rule: update _mmc3_select BEFORE every write to $8000.
 audio_nmi:
     lda _audio_enabled
-    beq audio_nmi_out
+    ; With the Sound_Engine off, split_nmi has left $8000 selecting CHR R1, so the NMI restores it from _mmc3_select here (design 3.1, rule 2). Without this, an
+    ; NMI that lands between the select write and the data write of mmc3_set_r6 or mmc3_set_r7 (the trampoline of a banked call) sends the bank number to CHR R1
+    ; and the call runs code from the bank that was mapped before. Correct at every landing point: every writer updates _mmc3_select BEFORE it writes $8000, so
+    ; the copy is either the old value (NMI before the copy was updated: the old select is still in the register, rewritten unchanged) or the new one (NMI
+    ; after the copy: the new select is restored, the data write that follows reaches the intended register). Built into every ROM (task 9.1 decision 1).
+    bne @on
+    lda _mmc3_select
+    sta $8000
+    rts
+@on:
     lda _mmc3_select
     pha                     ; select value of the interrupted code
     lda _bank_r7
@@ -103,9 +119,17 @@ audio_nmi:
 @bank_ok:
     lda _audio_music_req
     beq @no_music
+.ifdef TOUR
+    cmp #$FF                ; the tour's stop request (AUDIO_STOP_MUSIC): the outgoing music stops while the screen is black
+    bne @play
+    jsr famistudio_music_stop
+    jmp @music_done
+@play:
+.endif
     sec
     sbc #1
     jsr famistudio_music_play
+@music_done:
     lda #0
     sta _audio_music_req
 @no_music:

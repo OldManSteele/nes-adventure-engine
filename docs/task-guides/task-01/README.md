@@ -6,15 +6,7 @@ This guide explains task 1 of the NES Adventure Engine spec. You do not need to 
 
 The project will make a game that runs on the Nintendo Entertainment System (NES). Before any game code exists, we need three things. A tidy folder structure. A build that turns source code into a game file and gives the same file every time. A robot that checks this automatically on every change. Task 1 builds that base. It comes first because every later task depends on it: if the build is flaky or the memory layout is wrong, everything built on top breaks in confusing ways. Task 1 also builds a tiny "spike" ROM (a throw-away test game) to prove the hardest hardware trick works early.
 
-## The three parts
-
-| Part | Guide | One line |
-|---|---|---|
-| 1.1 | [Repository layout and pinned tools](1.1-repository-layout.md) | Folders, exact tool versions, `nesbuild versions` and `setup-tools`. |
-| 1.2 | [The ld65 config for MMC3](1.2-ld65-mmc3-config.md) | How the ROM is laid out in swappable banks, and the spike ROM that proves bank switching is safe. |
-| 1.3 | [CI job and double-build check](1.3-ci-determinism-check.md) | A robot that builds the ROM twice and compares fingerprints. |
-
-## Shared glossary
+## Glossary
 
 Each part guide repeats the terms it needs. These are the ones used by more than one part.
 
@@ -31,6 +23,14 @@ Each part guide repeats the terms it needs. These are the ones used by more than
 | **Pinned version** | An exact tool version we require, so everyone builds with the same tools. |
 | **Deterministic / reproducible build** | Building the same source twice gives byte-for-byte the same file. We check this with a hash (a short fingerprint of a file). |
 | **CI (continuous integration)** | A robot that runs the build and tests on every change and reports pass or fail. We use GitHub Actions. |
+
+## The parts
+
+| Part | Guide | One line |
+|---|---|---|
+| 1.1 | [Repository layout and pinned tools](1.1-repository-layout.md) | Folders, exact tool versions, `nesbuild versions` and `setup-tools`. |
+| 1.2 | [The ld65 config for MMC3](1.2-ld65-mmc3-config.md) | How the ROM is laid out in swappable banks, and the spike ROM that proves bank switching is safe. |
+| 1.3 | [CI job and double-build check](1.3-ci-determinism-check.md) | A robot that builds the ROM twice and compares fingerprints. |
 
 ## How the parts fit together
 
@@ -54,7 +54,7 @@ You also need cc65 2.19 installed (macOS: `brew install cc65`; Ubuntu: `sudo apt
 
 A passing `scripts/ci.sh` ends with pytest reporting all tests passed, then `deterministic: sha256 <64 hex characters>`, and exits with code 0. Details are in the part guides.
 
-## What is still open
+## Open items and not verified
 
 1. **Emulator tests do not run on Linux CI.** Headless Mesen 2.1.1 prints nothing on the Ubuntu runner. The cause is unknown. Requirement R49.10 needs them in CI. See [1.3](1.3-ci-determinism-check.md).
 2. **The timestamp check from the 1.3 Verify line has not been done on the real CI job.** See [1.3](1.3-ci-determinism-check.md).

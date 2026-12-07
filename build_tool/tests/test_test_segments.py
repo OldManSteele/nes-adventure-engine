@@ -152,7 +152,8 @@ def test_the_test_part_is_what_the_report_subtracts(built):
     assert report.test_ram == segs["TESTBSS"].size > 0
     assert report.zeropage_used == segs["ZEROPAGE"].size + report.test_zeropage
     assert report.engine_zeropage == segs["ZEROPAGE"].size
-    assert report.engine_ram == segs["DATA"].size + segs["BSS"].size
+    data = segs["DATA"].size if "DATA" in segs else 0       # the spike has no initialised variable since task 8.1 removed the cc65 library data (DR6)
+    assert report.engine_ram == data + segs["BSS"].size
     assert report.engine_reserve - report.reserve == report.test_zeropage + report.test_ram
     banks = fixed_banks(segs)
     assert banks["c_used"] == banks["c_engine_used"] + banks["c_test_used"] and banks["c_test_used"] > 0

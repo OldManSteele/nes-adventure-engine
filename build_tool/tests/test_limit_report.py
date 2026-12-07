@@ -53,7 +53,7 @@ def test_ram_over_2048_is_a_config_error_naming_the_largest_contributors():
     assert total > RAM_TOTAL and len(errors.errors) == 1
     text = errors.errors[0].format()
     assert f"{total} bytes, {total - RAM_TOTAL} over" in text and "2048" in text
-    assert text.index("Sound_Engine 896") < text.index("OAM_Shadow_Buffer 256") < text.index("PPU update buffer 128")
+    assert text.index("Sound_Engine 891") < text.index("OAM_Shadow_Buffer 256") < text.index("PPU update buffer 128")
     assert "Enemy_Pool RAM 120" in text and "Boss_Slot RAM 64" in text
 
 
@@ -161,3 +161,29 @@ def test_the_report_of_a_project_with_a_measurement_file_checks_its_tracks(tmp_p
     assert not rep.errors.errors
     assert any("Worst famistudio_update tick" in t and "3006" in t for t in text)
     assert any(t.strip() == "track item_jingle: 3006 of 3700 cycles at pattern 6, row 17" for t in text)
+
+
+# ---------------------------------------------------------------------------------------------- Fade_Transition Doorways (task 9.6 part 4, R11.20)
+TOUR = ROOT / "games" / "tour"
+
+
+def doorway_row(text: str) -> str:
+    return next(l for l in text.splitlines() if l.startswith("  Fade_Transition Doorways"))
+
+
+def test_the_report_of_the_tour_lists_the_fade_transition_doorways_and_the_door_with_the_reason():
+    rep, text = limit_report_for_project(TOUR)
+    row = next(r for r in rep.rows if r.name == "Fade_Transition Doorways")
+    assert row.used == 4 and row.pending == ""
+    assert doorway_row("\n".join(text)) == (
+        "  Fade_Transition Doorways                                             4  "
+        "climb.up to arrival (Room climb is in Area Meadow and Room arrival is in Area Canyon); "
+        "arrival.down to climb (Room arrival is in Area Canyon and Room climb is in Area Meadow); "
+        "corridor.gate to vault (a Door always fades (R11.22)); "
+        "vault.gate to corridor (a Door always fades (R11.22))")
+
+
+def test_a_project_without_fade_transitions_reports_none_and_a_project_that_fails_the_graph_checks_reports_not_available():
+    assert doorway_row("\n".join(limit_report_for_project(TEMPLATE)[1])) == "  Fade_Transition Doorways                                             0  none"
+    assert "not yet available (the Rooms did not pass the graph checks, design 2.2 stage 3, R11.20)" in doorway_row("\n".join(limit_report_for_project(FIXTURE)[1]))
+    assert doorway_row("\n".join(format_report(compute_report({}, {})))).endswith("not yet available (the Rooms did not pass the graph checks, design 2.2 stage 3, R11.20)")
