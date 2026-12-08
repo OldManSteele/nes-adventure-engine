@@ -17,24 +17,26 @@ The Player runs as a state machine driven by one State_Byte (R22.1, design 5.4).
 | 6 | DEAD | Health reached zero. | no | 8.5 (`damage_player`, when Health reaches 0); the death path itself (R40.2) is task 12 |
 | 7 | FROZEN | Item fanfare, Save_Point, Boss title card (R22.8). | no | the Item, Save and Boss tasks |
 | 8 | IN_TRANSITION | A Room_Transition is in progress (R14). | no | task 9 |
+| 9 | GRAPPLING | The pull of the grapple (R23.39): input and gravity are ignored, the pull velocity moves the Player in a straight line. | yes (the pull only) | task 10.6 (`grapple.s`, from GROUNDED or AIRBORNE) |
 
-Task 10.6 adds GRAPPLING as value 9 and the 10 by 10 matrix. The table is built for that: each row is 16 bits wide, so a new state is a new row, a new bit in the rows that may enter it and a new entry of `ph_mask`; `ST_COUNT` rises by one. Detailed sub-states (idle, walking, landing, wall-grab) are animation values derived from the state, the flags and the counters, not State_Bytes (design 5.4). The landing animation is on while `ph_land` is above 0.
+Task 10.6 added GRAPPLING as value 9 and the 10 by 10 matrix (`ST_COUNT` is 10). The table was built for that: each row is 16 bits wide, so a new state is a new row, a new bit in the rows that may enter it and a new entry of `ph_mask`; `ST_COUNT` rises by one. Detailed sub-states (idle, walking, landing, wall-grab) are animation values derived from the state, the flags and the counters, not State_Bytes (design 5.4). The landing animation is on while `ph_land` is above 0.
 
 ## The State_Transition_Table (R22.3, R22.4)
 
 Row = the state the Player is in, column = the state that is asked for. `Y` the move is allowed, `-` it is a Blocked_Transition (the state stays), `=` the same state: not a transition, `request_state` answers 0 and changes nothing.
 
-| from \ to | GROUNDED | AIRBORNE | CRAWLING | CLIMBING | SWIMMING | KNOCKED_BACK | DEAD | FROZEN | IN_TRANSITION |
-|---|---|---|---|---|---|---|---|---|---|
-| **GROUNDED** | = | Y | Y | Y | Y | Y | Y | Y | Y |
-| **AIRBORNE** | Y | = | - | Y | Y | Y | Y | Y | Y |
-| **CRAWLING** | Y | - | = | - | Y | Y | Y | Y | Y |
-| **CLIMBING** | Y | Y | - | = | Y | Y | Y | Y | Y |
-| **SWIMMING** | Y | Y | - | - | = | Y | Y | Y | Y |
-| **KNOCKED_BACK** | Y | Y | - | - | Y | = | Y | Y | Y |
-| **DEAD** | Y | - | - | - | - | - | = | - | - |
-| **FROZEN** | Y | Y | Y | Y | Y | Y | - | = | - |
-| **IN_TRANSITION** | Y | Y | - | Y | - | - | - | - | = |
+| from \ to | GROUNDED | AIRBORNE | CRAWLING | CLIMBING | SWIMMING | KNOCKED_BACK | DEAD | FROZEN | IN_TRANSITION | GRAPPLING |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **GROUNDED** | = | Y | Y | Y | Y | Y | Y | Y | Y | Y |
+| **AIRBORNE** | Y | = | - | Y | Y | Y | Y | Y | Y | Y |
+| **CRAWLING** | Y | - | = | - | Y | Y | Y | Y | Y | - |
+| **CLIMBING** | Y | Y | - | = | Y | Y | Y | Y | Y | - |
+| **SWIMMING** | Y | Y | - | - | = | Y | Y | Y | Y | - |
+| **KNOCKED_BACK** | Y | Y | - | - | Y | = | Y | Y | Y | - |
+| **DEAD** | Y | - | - | - | - | - | = | - | - | - |
+| **FROZEN** | Y | Y | Y | Y | Y | Y | - | = | - | - |
+| **IN_TRANSITION** | Y | Y | - | Y | - | - | - | - | = | - |
+| **GRAPPLING** | Y | - | - | - | - | - | Y | Y | Y | = |
 
 ### The Blocked_Transitions and their conditions (R22.4)
 
@@ -57,6 +59,15 @@ Row = the state the Player is in, column = the state that is asked for. `Y` the 
 | IN_TRANSITION | SWIMMING | No physics in a Room_Transition (R14.3). |
 | IN_TRANSITION | KNOCKED_BACK, DEAD | No damage in a Room_Transition (R14.5). |
 | IN_TRANSITION | FROZEN | No Item pick-up in a Room_Transition (R14.3). |
+| CRAWLING | GRAPPLING | The grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6); the press is ignored in the other states. |
+| CLIMBING | GRAPPLING | The grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6). |
+| SWIMMING | GRAPPLING | The grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6). |
+| KNOCKED_BACK | GRAPPLING | The grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6). |
+| DEAD | GRAPPLING | A dead Player does not grapple. |
+| FROZEN | GRAPPLING | Nothing happens to a frozen Player (R22.9). There is no bit for it, so a Player frozen during a pull could not resume it: nothing in the Engine freezes the Player during a pull (task 10.6, decided with the amend list of `combat-10-6.md`). |
+| IN_TRANSITION | GRAPPLING | No input in a Room_Transition (R14.2). |
+| GRAPPLING | AIRBORNE, CRAWLING, CLIMBING, SWIMMING | The pull ends on the ground: arrival stands the Player (R23.39); the pull ignores input and water. |
+| GRAPPLING | KNOCKED_BACK | Damage while grappling lowers Health with no Knockback and no state change (decision 7 of task 10.6). |
 
 Blocking conditions that depend on the world, not on the pair of states. The matrix says the move may happen; the code that asks for it checks the condition and does not ask when it is not met:
 
@@ -76,6 +87,7 @@ Input that a state ignores is not a transition but is part of the table of R22.4
 | CLIMBING | all but Left, Right and B | horizontal movement and the attack | R20.4, R22.4 |
 | KNOCKED_BACK | B, Select, Start | the directions and A; the horizontal velocity is the Knockback's and input does not change it (Gravity and collision go on); no press is remembered, and a button held through the end is not a new press | R19.3, R22.4 |
 | DEAD, FROZEN, IN_TRANSITION | none | every button; the step does not run | R22.9, R14.2, R14.3 |
+| GRAPPLING | none | every button; the step runs, but only to add the pull velocity | R23.39 |
 
 What the table does not say: Up, B and Select have no effect in the Physics_Step in any state (R22.12). B starts the attack and Select cycles the Weapon in the code of task 10, which reads the buttons itself and uses the same masks (the attack is blocked while climbing).
 
@@ -84,6 +96,7 @@ What the table does not say: Up, B and Select have no effect in the Physics_Step
 - `request_state(new)` looks the move up in the table. Allowed: the state changes, the answer is 1. Blocked, the same state, or `new` not a state: nothing changes, the answer is 0. The move to FROZEN keeps the state it left in `ph_resume`; the code that ends the freeze asks for `ph_resume` (R22.10).
 - The Physics_Step makes at most one request of its own, in its state update, after the movement: GROUNDED asks for AIRBORNE when `PH_STANDING` is clear, AIRBORNE asks for GROUNDED when it is set, and KNOCKED_BACK asks for GROUNDED (when `PH_STANDING` is set) or AIRBORNE in the step in which the Knockback timer reaches 0 (`PH_EV_KBEND`, task 8.5, R19.3). Every other state changes only on a request from outside the step. A Player put in KNOCKED_BACK by `request_state` alone, with the timer at 0, stays there until the next request; `damage_player` always loads the timer first. A request from outside is made between steps (damage, a pick-up, a Doorway); code that adds a request inside the step must make sure that no path makes two (P12 counts them).
 - The dispatch on the State_Byte is a chain of comparisons in the assembly (the equivalent of the C `switch` of R31.18): no table of function addresses and no indirect jump is used to dispatch a state.
+- GRAPPLING (task 10.6): the step does no input, ground check, jump, Coyote_Time, Gravity or Metatile test; it adds `ph_vx` and `ph_vy` to the position (a straight line, decision 5), clears `ph_ev`, and the counters (invincibility, Knockback timer) still run down. `grapple.s` (task 10.6 part C2) sets the velocity and `ph_kb` (the steps to arrival) and `ph_gp_index` (the Grapple_Point) when the pull starts, and snaps the Player to the landing and asks for GROUNDED at the end. The step itself counts `ph_kb` down, as it does in every state, and asks for no state in GRAPPLING. `damage_player` in GRAPPLING lowers Health and starts invincibility, and does nothing else (no velocity, flag, timer or state change). `triggers_test` (world.s) skips the Doorway test in GRAPPLING, so a Doorway reached during the pull is ignored until it ends.
 - A step in DEAD, FROZEN or IN_TRANSITION, while paused and in the frame of a Start press does nothing to the Player except that it records the buttons (`ph_prev`), so that a button held through the freeze or the pause is not a new press. `ph_ev` keeps the events of the last real step.
 
 ## Player_State_Flags (R22.1)
@@ -115,7 +128,7 @@ Pause: a new press of Start in normal play (any state that runs the Physics_Step
 
 ## Adding a state
 
-1. `ST_COUNT` and a new `ST_*` number in `physics.s`, `PH_ST_*` and `PH_ST_COUNT` in `physics.h`.
+1. `ST_COUNT` and a new `ST_*` number in `physics.s`, `PH_ST_*` and `PH_ST_COUNT` in `physics.h`, a name in `state_names` of `playtest.c`.
 2. One `.word` row at the end of `ph_trans`, a bit in the rows that may enter it, one `.byte` in `ph_mask` (two `.assert` lines fail the build if a table has the wrong length).
 3. A case in the two chains of the step if the state needs a different step or a state update of its own.
 4. The same in `test_harness/harness/player_states.py` and in the two tables above.

@@ -126,7 +126,7 @@ for, not an artefact of the test song. With IRQs masked for the whole NMI, the w
 split IRQ interrupt the sound update.
 
 ## Measured in every harness run (task 4.2)
-Every `run_rom` run now measures the main-loop cycles of each frame (from `frame_begin` to the next `frame_end`, interrupts inside it included), the true low-water mark of the hardware stack and the peak of the cc65 software stack, and fails at a lag frame, more than 29,780 cycles in a frame, or less than 17 bytes of margin on either stack (details in `docs/task-guides/task-04/4.2-cycle-and-stack-limits.md`). These figures come from the 1,500-frame random-plan runs of the spike (seed 2):
+Every `run_rom` run now measures the main-loop cycles of each frame (from `frame_begin` to the next `frame_end`, interrupts inside it included), the true low-water mark of the hardware stack and the peak of the cc65 software stack, and fails at a lag frame, more than 29,780 cycles in a frame, or less than 17 bytes of margin on either stack (details in `docs/engineering-notes/task-04/4.2-cycle-and-stack-limits.md`). These figures come from the 1,500-frame random-plan runs of the spike (seed 2):
 
 | Figure | Horizontal Room | Vertical Room | Limit |
 | --- | --- | --- | --- |
@@ -165,7 +165,7 @@ Plan against measured (design 3.4 line against the worst figure above): NMI PPU 
 
 | Item | Cycles | Bytes | Task | Measured by |
 |---|---|---|---|---|
-| Banked call through `_call_bank`, wrapper only | 136 (75 to the callee, 61 back) | `_call_bank` 43, `mmc3_set_r6` 15, once | 5 | `docs/task-guides/task-05/measure_call_bank.py` |
+| Banked call through `_call_bank`, wrapper only | 136 (75 to the callee, 61 back) | `_call_bank` 43, `mmc3_set_r6` 15, once | 5 | `docs/maintainer-notes/task-05/measure_call_bank.py` |
 | Banked call including the call site | about 156 | 13 to 14 per call site (3 for a direct `jsr`) | 5 | same |
 
 DR5 calls each subsystem once per frame: five to seven banked calls cost 780 to 1,090 cycles (2.6 to 3.7 percent of a frame), taken from the 700 cycles that design 3.4 leaves unassigned and from the 10 percent reserve, which must be re-checked after Milestone 2. The wrapper pushes 3 bytes of hardware stack and the nested `jsr` 2 more, about 7 bytes over the caller's depth.
