@@ -1,0 +1,229 @@
+"""`enemy_table` (task 10.2 part A; R24.2 to R24.6, R24.21, R26.1, R26.2; design 5.6 and 5.17).
+Format: u8 row count N, then N rows of 24 bytes, in sorted Enemy name order (the Enemy definition index). 16-bit values are little endian.
+Only the combat build packs this table (`SpriteBuild.combat_tables`); the other ROMs are unchanged. No Config_Errors here (tasks 16.3 and 17.2).
+Row layout (byte offsets):
+    0 Health, 1 contact damage, 2-3 speed (8.8: the YAML speed in 1/16 px/frame times 16),
+    4 hitbox width, 5 hitbox height, 6 s8 hitbox x offset, 7 s8 hitbox y offset (the Sprite_Definition hitbox, facing right; the engine mirrors it for left, R3.15),
+    8-9 gravity (8.8; the physics file value when the Enemy sets none; 0 for a flying Enemy), 10-11 terminal fall velocity (8.8; same rule),
+    12 Movement_Class (0 grounded, 1 flying), 13 Solid_Collision_Flag, 14 Armor_Level, 15 Invulnerable_Flag,
+    16 Hit_Reaction (0 none, 1 knockback, 2 stun, 3 both),
+    17 Knockback frames (ceil(distance * 16 / speed); 0 when the reaction has no Knockback or the distance is 0; at most 255),
+    18-19 Knockback speed per frame (8.8), 20 stun frames (0 when the reaction has no stun),
+    21 deflect sound index (position in the `sounds` list of audio.yaml, 0xFF none),
+    22 dying frames (the total duration of the sprite's `death` Animation, 16 if it has none; at most 255),
+    23 Archetype index (0 = the test Archetype NONE, then the built-in Archetypes in Schema table order, so ARCH_<NAME> + 1)."""
+from __future__ import annotations
+import math
+import struct
+from dataclasses import dataclass
+from typing import Any, Mapping
+from .diagnostics import ErrorList
+from .physics import resolve_physics
+from .schema import load_schemas
+from .sprites import _by_name, _files, _s8, _signed, read_sprite_defs
+NONE = 0xFF
+ROW = 24
+MOVEMENT = {"grounded": 0, "flying": 1}
+REACTION = {"none": 0, "knockback": 1, "stun": 2, "both": 3}
+DEFAULT_DYING_FRAMES = 16
+MAX_FRAMES = 255
+def _fixed(value: float) -> int:
+    return round(value * 256)
+def knockback_frames(distance: int, speed_16ths: int) -> int:
+    """ceil(distance / speed) with the distance in pixels and the speed in 1/16 px/frame, clamped to one byte."""
+    return min(MAX_FRAMES, -(-distance * 16 // speed_16ths))
+def enemy_names(models: Mapping[str, Any]) -> list[str]:
+    return sorted(_by_name(models, "enemies", "enemies"))
+def emit_enemy_table(models: Mapping[str, Any]) -> bytes:
+    physics = resolve_physics(dict(models.get("physics.yaml") or {}))
+    archetypes = load_schemas().table("enemy_archetypes", "enemies")
+    arch_index = {n: i + 1 for i, n in enumerate(archetypes)}
+    sprites = {d.name: d for d in read_sprite_defs(models)}
+    sounds = [s["name"] for _f, data in _files(models, "audio") for s in data.get("sounds", ())]
+    enemies = _by_name(models, "enemies", "enemies")
+    rows = []
+    for name in sorted(enemies):
+        e = enemies[name]
+        arch = archetypes[e["archetype"]]
+        movement = e.get("movement_class", arch["movement"]["default"])
+        flying = movement == "flying"
+        reaction = e.get("hit_reaction", arch.get("hit_reaction_default", "knockback"))
+        box = sprites[e["sprite"]].hitbox
+        death = next((a for a in sprites[e["sprite"]].animations if a.name == "death"), None)
+        dying = min(MAX_FRAMES, sum(d for _f, d in death.steps)) if death else DEFAULT_DYING_FRAMES
+        distance, kspeed = e.get("knockback_distance", 8), e.get("knockback_speed", 32)
+        gravity = 0 if flying else _fixed(e.get("gravity", physics["gravity"]))
+        terminal = 0 if flying else _fixed(e.get("terminal_fall_velocity", physics["terminal_fall_velocity"]))
+        row = bytearray([e["health"], e["contact_damage"]])
+        row += _fixed_bytes(e.get("speed", 16) * 16)
+        row += bytes([box.width, box.height, _s8(box.offset_x), _s8(box.offset_y)])
+        row += _fixed_bytes(gravity) + _fixed_bytes(terminal)
+        row += bytes([MOVEMENT[movement], int(e.get("solid_collision", not flying)), e.get("armor", 0), int(e.get("invulnerable", False)), REACTION[reaction],
+                      knockback_frames(distance, kspeed) if reaction in ("knockback", "both") and distance else 0])
+        row += _fixed_bytes(kspeed * 16)
+        row += bytes([e.get("stun_frames", 30) if reaction in ("stun", "both") else 0,
+                      sounds.index(e["deflect_sound"]) if e.get("deflect_sound") in sounds else NONE, dying, arch_index[e["archetype"]]])
+        assert len(row) == ROW
+        rows.append(bytes(row))
+    return bytes([len(rows)]) + b"".join(rows)
+def _fixed_bytes(v: int) -> bytes:
+    return bytes([v & 0xFF, v >> 8])
+@dataclass(frozen=True)
+class DecodedEnemy:
+    health: int
+    contact_damage: int
+    speed: int                  # 8.8
+    hitbox_width: int
+    hitbox_height: int
+    hitbox_x: int
+    hitbox_y: int
+    gravity: int                # 8.8
+    terminal_fall_velocity: int # 8.8
+    movement_class: int
+    solid_collision: int
+    armor: int
+    invulnerable: int
+    hit_reaction: int
+    knockback_frames: int
+    knockback_speed: int        # 8.8
+    stun_frames: int
+    deflect_sound: int
+    dying_frames: int
+    archetype: int
+def decode_enemy_table(blob: bytes) -> list[DecodedEnemy]:
+    if len(blob) != 1 + blob[0] * ROW:
+        raise ValueError(f"an enemy table of {blob[0]} rows of {ROW} bytes is {1 + blob[0] * ROW} bytes long, not {len(blob)}")
+    out = []
+    for i in range(blob[0]):
+        r = blob[1 + i * ROW: 1 + (i + 1) * ROW]
+        w = lambda at: r[at] | r[at + 1] << 8      # noqa: E731
+        out.append(DecodedEnemy(r[0], r[1], w(2), r[4], r[5], _signed(r[6]), _signed(r[7]), w(8), w(10), *r[12:17], r[17], w(18), *r[20:24]))
+    return out
+
+# Task 10.3 part A: Archetype parameters (R25.1, R25.5, R25.10; design 5.16; plan docs/maintainer-notes/task-10/10.3-plan.md Q5, Q6).
+PARAM_ROW = 8
+SINE_LEN = 64
+SINE_TOLERANCE = 1.0
+FLAG_PATROL = 1
+PARAM_SPRITES = 7        # byte offset of the Sprite count in a parameter row
+"""`enemy_param_table`: u8 count N, then N rows of 8 bytes in the order of `enemy_table` (the same Enemy index). The row is a union by Archetype:
+    0 Shooter range in Tiles | Sine_Flyer amplitude in pixels, 1 Shooter fire interval in frames | Sine_Flyer period in frames,
+    2 flags (bit 0 Shooter patrol), 3 Enemy_Weapon projectile index (position in `projectile_table`, 0xFF none), 4 Enemy_Weapon damage (0 none),
+    5-6 Sine_Flyer phase step (u16 little endian, round(65536 / period)), 7 Sprite count of the Enemy's Sprite_Definition (frame width x frame height, task 10.4: the
+spawn deferral of R29.18). Every other byte not used by the Enemy's Archetype is 0.
+`sine_table`: SINE_LEN bytes, the first quarter wave sampled at the middle of 256 phase steps: entry i = round(255 * sin((i + 0.5) * 2 pi / 256)).
+Sine_Flyer vertical offset at frame t (0 <= t < period; the frame count wraps at the period): phase = (t * phase_step) & 0xFFFF, index = phase >> 8
+(0 to 255), quadrant = index >> 6, i = index & 63, entry = table[i] for quadrants 0 and 2 and table[63 - i] for 1 and 3, offset = (amplitude * entry + 127) // 255,
+negative in quadrants 2 and 3 (`sine_offset`)."""
+def sine_table() -> bytes:
+    return bytes(round(255 * math.sin((i + 0.5) * 2 * math.pi / 256)) for i in range(SINE_LEN))
+def sine_offset(amplitude: int, phase_step: int, t: int, table: bytes | None = None) -> int:
+    """The Engine's integer model of the vertical offset of a Sine_Flyer `t` frames after spawn (t reduced to the period by the caller)."""
+    table = table or sine_table()
+    index = ((t * phase_step) & 0xFFFF) >> 8
+    quadrant, i = index >> 6, index & 63
+    mag = (amplitude * table[i if quadrant in (0, 2) else 63 - i] + 127) // 255
+    return -mag if quadrant >= 2 else mag
+def phase_step(period: int) -> int:
+    return round(65536 / period) & 0xFFFF
+def sine_error(amplitude: int, period: int) -> float:
+    """The largest distance in pixels between `sine_offset` and A sin(2 pi t / T) over one period."""
+    table, step = sine_table(), phase_step(period)
+    return max(abs(sine_offset(amplitude, step, t, table) - amplitude * math.sin(2 * math.pi * t / period)) for t in range(period))
+def _param(e: Mapping[str, Any], arch: dict, name: str):
+    return (e.get("params") or {}).get(name, arch["fields"][name]["default"])
+def _projectile_index(models: Mapping[str, Any]) -> dict[str, int]:
+    return {n: i for i, n in enumerate(sorted(_by_name(models, "projectiles", "projectiles")))}
+def emit_enemy_param_table(models: Mapping[str, Any]) -> bytes:
+    archetypes = load_schemas().table("enemy_archetypes", "enemies")
+    projectiles = _projectile_index(models)
+    enemies = _by_name(models, "enemies", "enemies")
+    sprites = {d.name: d for d in read_sprite_defs(models)}
+    rows = []
+    for name in sorted(enemies):
+        e = enemies[name]
+        row = bytearray(PARAM_ROW)
+        row[PARAM_SPRITES] = sprites[e["sprite"]].sprite_count
+        arch = archetypes[e["archetype"]]
+        if e["archetype"] == "Shooter":
+            row[0], row[1] = _param(e, arch, "range"), _param(e, arch, "fire_interval")
+            row[2] = FLAG_PATROL if _param(e, arch, "patrol") else 0
+        elif e["archetype"] == "Sine_Flyer":
+            period = _param(e, arch, "period")
+            row[0], row[1] = _param(e, arch, "amplitude"), period
+            row[5], row[6] = phase_step(period) & 0xFF, phase_step(period) >> 8
+        weapon = e.get("weapon")
+        row[3] = NONE
+        if weapon and weapon.get("kind") == "ranged":
+            row[3], row[4] = projectiles[weapon["projectile"]], weapon["damage"]
+        rows.append(bytes(row))
+    return bytes([len(rows)]) + b"".join(rows)
+def check_enemy_archetypes(models: Mapping[str, Any], errors: ErrorList) -> None:
+    """Config_Error for a Sine_Flyer whose precomputed sine table would be more than 1 pixel from the ideal sine (Q6), naming the Enemy and the field."""
+    archetypes = load_schemas().table("enemy_archetypes", "enemies")
+    for file, data in _files(models, "enemies"):
+        for e in data.get("enemies", ()):
+            if e.get("archetype") != "Sine_Flyer":
+                continue
+            arch = archetypes["Sine_Flyer"]
+            amplitude, period = _param(e, arch, "amplitude"), _param(e, arch, "period")
+            err = sine_error(amplitude, period)
+            if err > SINE_TOLERANCE:
+                line = getattr(e, "key_lines", {}).get("params", getattr(e, "line", 1))
+                errors.add_text(f"config/{file}", line, f"enemies[{e['name']}].params.amplitude",
+                                f"an amplitude and period whose sine table is within {SINE_TOLERANCE:g} pixel of the ideal sine (R25.11)",
+                                f"amplitude {amplitude} with period {period} is {err:.2f} pixels off")
+@dataclass(frozen=True)
+class DecodedParams:
+    range_tiles: int = 0
+    fire_interval: int = 0
+    patrol: int = 0
+    weapon: int = NONE
+    weapon_damage: int = 0
+    amplitude: int = 0
+    period: int = 0
+    phase_step: int = 0
+    sprites: int = 0
+def decode_enemy_param_table(blob: bytes, archetypes: list[int]) -> list[DecodedParams]:
+    """`archetypes` are the Archetype index bytes of the enemy_table rows (row byte 23): 2 Shooter and 3 Sine_Flyer, the Schema table order plus 1."""
+    if len(blob) != 1 + blob[0] * PARAM_ROW or blob[0] != len(archetypes):
+        raise ValueError(f"an enemy parameter table of {blob[0]} rows of {PARAM_ROW} bytes for {len(archetypes)} Enemies is not {len(blob)} bytes long")
+    out = []
+    for i, arch in enumerate(archetypes):
+        r = blob[1 + i * PARAM_ROW: 1 + (i + 1) * PARAM_ROW]
+        common = dict(patrol=r[2] & FLAG_PATROL, weapon=r[3], weapon_damage=r[4], sprites=r[PARAM_SPRITES])
+        if arch == 2:
+            out.append(DecodedParams(range_tiles=r[0], fire_interval=r[1], **common))
+        elif arch == 3:
+            out.append(DecodedParams(amplitude=r[0], period=r[1], phase_step=r[5] | r[6] << 8, **common))
+        else:
+            out.append(DecodedParams(**common))
+    return out
+
+# ------------------------------------------------------------------------------------------------ Enemy placements (task 10.4 part A)
+PLACEMENT_SIZE = 5          # def u8 (index in `enemy_table`), x u16, y u16 (pixels, little endian)
+MAX_PLACEMENTS_PER_ROOM = 255   # index 0xFF is reserved for Summoner Minions (design 5.6; R29.27 as changed in 10.4)
+def check_enemy_placements(models: Mapping[str, Any], rooms: Mapping[str, Any], errors: ErrorList) -> None:
+    """Config_Error for an Enemy placement that names no Enemy definition or lies outside 0 to 65535, and for a Room with more than 255 of them (R29.27)."""
+    names = set(enemy_names(models))
+    for room in rooms.values():
+        enemy = [p for p in room.placements if p.kind == "Enemy"]
+        for p in enemy:
+            if p.name not in names:
+                errors.add_text(room.file, p.line, f"placements[{p.name}]", "the name of an Enemy defined in config/enemies.yaml", f'"{p.name}"')
+            elif not (0 <= p.x <= 0xFFFF and 0 <= p.y <= 0xFFFF):
+                errors.add_text(room.file, p.line, f"placements[{p.name}]", "x and y from 0 to 65535 pixels", f"x {p.x}, y {p.y}")
+        if len(enemy) > MAX_PLACEMENTS_PER_ROOM:
+            errors.add_text(room.file, enemy[MAX_PLACEMENTS_PER_ROOM].line, f"room {room.name} placements",
+                            f"at most {MAX_PLACEMENTS_PER_ROOM} Enemy placements in a Room (R29.27)", f"{len(enemy)} Enemy placements")
+def sorted_enemy_placements(room: Any) -> list[Any]:
+    """The Enemy placements of a TiledRoom in blob order: by x in a Horizontal_Scrolling Room, by y in a Vertical_Scrolling Room, else Tiled order; ties keep Tiled order (R29.21)."""
+    enemy = [p for p in room.placements if p.kind == "Enemy"]
+    key = {"Horizontal_Scrolling": lambda p: p.x, "Vertical_Scrolling": lambda p: p.y}.get(room.room_type)
+    return sorted(enemy, key=key) if key else enemy
+def emit_enemy_placements(room: Any, index: Mapping[str, int]) -> bytes:
+    return b"".join(struct.pack("<BHH", index[p.name], p.x, p.y) for p in sorted_enemy_placements(room))
+def decode_enemy_placements(blob: bytes) -> list[tuple[int, int, int]]:
+    if len(blob) % PLACEMENT_SIZE:
+        raise ValueError(f"an Enemy placement section of {len(blob)} bytes is not a multiple of {PLACEMENT_SIZE}")
+    return [struct.unpack_from("<BHH", blob, at) for at in range(0, len(blob), PLACEMENT_SIZE)]

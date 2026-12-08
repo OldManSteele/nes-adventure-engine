@@ -1,7 +1,7 @@
 """Write a randomly generated tour: a Game_Project of 10 Rooms in 2 Areas, made from a seed (`make_random_tour.py --seed N --out games/tour_rN`).
 
 The same seed gives byte-identical files. It reuses the helpers of make_template.py (Grid, tiled_map, the Metatiles, the pictures, the songs) and never writes
-games/template or games/tour. The Rooms follow the rules of the 9.6 guide (see docs/task-guides/task-09/random-tours.md). Every Room is checked by a host-side
+games/template or games/tour. The Rooms follow the rules of the 9.6 guide (see docs/engineering-notes/task-09/9.6-tour.md). Every Room is checked by a host-side
 conservative grid model of the Player's movement (`check_room`): from every Entry_Position of the Room, every Doorway and Door of the Room can be reached.
 A Room whose layout fails the check is made again with the next sub-seed, so the result stays deterministic.
 """

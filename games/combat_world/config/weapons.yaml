@@ -1,0 +1,59 @@
+# The combat probe's weapons (task 10.1 part B): one of every kind. Ability ids: Dynamite 3, Lasso 4, Pickaxe_Skill 5, Torch 6.
+main_weapons:
+  - {name: pistol, kind: ranged, damage: 2, projectile: bullet, max_projectiles: 3, fire_interval: 15}
+  - name: sword
+    kind: melee
+    damage: 3
+    melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}
+    startup_frames: 2
+    active_frames: 6
+    recovery_frames: 8
+temporary_weapons:
+  - {name: rapid_fire, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, seconds: 20, max: 60}
+  - name: buckshot
+    kind: ranged
+    damage: 3
+    armor_piercing: 1
+    projectile: bullet
+    max_projectiles: 5
+    shot_pattern: {count: 3, angle_step: 2}
+    uses: 10
+    max: 30
+  - name: spear
+    kind: melee
+    damage: 4
+    melee_hitbox: {width: 24, height: 8, offset_x: 8, offset_y: 6}
+    startup_frames: 0
+    active_frames: 3
+    recovery_frames: 2
+    uses: 5
+    max: 9
+  - {name: wisp, kind: ranged, damage: 1, projectile: seeker, max_projectiles: 4, fire_interval: 1, uses: 10, max: 30}
+  - {name: wisp_pair, kind: ranged, damage: 1, projectile: seeker, max_projectiles: 4, fire_interval: 1, shot_pattern: {count: 2, angle_step: 2}, uses: 10, max: 30}
+special_items:
+  - name: dynamite_blast
+    ability: Dynamite
+    action: weapon
+    weapon: {kind: ranged, damage: 8, armor_piercing: 1, projectile: grenade, max_projectiles: 1}
+    item_ammo_max: 9
+    item_ammo_start: 3
+  - name: pickaxe
+    ability: Pickaxe_Skill
+    weapon:
+      kind: melee
+      damage: 4
+      armor_piercing: 2
+      melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}
+      startup_frames: 1
+      active_frames: 2
+      recovery_frames: 3
+      swing_projectile: {projectile: bullet}
+    item_ammo_max: 5
+    item_ammo_start: 2
+  - name: lasso
+    ability: Lasso
+    action: utility
+    utility: {archetype: grapple, range: 64, pull_speed: 4.0}
+  - name: flare
+    ability: Torch
+    weapon: {kind: ranged, damage: 1, projectile: seeker, max_projectiles: 2, fire_interval: 20}

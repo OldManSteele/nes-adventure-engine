@@ -28,6 +28,20 @@
  *      proj_hit_targets()
  *  24  fire = combat_frame(cp_a, cp_b & 1): the whole frame of part E (cp_r, cp_aim as in 7)
  *  25  proj_draw()
+ *  26  enemy_pool_init()                                              (task 10.2 part B; the pool arrays of enemy.h are read back by the harness)
+ *  27  cp_r = enemy_spawn(cp_a, cp_x, cp_y)                          (cp_x, cp_y: the origin in Room pixels, 16 bit; ENEMY_NONE when no entry is free)
+ *  28  enemy_frame()
+ *  29  cp_r = enemy_set_state(cp_a, cp_b)                            (entry, Lifecycle_State; 1 done, 0 Blocked_Transition)
+ *  30  enemy_on_hit(cp_a)
+ *  31  cp_r = 1 and the Behavior_State of entry cp_a becomes cp_b & 31, only when its Lifecycle_State is active (what an Archetype update does); else cp_r = 0
+ *  32  cp_r = enemy_walk(cp_a)                                       (task 10.3 part B: bit 0 blocked, bit 1 edge; x is read back from the pool arrays)
+ *  33  cp_r = eproj_spawn(cp_a, cp_b)                               (task 10.3 part E: Enemy cp_a fires its Enemy_Weapon in Aim_Direction cp_b; the slots 4 to 11 of proj_* are read back by the harness)
+ *  34  proj_draw_enemy()                                             (the OAM entries 16 to 23)
+ *  35  enemy_random_set(cp_x)                                         (task 10.4 part B; the state is read back as enemy_rand_state)
+ *  36  cp_r = enemy_random_next()
+ *  37  enemy_random_room(cp_x, cp_a)                                  (the seed and the Room index of R27.9)
+ *  38  (cp_b = 1: room_load(cp_a) first, the real load path of task 10.4 part E, which arms the placements itself; cp_b = 0: spawn_room_load() instead) map the Room blob of Room cp_a in the data window (cp_blob, cp_pbank); spawn_room_load() arms every placement   (task 10.4 part C1; cp_r = the placement count)
+ *  39  cp_r = spawn_frame(cp_a, cp_b, cp_blob)                  (Spawn_Margin in Metatiles, Max_Spawns_Per_Frame; with cp_b = 0 spawn_frame runs spawn_despawn(cp_a, blob) instead, task 10.4 part D: cp_a the Despawn_Margin, cp_r the Enemies despawned; the view is cam_x, vcam_y and rl_type, written by the harness)
  * wpn_main (the Main_Weapon row, weapon.h) is defined here: in a game build it is the Starting_State's constant.
  * proj_active adds the stand-in count of part B, cp_proj[id], to the real count of part C (proj_count); the part B tests write cp_proj, the part C tests leave it 0.
  * Everything here is test code: variables in TESTBSS, code in TESTCODE, so the Engine figures of ram-budget.md leave it out. */
@@ -39,6 +53,9 @@
 #include "proj.h"
 #include "collide.h"
 #include "combat.h"
+#include "enemy.h"
+#include "mmc3.h"
+void room_load(unsigned char index);       /* rload.c (rload.h cannot be included here: its macros clash with combat.h) */
 unsigned char cp_op;
 unsigned char cp_a;
 unsigned char cp_b;
@@ -47,28 +64,21 @@ unsigned char cp_sel;
 unsigned char cp_aim;
 unsigned char wpn_main;
 static unsigned int fire;
+unsigned int cp_x;                  /* the origin of op 27 */
+unsigned int cp_y;
 unsigned int cp_src;                /* the Hit_Source x of op 20 */
 unsigned char cp_n;                 /* the number of projectiles that op 15 or 19 created */
 unsigned char cp_proj[32];
+const unsigned char *cp_blob;
+/* op 38: the Room blob (in the data window) and its PRG bank */
+unsigned char cp_pbank;
+extern const unsigned char room_dir[];
 /* The Camera_View (combat.h): the combat ROM links neither room.c nor vroom.c, so the probe supplies cam_x and vcam_y; a game build has the real ones (room.c, vroom.c). */
 unsigned int cam_x;
 unsigned int vcam_y;
-unsigned char cp_map[96];           /* a 16 x 6 Room map in RAM for the solid Metatile tests (op 18) */
-/* The stand-in targets of part D (combat.h): task 10.2 replaces them with the Enemy_Pool and the Boss_Slot. The harness writes every field. */
-unsigned char tgt_flags[TGT_COUNT];
-unsigned char tgt_xlo[TGT_COUNT];
-unsigned char tgt_xhi[TGT_COUNT];
-unsigned char tgt_ylo[TGT_COUNT];
-unsigned char tgt_yhi[TGT_COUNT];
-unsigned char tgt_w[TGT_COUNT];
-unsigned char tgt_h[TGT_COUNT];
-unsigned char tgt_armor[TGT_COUNT];
-unsigned char tgt_health[TGT_COUNT];
+extern unsigned char cp_map[96];    /* a 16 x 6 Room map in RAM for the solid Metatile tests (op 18); an alias of mt_pal_ram in combat.s (the test RAM window is full) */
+/* The stand-in Boss_Vulnerable_Flag of the Boss_Slot (combat.h); the harness writes it. The targets are the pool Enemies (enemy.h). */
 unsigned char tgt_boss_vuln;
-unsigned char tgt_react[TGT_COUNT];
-unsigned char tgt_deflect[TGT_COUNT];
-unsigned char tgt_srclo[TGT_COUNT];
-unsigned char tgt_srchi[TGT_COUNT];
 /* The gate's count (weapon.h): the real projectiles of part C plus the stand-in count of part B (cp_proj, which the harness writes). Called from bank 0 by weapon.s, so bank 0 is
  * mapped and proj_count_direct is a plain call (the same routine as proj_count, without the trampoline, so the cycles of part B's figures stay the gate's own). */
 unsigned char __fastcall__ proj_count_direct(unsigned char id);
@@ -175,6 +185,49 @@ void combat_probe(void)
             cp_aim = (unsigned char)(fire >> 8);
         } else if (cp_op == 25) {
             proj_draw();
+        } else if (cp_op == 26) {
+            enemy_pool_init();
+        } else if (cp_op == 27) {
+            cp_r = enemy_spawn(cp_a, cp_x, cp_y);
+        } else if (cp_op == 28) {
+            enemy_frame();
+        } else if (cp_op == 29) {
+            cp_r = enemy_set_state(cp_a, cp_b);
+        } else if (cp_op == 30) {
+            enemy_on_hit(cp_a);
+        } else if (cp_op == 31) {
+            cp_r = 0;
+            if ((enemy_state[cp_a] >> LC_SHIFT) == LC_ACTIVE) {
+                enemy_state[cp_a] = (unsigned char)((enemy_state[cp_a] & 0xE0) | (cp_b & BEHAVIOR_MASK));
+                cp_r = 1;
+            }
+        } else if (cp_op == 32) {
+            cp_r = enemy_walk(cp_a);
+        } else if (cp_op == 33) {
+            cp_r = eproj_spawn(cp_a, cp_b);
+        } else if (cp_op == 34) {
+            proj_draw_enemy();
+        } else if (cp_op == 35) {
+            enemy_random_set(cp_x);
+        } else if (cp_op == 36) {
+            cp_r = enemy_random_next();
+        } else if (cp_op == 37) {
+            enemy_random_room(cp_x, cp_a);
+        } else if (cp_op == 38) {
+            const unsigned char *d = room_dir + cp_a * 3;
+            if (cp_b) {
+                room_load(cp_a);                                /* the real load path (task 10.4 part E): reseeds, clears the pool and the queue, arms the placements */
+            }
+            cp_pbank = d[0];
+            mmc3_set_r7(cp_pbank);
+            cp_blob = *(const unsigned char *const *)(d + 1);   /* the blob address, little endian */
+            cp_r = cp_blob[14];                                 /* the placement count */
+            if (!cp_b) {
+                spawn_room_load();
+            }
+        } else if (cp_op == 39) {
+            mmc3_set_r7(cp_pbank);
+            cp_r = spawn_frame(cp_a, cp_b, cp_blob);
         }
         cp_op = 0;
         cp_after();

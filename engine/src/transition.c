@@ -1,5 +1,5 @@
 /* Transition_Scroll (task 9.2; R12.1 to R12.17, R11.6 to R11.8, R10.18, R14.11; design 4.1, 4.3, 4.4, 4.5). Built only with -D WORLD (the task 9 test ROM and the tour of task 9.6).
- * Code in code bank 2 (the $8000 window, DR5), called through the bank trampoline (world.h). Guide: docs/task-guides/task-09/9.2-transition-scroll.md.
+ * Code in code bank 2 (the $8000 window, DR5), called through the bank trampoline (world.h). Guide: docs/engineering-notes/task-09/9.2-transition-scroll.md.
  *
  * What it does. The outgoing Room's screen stays where it is in the nametables. The PPU scrolls along the Transition_Axis by Transition_Speed pixels a frame, and the
  * destination Room is streamed into the ring, unit by unit (a Metatile column or row), directly after the outgoing screen, so the two are adjacent with no seam. After

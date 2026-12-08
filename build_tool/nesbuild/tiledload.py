@@ -6,7 +6,7 @@ problem with the file, the line and the field path. The rules that need other fi
 Metatile_Table, dimensions for a Room_Type, Doorway edges and reciprocity, trigger depth) belong to the validation
 stages (task 7.2) and are not checked here.
 
-The Tiled conventions the reader expects (the "Tiled map conventions" table in docs/task-guides/task-06/6.2-yaml-and-tiled-loaders.md):
+The Tiled conventions the reader expects (the "Tiled map conventions" table in docs/engineering-notes/task-06/6.2-yaml-and-tiled-loaders.md):
 - Map properties: `room_type`, `entry_x`, `entry_y`, and optionally `minimap_x` and `minimap_y`.
 - One tile layer named `metatiles`, 16 by 16 pixel tiles, written as a JSON array (Tiled "CSV" layer format). Every cell holds a
   Metatile, so a cell of 0 (empty) is an error. The Metatile index is the cell value minus the first tileset's `firstgid`.

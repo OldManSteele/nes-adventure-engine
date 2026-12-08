@@ -104,7 +104,7 @@ from test_physics_step import (COL_EMPTY, EV_JUMP, EV_LANDED, EV_LOST, EV_PRESS,
                                PAD_SELECT, PAD_START, PAD_UP, STANDING, Room, Run, Step, constants, hero_hitbox, index_of, put, random_pads,
                                random_room, random_start, rows13, s16, stand_y, COL_LADDER, COL_PLATFORM, COL_SOLID, PP_MAP_BYTES)
 
-G, A, C, L, S, K, D, F, T = range(9)
+G, A, C, L, S, K, D, F, T, GR = range(10)
 NO_REQUEST = 0xFF
 
 
@@ -239,7 +239,7 @@ def air_run(**kw):
 
 @emulator
 def test_every_move_from_every_state_matches_the_documented_table(normal):
-    """R22.3, R22.4, R22.6, R22.7: from each of the 9 states, a request for each of the 9 states, for 7 numbers that are no state (9 to 15) and for 254.
+    """R22.3, R22.4, R22.6, R22.7: from each of the 10 states, a request for each of the 10 states, for 6 numbers that are no state (10 to 15) and for 254.
     The request answers 1 and moves the state exactly when the table of `harness/player_states.py` allows the move; a blocked request, the same state
     included, answers 0 and changes nothing (the state, and the resume state of FROZEN). A move to FROZEN keeps the old state."""
     hb = hero_hitbox()
@@ -259,8 +259,8 @@ def test_every_move_from_every_state_matches_the_documented_table(normal):
         moved += allowed
         blocked += not allowed
     print(f"{moved} moves allowed and {blocked} blocked (the same state, a refused move, or no state) of {len(runs)} requests")
-    assert moved == sum(len(v) for v in ps.ALLOWED.values()) == 50                  # 50 allowed moves (IN_TRANSITION to AIRBORNE added after task 9)
-    assert blocked == len(runs) - 50 == 9 * 17 - 50 and ps.ALLOWED[ps.IN_TRANSITION] == {ps.GROUNDED, ps.AIRBORNE, ps.CLIMBING}
+    assert moved == sum(len(v) for v in ps.ALLOWED.values()) == 56                  # 56 allowed moves (50 before task 10.6: GRAPPLING adds 2 entries and 4 exits)
+    assert blocked == len(runs) - 56 == 10 * 17 - 56 and ps.ALLOWED[ps.IN_TRANSITION] == {ps.GROUNDED, ps.AIRBORNE, ps.CLIMBING}
     assert set(ps.REASONS) == {(s, t) for s in range(ps.COUNT) for t in range(ps.COUNT) if t not in ps.ALLOWED[s]}
 
 
@@ -410,13 +410,13 @@ SEED = 84
 BUDGET_STEP_CYCLES = 3240 - 156           # as in test_physics_step.py
 
 
-REQUEST_WEIGHTS = [6, 2, 2, 2, 2, 2, 1, 1, 1]       # GROUNDED is asked for more often, so that the Player is out of DEAD, FROZEN and IN_TRANSITION most of the time
+REQUEST_WEIGHTS = [6, 2, 2, 2, 2, 2, 1, 1, 1, 2]       # GROUNDED is asked for more often, so that the Player is out of DEAD, FROZEN and IN_TRANSITION most of the time
 
 
 def random_requests(rng, steps):
-    """None for most steps; now and then a request for a state, mostly a real one (0 to 8), sometimes a number that is no state (9 to 15)."""
+    """None for most steps; now and then a request for a state, mostly a real one (0 to 9), sometimes a number that is no state (10 to 15)."""
     return [None if rng.random() > 0.04 else
-            (rng.choices(range(9), REQUEST_WEIGHTS)[0] if rng.random() < 0.9 else rng.randrange(9, 16)) for _ in range(steps)]
+            (rng.choices(range(10), REQUEST_WEIGHTS)[0] if rng.random() < 0.9 else rng.randrange(10, 16)) for _ in range(steps)]
 
 
 def check_p12(run, label, seen):

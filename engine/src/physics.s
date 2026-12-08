@@ -51,7 +51,7 @@
 .export _physics_step, ph_step_rts
 .export _pad_read_stable, ph_pad_rts
 .export _request_state, ph_applied
-.export _ph_state, _ph_resume, _ph_paused, ph_trans, ph_mask
+.export _ph_state, _ph_resume, _ph_gp_index, _ph_paused, ph_trans, ph_mask
 .export _ph_x, _ph_y, _ph_vx, _ph_vy, _ph_flags, _ph_drop, _ph_prev, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .export _ph_coyote, _ph_buffer, _ph_land, _ph_ev
 .export _ph_xleft, _ph_xmax, _ph_xvel
@@ -77,7 +77,7 @@ PH_STANDING    = $01                                ; Player_State_Flags (_ph_fl
 PH_FACING_LEFT = $02
 PH_INVINCIBLE  = $08                                ; invincibility frames run (ph_inv above 0, R19.2); bit 2 is PH_ATTACKING (task 10)
 ; The Player_State set (R22.2, design 5.4). The value is the State_Byte. A new state is added at the end: give it the next number, raise ST_COUNT, add a
-; row to ph_trans, a bit in the rows that may enter it, an entry to ph_mask, and a case to the switches of the step if it needs one (task 10.6: GRAPPLING = 9).
+; row to ph_trans, a bit in the rows that may enter it, an entry to ph_mask, and a case to the switches of the step if it needs one (task 10.6: GRAPPLING = 9, added).
 ST_GROUNDED      = 0
 ST_AIRBORNE      = 1
 ST_CRAWLING      = 2
@@ -87,7 +87,8 @@ ST_KNOCKED_BACK  = 5
 ST_DEAD          = 6
 ST_FROZEN        = 7
 ST_IN_TRANSITION = 8
-ST_COUNT         = 9                                ; states in the set; the table rows are 16 bits, so up to 16 states fit without a change of layout
+ST_GRAPPLING     = 9                                ; the pull of the grapple (task 10.6, R23.39): grapple.s starts it and ends it
+ST_COUNT         = 10                               ; states in the set; the table rows are 16 bits, so up to 16 states fit without a change of layout
 EV_JUMP   = $01                                     ; events of one step (_ph_ev)
 EV_LOST   = $02                                     ; ground support lost without a jump or Drop_Through
 EV_PRESS  = $04                                     ; a jump press that nothing has used (yet)
@@ -136,6 +137,7 @@ _ph_kb:     .res 1                                  ; steps of Player_Knockback 
 _ph_health: .res 1                                  ; the Player's Health, 0 to 255 (plan row "Player state"); damage_player reduces it, the pick-up code of task 10 raises it
 _ph_state:  .res 1                                  ; the State_Byte of the Player (ST_*, task 8.4, R22.1); 0 = GROUNDED at power on
 _ph_resume: .res 1                                  ; the state a Player had when it became FROZEN: the state to leave FROZEN to (R22.10)
+_ph_gp_index: .res 1                                ; the index of the Grapple_Point that the pull goes to, in the Room's Grapple_Point list (task 10.6; written by grapple.s)
 _ph_paused: .res 1                                  ; 1 while the game is paused (R22.13); the main loop reads it to hold everything else and to show the pause text
 ph_raw:     .res 1                                  ; the buttons of this step as the caller gave them (ph_pad is the part that the state lets through)
 ph_pad:     .res 1                                  ; the buttons of this step
@@ -224,6 +226,11 @@ _physics_step:
     lda ph_raw
     and ph_mask,x
     sta ph_pad
+    cpx #ST_GRAPPLING                               ; GRAPPLING (task 10.6): no input, no ground check, no gravity; the pull velocity moves the Player
+    bne @walk
+    jsr ph_pull
+    jmp @drop
+@walk:
     lda _ph_hbx                                     ; 1. input: the pad is the argument; derive the hitbox edges
     clc
     adc _ph_hbw
@@ -238,6 +245,7 @@ _physics_step:
     sta ph_hbb1
     jsr ph_horizontal                               ; 2. horizontal move and resolve
     jsr ph_vertical                                 ; 3. vertical move and resolve
+@drop:
     lda _ph_drop                                    ; 4. state update: Drop_Through timer
     beq @no_drop
     dec _ph_drop
@@ -438,6 +446,11 @@ ph_damage:                                          ; the core: ptr1 = source_x,
     bcc ph_dmg_kill                                       ; more damage than Health
     beq ph_dmg_kill
     sta _ph_health
+    lda _ph_state                                   ; GRAPPLING: Health goes down, the invincibility starts, nothing else (no Knockback, no state change: the pull goes on)
+    cmp #ST_GRAPPLING
+    bne @not_pull
+    jmp @inv
+@not_pull:
     lda _phys_cfg_kbframes                          ; Knockback duration 0: no Knockback at all (no velocity, no standing flag change, no state request)
     bne @knock
     jmp @inv                                        ; only the invincibility below applies
@@ -512,6 +525,9 @@ ph_damage:                                          ; the core: ptr1 = source_x,
     ora #PH_INVINCIBLE
     sta _ph_flags
 @no_inv:
+    lda _ph_state                                   ; (GRAPPLING keeps the frame count to arrival in ph_kb)
+    cmp #ST_GRAPPLING
+    beq @hit
     lda _phys_cfg_kbframes                          ; the Knockback timer and the state (0 frames: ph_kb stays 0, no request)
     sta _ph_kb
     beq @hit
@@ -522,6 +538,18 @@ ph_damage:                                          ; the core: ptr1 = source_x,
     lda #DAMAGE_HIT
     rts
 
+; ---- The pull (task 10.6, R23.39; decision 5: a straight line, no Metatile test on the path). In GRAPPLING the step does nothing but add the velocity to the
+; position: grapple.s sets ph_vx and ph_vy (the pull velocity) and ph_kb (the steps to arrival) when the pull starts, and snaps the Player to the landing at the end.
+; The events of the step are cleared so that a stale landing or loss of support does not load a counter. The counters still run down in the state update.
+ph_pull:
+    lda #0
+    sta _ph_ev
+    tax
+    tay
+    jsr ph_addv
+    ldx #3
+    ldy #2
+    jmp ph_addv
 ; ---- Horizontal axis. The velocity approaches the target (the walking speed in the held direction, or zero) by the ground acceleration, the ground
 ; deceleration or the air acceleration (R16.2 to R16.5, design 5.15). An acceleration at or above the walking speed reaches the target in one step.
 ph_horizontal:
@@ -1207,9 +1235,9 @@ ph_scan:
 ; test_harness/harness/player_states.py and the test compares the two by trying every move.
 ph_trans:
     ; GROUNDED:      to every state but itself
-    .word (1<<ST_AIRBORNE)|(1<<ST_CRAWLING)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    .word (1<<ST_AIRBORNE)|(1<<ST_CRAWLING)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)
     ; AIRBORNE:      no crawling (it starts while standing, R18.5)
-    .word (1<<ST_GROUNDED)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    .word (1<<ST_GROUNDED)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)
     ; CRAWLING:      no airborne (a crawling Player that loses support stays crawling, R18.7), no climbing (R20.3)
     .word (1<<ST_GROUNDED)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
     ; CLIMBING:      no crawling (R22.4)
@@ -1224,6 +1252,8 @@ ph_trans:
     .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CRAWLING)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)
     ; IN_TRANSITION: the Player stands on arrival, keeps jumping after a Transition_Scroll, or still climbs if the entry has a ladder (R14.23)
     .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CLIMBING)
+    ; GRAPPLING:     the pull ends on the ground (arrival); nothing else moves it but death, a freeze or a Room_Transition (task 10.6, R23.39); no Knockback
+    .word (1<<ST_GROUNDED)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
 ph_bit:
     .byte $01, $02, $04, $08, $10, $20, $40, $80
 
@@ -1240,5 +1270,6 @@ ph_mask:
     .byte $00                                       ; DEAD
     .byte $00                                       ; FROZEN
     .byte $00                                       ; IN_TRANSITION
+    .byte $00                                       ; GRAPPLING: no button passes (the pull ignores input, R23.39)
 .assert * - ph_mask = ST_COUNT, error, "ph_mask has one entry for each Player_State"
 .assert ph_bit - ph_trans = 2 * ST_COUNT, error, "ph_trans has one 16 bit row for each Player_State"

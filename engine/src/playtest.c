@@ -1,5 +1,5 @@
 /* Playable stand-in demo (task 8.7). Built only with -D PLAYTEST (on top of -D VIEWER), see build_tool/nesbuild/rom.py and `nesbuild build <project> --playtest`.
- * Guide: docs/task-guides/task-08/8.7-playable-demo.md. R16, R17, R18.1, R19.1 to R19.4, R22.1 to R22.13, R9.21, R45.24; design 5.2, 5.4, 5.15.
+ * Guide: docs/engineering-notes/task-08/8.7-playable-demo.md. R16, R17, R18.1, R19.1 to R19.4, R22.1 to R22.13, R9.21, R45.24; design 5.2, 5.4, 5.15.
  *
  * What it is: the Room loader of rload.c loads one Non_Scrolling Room (the template's `hub`, Room 2), and the main loop runs the real Player code of task 8 in a
  * real frame loop: once a frame it reads the controller (pad_read_stable), tests the hazard Metatiles under the Player_Hitbox and calls damage_player (before the
@@ -118,6 +118,7 @@ static const unsigned char state_names[PH_ST_COUNT + 1][6] = {
     {T('G'), T('R'), T('O'), T('U'), T('N'), T('D')}, {T('A'), T('I'), T('R'), T(S), T(S), T(S)}, {T('C'), T('R'), T('A'), T('W'), T('L'), T(S)},
     {T('C'), T('L'), T('I'), T('M'), T('B'), T(S)}, {T('S'), T('W'), T('I'), T('M'), T(S), T(S)}, {T('H'), T('U'), T('R'), T('T'), T(S), T(S)},
     {T('D'), T('E'), T('A'), T('D'), T(S), T(S)}, {T('F'), T('R'), T('O'), T('Z'), T('E'), T('N')}, {T('T'), T('R'), T('A'), T('N'), T('S'), T(S)},
+    {T('G'), T('R'), T('A'), T('P'), T('P'), T('L')},
     {T('P'), T('A'), T('U'), T('S'), T('E'), T(S)}
 };
 

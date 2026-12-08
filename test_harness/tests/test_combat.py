@@ -87,10 +87,17 @@ STATE = [("wpn_main", 0, 1), ("wpn_sel", 0, 1), ("wpn_tmp_type", 0, 1), ("wpn_tm
          ("ability_mask", 0, 2), ("cp_r", 0, 1), ("cp_sel", 0, 1),
          ("proj_kind", 0, 4), ("proj_age", 0, 4), ("proj_xlo", 0, 4), ("proj_xhi", 0, 4), ("proj_ylo", 0, 4), ("proj_yhi", 0, 4), ("proj_vx", 0, 4), ("proj_vy", 0, 4),
          ("proj_owner", 0, 4), ("cp_n", 0, 1),
-         ("tgt_flags", 0, 5), ("tgt_health", 0, 5), ("tgt_react", 0, 5), ("tgt_deflect", 0, 5), ("tgt_srclo", 0, 5), ("tgt_srchi", 0, 5),
-         ("proj_head", 0, 8), ("proj_tgt", 0, 4), ("oam_buf", 0, 256), ("bank_r7", 0, 1), ("ph_health", 0, 1), ("ph_state", 0, 1)]
+         ("enemy_state", 0, 5), ("enemy_flags", 0, 5), ("enemy_health", 0, 5), ("enemy_hit", 0, 5), ("enemy_astate", 0, 40), ("enemy_xl", 0, 5), ("enemy_xyhi", 0, 5), ("enemy_yl", 0, 5),
+         ("enemy_xf", 0, 5), ("__deflect", 0, 5), ("__src", 0, 10), ("__sfx", 0, 2),
+         ("proj_head", 0, 8), ("proj_tgt", 0, 4), ("oam_buf", 0, 256), ("bank_r7", 0, 1), ("ph_health", 0, 1), ("ph_state", 0, 1), ("ph_inv", 0, 1), ("ph_vx", 0, 2), ("ph_kb", 0, 1)]
 LUA = r"""
 local t0, cyc, armed, nmi = 0, 0, false, false
+-- The feedback of the damage function (combat.s) that has no RAM of its own: the deflected hits per target (pj_b is the target at deflect_done), the Hit_Source of the last reaction per
+-- target (cb_srcx at apply_hit_reaction), and the effect requests written to audio_sfx_req (the count and the last value; the NMI's own write of 0 is not counted).
+local deflects, srcs, sfx_n, sfx_last = {0, 0, 0, 0, 0}, {0, 0, 0, 0, 0}, 0, 0
+on_exec("deflect_done", function() local t = rd8("pj_b") + 1; deflects[t] = deflects[t] + 1 end)
+on_exec("apply_hit_reaction", function() srcs[rd8("pj_b") + 1] = rd16("cb_srcx") end)
+emu.addMemoryCallback(function(a, v) if v ~= 0 then sfx_n = sfx_n + 1; sfx_last = v end end, emu.callbackType.write, sym("audio_sfx_req"))
 local k = 0
 local out = {}
 -- A call with an NMI inside is not timed (cycles 0); the cycles of a split IRQ inside it (entry 7, the handler, rti 6) are taken out, as in test_world.py.
@@ -102,9 +109,14 @@ for _, name in ipairs(ENTRIES) do
   on_exec(name, function() if not armed then nmi = false; irq_sum = 0; t0 = cycles(); armed = true end end)
 end
 local function put(s)
+  if s[1] == "__reset" then deflects[s[2] + 1] = 0; srcs[s[2] + 1] = 0; return end      -- a new target: no deflected hit and no Hit_Source yet
   local a = sym(s[1]) + s[2]
   local v, n = s[3], s[4]
   v = v % (1 << (8 * n))
+  if s[1] == "enemy_table" then            -- the Enemy rows are in the PRG ROM of the fixed bank: the script patches the ROM image (ENEMY_TABLE_PRG: the file offset of the table in the PRG)
+    for i = 0, n - 1 do emu.write(ENEMY_TABLE_PRG + s[2] + i, v % 256, emu.memType.nesPrgRom); v = v // 256 end
+    return
+  end
   for i = 0, n - 1 do emu.write(a + i, v % 256, emu.memType.nesMemory); v = v // 256 end
 end
 at_frame(2, function() wr8("viewer_probe", 4) end)
@@ -122,8 +134,16 @@ on_exec("cp_after", function()
   if k >= #STEPS then return end
   local rec = {}
   for _, r in ipairs(READS) do
-    local a = sym(r[1]) + r[2]
-    for i = 0, r[3] - 1 do rec[#rec + 1] = string.format("%02x", emu.read(a + i, emu.memType.nesMemory)) end
+    if r[1] == "__deflect" then
+      for i = 1, 5 do rec[#rec + 1] = string.format("%02x", deflects[i]) end
+    elseif r[1] == "__src" then
+      for i = 1, 5 do rec[#rec + 1] = string.format("%02x%02x", srcs[i] % 256, srcs[i] // 256) end
+    elseif r[1] == "__sfx" then
+      rec[#rec + 1] = string.format("%02x%02x", sfx_n % 256, sfx_last)
+    else
+      local a = sym(r[1]) + r[2]
+      for i = 0, r[3] - 1 do rec[#rec + 1] = string.format("%02x", emu.read(a + i, emu.memType.nesMemory)) end
+    end
   end
   if armed then cyc = nmi and 0 or (cycles() - t0 - irq_sum) end
   rec[#rec + 1] = string.format("%04x", cyc)
@@ -139,7 +159,7 @@ end)
 """
 ENTRIES = ["_wpn_new_game", "_wpn_death", "_wpn_pickup_temp", "_wpn_pickup_special", "_wpn_select", "_wpn_aim", "_wpn_try_fire", "_wpn_frame", "_ability_grant", "_wpn_seconds",
            "_ability_has", "_wpn_timed", "_proj_init", "_proj_spawn", "_proj_update", "_proj_count", "_apply_player_damage_to_target", "_swing_step", "_proj_hit_targets",
-           "_combat_frame", "_proj_draw"]
+           "_combat_frame", "_proj_draw", "_enemy_frame", "_enemy_walk"]
 
 
 @dataclass
@@ -150,13 +170,13 @@ class Step:
     w: list = field(default_factory=list)       # writes: (symbol, offset, value, bytes)
 
 
-def lua_steps(steps):
+def lua_steps(steps, table_prg=0):
     def lw(w):
         return "{" + ",".join((f'"{x}"' if isinstance(x, str) else str(x)) for x in w) + "}"
     items = [f"{{op={s.op}, a={s.a}, b={s.b}, w={{" + ",".join(lw(w) for w in s.w) + "}}" for s in steps]
     reads = "{" + ",".join(f'{{"{n}",{o},{c}}}' for n, o, c in STATE) + "}"
     ents = "{" + ",".join(f'"{e}"' for e in ENTRIES) + "}"
-    return "STEPS = {\n" + ",\n".join(items) + "\n}\nREADS = " + reads + "\nENTRIES = " + ents + "\n" + LUA
+    return f"ENEMY_TABLE_PRG = {table_prg}\n" + "STEPS = {\n" + ",\n".join(items) + "\n}\nREADS = " + reads + "\nENTRIES = " + ents + "\n" + LUA
 
 
 def parse(text):
@@ -167,8 +187,18 @@ def parse(text):
         row, at = {}, 0
         for name, off, count in STATE:
             raw = data[at:at + count]
-            row[name] = list(raw) if (name in ("wpn_ammo", "ability_mask", "oam_buf") or name.startswith("proj_") or name.startswith("tgt_")) else int.from_bytes(raw, "little")
+            row[name] = list(raw) if (name in ("wpn_ammo", "ability_mask", "oam_buf") or name.startswith(("proj_", "enemy_", "__"))) else int.from_bytes(raw, "little")
             at += count
+        # The targets of the 10.1 tests, as the pool Enemies show them (combat.h): flags as the stand-in's TF_* bits, the on-hit calls (astate byte 0 of the test Archetype), the deflected hits
+        # and the Hit_Source of the last reaction (the Lua hooks).
+        row["tgt_flags"] = [(TF_ACTIVE if 2 <= st >> 5 <= 4 else 0) | (TF_DEAD if st >> 5 == 5 else 0) | (TF_SWUNG if fl & 4 else 0) | (TF_BOSS if fl & 0x10 else 0)
+                            for st, fl in zip(row["enemy_state"], row["enemy_flags"])]
+        row["tgt_health"] = row["enemy_health"]
+        row["tgt_react"] = [row["enemy_astate"][8 * k] for k in range(5)]
+        row["tgt_deflect"] = row["__deflect"]
+        row["tgt_srclo"] = [row["__src"][2 * k] for k in range(5)]
+        row["tgt_srchi"] = [row["__src"][2 * k + 1] for k in range(5)]
+        row["sfx_count"], row["sfx_last"] = row["__sfx"]
         row["slots"] = [{"kind": row["proj_kind"][i], "age": row["proj_age"][i], "x": row["proj_xlo"][i] | row["proj_xhi"][i] << 8, "y": row["proj_ylo"][i] | row["proj_yhi"][i] << 8,
                          "vx": row["proj_vx"][i] - 256 * (row["proj_vx"][i] >> 7), "vy": row["proj_vy"][i] - 256 * (row["proj_vy"][i] >> 7), "owner": row["proj_owner"][i]}
                         for i in range(4)]
@@ -185,6 +215,8 @@ class Built:
         out = root / "build" / f"{project.name}-combat"
         self.rom = out / "combat_probe-combat.nes"
         self.sym = load_symbols(out / "combat_probe-combat.lbl")
+        header = self.rom.read_bytes()[:16]
+        self.table_prg = (header[4] * 2 - 2) * 8192 + (self.sym["enemy_table"] - 0xC000)     # the PRG offset of enemy_table (fixed bank $C000 to $DFFF, the second last 8 KB bank)
         self.out = out
 
 
@@ -194,7 +226,7 @@ def built(tmp_path_factory):
 
 
 def play(b, steps, timeout_s=200):
-    result = run_rom(b.rom, b.sym, lua_steps(steps), timeout_s=timeout_s, allow_lag=True)
+    result = run_rom(b.rom, b.sym, lua_steps(steps, b.table_prg), timeout_s=timeout_s, allow_lag=True)
     assert result.ok, (result.failed, result.output[-800:])
     assert int(result.info["steps"]) == len(steps)
     return parse(result.info["records"])
@@ -998,7 +1030,8 @@ def test_p15_a_press_at_zero_item_ammo_changes_only_the_equipped_weapon(built):
 ABILITY_HAS_BODY = 35
 # Part C: the gate of wpn_try_fire now counts the real projectile slots (proj_count, 4 slots) next to the stand-in count, which adds about 177 cycles to a press frame (650 -> 827 measured),
 # so the "fire" ceiling went from 700 to 900. The other three routines are unchanged.
-CEILING = {"frame": 200, "fire": 900, "select": 350, "pickup": 500}
+# Task 10.2 part F: "fire" reset to 1,240 (measured 1,176, was 900): the gate now also asks proj_homing_full (the 2 homing projectiles limit); the others are unchanged.
+CEILING = {"frame": 200, "fire": 1240, "select": 350, "pickup": 500}
 
 
 @emulator
@@ -1024,6 +1057,7 @@ def test_cycles_of_the_weapon_code_are_measured_and_tracked(built):
     print("cycles: trampoline return and probe", tramp, "routines (net):", worst)
     for k, v in worst.items():
         assert 0 < v <= CEILING[k], (k, v)
+TF_ACTIVE, TF_SWUNG, TF_BOSS, TF_DEAD = 0x01, 0x02, 0x08, 0x10      # the stand-in's flags of part D as the tests read them (parse derives them from the pool Enemy)
 # ================================================================================================ part C: the Player projectiles (engine/src/proj.s)
 # Expected values come from R23.2, R23.3, R23.5, R23.8, R23.21, R23.23, R23.24, R23.25, R23.35 and the configuration of games/combat_probe, and from Python models written from
 # them; none is read from a run. The Room of these tests is the probe's own: a 16 x 6 Metatile map in RAM (cp_map, 256 x 96 pixels) that the script writes, so a test can put
@@ -1136,6 +1170,57 @@ def test_no_shot_of_any_weapon_and_aim_has_a_downward_velocity_with_no_horizonta
             if sl["kind"]:
                 lift = GRENADE.get("lift", 0) if sl["kind"] == KIND["grenade"] else 0
                 assert not (sl["vx"] == 0 and sl["vy"] + lift > 0), (left, wid_, temp, aim, sl)   # the start velocity before the lift is subtracted (R23.21)
+@emulator
+def test_p16_no_ranged_shot_starts_straight_down_and_shots_are_at_least_the_interval_apart(built):
+    """P16 over seeded random Weapon, aim and facing sequences with the attack held: R23.21 (no shot of the Weapon that fires starts with a downward vertical component and no
+    horizontal one, before the lift is subtracted) and R23.23 (the frames between two consecutive shots are at least the fire interval of the Weapon fired)."""
+    rng = random.Random(16)
+    setups = [("pistol", PISTOL, None), ("buckshot", N + BUCKSHOT, ("buckshot", 12)), ("rapid_fire", N + RAPID, ("rapid_fire", 12)),
+              ("dynamite", DYNAMITE, None), ("flare", FLARE, None)]
+    s = PScript()
+    s.room(built)
+    runs = []
+    for _ in range(14):
+        name, wid_, temp = rng.choice(setups)
+        left = rng.random() < 0.5
+        new_game(s, left=left)
+        s.proj_init()
+        sel = 0
+        if temp:
+            s.temp(*temp)
+        elif name in ("dynamite", "flare"):
+            s.grant(AB_DYNAMITE if name == "dynamite" else AB_FLARE)
+            s.special(wid_)
+            sel = SPECIAL_ROWS.index(wid_) + 1
+        steps = []
+        for _f in range(rng.randint(30, 50)):
+            pad = rng.choice([0, RIGHT, LEFT, UP, DOWN, UP | RIGHT, UP | LEFT, DOWN | RIGHT, DOWN | LEFT])
+            w = [("ph_flags", 0, FACING_LEFT if left else 0, 1)]
+            if sel:
+                w += [("wpn_sel", 0, sel, 1), ("wpn_ammo", sel - 1, 9, 1)]            # the Item_Ammo never runs out, so the Weapon stays the one set up
+            play_i = s.play(pad, True, False, w=w)
+            spawn_i = s.spawn(wid_, AIM_TABLE[pad])
+            s.proj_init()
+            steps.append((pad, play_i, spawn_i))
+        runs.append((name, wid_, left, steps))
+    recs = play(built, s.steps)
+    shots_seen = 0
+    for name, wid_, left, steps in runs:
+        shots = []
+        for f, (pad, play_i, spawn_i) in enumerate(steps):
+            r = recs[play_i]
+            if r["cp_r"] == SHOT:
+                shots.append((f, r["wpn_fire_id"]))
+            sp = recs[spawn_i]
+            assert sp["cp_n"] >= 1, (name, f)
+            for sl in sp["slots"]:
+                if sl["kind"]:
+                    lift = GRENADE.get("lift", 0) if sl["kind"] == KIND["grenade"] else 0
+                    assert not (sl["vx"] == 0 and sl["vy"] + lift > 0), (name, left, hex(pad), sl)          # R23.21
+        for (f0, _), (f1, w1) in zip(shots, shots[1:]):
+            assert f1 - f0 >= row_of(w1)["interval"], (name, f0, f1, w1)                                    # R23.23
+        shots_seen += len(shots)
+    assert shots_seen >= 14, shots_seen
 # ------------------------------------------------------------------------------------------------ fire interval and maximum projectiles (R23.3, R23.23), with real slots
 def model_run(frames, interval, maxproj, speed=BULLET_SPEED, lifetime=BULLET_LIFE, px=PX, wid_=PISTOL):
     """The main-loop frame of R23.3, R23.5, R23.23, R23.25 for a forward shot in an empty 256 pixel Room, with the attack button held on every frame. Returns per frame
@@ -1205,6 +1290,41 @@ def test_the_maximum_is_per_weapon_and_a_blocked_press_spends_nothing(built):
     assert recs[second]["cp_n"] == 0 and recs[second]["cp_r"] == NONE
     assert recs[ammo_after]["wpn_ammo"] == recs[ammo_before]["wpn_ammo"] == [2, 2, 0, 0, 0, 0]       # dynamite 3 at the start less the one shot; pickaxe at its start of 2
     assert recs[cnt]["cp_r"] == 1
+@emulator
+def test_p15_a_press_at_zero_item_ammo_leaves_the_live_projectile_count_unchanged(built):
+    """R23.20: with real projectiles live in the pool, a press with the dynamite selected at zero Item_Ammo leaves the live projectile count (counted from the slots, not cp_proj),
+    the slots, the Item_Ammo, the Temporary_Weapon and the Swing state as before; the result is the warning, or nothing during a Swing."""
+    rng = random.Random(1515)
+    s = PScript(grants=[AB_DYNAMITE])
+    s.room(built)
+    cases = []
+    for _ in range(40):
+        pad = rng.choice([0, RIGHT, UP | LEFT, DOWN | RIGHT, UP, DOWN])
+        temp = rng.choice([None, "buckshot", "rapid_fire", "spear"])
+        swing = rng.random() < 0.3
+        new_game(s)
+        s.add(0, w=[("ability_mask", 0, 1 << AB_DYNAMITE, 2)])
+        s.proj_init()
+        live = rng.randint(1, 3)
+        for _k in range(live):
+            s.spawn(PISTOL, rng.choice([FORWARD, UP_FORWARD, UP_AIM, DOWN_FORWARD]))
+        if temp:
+            s.temp(temp, rng.randint(1, 9))
+        pos = SPECIAL_ROWS.index(DYNAMITE) + 1
+        s.add(0, w=[("wpn_sel", 0, pos, 1), ("wpn_ammo", 0, 0, 1), ("wpn_swing_phase", 0, ACTIVE if swing else IDLE, 1), ("wpn_swing_timer", 0, 4 if swing else 0, 1),
+                    ("wpn_since_shot", 0, rng.randint(0, 255), 1)])
+        before = s.add(0)
+        press = s.fire(pad)
+        cases.append((live, before, press, swing))
+    recs = play(built, s.steps)
+    for live, before, press, swing in cases:
+        b, r = recs[before], recs[press]
+        assert sum(1 for sl in b["slots"] if sl["kind"]) == live
+        assert sum(1 for sl in r["slots"] if sl["kind"]) == live
+        assert r["slots"] == b["slots"]
+        for key in ("wpn_ammo", "wpn_tmp_type", "wpn_tmp_val", "wpn_swing_phase", "wpn_swing_timer", "wpn_since_shot"):
+            assert r[key] == b[key], key
+        assert r["cp_r"] == (NONE if swing else WARNING)
 # ------------------------------------------------------------------------------------------------ shot patterns (R23.35)
 def spread(aim, count, step_steps, speed=BULLET_SPEED):
     """The (vx, vy) reals of each shot of a pattern of `count` shots `step_steps` steps of the 64-step circle apart, fanned symmetrically around the aim (R23.35); the lowest
@@ -1489,7 +1609,7 @@ def test_cycles_of_the_projectile_code_are_measured_and_tracked(built):
 # the Melee_Hitbox offset is from the center of the Player_Hitbox (decision 8), the box starts at center + offset facing right and is mirrored about the vertical line through the center
 # facing left. (Part E: the hit pass is inside proj_update and runs before the solid Metatile test, so a projectile that overlaps a target and a wall in one frame hits the target.)
 OP_APPLY, OP_SWING, OP_HITS, OP_DFRAME = 20, 21, 22, 23
-TF_ACTIVE, TF_SWUNG, TF_INVULN, TF_BOSS, TF_DEAD = 0x01, 0x02, 0x04, 0x08, 0x10
+TF_INVULN = 0x04        # of target(): the Enemy's Invulnerable_Flag; TF_BOSS: EF_BOSS of enemy_flags
 HIT_NONE, HIT_DAMAGE, HIT_DEFLECT, HIT_KILL = 0, 1, 2, 3
 NT = 5
 def wcfg(name):
@@ -1501,12 +1621,22 @@ def wcfg(name):
                     "recovery": w.get("recovery_frames", 8)}
     raise KeyError(name)
 class DScript(PScript):
-    def target(self, i, x, y, w=1, h=1, armor=0, health=20, flags=TF_ACTIVE, boss_vuln=1):
-        return self.add(0, w=[("tgt_flags", i, flags, 1), ("tgt_xlo", i, x & 255, 1), ("tgt_xhi", i, x >> 8, 1), ("tgt_ylo", i, y & 255, 1), ("tgt_yhi", i, y >> 8, 1),
-                              ("tgt_w", i, w, 1), ("tgt_h", i, h, 1), ("tgt_armor", i, armor, 1), ("tgt_health", i, health, 1), ("tgt_react", i, 0, 1), ("tgt_deflect", i, 0, 1),
-                              ("tgt_srclo", i, 0, 1), ("tgt_srchi", i, 0, 1), ("tgt_boss_vuln", 0, boss_vuln, 1)])
+    def target(self, i, x, y, w=1, h=1, armor=0, health=20, flags=TF_ACTIVE, boss_vuln=1, **row):
+        """Pool entry i of definition row i (the script patches the row: the hitbox w x h at the origin, the Armor_Level, the Invulnerable_Flag, a Hit_Reaction of none unless `row` says
+        otherwise) active at the origin (x, y); `flags` as the stand-in's TF_* bits (TF_ACTIVE, TF_INVULN, TF_BOSS), 0 = a free entry. `row` names enemy_table fields (react, kb_frames,
+        kb_speed, stun, sound, dying, solid, ox, oy, gravity) and the pool's (state, eflags, hit, left)."""
+        return self.add(0, w=self.enemy(i, x, y, w, h, armor, health, flags, **row) + [("tgt_boss_vuln", 0, boss_vuln, 1)])
+    def enemy(self, i, x, y, w=1, h=1, armor=0, health=20, flags=TF_ACTIVE, react=0, kb_frames=0, kb_speed=0, stun=0, sound=255, dying=1, solid=0, ox=0, oy=0, gravity=0,
+              state=None, eflags=0, left=False):
+        r = lambda off, v, n=1: ("enemy_table", 1 + i * 24 + off, v, n)      # noqa: E731
+        st = state if state is not None else ((2 << 5) if flags & TF_ACTIVE else 0)
+        ef = eflags | (0x10 if flags & TF_BOSS else 0) | (1 if left else 0)
+        return [r(4, w), r(5, h), r(6, ox & 255), r(7, oy & 255), r(8, gravity, 2), r(10, 0x0600 if gravity else 0, 2), r(13, solid), r(14, armor), r(15, 1 if flags & TF_INVULN else 0),
+                r(16, react), r(17, kb_frames), r(18, kb_speed, 2), r(20, stun), r(21, sound), r(22, dying), r(23, 0),
+                ("enemy_def", i, i, 1), ("enemy_state", i, st, 1), ("enemy_flags", i, ef, 1), ("enemy_health", i, health, 1), ("enemy_hit", i, 0, 1), ("enemy_xf", i, 0, 1),
+                ("__reset", i, 0, 0), ("enemy_vyl", i, 0, 1), ("enemy_vyh", i, 0, 1), ("enemy_yf", i, 0, 1), ("enemy_timer", i, 1, 1)] + [("enemy_astate", 8 * i + k, 0, 1) for k in range(8)] + self.move(i, x, y)
     def move(self, i, x, y):
-        return [("tgt_xlo", i, x & 255, 1), ("tgt_xhi", i, x >> 8, 1), ("tgt_ylo", i, y & 255, 1), ("tgt_yhi", i, y >> 8, 1)]
+        return [("enemy_xl", i, x & 255, 1), ("enemy_yl", i, y & 255, 1), ("enemy_xyhi", i, ((x >> 8) & 15) | (((y >> 8) & 15) << 4), 1)]
     def apply(self, target, weapon, srcx=0):
         return self.add(OP_APPLY, target, weapon, w=[("cp_src", 0, srcx, 2)])
     def dframe(self, pad=0, press=True, w=()):
@@ -1860,7 +1990,8 @@ def test_each_target_loses_health_at_most_once_per_swing_and_armor_blocks_whole_
 # Measured (guide part D): swing_step on the first active frame of the pickaxe with 5 targets in the box (clear, swing projectile, 5 hits), on a later active frame with 5 fresh targets and
 # with none in range; proj_hit_targets with 4 live projectiles and 5 targets (no overlap, x overlap only, 4 hits). Tracked, not a design row: the ceilings are above the figures of the guide.
 # Part E (lazy y box, one ascending pass over the targets): hit pass 2,027 / 3,863 / 3,403 (part D: 2,287 / 4,707 / 4,469); the Swing figures are unchanged. The hit pass of a game frame is the one inside proj_update.
-CEILING_D = {"swing_first": 3700, "swing_later": 2700, "swing_idle": 1000, "hits_none": 2100, "hits_x_only": 4000, "hits_four": 3500}
+# Task 10.2 part F: the targets are pool Enemies (box built once a pass and cached). Ceilings reset to the measurement plus about 5 percent; before: 3700, 2700, 1000, 2100, 4000, 3500 (part E figures 2,027 / 3,863 / 3,403).
+CEILING_D = {"swing_first": 6040, "swing_later": 5020, "swing_idle": 1990, "hits_none": 3350, "hits_x_only": 6530, "hits_four": 5530}
 @emulator
 def test_cycles_of_the_swing_and_the_hit_pass_are_measured_and_tracked(built):
     s = DScript(grants=[AB_DYNAMITE])
@@ -1939,7 +2070,7 @@ class EScript(DScript):
         self.slot(i, kind, cx * 16 + fx, cy * 16 + fy, vx, vy, owner, age)
         return self.add(0, w=[("proj_head", i, head, 1), ("proj_tgt", i, tgt, 1)])
     def nobody(self):
-        return [self.add(0, w=[("tgt_flags", i, 0, 1)]) for i in range(NT)]
+        return [self.add(0, w=[("enemy_state", i, 0, 1)]) for i in range(NT)]
 def ideal_step(ex, ey):
     """The heading of the vector (ex, ey), y up, as a step of the 64-step circle (0 right, 16 up)."""
     return round(math.atan2(ey, ex) / (2 * math.pi) * 64) % 64
@@ -2055,12 +2186,13 @@ def test_the_nearest_target_by_distance_is_followed_and_the_lowest_index_wins_a_
     recs, idx = homing_run(built, [dict(x=70, y=40, w=1, h=1, flags=0), dict(x=62, y=60, w=1, h=1), dict(x=120, y=100, w=1, h=1)], cx=60, cy=60, head=0, frames=1, view=(65, 0))
     assert recs[idx[0]]["proj_head"][0] == turned(0, ideal_step(60, -40), SEEKER_TURN)         # the third target; the second is left of the view, the first inactive
 @emulator
-def test_four_homing_projectiles_search_in_turn_and_the_others_steer_toward_the_target_they_found_last(built):
-    # design 5.5: one homing projectile searches for the nearest target each frame, in turn over the live homing projectiles (frame f: slot (f - 1) mod 4 from a new game); the others steer toward the
-    # target they found last, drop it when it dies or leaves the Camera_View, and keep the heading until their next search. The model is run against the recorded positions of every frame.
-    starts = [(20, 80, 0), (236, 80, 32), (128, 10, 48), (128, 85, 16)]              # inside the 256 x 96 Room for the 10 frames (2 pixels a frame)
+def test_two_homing_projectiles_search_and_steer_every_other_frame_in_turn(built):
+    # task 10.2 part F (design 5.5): at most 2 live homing projectiles; the one whose turn it is searches for the nearest target and steers toward it (frame f: slot (f - 1) mod 2 from a new
+    # game); the other keeps its heading and its velocity and moves on, and its turn comes in the next frame, so each steers every other frame. The model is run against the recorded
+    # positions of every frame. (Before part F four projectiles all steered every frame, the others toward the target they had found last.)
+    starts = [(20, 80, 0), (236, 80, 32)]                                         # inside the 256 x 96 Room for the 10 frames (2 pixels a frame)
     targets = [(40, 20), (220, 20), (128, 48)]                                    # none is reached in the 10 frames (an impact would detonate the seeker)
-    frames, kill_before = 10, 6                                                  # target 0 is deactivated before frame 6 (the slots 0 and 2 follow it by then)
+    frames = 10
     s = EScript()
     s.room(built)
     new_game(s)
@@ -2071,44 +2203,63 @@ def test_four_homing_projectiles_search_in_turn_and_the_others_steer_toward_the_
         vx, vy = velocity(SEEKER_SPEED, h)
         s.hslot(i, SEEKER, x, y, round(vx), round(vy), owner=FLARE, head=h)
     s.add(0, w=EScript.view(0, 0))
-    idx = []
-    for f in range(1, frames + 1):
-        if f == kill_before:
-            s.add(0, w=[("tgt_flags", 0, 0, 1)])
-        idx.append(s.update())
+    idx = [s.update() for _ in range(frames)]
     recs = play(built, s.steps)
-    prev = {"slots": [dict(x=x * 16, y=y * 16) for x, y, _ in starts], "heads": [h for _, _, h in starts]}
-    found = [None] * 4
-    rr = 0
-    seen = []
+    prev = {"slots": [dict(x=x * 16, y=y * 16, vx=round(velocity(SEEKER_SPEED, h)[0]), vy=round(velocity(SEEKER_SPEED, h)[1])) for x, y, h in starts], "heads": [h for _, _, h in starts]}
+    found = [None, None]
+    steers = [0, 0]
     for f, i in enumerate(idx, 1):
-        live = [t for t in range(len(targets)) if not (t == 0 and f >= kill_before)]
-        searcher, rr = rr, (rr + 1) % 4                                          # all four stay live, so the turn is plain
-        for k in range(4):
-            px, py = prev["slots"][k]["x"] >> 4, prev["slots"][k]["y"] >> 4
-            if k == searcher:
-                found[k] = min(live, key=lambda t: ((targets[t][0] - px) ** 2 + (targets[t][1] - py) ** 2, t))
-            elif found[k] not in live:
-                found[k] = None                                                  # it died: the heading is kept
+        searcher = (f - 1) % 2
+        px, py = prev["slots"][searcher]["x"] >> 4, prev["slots"][searcher]["y"] >> 4
+        found[searcher] = min(range(len(targets)), key=lambda t: ((targets[t][0] - px) ** 2 + (targets[t][1] - py) ** 2, t))
         # proj_tgt: bits 0 to 6 the target found last ($7F none), bit 7 on the slot that searched in this update only
-        assert recs[i]["proj_tgt"][:4] == [(0x7F if t is None else t) | (0x80 if k == searcher else 0) for k, t in enumerate(found)], (f, recs[i]["proj_tgt"][:4], found)
-        for k in range(4):
-            px, py = prev["slots"][k]["x"] >> 4, prev["slots"][k]["y"] >> 4
-            head, before = recs[i]["proj_head"][k], prev["heads"][k]
-            if found[k] is None:
-                assert head == before, (f, k)
-            else:
-                tx, ty = targets[found[k]]
-                ideal = ideal_step(tx - px, py - ty)
-                assert head in {turned(before, t, SEEKER_TURN) for t in (ideal - 1, ideal, ideal + 1)}, (f, k, before, head, ideal)
-        seen.append(list(found))
-        prev = {"slots": recs[i]["slots"], "heads": list(recs[i]["proj_head"][:4])}
-    assert all(sl["kind"] == SEEKER for i in idx for sl in recs[i]["slots"][:4]), [[(sl["kind"], sl["x"] >> 4, sl["y"] >> 4) for sl in recs[i]["slots"][:4]] for i in idx]                                 # all four live in every frame
-    # one more projectile has a target in each of the first 4 frames (slot 0, 1, 2, 3 search); at frame 6 the dead target 0 is dropped by those that are not searching (slot 1 searches)
-    assert [sum(t is not None for t in seen[f]) for f in range(4)] == [1, 2, 3, 4]
-    holders = [k for k in range(4) if seen[4][k] == 0 and k != 1]
-    assert holders and all(seen[5][k] is None for k in holders), (seen[4], seen[5])
-    assert all(t != 0 for row in seen[5:] for t in row)
+        assert recs[i]["proj_tgt"][:2] == [(0x7F if t is None else t) | (0x80 if k == searcher else 0) for k, t in enumerate(found)], (f, recs[i]["proj_tgt"][:2], found)
+        other = 1 - searcher
+        assert recs[i]["proj_head"][other] == prev["heads"][other], f                  # not its turn: the heading is kept
+        sl, before = recs[i]["slots"][other], prev["slots"][other]
+        assert (sl["vx"], sl["vy"]) == (before["vx"], before["vy"]) and (sl["x"], sl["y"]) == (before["x"] + before["vx"], before["y"] + before["vy"]), f      # and it moves on at its velocity
+        tx, ty = targets[found[searcher]]
+        ideal = ideal_step(tx - px, py - ty)
+        head, was = recs[i]["proj_head"][searcher], prev["heads"][searcher]
+        assert head in {turned(was, t, SEEKER_TURN) for t in (ideal - 1, ideal, ideal + 1)}, (f, searcher, was, head, ideal)
+        steers[searcher] += head != was
+        prev = {"slots": recs[i]["slots"], "heads": list(recs[i]["proj_head"][:2])}
+    assert all(sl["kind"] == SEEKER for i in idx for sl in recs[i]["slots"][:2]), [[(sl["kind"], sl["x"] >> 4, sl["y"] >> 4) for sl in recs[i]["slots"][:2]] for i in idx]
+    assert steers[0] >= 4 and steers[1] >= 4, steers                                   # each of the two turned in (about) every other frame of the 10: 5 turns each at most
+
+
+@emulator
+def test_a_press_that_would_leave_more_than_2_live_homing_projectiles_is_refused_with_no_ammo_spent_and_no_state_change(built):
+    # the gate refuses it like the projectile maximum: nothing is created, no use is spent, the fire timer and the Player's flags are untouched (P15). One wisp a press: 2 are created, the 3rd
+    # press is refused, and a press is allowed again when a wisp is gone.
+    s = PScript()
+    s.room(built)
+    equip(s, "wisp")
+    presses = [s.pframe() for _ in range(3)]
+    s.add(0, w=[("proj_kind", 0, 0, 1)])                                           # slot 0 is gone: 1 live wisp
+    again = s.pframe()
+    # wisp_pair makes 2 a press: refused when one wisp is live (1 + 2 > 2), allowed with none
+    equip(s, "wisp_pair")
+    pair = [s.pframe() for _ in range(2)]
+    equip(s, "wisp_pair")
+    s.slot(0, SEEKER, 60 * 16, 40 * 16, owner=FLARE)
+    one_live = s.pframe()
+    # the bullet is not homing: a pistol press is allowed with 2 live wisps
+    equip(s, "pistol")
+    s.slot(0, SEEKER, 60 * 16, 40 * 16, owner=FLARE)
+    s.slot(1, SEEKER, 80 * 16, 40 * 16, owner=FLARE)
+    bullet = s.pframe()
+    recs = play(built, s.steps)
+    uses = [recs[i]["wpn_tmp_val"] for i in presses]
+    assert [recs[i]["cp_n"] for i in presses] == [1, 1, 0]
+    assert recs[presses[2]]["cp_r"] != SHOT and sum(1 for sl in recs[presses[2]]["slots"][:4] if sl["kind"]) == 2
+    assert uses[0] - uses[1] == 1 and uses[1] == uses[2]                              # no use spent by the refused press (a use is one unit of wpn_tmp_val)
+    assert recs[presses[2]]["wpn_since_shot"] == recs[presses[1]]["wpn_since_shot"] + 1       # the fire timer kept running: the refused press changed nothing
+    assert recs[presses[2]]["ph_flags"] == recs[presses[1]]["ph_flags"]
+    assert recs[again]["cp_n"] == 1
+    assert [recs[i]["cp_n"] for i in pair] == [2, 0] and recs[pair[1]]["wpn_tmp_val"] == recs[pair[0]]["wpn_tmp_val"]
+    assert recs[one_live]["cp_n"] == 0 and sum(1 for sl in recs[one_live]["slots"][:4] if sl["kind"]) == 1
+    assert recs[bullet]["cp_n"] == 1
 @emulator
 def test_the_search_turn_skips_free_slots_and_projectiles_that_do_not_home(built):
     # slot 0 a bullet, slot 2 free, slots 1 and 3 seekers: the searches alternate 1, 3, 1, 3 (the turn goes over the live homing projectiles only); the target moves between frames,
@@ -2348,7 +2499,7 @@ def test_random_flights_are_destroyed_on_the_frame_their_hitbox_first_touches_a_
 def test_the_draw_writes_one_oam_entry_per_visible_projectile_sprite_at_the_hitbox_center(built):
     from nesbuild.sprites import decode_sprite_table
     sprites = decode_sprite_table((built.out / "data" / "sprite_table.bin").read_bytes())
-    names = [s_["name"] for s_ in yaml.safe_load((PROJECT / "config" / "sprites.yaml").read_text())["sprites"]]
+    names = sorted(s_["name"] for s_ in yaml.safe_load((PROJECT / "config" / "sprites.yaml").read_text())["sprites"])      # the sprite_table is in name order
     spark = sprites[names.index("spark")]
     (tile, dx, dy), = spark.frames[0]                                           # the projectile Sprite_Definition: one Sprite in frame 0
     s = EScript()
@@ -2467,7 +2618,8 @@ def test_a_flare_fired_through_combat_frame_homes_in_and_its_screen_blast_hurts_
 # first update and when an edge of the hitbox entered another one) and measures the whole combat_frame (wpn_frame, swing_step and any_target included, about 370 with no projectile): "typical" is
 # 4 bullets with 5 targets none overlapping on x, "x_overlap" every target overlaps every bullet on x, "walls" the first update of 4 hitboxes on a corner of 4 Metatiles; "homing" 4 seekers
 # with 5 targets in the view (one searches, three steer toward a kept target; 14,508 when each searched); "four_hits" 4 bullets that each hit a target; "four_blasts" 4 grenades detonating on the same frame with 5 targets in each square. The row of design 3.4 stays 1,500.
-CEILING_E = {"typical": 3400, "x_overlap": 5300, "walls": 7000, "homing": 11000, "four_hits": 4400, "four_blasts": 8100, "swing_and_shots": 3600}
+# Task 10.2 part F: reset to the measurement plus about 5 percent; before: typical 3400, x_overlap 5300, walls 7000, homing 11000 (4 seekers; now 2), four_hits 4400, four_blasts 8100, swing_and_shots 3600.
+CEILING_E = {"typical": 4680, "x_overlap": 7860, "walls": 8380, "homing": 8370, "four_hits": 6400, "four_blasts": 11780, "swing_and_shots": 5830}
 def warm(s, build, measured=None, first=False):
     """Runs one unmeasured frame of combat_frame (the first update of a slot tests everything) and then the measured one; returns the index of the measured step. With first the measured
     frame is the first (the hits and blasts happen in it). Every case starts from a new game with the pistol and empty projectile slots."""
@@ -2504,12 +2656,14 @@ def test_cycles_of_combat_frame_are_measured_and_tracked(built):
             for i in range(4):
                 s.hslot(i, BULLET_K, 32 + 32 * i, 32, vx=0, vy=0, owner=PISTOL)
         found["walls"].append(warm(s, corners, measured=[("proj_age", i, 0, 1) for i in range(4)]))
-        # 4 homing projectiles with 5 targets in the Camera_View: one searches every target, the other three steer toward the target they found last (design 5.5)
+        # 2 homing projectiles (the most there can be, task 10.2 part F) with 5 targets in the Camera_View: the one whose turn it is searches every target and steers, the other moves on
         for t in range(NT):
             s.target(t, x=30 + 45 * t, y=10 + 12 * t, w=6, h=6, health=250)
         def seekers():
-            for i in range(4):
+            for i in range(2):
                 s.hslot(i, SEEKER, 40 + 40 * i, 60, vx=32, vy=0, owner=FLARE, head=0, age=2, tgt=i)
+        for _ in range(rep):                                                            # task 10.2: empty steps shift the NMI phase from repeat to repeat (the probe grew; at one phase every
+            s.add(0)                                                                    # repeat of this long case was lost to an NMI)
         found["homing"].append(warm(s, seekers))
         # 4 bullets that each hit a target (4 hits in one frame)
         def hitters():

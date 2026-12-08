@@ -2,7 +2,7 @@
 #define FADE_H
 /* The Fade_Transition and the Direct_Load (task 9.3; R13.1 to R13.9, R14.17 to R14.21, R11.8, R11.22, R51.5, R51.10, R51.16, R45.25, R46.1; design 4.6, 4.7).
  * Code: engine/src/fade.c, in code bank 2 (the $8000 window, DR5), built only with -D WORLD (the task 9 test ROM; the tour of task 9.6 uses it too).
- * Guide: docs/task-guides/task-09/9.3-fade-transition-and-direct-load.md.
+ * Guide: docs/engineering-notes/task-09/9.3-fade-transition-and-direct-load.md.
  *
  * Use. On the frame that triggers_test returns a Fade_Transition Doorway (tr_kind TR_DOORWAY with mode 1), a Door (TR_DOOR), or when transition_begin refused a
  * Transition_Scroll (the frame loop's fallback): call fade_begin() once (one frame later, as for transition_begin). For a respawn, New Game or Continue set

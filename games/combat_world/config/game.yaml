@@ -1,0 +1,5 @@
+# The game's identity. `id` names the ROM file (build/combat_world/combat_world.nes).
+id: combat_world
+config_version: 1
+title: Combat World
+player_sprite: hero

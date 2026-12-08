@@ -43,7 +43,7 @@ def load_errors(proj) -> list[str]:
 PISTOL = [0, 2, 0, N, 0, 0, 3, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 0]
 DYNAMITE = [0, 8, 1, 3, 1, 0, 1, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [9, 3]
 PICKAXE = [1, 4, 2, 1, N, 0, 0, 0] + [20, 16, 8, 4] + [2, 6, 8] + [0, 0, N] + [0, 0]
-LASSO = [2, 0, 0, 4, N, 0, 0, 0] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 0]
+LASSO = [2, 32, 0, 4, N, 0, 0, 64] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 0]     # range 64 / 2, pull speed 4.0 in 1/16 pixel, miss_sfx 0 (byte 16)
 BUCKSHOT = [0, 3, 1, N, 0, 1, 5, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 10, 30]       # a use limit of 10, maximum 30
 RAPID_FIRE = [0, 1, 0, N, 0, 0, 4, 6] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [1, 20, 60]       # a time limit of 20 seconds, maximum 60
 
@@ -83,7 +83,7 @@ def test_melee_defaults_and_a_negative_offset(project):
 def test_the_decoders_read_the_fixture_back(project):
     sb, _e, _ = build(project)
     weapons = decode_weapon_table(sb.weapon_table)
-    assert [(w.kind, w.damage, w.armor_piercing, w.ability) for w in weapons] == [(0, 2, 0, N), (0, 8, 1, 3), (1, 4, 2, 1), (2, 0, 0, 4)]
+    assert [(w.kind, w.damage, w.armor_piercing, w.ability) for w in weapons] == [(0, 2, 0, N), (0, 8, 1, 3), (1, 4, 2, 1), (2, 32, 0, 4)]
     assert weapons[1].extra == (9, 3) and weapons[1].projectile == 1
     temps = decode_temp_weapon_table(sb.temp_weapon_table)
     assert [(t.damage, t.pattern, t.max_projectiles, t.fire_interval, t.extra) for t in temps] == [(3, 1, 5, 15, (0, 10, 30)), (1, 0, 4, 6, (1, 20, 60))]
@@ -120,9 +120,11 @@ def test_a_rebuild_gives_the_same_bytes(project):
 
 def test_the_combat_tables_are_not_in_the_tables_of_an_existing_build(project):
     sb, _e, _ = build(project)
-    assert not {"weapon_table", "temp_weapon_table", "projectile_box_table"} & {t.name for t in sb.tables()}
+    assert not {"weapon_table", "temp_weapon_table", "projectile_box_table", "enemy_table", "enemy_param_table", "sine_table"} & {t.name for t in sb.tables()}
     assert [(t.name, t.data) for t in sb.combat_tables()] == [("weapon_table", sb.weapon_table), ("temp_weapon_table", sb.temp_weapon_table),
-                                                              ("projectile_box_table", sb.projectile_box_table)]       # part C added the hitbox table of the projectiles
+                                                              ("projectile_box_table", sb.projectile_box_table),       # part C added the hitbox table of the projectiles
+                                                              ("enemy_table", sb.enemy_table),            # task 10.2 part A
+                                                                  ("enemy_param_table", sb.enemy_param_table), ("sine_table", sb.sine_table)]     # task 10.3 part A
 
 
 # ------------------------------------------------------------------------------------------------ round trip over generated Weapons
@@ -340,3 +342,71 @@ def test_the_projectile_table_still_sorts_by_name_for_the_weapon_projectile_inde
     assert names == ["bullet", "grenade", "seeker"]
     assert decode_weapon_table(sb.weapon_table)[1].projectile == names.index("grenade")
     assert CORE_SIZE == 18
+# ------------------------------------------------------------------------------------------------ task 10.2 part F: at most 2 homing projectiles in one shot pattern
+def test_a_shot_pattern_with_more_than_2_homing_projectiles_is_refused(project):
+    edit(project, "weapons.yaml", "projectile: grenade\n      max_projectiles: 1", "projectile: seeker\n      max_projectiles: 1\n      shot_pattern: {count: 3, angle_step: 2}")
+    errs = load_errors(project)
+    assert len(errs) == 1 and "special_items[dynamite_blast].weapon.shot_pattern.count: expected pattern has more than 2 homing projectiles" in errs[0] and "3 shots of the homing projectile seeker" in errs[0]
+def test_a_shot_pattern_with_2_homing_projectiles_is_accepted(project):
+    edit(project, "weapons.yaml", "projectile: grenade\n      max_projectiles: 1", "projectile: seeker\n      max_projectiles: 2\n      shot_pattern: {count: 2, angle_step: 2}")
+    load(project)
+
+# ------------------------------------------------------------------------------------------------ utility (grapple) data, task 10.6 part A
+UTIL = "    utility: {archetype: grapple, range: 64, pull_speed: 4.0}"
+def lasso_row(proj, utility: str | None = None):
+    if utility is not None:
+        edit(proj, "weapons.yaml", UTIL, f"    utility: {utility}")
+    sb, _e, _ = build(proj)
+    return decode_weapon_table(sb.weapon_table)[3], sb.weapon_table[1 + 3 * WEAPON_ROW: 1 + 4 * WEAPON_ROW]
+def test_the_utility_row_carries_range_pull_speed_and_miss_sfx_in_three_zero_bytes(project):
+    row, raw = lasso_row(project, "{archetype: grapple, range: 100, pull_speed: 2.5, miss_sfx: 1}")
+    assert raw == bytes([2, 50, 0, 4, N, 0, 0, 40] + [0] * 4 + [0, 0, 0] + [N, 1, N] + [0, 0])
+    assert len(raw) == WEAPON_ROW
+    assert (row.kind, row.grapple_range, row.pull_speed_16, row.miss_sfx) == (2, 100, 40, 1)
+def test_the_utility_defaults_are_range_64_pull_speed_4_and_miss_sfx_0(project):
+    edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple}")
+    sb, _e, _ = build(project)
+    raw = sb.weapon_table[1 + 3 * WEAPON_ROW: 1 + 4 * WEAPON_ROW]
+    assert raw == bytes(LASSO)
+    row = decode_weapon_table(sb.weapon_table)[3]
+    assert (row.grapple_range, row.pull_speed_16, row.miss_sfx) == (64, 64, 0)
+@pytest.mark.parametrize("rng", [16, 17, 128])
+def test_the_utility_range_limits_round_trip(project, rng):
+    row, _raw = lasso_row(project, f"{{archetype: grapple, range: {rng}}}")
+    assert row.damage == rng // 2 and row.grapple_range == rng - rng % 2      # an odd range is rounded down to an even number of pixels
+@pytest.mark.parametrize("speed", [1.0, 1.0625, 7.9375, 8.0])
+def test_the_utility_pull_speed_limits_round_trip(project, speed):
+    row, _raw = lasso_row(project, f"{{archetype: grapple, pull_speed: {speed}}}")
+    assert row.pull_speed_16 == round(speed * 16)
+@pytest.mark.parametrize("miss", [0, 1])
+def test_the_miss_sfx_is_the_swing_pattern_byte_of_the_row(project, miss):
+    row, raw = lasso_row(project, f"{{archetype: grapple, miss_sfx: {miss}}}")
+    assert raw[16] == miss and row.miss_sfx == miss
+def test_a_miss_sfx_beyond_the_sound_effects_is_refused(project):
+    edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple, miss_sfx: 2}")
+    errs = load_errors(project)
+    assert errs == ["config/weapons.yaml:48: special_items[lasso].utility.miss_sfx: expected an index of a sound effect of audio.yaml (0 to 1), found 2"]
+def test_a_miss_sfx_above_255_is_refused(project):
+    edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple, miss_sfx: 256}")
+    errs = load_errors(project)
+    assert len(errs) == 1 and "special_items[lasso].utility.miss_sfx" in errs[0] and errs[0].endswith("found 256")
+@pytest.mark.parametrize("field,value,expected", [("range", "15", "an integer from 16 to 128"), ("range", "129", "an integer from 16 to 128"),
+                                                   ("pull_speed", "0.9", "a number from 1.0 to 8.0"), ("pull_speed", "8.1", "a number from 1.0 to 8.0")])
+def test_a_utility_range_or_pull_speed_out_of_range_is_refused(project, field, value, expected):
+    old = {"range": "range: 64", "pull_speed": "pull_speed: 4.0"}[field]
+    edit(project, "weapons.yaml", old, f"{field}: {value}")
+    errs = load_errors(project)
+    assert len(errs) == 1 and errs[0].startswith("config/weapons.yaml:") and f"special_items[lasso].utility.{field}: expected {expected}, found {value}" in errs[0]
+def test_an_unknown_utility_archetype_is_refused(project):
+    edit(project, "weapons.yaml", "archetype: grapple", "archetype: rope")
+    errs = load_errors(project)
+    assert len(errs) == 1 and "special_items[lasso].utility.archetype: expected one of grapple, found" in errs[0] and "rope" in errs[0]
+def test_a_utility_block_on_a_weapon_item_is_refused(project):
+    edit(project, "weapons.yaml", "    utility: {archetype: grapple", "    weapon: {kind: melee}\n    utility: {archetype: grapple")
+    errs = load_errors(project)
+    assert errs and all("lasso" in e for e in errs)
+def test_the_other_rows_do_not_change_with_the_utility_values(project):
+    sb0, _e, _ = build(project)
+    edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple, range: 128, pull_speed: 8.0, miss_sfx: 1}")
+    sb1, _e, _ = build(project)
+    assert sb0.weapon_table[:1 + 3 * WEAPON_ROW] == sb1.weapon_table[:1 + 3 * WEAPON_ROW] and sb0.temp_weapon_table == sb1.temp_weapon_table

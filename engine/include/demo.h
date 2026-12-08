@@ -3,7 +3,7 @@
 /* Demo build of the spike ROM (task 4.5; R49.11, R49.12, R50.2; design 9.3). The ROM that is copied to the flash cartridge for the
  * hardware gate. It runs with no harness: nothing writes its RAM, so it starts the Rooms itself, turns rendering on and cycles through
  * the split test, the Horizontal_Scrolling Room and the Vertical_Scrolling Room. Code: engine/src/demo.c. Guide:
- * docs/task-guides/task-04/4.5-hardware-test-kit.md. Only built with `-D DEMO` (build_spike(demo=True)). */
+ * docs/engineering-notes/task-04/4.5-hardware-test-kit.md. Only built with `-D DEMO` (build_spike(demo=True)). */
 #define DEMO_MODES          3
 #define DEMO_MODE_SPLIT     0       /* the split test: the 2.3 picture, the Playfield scrolls sideways */
 #define DEMO_MODE_HORIZONTAL 1      /* the Horizontal_Scrolling spike Room */

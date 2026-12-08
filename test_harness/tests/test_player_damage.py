@@ -11,7 +11,7 @@ import pytest
 from harness import run_rom
 from test_physics_step import (COL_EMPTY, COL_LADDER, COL_PLATFORM, COL_SOLID, EV_JUMP, EV_LANDED, EV_LOST, EV_PRESS, FACING_LEFT, PAD_A, PAD_DOWN,  # noqa: F401
                                PAD_LEFT, PAD_RIGHT, PP_MAP_BYTES, REPO, STANDING, build, constants, hero_hitbox, index_of, normal, rows13, stand_y)  # noqa: F401
-from test_player_state import A, C, D, F, G, K, L, NO_REQUEST, S, SRun, SStep, T  # noqa: F401
+from test_player_state import A, C, D, F, G, GR, K, L, NO_REQUEST, S, SRun, SStep, T  # noqa: F401
 
 emulator = pytest.mark.emulator
 
@@ -757,3 +757,41 @@ def test_random_play_with_the_largest_speeds_follows_the_model_and_fits_the_budg
     print(f"random damage play, fast: {seen}; cycles physics_step max {max(cycles)}, mean {sum(cycles) / len(cycles):.0f}, min {min(cycles)} over {len(cycles)} steps")
     assert seen.get(HIT, 0) > 100 and seen.get("kb_end", 0) > 50
     assert max(cycles) <= BUDGET_STEP_CYCLES
+
+# ------------------------------------------------------------------------------------------------ GRAPPLING (task 10.6 part C1)
+@emulator
+def test_a_grappling_step_only_adds_the_pull_velocity_whatever_the_buttons_and_no_gravity_acts(normal):
+    """R23.39, decision 7 of task 10.6: in GRAPPLING the step ignores input, ground support, jump, Coyote_Time and Gravity and adds ph_vx, ph_vy to the position
+    (a straight line, no Metatile test); the velocity and the state stay, the steps to arrival (ph_kb) count down by the step itself."""
+    pads = [0, 0xEF, 0x80, 0x01, 0x02, 0x04, 0x08, 0xEF, 0x40, 0x80]      # (no Start: it pauses)
+    for vx, vy in ((0x0200, -0x0100), (-0x0180, 0x0080), (0, 0)):
+        runs = [sky(state=GR, vx=vx, vy=vy, pads=p, poke={"ph_kb": 20}) for p in (pads, [0] * len(pads))]
+        play(normal, runs)
+        a, b = runs
+        for i, (sa, sb) in enumerate(zip(a.steps, b.steps)):
+            assert (sa.x, sa.xf, sa.y, sa.yf) == (sb.x, sb.xf, sb.y, sb.yf), (vx, vy, i)
+            assert (sa.vx, sa.vy, sa.state) == (vx, vy, GR), (vx, vy, i, sa)
+            assert sa.kb == 20 - 1 - i and sa.flags == 0, (i, sa)
+        want_x = (a.x * 256 + a.xf + vx * len(pads)) & 0xFFFFFF
+        want_y = (a.y * 256 + a.yf + vy * len(pads)) & 0xFFFFFF
+        last = a.steps[-1]
+        assert (last.x, last.xf) == (want_x >> 8, want_x & 255) and (last.y, last.yf) == (want_y >> 8, want_y & 255), (vx, vy)
+@emulator
+def test_damage_while_grappling_lowers_health_and_starts_invincibility_with_no_knockback_and_no_state_change(normal):
+    """Decision 7 of task 10.6: Health goes down, the invincibility starts, and the velocity, flags, Knockback counter (the steps to arrival) and state are
+    untouched; a lethal hit still moves to DEAD (the table allows it); invincibility ignores the next hit."""
+    hb = hero_hitbox()
+    runs = [ground(hb, state=GR, vx=0x0200, vy=-0x0100, pads=[0, 0], dmg=[(30, DMG_HIT, 10), (30, DMG_HIT, 10)], poke={"ph_kb": 40}),
+            ground(hb, state=GR, vx=0x0200, vy=-0x0100, pads=[0], dmg=[(100, DMG_HIT, 10)], poke={"ph_kb": 40}),
+            sky(state=GR, vx=0x0100, vy=0x0100, pads=[0], dmg=[(30, DMG_HAZARD, 10)], poke={"ph_kb": 40})]
+    play(normal, runs)
+    hit, kill, hazard = runs
+    s0, s1 = hit.steps
+    assert s0.dres == HIT and (s0.pre_state, s0.pre_vx, s0.pre_vy, s0.pre_health, s0.pre_kb, s0.pre_flags & STANDING) == (GR, 0x0200, -0x0100, 70, 40, STANDING)
+    assert s0.pre_inv > 0 and s0.pre_flags == STANDING | 0x08, s0
+    assert s0.state == GR and s0.kb == 39 and s0.vx == 0x0200 and s0.vy == -0x0100
+    assert s1.dres == NONE and s1.pre_health == 70 and s1.state == GR and s1.kb == 38
+    k = kill.steps[0]
+    assert k.dres == KILLED and k.pre_state == D and k.pre_health == 0
+    h = hazard.steps[0]
+    assert h.dres == HIT and h.pre_state == GR and h.pre_kb == 40 and (h.pre_vx, h.pre_vy) == (0x0100, 0x0100)

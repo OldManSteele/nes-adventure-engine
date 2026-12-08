@@ -31,8 +31,8 @@ MAKE_TEMPLATE = REPO / "build_tool" / "scripts" / "make_template.py"
 # then by the IN_TRANSITION to AIRBORNE move allowed in ph_trans of physics.s (task 9 clean-up; was d5b3ad4d... and d86af19b...),
 # then by the 8-pixel Doorway regions of the template maps (R11.21; was e80ed1de... and ebc76500...),
 # then (PLAYTEST only) by the hazard test for Rooms of any size, col_hazard_box in collide.s (task 9.7; was 13083647...).
-TEMPLATE_SHA256 = "0aa9b223408ccd60b099504c3ebbeef025a3c16136d2f6c893dc07987595159e"
-PLAYTEST_SHA256 = "6c2b569155386cdee478d08591e1f3245699f0af1b40769913320064b2461e1f"
+TEMPLATE_SHA256 = "08296de4333348df10fe58f25908769528ec08ec3dc32f7abbb3a3af6f1db6db"      # task 10.6 part C1 (GRAPPLING) changed it on purpose; was 0aa9b223...
+PLAYTEST_SHA256 = "f5005ae9a23b352634271749c26339e14f8445c0e062fcd80be184753e249a19"      # task 10.6 part C1 (GRAPPLING, its HUD name) changed it on purpose; was 6c2b5691...
 ROOMS = ["start", "climb", "hub", "arrival", "corridor", "vault"]
 TYPES = {"start": "Horizontal_Scrolling", "climb": "Vertical_Scrolling", "hub": "Non_Scrolling",
          "arrival": "Non_Scrolling", "corridor": "Horizontal_Scrolling", "vault": "Non_Scrolling"}

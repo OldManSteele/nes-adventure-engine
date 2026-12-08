@@ -7,7 +7,7 @@ problem is a Config_Error or warning that names the Tiled_Map file (or the Room 
 `emit_room_blobs` writes the Room blob of each Room (Room_Header, Doors, Doorways, Metatile_Map) as bytes; task 7.4 packs the
 blobs into banks. Nothing here reads a file or writes one, so the output depends only on the checked input (R5.3).
 
-Conventions that the spec leaves open (they are listed in docs/task-guides/task-07/7.2-room-blobs.md):
+Conventions that the spec leaves open (they are listed in docs/engineering-notes/task-07/7.2-room-blobs.md):
 - The Entry_Position of a Doorway or a Door is a position in the DESTINATION Room (R11.15, R11.16, R11.18): where the Player
   stands after using it. It is the Player's position, the top-left corner of the Player's frame, so the standing Player_Hitbox
   covers x + offset_x, y + offset_y, width by height.
@@ -41,6 +41,9 @@ FLAG_ONE_WAY = 0x01
 HEADER_SIZE = 38
 DOOR_SIZE = 17
 DOORWAY_SIZE = 19
+GRAPPLE_SIZE = 9                                            # x u16, y u16, landing x u16, landing y u16, Ability index u8 (task 10.6, design 6.2)
+MAX_GRAPPLE_POINTS = 8                                      # per Room (task 10.6 decision 2)
+MAX_GRAPPLE_RANGE = 128                                     # the largest utility range in pixels (task 10.6 decision 4)
 SECTIONS = ("doors", "doorways", "placements", "items", "gates", "markers", "boss", "map")   # design 6.2, in blob order
 
 
@@ -77,6 +80,7 @@ class World:
     hitbox: tuple[int, int, int, int] = DEFAULT_PLAYER_HITBOX      # width, height, offset x, offset y of the standing Player_Hitbox
 
     declared: tuple[str, ...] = ()          # Room names in the order of declaration in the Game_Config (R5.8)
+    special_abilities: dict[str, int] = field(default_factory=dict)     # Ability name -> id of the Abilities a Special_Item names (R39.14)
 
     def room_order(self) -> list[str]:
         """Room index = position in this list: the Rooms in the order of declaration in the Game_Config (R5.8), which is the order
@@ -143,9 +147,102 @@ def world_from_models(models: dict[str, LDict], stems: dict[str, str], rooms: di
             for i, rec in enumerate(data.get(section, ())):
                 links.append(Link(kind, shown, i, rec["room"], rec[a], rec["to_room"], rec[b], rec.get("one_way", False),
                                   rec.line, rec.key_lines.get(b, rec.line)))
-    return World(dict(rooms), table_from_models(models), area_of, area_index, links, player_hitbox(models, stems), tuple(declared))
+    return World(dict(rooms), table_from_models(models), area_of, area_index, links, player_hitbox(models, stems), tuple(declared),
+                 special_abilities_of(models))
 
 
+# ------------------------------------------------------------------------------------------------ Grapple_Points (task 10.6 part B)
+@dataclass(frozen=True)
+class GrapplePoint:
+    """One Grapple_Point as the Build_Tool keeps it (R39.14). `guards` is the list of Doorway names it guards: it is not in the Room
+    blob, it is the input of the reachability analysis (task 10.6 part D, task 16.1). Positions are pixels; the landing is the
+    Player's position (top-left of the frame), like an Entry_Position."""
+    name: str
+    x: int
+    y: int
+    landing_x: int
+    landing_y: int
+    ability: int                            # the id of the Ability (its bit in the Ability_Mask), the one byte of the blob
+    guards: tuple[str, ...]
+    line: int
+def special_abilities_of(models: dict[str, LDict]) -> dict[str, int]:
+    """Ability name -> id for every Ability that a Special_Item of `weapons.yaml` names (R39.14: the Ability of a Grapple_Point is the
+    one the Special_Item uses)."""
+    from .sprites import _by_name, _files
+    ids = {a["name"]: a["id"] for a in _by_name(models, "abilities", "abilities").values()}
+    out: dict[str, int] = {}
+    for _file, data in _files(models, "weapons"):
+        for item in data.get("special_items", ()):
+            if item.get("ability") in ids:
+                out[item["ability"]] = ids[item["ability"]]
+    return out
+def sorted_grapple_placements(room: TiledRoom) -> list:
+    """The Grapple_Point placements of a Room in blob order: by x (Horizontal_Scrolling), by y (Vertical_Scrolling) or in Tiled order;
+    ties keep the Tiled order, as the Enemy placements do (R29.21)."""
+    points = [p for p in room.placements if p.kind == "Grapple_Point"]
+    key = {"Horizontal_Scrolling": lambda p: p.x, "Vertical_Scrolling": lambda p: p.y}.get(room.room_type)
+    return sorted(points, key=key) if key else points
+def _whole(value) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value if isinstance(value, int) else None
+def _guard_names(value) -> tuple[str, ...] | None:
+    """`guards` is a list or, as Tiled has no list property, a comma separated string."""
+    if value is None or value == "":
+        return ()
+    if isinstance(value, str):
+        return tuple(n.strip() for n in value.split(",") if n.strip())
+    if isinstance(value, (list, tuple)) and all(isinstance(n, str) for n in value):
+        return tuple(n.strip() for n in value if n.strip())
+    return None
+def read_grapple_points(room: TiledRoom, abilities: dict[str, int]) -> tuple[list[GrapplePoint], list[tuple[int, str, str, str]]]:
+    """The Grapple_Points of a Room in blob order, and the field problems as (line, path, expected, found). A point with a problem
+    is left out of the first list. The properties are `landing_x`, `landing_y`, `ability` (an Ability name, or its id) and the optional `guards`."""
+    points: list[GrapplePoint] = []
+    problems: list[tuple[int, str, str, str]] = []
+    ids = set(abilities.values())
+    for p in sorted_grapple_placements(room):
+        label = f"Grapple_Point {p.name}" if p.name else f"Grapple_Point at line {p.line}"
+        path = f"placements[{p.name}]" if p.name else "placements[Grapple_Point]"
+        bad = len(problems)
+        landing = []
+        for key in ("landing_x", "landing_y"):
+            if key not in p.properties:
+                problems.append((p.line, f"{path}.{key}", f"a landing position (property {key}, whole pixels) on {label}", "missing"))
+                continue
+            value = _whole(p.properties[key])
+            if value is None or not 0 <= value <= 0xFFFF:
+                problems.append((p.line, f"{path}.{key}", "a whole number of pixels from 0 to 65535", repr(p.properties[key])))
+            landing.append(value)
+        ability = None
+        if "ability" not in p.properties:
+            problems.append((p.line, f"{path}.ability", f"the Ability of the Special_Item that uses {label} (property ability)", "missing"))
+        else:
+            raw = p.properties["ability"]
+            if isinstance(raw, str) and raw in abilities:
+                ability = abilities[raw]
+            elif _whole(raw) in ids and not isinstance(raw, str):
+                ability = _whole(raw)
+            else:
+                problems.append((p.line, f"{path}.ability", "an Ability that a Special_Item names (" + (", ".join(sorted(abilities)) or "no Special_Item names an Ability") + ")",
+                                 repr(raw)))
+        guards = _guard_names(p.properties.get("guards"))
+        if guards is None:
+            problems.append((p.line, f"{path}.guards", "a list of Doorway names (a comma separated string in Tiled)", repr(p.properties["guards"])))
+        if len(problems) == bad and len(landing) == 2:
+            points.append(GrapplePoint(p.name, p.x, p.y, landing[0], landing[1], ability, guards, p.line))
+    return points, problems
+def grapple_points_of(room: TiledRoom, abilities: dict[str, int]) -> list[GrapplePoint]:
+    """The Grapple_Points of a checked Room in blob order, for the reachability analysis (part D): `guards` holds the Doorway names."""
+    return read_grapple_points(room, abilities)[0]
+def emit_grapple_points(room: TiledRoom, abilities: dict[str, int]) -> bytes:
+    return b"".join(_u16(g.x, g.y, g.landing_x, g.landing_y) + bytes([g.ability]) for g in grapple_points_of(room, abilities))
+def decode_grapple_points(blob: bytes) -> list[tuple[int, int, int, int, int]]:
+    if len(blob) % GRAPPLE_SIZE:
+        raise ValueError(f"a Grapple_Point section is a multiple of {GRAPPLE_SIZE} bytes, got {len(blob)}")
+    return [struct.unpack_from("<HHHHB", blob, i) for i in range(0, len(blob), GRAPPLE_SIZE)]
 # ------------------------------------------------------------------------------------------------ geometry
 
 def _overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
@@ -278,6 +375,46 @@ class _Checker:
         return ok
 
     # -- Door
+    def check_grapple_points(self, room: TiledRoom) -> None:
+        """R39.14, R11.22 and task 10.6 decisions 2 and 4: at most 8 per Room, every field present, the landing inside the Room with the
+        standing Player_Hitbox on no solid and no ladder Metatile (a one-way platform under it is fine), every `guards` entry a Doorway or Door
+        of the Room, an Ability that a Special_Item names. A landing more than 128 pixels from its point and a point inside the
+        Action_Safe_Margin are warnings."""
+        placed = sorted_grapple_placements(room)
+        if not placed:
+            return
+        if len(placed) > MAX_GRAPPLE_POINTS:
+            self.error(room.file, placed[MAX_GRAPPLE_POINTS].line, f"room {room.name} placements",
+                       f"at most {MAX_GRAPPLE_POINTS} Grapple_Points in a Room", f"{len(placed)} Grapple_Points in Room {room.name}")
+        points, problems = read_grapple_points(room, self.w.special_abilities)
+        for line, path, expected, found in problems:
+            self.error(room.file, line, path, expected, found)
+        doorways = {d.id for d in room.doorways} | {d.id for d in room.doors}      # R39.13: a Grapple_Point may guard a Door as well
+        pw, ph = _room_pixels(room)
+        for g in points:
+            path = f"placements[{g.name}]" if g.name else "placements[Grapple_Point]"
+            label = f"Grapple_Point {g.name}" if g.name else "the Grapple_Point"
+            rect = _hitbox_rect(self.w, g.landing_x, g.landing_y)
+            lx, ly, lw, lh = rect
+            if not (0 <= lx and 0 <= ly and lx + lw <= pw and ly + lh <= ph):
+                self.error(room.file, g.line, f"{path}.landing",
+                           f"a landing position where the standing Player_Hitbox lies inside Room {room.name} ({pw} by {ph} pixels)",
+                           f"{_position_text(g.landing_x, g.landing_y)} puts the Player_Hitbox at x {lx} to {lx + lw - 1}, y {ly} to {ly + lh - 1}")
+            else:
+                hit = _first_cell_of(room, self.w.table, rect, ("solid", "ladder"))
+                if hit is not None:
+                    self.error(room.file, g.line, f"{path}.landing",
+                               f"a landing position where the standing Player_Hitbox overlaps no solid and no ladder Metatile (Room {room.name})",
+                               f"{_position_text(g.landing_x, g.landing_y)} overlaps the {hit[2]} Metatile at row {hit[0]}, column {hit[1]}")
+            for name in g.guards:
+                # Only Doorways can be checked; Placed_Item names have no source until the Items section exists (task 7.4), so none is accepted or refused here.
+                if name not in doorways:
+                    self.error(room.file, g.line, f"{path}.guards", f"Doorway or Door names of Room {room.name} ({', '.join(sorted(doorways)) or 'the Room has no Doorway or Door'})",
+                               f'"{name}" names no Doorway or Door of the Room')
+            if max(abs(g.landing_x - g.x), abs(g.landing_y - g.y)) > MAX_GRAPPLE_RANGE:
+                self.warn(room.file, g.line, f"{path}.landing", f"a landing within {MAX_GRAPPLE_RANGE} pixels of {label} (the largest utility range)",
+                          f"{_position_text(g.landing_x, g.landing_y)} is {max(abs(g.landing_x - g.x), abs(g.landing_y - g.y))} pixels from {_position_text(g.x, g.y)}")
+            self.margin_warning(room, (g.x, g.y, 0, 0), path, label, g.line)
     def check_door(self, room: TiledRoom, d: Door) -> None:
         """R11.28 to R11.30: region, grid, size, solid or ladder Metatile, overlaps, and the Action_Safe_Margin warning."""
         path = f"doors[{d.id}]"
@@ -303,10 +440,10 @@ class _Checker:
         for other in room.doors:
             if other.id < d.id and _overlap(rect, _door_region(other)):      # report each pair once, at the Door with the larger name
                 self.error(room.file, d.line, path, "a trigger region that overlaps no other Door", f"overlaps Door {other.id}")
-        self.margin_warning(room, d, rect)
+        self.margin_warning(room, rect, f"doors[{d.id}]", f"Door {d.id}", d.line)
 
-    def margin_warning(self, room: TiledRoom, d: Door, rect) -> None:
-        """R11.30 with the Action_Safe_Margin of R10.22: the sides and bottom of a Non_Scrolling Room, the bottom of a horizontal one."""
+    def margin_warning(self, room: TiledRoom, rect, path: str, label: str, line: int) -> None:
+        """R11.30 and R11.22 (Grapple_Point) with the Action_Safe_Margin of R10.22: the sides and bottom of a Non_Scrolling Room, the bottom of a horizontal one."""
         x, y, w, h = rect
         pw, ph = _room_pixels(room)
         parts = []
@@ -315,7 +452,8 @@ class _Checker:
         if room.room_type in ("Non_Scrolling", "Horizontal_Scrolling") and y + h > ph - 16:
             parts.append("the bottom 16 pixels")
         if parts:
-            self.warn(room.file, d.line, f"doors[{d.id}]", "a Door outside the Action_Safe_Margin (R10.22)", "a Door inside " + " and ".join(parts))
+            what = label.split(" ")[0]
+            self.warn(room.file, line, path, f"a {what} outside the Action_Safe_Margin (R10.22)", f"a {what} inside " + " and ".join(parts))
 
     # -- connections
     def check_links(self) -> None:
@@ -476,6 +614,7 @@ def check_world(world: World, errors: ErrorList) -> RoomChecks:
                 checker.result.ok = False
         for d in room.doors:
             checker.check_door(room, d)
+        checker.check_grapple_points(room)
     checker.check_links()
     if errors.errors:
         checker.result.ok = False
@@ -488,8 +627,8 @@ def _u16(*values: int) -> bytes:
     return b"".join(struct.pack("<H", v) for v in values)
 
 
-def emit_room_blob(world: World, name: str, checks: RoomChecks) -> bytes:
-    """The Room blob of one Room (design 6.2): Room_Header, Doors, Doorways, then the Metatile_Map.
+def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dict[str, int] | None = None) -> bytes:
+    """The Room blob of one Room (design 6.2): Room_Header, Doors, Doorways, then the Metatile_Map, then the Grapple_Points.
 
     Room_Header (38 bytes, little endian): type u8, area u8, width u16, height u16 (Metatiles), entry_x u16, entry_y u16 (pixels),
     minimap_x u8, minimap_y u8 (255, 255 when the Room is not on the Minimap), counts: doorways u8, doors u8, placements u16,
@@ -498,9 +637,13 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks) -> bytes:
     Door (17 bytes): index u8, x, y, w, h u16, dest Room u8, dest Door u8, entry_x, entry_y u16, flags u8 (bit 0 one-way), gate u8.
     Doorway (19 bytes): index u8, x, y, w, h u16, direction u8 (left 0, right 1, up 2, down 3), dest Room u8, dest Doorway u8,
     entry_x, entry_y u16, mode u8 (scroll 0, fade 1), flags u8, gate u8. Doors and Doorways are sorted by identifier, and an
-    index is the position in that order. The sections for placements, items, gates, markers and Boss are empty until the tasks
+    index is the position in that order. Enemy placement (5 bytes): Enemy definition index u8 (the row of `enemy_table`), x u16, y u16 in
+    pixels; sorted by x (Horizontal_Scrolling), by y (Vertical_Scrolling) or in Tiled order (Non_Scrolling), the index is the position
+    (R29.21); the header count is the number of placements (at most 255, 0xFF is reserved for Minions). The sections for items, gates, markers and Boss are empty until the tasks
     that define their content (flag indices 7.4, sprites 7.8, Archetypes later) fill them. The Metatile_Map is width by height
-    bytes, row-major (R9.10)."""
+    bytes, row-major (R9.10). Grapple_Point (9 bytes, task 10.6): x u16, y u16, landing x u16, landing y u16, Ability index u8; they follow
+    the map with no offset of their own, are counted by the header byte "grapple points", and are sorted as the Enemy placements are.
+    A Room with none adds no bytes. The `guards` lists are not in the blob (see `grapple_points_of`)."""
     room = world.rooms[name]
     order = {n: i for i, n in enumerate(world.room_order())}
     doorways = sorted(room.doorways, key=lambda d: d.id)
@@ -524,16 +667,20 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks) -> bytes:
         mode = checks.modes[(name, d.id)].mode
         doorway_bytes += bytes([i]) + _u16(d.x, d.y, d.width, d.height) + bytes([DIRECTION_CODE[d.direction], dest_room, dest_index])
         doorway_bytes += _u16(d.entry_x, d.entry_y) + bytes([MODE_CODE[mode], FLAG_ONE_WAY if one_way else 0, NO_GATE])
+    grapple_bytes = emit_grapple_points(room, world.special_abilities)     # a trailing section after the map: no offset, the header count says how many (task 10.6)
     mm = room.minimap if room.minimap is not None else (255, 255)
     start = HEADER_SIZE
     doors_at = start
     doorways_at = doors_at + len(door_bytes)
-    rest_at = doorways_at + len(doorway_bytes)          # placements, items, gates, markers and Boss sections are empty here
-    offsets = [doors_at, doorways_at, rest_at, rest_at, rest_at, rest_at, rest_at, rest_at]
+    from .enemies import emit_enemy_placements
+    placement_bytes = emit_enemy_placements(room, enemy_index or {}) if enemy_index is not None else b""
+    placements_at = doorways_at + len(doorway_bytes)
+    rest_at = placements_at + len(placement_bytes)      # items, gates, markers and Boss sections are empty here
+    offsets = [doors_at, doorways_at, placements_at, rest_at, rest_at, rest_at, rest_at, rest_at]
     header = bytes([ROOM_TYPE_CODE[room.room_type], world.area_index[world.area_of[name]]]) + _u16(room.width, room.height, room.entry_x, room.entry_y)
-    header += bytes(mm) + bytes([len(doorways), len(doors)]) + _u16(0) + bytes([0, 0, 0, 0, 0, 0]) + _u16(*offsets)
+    header += bytes(mm) + bytes([len(doorways), len(doors)]) + _u16(len(placement_bytes) // 5) + bytes([0, 0, 0, len(grapple_bytes) // GRAPPLE_SIZE, 0, 0]) + _u16(*offsets)
     assert len(header) == HEADER_SIZE, len(header)
-    return header + bytes(door_bytes) + bytes(doorway_bytes) + bytes(room.metatiles)
+    return header + bytes(door_bytes) + bytes(doorway_bytes) + placement_bytes + bytes(room.metatiles) + grapple_bytes
 
 
 @dataclass
@@ -549,17 +696,23 @@ class RoomData:
         return [m for _k, m in sorted(self.modes.items(), key=lambda kv: (self.room_index[kv[0][0]], kv[0][1])) if m.mode == MODE_FADE]
 
 
-def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str, TiledRoom], errors: ErrorList) -> RoomData | None:
-    """Check every Room and emit the Metatile_Table and the Room blobs. Returns None when a Config_Error was added."""
+def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str, TiledRoom], errors: ErrorList, enemy_placements: bool = False) -> RoomData | None:
+    """Check every Room and emit the Metatile_Table and the Room blobs. Returns None when a Config_Error was added. Only with `enemy_placements`
+    (the combat build, task 10.4) do the blobs carry the Enemy placements and the placement checks run; the other ROMs stay byte-identical."""
     from .metatiles import emit_metatile_table
     world = world_from_models(models, stems, rooms)
     if world.table is None:
         errors.add_text("config/metatiles.yaml", 1, "metatiles", "a Metatile_Table file (config/metatiles.yaml, R9.11)", "no such file")
         return None
     checks = check_world(world, errors)
+    from .enemies import check_enemy_placements, enemy_names
+    has_enemies = enemy_placements and "enemies.yaml" in models
+    if has_enemies:
+        check_enemy_placements(models, rooms, errors)
     if not checks.ok or errors.errors:
         return None
-    blobs = {name: emit_room_blob(world, name, checks) for name in world.room_order()}
+    enemy_index = {n: i for i, n in enumerate(enemy_names(models))} if has_enemies else None
+    blobs = {name: emit_room_blob(world, name, checks, enemy_index) for name in world.room_order()}
     return RoomData(emit_metatile_table(world.table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes)
 
 
@@ -567,7 +720,7 @@ def decode_room_blob(data: bytes) -> dict:
     """Read a Room blob back (the round trip of R5.10): the header fields, the Doors, the Doorways and the Metatile_Map."""
     u16 = lambda at: struct.unpack_from("<H", data, at)[0]
     head = {"type": data[0], "area": data[1], "width": u16(2), "height": u16(4), "entry_x": u16(6), "entry_y": u16(8),
-            "minimap": (data[10], data[11]), "doorways": data[12], "doors": data[13], "placements": u16(14)}
+            "minimap": (data[10], data[11]), "doorways": data[12], "doors": data[13], "placements": u16(14), "grapple_points": data[19]}
     offsets = dict(zip(SECTIONS, (u16(22 + 2 * i) for i in range(len(SECTIONS)))))
     doors = []
     for i in range(head["doors"]):
@@ -581,4 +734,10 @@ def decode_room_blob(data: bytes) -> dict:
                          "dest_room": data[at + 10], "dest_doorway": data[at + 11], "entry": (u16(at + 12), u16(at + 14)),
                          "mode": (MODE_SCROLL, MODE_FADE)[data[at + 16]], "flags": data[at + 17], "gate": data[at + 18]})
     size = head["width"] * head["height"]
-    return {"header": head, "offsets": offsets, "doors": doors, "doorways": doorways, "map": bytes(data[offsets["map"]: offsets["map"] + size])}
+    from .enemies import PLACEMENT_SIZE, decode_enemy_placements
+    at = offsets["placements"]
+    placements = decode_enemy_placements(bytes(data[at: at + head["placements"] * PLACEMENT_SIZE]))
+    end = offsets["map"] + size
+    grapple = decode_grapple_points(bytes(data[end: end + head["grapple_points"] * GRAPPLE_SIZE]))
+    return {"header": head, "offsets": offsets, "doors": doors, "doorways": doorways, "placements": placements, "map": bytes(data[offsets["map"]: end]),
+            "grapple_points": grapple}

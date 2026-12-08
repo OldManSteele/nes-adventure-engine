@@ -2,7 +2,7 @@
 #define RULES_H
 /* The common transition rules (task 9.4; R14.1 to R14.16, R14.22, R14.23; design 5.19) and the frame-loop driver that owns IN_TRANSITION.
  * Code: engine/src/rules.c, in code bank 2 (the $8000 window, DR5) with world.s, transition.c and fade.c, built only with -D WORLD (the task 9 test ROM; the tour of
- * task 9.6 uses it too). Guide: docs/task-guides/task-09/9.4-common-transition-rules.md.
+ * task 9.6 uses it too). Guide: docs/engineering-notes/task-09/9.4-common-transition-rules.md.
  *
  * Use. One call a frame, first thing after the controller is read, in the gameplay loop:
  *

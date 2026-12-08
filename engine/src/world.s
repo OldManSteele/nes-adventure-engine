@@ -1,6 +1,6 @@
 ; World: the Camera of the loaded Room, and (parts B and C of task 9.1, appended below) the Doorway and Door triggers. Built only with -D WORLD (the task 9
 ; test ROM and, later, the tour of task 9.6); the view-only and PLAYTEST ROMs do not link it. Documented in engine/docs/asm-routines.md.
-; Guide: docs/task-guides/task-09/9.1-room-load-camera-and-triggers.md. R10.1 to R10.8, R10.12 to R10.17, R10.19, R11.4, R11.5, R11.10, R11.11, R11.23 to R11.25;
+; Guide: docs/engineering-notes/task-09/9.1-room-load-camera-and-triggers.md. R10.1 to R10.8, R10.12 to R10.17, R10.19, R11.4, R11.5, R11.10, R11.11, R11.23 to R11.25;
 ; design 4.1, 4.4, 5.19.
 ;
 ;   void camera_start(void)     the Camera for a Room that has just been opened: centred on the Player, clamped (Direct_Load, R14.20)
@@ -619,6 +619,7 @@ ST_GROUNDED      = 0                                ; Player_State codes (physic
 ST_DEAD          = 6
 ST_FROZEN        = 7
 ST_IN_TRANSITION = 8
+ST_GRAPPLING     = 9
 PAD_RIGHT = $01
 PAD_LEFT  = $02
 PAD_UP    = $08
@@ -767,6 +768,8 @@ _triggers_test:
     cmp #ST_FROZEN
     beq @out
     cmp #ST_IN_TRANSITION
+    beq @out
+    cmp #ST_GRAPPLING                               ; a Doorway reached during the pull is ignored until the pull ends (task 10.6, decision 7)
     beq @out
     lda _ph_hbx                                     ; the hitbox edges, biased
     clc

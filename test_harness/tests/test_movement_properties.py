@@ -1,6 +1,6 @@
 """Task 8.6: the movement and collision properties P7, P8, P9 and P12 together (R15.13, R16.17 to R16.20, R17.16, R17.17, R22.11; design 8).
 
-Tasks 8.2 to 8.5 each have tests that check their own properties alone (the guide docs/task-guides/task-08/8.6-movement-and-collision-properties.md maps every
+Tasks 8.2 to 8.5 each have tests that check their own properties alone (the guide docs/engineering-notes/task-08/8.6-movement-and-collision-properties.md maps every
 criterion to the test that proves it). This file adds what no single task's tests do:
   1. P7 for several physics files and several hold lengths of the jump button (the test of 8.3 uses the template's one physics file);
   2. mixed play: 50 random sequences of 3,600 steps that combine ground jumps, Coyote_Time jumps, buffered jumps, extra airborne jumps, damage with

@@ -1,11 +1,12 @@
 """Task 10.1 part B: the combat test ROM (`nesbuild build games/combat_probe --combat-probe`, `-D COMBAT`).
 Checks that the build option writes its own ROM, that the weapon runtime (engine/src/weapon.s) is in code bank 0 with 17 bytes of Engine BSS (the figures of
-docs/task-guides/task-10/10.1-weapons.md, part B), that the probe (combat_probe.c) uses test segments only, and that the weapon tables in the ROM are the ones the Build_Tool
+docs/engineering-notes/task-10/10.1-weapons.md, part B), that the probe (combat_probe.c) uses test segments only, and that the weapon tables in the ROM are the ones the Build_Tool
 emitted. The pinned ROMs that must not change are checked by test_playtest_build.py and test_tour_build.py. No emulator."""
 from __future__ import annotations
 import re
 from pathlib import Path
 import pytest
+import yaml
 from nesbuild.banks import BANK_SIZE
 from nesbuild.cli import main
 from nesbuild.tools import REPO_ROOT
@@ -53,7 +54,7 @@ def test_the_rom_holds_the_weapon_tables_that_the_build_tool_emitted(combat):
     rom = (combat / "combat_probe-combat.nes").read_bytes()
     labels = {name: int(addr, 16) for addr, name in re.findall(r"al ([0-9A-F]+) \.(\w+)", (combat / "combat_probe-combat.lbl").read_text())}
     prg_banks = rom[4] * 2
-    for name, decode, rows in (("weapon_table", decode_weapon_table, 6), ("temp_weapon_table", decode_temp_weapon_table, 3)):
+    for name, decode, rows in (("weapon_table", decode_weapon_table, 6), ("temp_weapon_table", decode_temp_weapon_table, 5)):
         data = (combat / "data" / f"{name}.bin").read_bytes()
         assert len(decode(data)) == rows
         address = labels["_" + name]
@@ -75,9 +76,9 @@ def test_the_rom_holds_the_projectile_box_table_that_the_build_tool_emitted(comb
     labels = {name: int(addr, 16) for addr, name in re.findall(r"al ([0-9A-F]+) \.(\w+)", (combat / "combat_probe-combat.lbl").read_text())}
     data = (combat / "data" / "projectile_box_table.bin").read_bytes()
     # bullet, grenade and seeker all use the 4 x 4 hitbox of `spark`: before the center 2 pixels, after it 1 (R23.25), x then y, in pixels and then in 1/16 pixel (low bytes: 32, 16, 32, 16);
-    # then motion, speed, sprite index (spark is the second Sprite_Definition after hero), lifetime, gravity, turn rate, fuse, radius (projectiles.yaml; R23.24 defaults: speed 32, lifetime 120,
+    # then motion, speed, sprite index (the Sprite_Definitions are in name order: giant, hero, spark), lifetime, gravity, turn rate, fuse, radius (projectiles.yaml; R23.24 defaults: speed 32, lifetime 120,
     # fuse 60, radius 2)
-    spark = 1
+    spark = sorted(s["name"] for s in yaml.safe_load((PROJECT / "config" / "sprites.yaml").read_text())["sprites"]).index("spark")
     box = bytes([2, 1, 2, 1, 32, 16, 32, 16])
     bullet = box + bytes([0, 48, spark, 120, 0, 0, 0, 0])
     grenade = box + bytes([1, 24, spark, 120, 4, 0, 60, 2])
@@ -93,7 +94,12 @@ def test_the_rom_holds_the_projectile_box_table_that_the_build_tool_emitted(comb
 COMBAT_ENGINE_BSS = 10      # cb_x0 2, cb_y0 2, cb_xs, cb_ys, cb_srcx 2, cb_mask, cb_view (ram-budget.md: the miscellaneous row is full, see the guide, parts D and E)
 def test_the_combat_code_is_in_code_bank_0_with_10_bytes_of_engine_ram_and_no_zero_page_of_its_own(combat):
     mods = module_segments((combat / "combat_probe-combat.map").read_text())
-    assert set(mods["combat.o"]) == {"BSS", "BANK0"}          # it borrows the pj_* zero page pool of proj.o
+    assert set(mods["combat.o"]) == {"BSS", "BANK0", "FIXTBL"}          # FIXTBL: 608 bytes of lookup tables in the fixed bank (10.2 part G); it borrows the pj_* zero page pool of proj.o
     assert mods["combat.o"]["BSS"] == COMBAT_ENGINE_BSS
     assert mods["proj.o"]["ZEROPAGE"] == PROJ_ZEROPAGE
     assert mods["combat_probe.o"].get("TESTBSS", 0) > 0 and set(mods["combat_probe.o"]) <= {"TESTBSS", "TESTCODE", "TESTRODATA"}   # the stand-in targets are test RAM
+# ------------------------------------------------------------------------------------------------ task 10.5 part C3: the pin
+COMBAT_PROBE_SHA256_PREFIX = "fde56398"      # task 10.6 part C2 (grapple.s in bank 4) changed it on purpose; was f1b23b4e ; task 10.6 part C1 (GRAPPLING in physics.s) changed it on purpose; was d9ca63a3 ; first 8 hex digits of the SHA-256 of combat_probe-combat.nes; task 10.6 part A changed it on purpose (was e05b8633): the Lasso row carries range / 2 = 32 (byte 1) and pull speed 64 (byte 7)
+def test_the_combat_probe_rom_is_the_bytes_it_was(combat):
+    import hashlib
+    assert hashlib.sha256((combat / "combat_probe-combat.nes").read_bytes()).hexdigest().startswith(COMBAT_PROBE_SHA256_PREFIX)

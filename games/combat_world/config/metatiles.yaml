@@ -1,0 +1,11 @@
+# The Metatiles of the Meadow tileset: four Tiles of graphics/tiles.png each (top left, top right, bottom left, bottom right).
+# The index of an entry is its place in this list; in Tiled the cell value is the index plus 1. `palette` is the background palette (0 to 2).
+metatiles:
+  - {name: sky, tiles: [0, 0, 0, 0]}
+  - {name: ground, tiles: [8, 8, 9, 9], palette: 0, collision: solid}
+  - {name: brick, tiles: [1, 2, 3, 4], palette: 1, collision: solid}
+  - {name: plank, tiles: [5, 5, 0, 0], palette: 2, collision: platform}
+  - {name: ladder, tiles: [6, 7, 6, 7], palette: 2, collision: ladder}
+  - {name: wall, tiles: [10, 11, 11, 10], palette: 1}
+  - {name: spikes, tiles: [12, 13, 14, 15], palette: 1, collision: hazard}
+  - {name: water, tiles: [0, 0, 0, 0], palette: 2, collision: water}

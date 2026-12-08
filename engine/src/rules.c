@@ -1,6 +1,6 @@
 /* The common transition rules and the frame-loop driver (task 9.4; R14.1 to R14.16, R14.20, R14.21, R14.23; design 5.19). Built only with -D WORLD (the task 9 test ROM and
  * the tour of task 9.6). Code in code bank 2 (the $8000 window, DR5) with world.s, transition.c and fade.c, called through the bank trampoline (rules.h).
- * Guide: docs/task-guides/task-09/9.4-common-transition-rules.md. The rules and the way to call this are in rules.h.
+ * Guide: docs/engineering-notes/task-09/9.4-common-transition-rules.md. The rules and the way to call this are in rules.h.
  *
  * Why it is a driver. The rules of R14 are mostly "nothing happens": no Physics_Step, no Enemy, projectile or timer update, no damage, no input, no pause, no save. They hold
  * because the frame loop does not run that code while a transition runs, and because this function is the one place that decides that: it returns TF_GAMEPLAY on a frame
@@ -18,6 +18,12 @@
 #include "physics.h"
 #include "collide.h"
 #include "rload.h"
+#if defined(COMBAT) && defined(WORLD)
+/* enemy.h cannot be included here (its config_generated.h redefines ROOM_COUNT, which rload.h defines): the one call that rules.c needs, in code bank 4 like enemy.h. */
+#pragma wrapped-call(push, call_bank, 4)
+void spawn_room_enter(unsigned char room);
+#pragma wrapped-call(pop)
+#endif
 
 unsigned char tf_mode;
 unsigned char tf_flags;
@@ -61,6 +67,9 @@ static void arrive(unsigned char direct, unsigned char scroll)
     ph_buffer = 0;
     ph_drop = 0;
     ph_land = 0;
+#if defined(COMBAT) && defined(WORLD)
+    spawn_room_enter(rl_index);                         /* R14.12, R29.24, R27.9, R29.13: the Room change takes effect here, after the last transition frame (R14.3 froze the pool until now): reseed, clear the pool, arm the placements; spawn_frame then spawns from the next gameplay frame, within Max_Spawns_Per_Frame */
+#endif
     if (scroll && tr_from == PH_ST_AIRBORNE) {
         (void)request_state(PH_ST_AIRBORNE);            /* a move the table allows (player-states.md) */
     } else if (!direct && tr_from == PH_ST_CLIMBING && ladder_at_player()) {

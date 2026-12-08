@@ -1,5 +1,5 @@
 /* Demo mode of the spike ROM (task 4.5): the ROM for the hardware gate. Built only with -D DEMO, see build_tool/nesbuild/spike.py.
- * R49.11, R49.12, R50.2; design 9.3, 4.2, 4.3. Guide: docs/task-guides/task-04/4.5-hardware-test-kit.md.
+ * R49.11, R49.12, R50.2; design 9.3, 4.2, 4.3. Guide: docs/engineering-notes/task-04/4.5-hardware-test-kit.md.
  *
  * Nobody writes this ROM's RAM, so it does the work of the harness itself: it starts the split test or a Room, turns rendering on and
  * moves the scripted Player and the Camera. Modes, in order: 0 split test, 1 Horizontal_Scrolling Room, 2 Vertical_Scrolling Room, then

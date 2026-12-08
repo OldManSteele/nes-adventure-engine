@@ -28,6 +28,8 @@ temporary_weapons:
     recovery_frames: 2
     uses: 5
     max: 9
+  - {name: wisp, kind: ranged, damage: 1, projectile: seeker, max_projectiles: 4, fire_interval: 1, uses: 10, max: 30}
+  - {name: wisp_pair, kind: ranged, damage: 1, projectile: seeker, max_projectiles: 4, fire_interval: 1, shot_pattern: {count: 2, angle_step: 2}, uses: 10, max: 30}
 special_items:
   - name: dynamite_blast
     ability: Dynamite

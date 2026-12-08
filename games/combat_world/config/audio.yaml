@@ -1,0 +1,8 @@
+# The schema requires a title, ready, game over and Area intro track, so the template names one silent track for all of them.
+# No audio file is read before the Sound_Engine data pipeline exists (task 7.x).
+tracks:
+  - {name: theme, file: audio/theme.txt}
+title_music: theme
+ready_jingle: theme
+game_over_jingle: theme
+area_intro_jingle: theme

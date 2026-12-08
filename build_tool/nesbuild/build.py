@@ -57,6 +57,7 @@ class BuildContext:
     playtest_room: int | None = None                            # the Room index that the playable demo loads, found by the pipeline stage
     tour: bool = False                                          # build the tour of task 9.6 (`build --tour`): the task 9 code with the main loop of tour.c
     combat: bool = False                                        # build the task 10.1 test ROM (`build --combat-probe`): the view-only ROM plus the weapon runtime and its probe
+    combat_world: bool = False                                  # build the task 10.5 combined test ROM (`build --combat-world`): world and combat set as well; spawn.s in code bank 6
     world: bool = False                                         # build the task 9 test ROM (task 9.1, `build --world-probe`): the view-only ROM plus the Camera and trigger code and its probe
 
 
@@ -149,7 +150,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise BuildError("pipeline", "the ROM needs " + ", ".join(missing) + " (the file is missing)")
     stems = {n: config_stem(n, load_schemas()) for n in ctx.models}
     errors = ErrorList()
-    data = build_rooms(ctx.models, stems, ctx.rooms, errors)
+    data = build_rooms(ctx.models, stems, ctx.rooms, errors, ctx.combat)
     ctx.warnings.extend(errors.warnings)     # the Room checks (R11.21, R10.22 and the rest) warn through this list
     seen = len(errors.warnings)
     if data is None:
@@ -171,7 +172,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         tables += sprites.combat_tables()
     result = plan = None
     for banks in romlib.VIEWER_PRG_BANKS:
-        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat), ErrorList()
+        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world), ErrorList()
         result = pack(tables, plan, pack_errors)
         if result is not None:
             break
@@ -189,7 +190,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise ConfigErrors("pipeline", rep.errors.errors)
     out = ctx.out_dir
     game = ctx.models.get("game.yaml") or {}
-    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-world" if ctx.world else "-tour" if ctx.tour else "-combat" if ctx.combat else "")
+    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-combatworld" if ctx.combat_world else "-world" if ctx.world else "-tour" if ctx.tour else "-combat" if ctx.combat else "")
     if ctx.playtest:
         ctx.playtest_room = playtest_room_index(ctx, order, sprites)
     generated = generate(ctx.models, ctx.rooms, plan=plan, errors=errors)
@@ -204,7 +205,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     (out / "tables.map").write_text(format_map(result, flags))
     (out / "tables.lbl").write_text(symbols)
     (out / "game_data.s").write_text(romlib.game_data_source(result, plan))
-    (out / "link.cfg").write_text(romlib.link_config(rp, result))
+    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world))
     ctx.tables, ctx.pack, ctx.rom_plan = tables, result, rp
     ctx.limit_lines = format_limits(rep)
 
@@ -219,7 +220,7 @@ def stage_compile(ctx: BuildContext) -> None:
         conv = audio.convert_tracks(ctx.project, audio.tracks_of(ctx.models), audio_dir, enabled=audio.engine_enabled_features(defines=["TOUR"]))
         (audio_dir / "audio_data.s").write_text(audio.audio_data_source(conv, "tracks.txt", empty_sfx=True))
         (ctx.out_dir / "generated" / "tour_music.h").write_text(audio.tour_music_header(ctx.models))
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat)
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world)
 
 
 def stage_link(ctx: BuildContext) -> None:
@@ -265,12 +266,13 @@ def run_stages(stages: Sequence[Stage], ctx: BuildContext, out=None, err=None) -
     return 0
 
 
-def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False) -> int:
+def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False) -> int:
     """Run the stages. With `playtest` the ROM is the playable stand-in demo of task 8.7, written to `build/<project>-playtest/<id>-playtest.nes`, so it never
     replaces the view-only ROM of the same project. With `world` it is the task 9 test ROM (the Camera and the triggers, task 9.1), written to `build/<project>-world/<id>-world.nes`. With `tour` it is the tour of task 9.6, written to `build/<project>-tour/<id>-tour.nes`. With `combat` it is the task 10.1 test ROM, written to `build/<project>-combat/<id>-combat.nes`."""
     project = Path(project).resolve()
     root = Path(build_root).resolve() if build_root is not None else DEFAULT_BUILD_ROOT
-    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-world" if world else "-tour" if tour else "-combat" if combat else "")), playtest=playtest, world=world, tour=tour, combat=combat)
+    world, combat = world or combat_world, combat or combat_world      # the combined ROM sets both (task 10.5 part C2a)
+    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-combatworld" if combat_world else "-world" if world else "-tour" if tour else "-combat" if combat else "")), playtest=playtest, world=world, tour=tour, combat=combat, combat_world=combat_world)
     stages = STAGES if stages is None else stages
     status = run_stages(stages, ctx, out, err)
     for warning in ctx.warnings:

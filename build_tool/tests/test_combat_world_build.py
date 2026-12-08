@@ -1,0 +1,62 @@
+"""Task 10.5 part C3: the combined ROM (`nesbuild build games/combat_world --combat-world`: the task 9 code and the combat code in one ROM, spawn.s in code bank 6).
+Checks: two builds give the same bytes (pinned hash), the map holds the four frame functions, the banks and RAM stay inside their areas, the stand-in `wp_frz` of the world probe is not in
+this ROM (but is in the world-probe ROM), and the Limit_Report lists the two Fade_Transition pairs of the project (hub - climb and, since task 10.6 part F, hub - grapple; the other pair is a Transition_Scroll). No emulator."""
+from __future__ import annotations
+import hashlib
+import io
+import re
+import pytest
+from nesbuild.build import build_project
+from nesbuild.rom import WORLD_COMBAT_FIXED_CODE_BYTES
+from nesbuild.tools import REPO_ROOT
+PROJECT = REPO_ROOT / "games" / "combat_world"
+TEMPLATE = REPO_ROOT / "games" / "template"
+# Pinned on purpose: any Engine or Build_Tool change that moves a byte of the combined ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
+COMBAT_WORLD_SHA256_PREFIX = "7ce6c0a6"      # task 10.6 part F (the west Doorway of the Room grapple, the east Doorway of hub, two more Grapple_Points) changed it on purpose; was 07a103d8 ; task 10.6 part E (probe operation 21, the Room grapple, the fixed-code cap +64) changed it on purpose; was f90839a8 ; task 10.6 part C2 (grapple.s in bank 4) changed it on purpose; was 7b685cad ; task 10.6 part C1 (GRAPPLING in physics.s) changed it on purpose; was 0eda2c59 ; task 10.6 part A changed it on purpose (was 8b587942): the same two bytes of the Lasso row
+WORLD_PROBE_SHA256_PREFIX = "140272e9"      # task 10.6 part C1 (GRAPPLING in physics.s) changed it on purpose; was 429c04b3 ; games/template --world-probe (task 9)
+def segment_sizes(map_file) -> dict:
+    text = map_file.read_text()
+    return {m.group(1): int(m.group(4), 16) for m in re.finditer(r"^(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+\d+$", text, re.M)}
+def labels(lbl_file) -> set:
+    return set(re.findall(r"^al [0-9A-F]+ \.(\w+)$", lbl_file.read_text(), re.M))
+def sha(path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    root = tmp_path_factory.mktemp("cw")
+    outs = []
+    for name in ("a", "b"):
+        out = io.StringIO()
+        assert build_project(PROJECT, root / name, combat_world=True, out=out, err=io.StringIO()) == 0
+        outs.append(out.getvalue())
+    d = "combat_world-combatworld"
+    return root / "a" / d, root / "b" / d, outs[0]
+def test_the_rom_is_the_same_in_two_builds_and_matches_its_pin(built):
+    a, b, _ = built
+    assert sha(a / "combat_world-combatworld.nes") == sha(b / "combat_world-combatworld.nes")
+    assert sha(a / "combat_world-combatworld.nes").startswith(COMBAT_WORLD_SHA256_PREFIX)
+def test_the_map_holds_the_four_frame_functions_and_no_wp_frz(built):
+    a, _, _ = built
+    names = labels(a / "combat_world-combatworld.lbl")
+    assert {"_spawn_frame", "_transition_frame", "_enemy_frame", "_combat_frame"} <= names
+    assert "_wp_frz" not in names
+def test_the_banks_the_fixed_bank_and_ram_stay_inside_their_areas(built):
+    a, _, _ = built
+    s = segment_sizes(a / "combat_world-combatworld.map")
+    for bank in ("BANK0", "BANK2", "BANK4", "BANK6"):
+        assert 0 < s[bank] <= 8192, bank
+    assert s["CODE"] + s["RODATA"] + s["TESTCODE"] + s["TESTRODATA"] <= WORLD_COMBAT_FIXED_CODE_BYTES
+    assert s["GDFIX"] + s["FIXTBL"] + s["CODE"] + s["RODATA"] + s["TESTCODE"] + s["TESTRODATA"] <= 0x2000
+    assert s["DATA"] + s["BSS"] + s["TESTBSS"] <= 1152
+    assert s["ZEROPAGE"] + s["TESTZP"] <= 256
+def test_the_world_probe_rom_keeps_wp_frz_and_its_pin(tmp_path):
+    assert build_project(TEMPLATE, tmp_path, world=True, out=io.StringIO(), err=io.StringIO()) == 0
+    d = tmp_path / "template-world"
+    assert "_wp_frz" in labels(d / "template-world.lbl")
+    assert sha(d / "template-world.nes").startswith(WORLD_PROBE_SHA256_PREFIX)
+def test_the_limit_report_lists_two_fade_pairs_and_leaves_the_scroll_pair_out(built):
+    _, _, text = built
+    row = next(line for line in text.splitlines() if "Fade_Transition Doorways" in line)
+    assert re.search(r"Doorways\s+4\s", row)                          # hub - climb and (task 10.6 part F) hub - grapple: two pairs, both across Areas
+    assert all(name in row for name in ("hub.up to climb", "climb.down to hub", "hub.east to grapple", "grapple.west to hub"))
+    assert "start.east" not in row and "hub.west" not in row          # start.east and hub.west are the Transition_Scroll pair (same Area)

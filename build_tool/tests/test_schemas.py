@@ -735,7 +735,7 @@ def test_weapon_defaults(tmp_path):
     pickaxe = m["special_items"][1]
     assert pickaxe["action"] == "weapon" and (pickaxe["weapon"]["startup_frames"], pickaxe["weapon"]["active_frames"], pickaxe["weapon"]["recovery_frames"]) == (2, 6, 8)
     assert pickaxe["weapon"]["swing_projectile"] == {"projectile": "bullet"}
-    assert m["special_items"][2]["utility"] == {"archetype": "grapple", "range": 64, "pull_speed": 4.0}
+    assert m["special_items"][2]["utility"] == {"archetype": "grapple", "range": 64, "pull_speed": 4.0, "miss_sfx": 0}
     assert m["special_items"][0]["item_ammo_max"] == 9
 
 
@@ -854,7 +854,7 @@ def test_schema_text_is_valid_yaml_for_the_loader():
 
 def test_the_samples_in_the_guide_are_the_fixture_files():
     """The guide shows one sample file of every type; each must be the file of the valid fixture, byte for byte."""
-    guide = (REPO_ROOT / "docs" / "task-guides" / "task-06" / "6.3-schemas-and-validation.md").read_text()
+    guide = (REPO_ROOT / "docs" / "engineering-notes" / "task-06" / "6.3-schemas-and-validation.md").read_text()
     samples = dict(re.findall(r"### config/(\S+\.yaml)\n\n```yaml\n(.*?)\n```", guide, flags=re.S))
     assert sorted(samples) == sorted(f"{s}.yaml" for s in STEMS)
     for name, text in samples.items():

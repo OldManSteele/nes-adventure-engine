@@ -1,5 +1,5 @@
 """Task 4.4: the shared test infrastructure on the emulator: fixtures in a harness test, a seed that reproduces an injected fault,
-the RAM dump of a failing run, and the `harness hash` / `harness compare` commands. See docs/task-guides/task-04/4.4-shared-test-infrastructure.md."""
+the RAM dump of a failing run, and the `harness hash` / `harness compare` commands. See docs/engineering-notes/task-04/4.4-shared-test-infrastructure.md."""
 import subprocess
 import sys
 from pathlib import Path

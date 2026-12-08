@@ -4,7 +4,7 @@
  * test ROM of task 10.1). Code: engine/src/weapon.s (assembler: the C version cost about 1,800 cycles on a press frame), in code bank 0 (the $8000 window, DR5) with the Physics_Step,
  * so the combat code of parts C to E reaches it and the ph_* variables with a plain jsr; C code of the fixed bank reaches it through the bank trampoline (this header turns that on;
  * C code built into bank 0 defines IN_BANK0 first).
- * Guide: docs/task-guides/task-10/10.1-weapons.md, part B.
+ * Guide: docs/engineering-notes/task-10/10.1-weapons.md, part B.
  *
  * What it holds. The Main_Weapon (a row of weapon_table), the Temporary_Weapon (a type, a 16 bit remaining value in uses or frames, and whether it is timed), the equipped cycle position, the
  * Item_Ammo of up to 6 Special_Items, the one fire timer, the Swing state, the Ammo_Warning flash timer and the stand-in Ability_Mask (16 bits, ability_has; task 11.4 replaces it).
@@ -23,7 +23,12 @@
 #define WF_SHOT         1       /* a ranged Weapon fires: wpn_fire_id, and the Aim_Direction in the high byte of the result; the caller creates the projectiles (part C) */
 #define WF_SWING        2       /* a melee Weapon starts a Swing: wpn_fire_id; the Swing state runs in wpn_frame (part D tests the hits) */
 #define WF_WARNING      3       /* Ammo_Warning: play the insufficient-Ammo sound effect; wpn_warn is the HUD flash timer; the Main_Weapon (or the Temporary_Weapon) is equipped */
-#define WF_UTILITY      4       /* a utility Special_Item (grapple) is selected: the caller starts it (task 10 grapple); nothing here changes */
+#define WF_UTILITY      4       /* a utility Special_Item (grapple) is selected: wpn_try_fire changes nothing; combat_frame starts it with grapple_start (task 10.6) */
+/* A utility (grapple) row of weapon_table reuses three core bytes that are otherwise 0 (weapons.py, task 10.6 part A; combat-10-6 decisions 1 and 6): byte WU_RANGE_HALF = the grapple
+ * range in pixels / 2 (8 to 64), byte WU_PULL_16 = the pull speed in 1/16 pixel per frame (16 to 128), byte WU_MISS_SFX = the sound effect index of the miss (default 0). The row is still 20 bytes. */
+#define WU_RANGE_HALF   1       /* the damage column */
+#define WU_PULL_16      7       /* the fire interval column */
+#define WU_MISS_SFX     16      /* the swing pattern column (never read for a utility row: its swing projectile, column 15, is 0xFF) */
 #define AIM_FORWARD       0     /* the four Aim_Directions, in the order of the projectile table's velocities (sprites.py AIM_NAMES) */
 #define AIM_UP_FORWARD    1
 #define AIM_UP            2

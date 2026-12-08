@@ -1,0 +1,18 @@
+# The combat probe's Enemies (task 10.2 part A): a grounded and a flying Enemy, one of each Hit_Reaction, an armored one and an invulnerable one.
+# They are not placed in a Room yet; they only feed the enemy_table. All use the spark sprite.
+enemies:
+  - {name: grunt, archetype: Patrol, health: 3, contact_damage: 2, sprite: spark, hit_reaction: knockback, knockback_distance: 8, knockback_speed: 32}
+  - {name: bat, archetype: Sine_Flyer, health: 2, contact_damage: 1, speed: 24, sprite: spark, hit_reaction: knockback, knockback_distance: 6, knockback_speed: 16}
+  - {name: dazed, archetype: Patrol, health: 3, contact_damage: 2, sprite: spark, hit_reaction: stun, stun_frames: 40}
+  - {name: bruiser, archetype: Charger, health: 5, contact_damage: 3, sprite: spark, hit_reaction: both, stun_frames: 30, knockback_distance: 10, knockback_speed: 24}
+  - {name: sentry, archetype: Hopper, health: 4, contact_damage: 2, sprite: spark, hit_reaction: none, gravity: 0.5, terminal_fall_velocity: 6.0}
+  - {name: plated, archetype: Patrol, health: 6, contact_damage: 2, sprite: spark, armor: 2}
+  - {name: ghost, archetype: Patrol, health: 1, contact_damage: 1, sprite: spark, invulnerable: true, hit_reaction: none}
+# Task 10.3 part A: one Patrol, one Shooter and one Sine_Flyer with Archetype parameters. The Shooter's Enemy_Weapon fires the probe's bullet.
+  - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: spark}
+  - {name: gunner, archetype: Shooter, health: 3, contact_damage: 1, speed: 8, sprite: spark, params: {range: 10, fire_interval: 45, patrol: true}, weapon: {kind: ranged, damage: 2, projectile: bullet}}
+  - {name: wave, archetype: Sine_Flyer, health: 2, contact_damage: 1, speed: 20, sprite: spark, params: {amplitude: 24, period: 100}}
+# Task 10.3 part F: a standing Shooter (patrol false; named last so that the other Enemies keep their definition numbers) with its own range and fire interval; same projectile and damage as the gunner (the Enemy projectile slot has no owner byte, eproj_hit).
+  - {name: zapper, archetype: Shooter, health: 3, contact_damage: 1, sprite: spark, hit_reaction: stun, stun_frames: 40, params: {range: 6, fire_interval: 30, patrol: false}, weapon: {kind: ranged, damage: 2, projectile: bullet}}
+# Task 10.4 part C2: an Enemy with 4 Sprites (the sprite budget deferral test)
+  - {name: titan, archetype: Patrol, health: 3, contact_damage: 1, speed: 12, sprite: giant}

@@ -1,5 +1,5 @@
 /* Test probe for the Metatile lookup (task 8.1). Built only with -D VIEWER and entered only when the harness sets `viewer_probe` (viewer.c); the
- * tour never runs it. Guide: docs/task-guides/task-08/8.1-metatile-lookup.md. Test: test_harness/tests/test_metatile_lookup.py.
+ * tour never runs it. Guide: docs/engineering-notes/task-08/8.1-metatile-lookup.md. Test: test_harness/tests/test_metatile_lookup.py.
  *
  * The harness script drives it with exec hooks and writes nothing else:
  *   - at lp_before() it writes the Room to probe (lp_room) and the pixel (lp_x, lp_y);

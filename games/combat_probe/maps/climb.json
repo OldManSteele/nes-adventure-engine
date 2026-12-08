@@ -712,6 +712,36 @@
        "value": 24
       }
      ]
+    },
+    {
+     "id": 10,
+     "class": "Enemy",
+     "name": "grunt",
+     "x": 64,
+     "y": 560,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 11,
+     "class": "Enemy",
+     "name": "bat",
+     "x": 160,
+     "y": 330,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 12,
+     "class": "Enemy",
+     "name": "walker",
+     "x": 64,
+     "y": 100,
+     "width": 0,
+     "height": 0,
+     "visible": true
     }
    ],
    "visible": true,

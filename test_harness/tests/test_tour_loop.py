@@ -2,7 +2,7 @@
 (test_harness/lua/tour_loop.lua): a scroll each way (start - hub sideways, hub - climb vertically), the Area change both ways (climb up into the Canyon, arrival down into the
 Meadow), the Door both ways, and a death with SELECT: after the spikes, and after an Area change in each direction. After each transition it checks the Room, the Area, the
 Player position and state, the Camera, the transition length, the Area_Intro, the music request count, the Respawn_Location and the diagnostic row 3 of the HUD_Band.
-Expected values come from the geometry and the connection table of games/tour (docs/task-guides/task-09/9.6-tour.md), not from an earlier run.
+Expected values come from the geometry and the connection table of games/tour (docs/engineering-notes/task-09/9.6-tour.md), not from an earlier run.
 Part 3 (audio): the same run has the Sound_Engine playing (Mars, Theme, Blip: the songs of games/tour/audio) and checks that every music request becomes a real song change at the right frame
 and that the APU is written on every sound update while music plays. The full recorded session (both mirroring switches, all marks, P21) is part 4. Needs cc65 and Mesen like the other harness tests."""
 from pathlib import Path

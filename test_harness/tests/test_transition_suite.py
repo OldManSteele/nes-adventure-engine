@@ -1,4 +1,4 @@
-"""Task 9.5: the transition test suite, what 9.1 to 9.4 left open (R12.17, R45.14; design 8 P35, P36; docs/task-guides/task-09/9.5-transition-suite.md).
+"""Task 9.5: the transition test suite, what 9.1 to 9.4 left open (R12.17, R45.14; design 8 P35, P36; docs/engineering-notes/task-09/9.5-transition-suite.md).
 
 The table in the guide maps every criterion of 9.1 to 9.4 to the test that proves it. This file holds the tests that were missing:
   - P36 (R45.14, R14.6): the shared PPU scroll check (test_harness/lua/scroll_check.lua) runs on every frame of a recorded session of Transition_Scrolls
@@ -183,11 +183,11 @@ def test_the_destination_keeps_its_room_type_and_the_camera_at_the_adjoining_bou
 
 # ------------------------------------------------------------------------------------------------ the criterion table of the guide (a host test: it runs on GitHub Actions too)
 def test_every_criterion_table_test_exists():
-    """Every test that the table of docs/task-guides/task-09/9.5-transition-suite.md names, in backticks, is defined in a test file, so the table cannot name a test that was
+    """Every test that the table of docs/engineering-notes/task-09/9.5-transition-suite.md names, in backticks, is defined in a test file, so the table cannot name a test that was
     renamed or removed. The table is checked for the five R-groups it covers."""
     import re
     repo = HARNESS_DIR.parent
-    text = (repo / "docs" / "task-guides" / "task-09" / "9.5-transition-suite.md").read_text()
+    text = (repo / "docs" / "engineering-notes" / "task-09" / "9.5-transition-suite.md").read_text()
     sources = "\n".join(p.read_text() for d in ("test_harness/tests", "build_tool/tests") for p in (repo / d).glob("test_*.py"))
     names = set(re.findall(r"`(test_[a-z0-9_]+)`", text))
     assert len(names) >= 30, len(names)

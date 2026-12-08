@@ -1,5 +1,5 @@
 ; The Player projectiles (task 10.1 part C; R23.3, R23.5, R23.21, R23.23, R23.24, R23.25, R23.35, R7.3; design 5.5). Built only with -D COMBAT (the combat test ROM of task 10.1);
-; no other ROM links it. The C interface is in proj.h. Guide: docs/task-guides/task-10/10.1-weapons.md, part C.
+; no other ROM links it. The C interface is in proj.h. Guide: docs/engineering-notes/task-10/10.1-weapons.md, part C.
 ;
 ; The code is in code bank 0 (the $8000 window, DR5) with the Physics_Step and weapon.s, so it reaches ph_*, wpn_row and the other routines with a plain jsr; the Metatile lookup
 ; (col_find) and the tables are in the fixed bank.
@@ -32,13 +32,13 @@
 ; Scratch: ptr1 to ptr3, tmp1 to tmp4 of the cc65 runtime, and the zero page pool pj_* below (12 bytes of the 13 spare in the hot variable row, ram-budget.md). The routines are never
 ; called from the NMI or the IRQ.
 .export _proj_kind, _proj_age, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _proj_vx, _proj_vy, _proj_owner
-.export _proj_tgt, choose_searcher, _proj_init, _proj_spawn, _proj_spawn_swing, _proj_update, _proj_count, _proj_count_direct, _proj_draw, _proj_head, set_row, slot_box, box_x, box_y
+.export _proj_homing_full, _proj_tgt, choose_searcher, _proj_init, _proj_spawn, _proj_spawn_swing, _proj_update, _proj_count, _proj_count_direct, _proj_draw, _proj_draw_enemy, _proj_head, set_row, slot_box, box_x, box_y
 .exportzp pj_i, pj_a, pj_b, pj_f, pj_g, pj_ptr, pj_n  ; the pool is the scratch of combat.s as well (no routine of either runs inside the other)
 .import _projectile_table, _projectile_box_table, _wpn_row, popa, col_find, _mt_props, _col_wlim, _col_ylim
 .import _ph_x, _ph_y, _ph_flags, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
-.import hit_slot, detonate_slot, homing_turn, any_target, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx, cb_view
+.import cache_alloc, cache_free, hit_slot, detonate_slot, homing_turn, any_target, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx, cb_view
 .import _sprite_table, _oam_buf, _cam_x, _vcam_y, mmc3_set_r7
-.importzp ptr1, ptr2, ptr3, tmp1, tmp2, tmp3, tmp4, _bank_r7, _sprite_table_bank
+.importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, _bank_r7, _sprite_table_bank
 
 PLAYER_SLOTS = 4
 ALL_SLOTS    = 12
@@ -70,6 +70,8 @@ PLAYFIELD_TOP = 32                                  ; the screen line of the Pla
 OAM_HIDDEN   = $FF
 PROJ_OAM_FIRST = 8                                  ; the Sprite_Budget's share for "Player projectiles and weapons": 8 entries after the Player's 8 (task 13.3 takes it from the config)
 PROJ_OAM_COUNT = 8
+EPROJ_OAM_FIRST = 16                                ; the Enemy projectiles' share in this test ROM: 8 entries after the Player's 8 and the Player projectiles' 8 (task 13.3 takes it from the config)
+EPROJ_OAM_COUNT = 8
 SPR_PALETTE  = 4                                    ; sprite_table entry (sprites.py)
 SPR_HBW      = 6
 SPR_HBH      = 7
@@ -411,7 +413,12 @@ _proj_update:
     ora pj_e
     sta pj_e
     jsr any_target                                  ; pj_n bit 0 = 1 when some target is active: with none, the hit pass of every slot is skipped (bits 6 and 7: box_x and box_y done; bit 5: the
-    sta pj_n                                        ; homing projectile that searches in this update is chosen)
+    sta pj_n                                        ; homing projectile that searches in this update is chosen; bit 4: the hit pass cache is allocated, combat.s cache_alloc)
+    beq :+
+    jsr cache_alloc
+    lda #$11
+    sta pj_n
+:
     lda #0
     sta cb_view                                     ; the Camera_View mask of homing is computed by the first homing projectile
     sta pj_i
@@ -422,7 +429,7 @@ _proj_update:
     jmp @next
 @live:
     lda pj_n
-    and #$21
+    and #$31
     sta pj_n                                        ; no hitbox axis built yet
     jsr set_row
     ldy #R_MOTION
@@ -697,8 +704,91 @@ _proj_update:
     bcs @end
     jmp @slot
 @end:
-    rts
+    lda pj_n
+    and #$10
+    beq :+
+    jmp cache_free
+:   rts
 
+; ---- unsigned char proj_homing_full(unsigned char weapon_id) (task 10.2 part F): A = 1 when one shot of the ranged Weapon would leave more than PROJ_HOMING_MAX (2) live homing Player
+; projectiles (its pattern's projectile count plus the live ones), else 0. The attack gate (weapon.s) refuses the press then: no Ammo is spent, no shot, no state change (like the
+; projectile maximum). A Weapon whose projectile does not home, and a melee Weapon, are never refused. Clobbers ptr1, ptr2, pj_ptr, pj_wid, pj_pidx, tmp1 to tmp3.
+PROJ_HOMING_MAX = 2
+_proj_homing_full:
+    sta pj_wid
+    jsr _wpn_row
+    sta ptr1
+    stx ptr1+1
+    ldy #0
+    lda (ptr1),y
+    bne @no                                         ; melee: the swing projectile has no maximum and no gate
+    ldy #4
+    lda (ptr1),y
+    cmp #NONE
+    beq @no
+    sta pj_pidx
+    ldy #5
+    lda (ptr1),y
+    sta tmp2                                        ; the pattern index
+    lda pj_pidx
+    jsr entry_ptr
+    ldy #E_MOTION
+    lda (pj_ptr),y
+    cmp #MOTION_HOMING
+    bne @no
+    lda pj_ptr                                      ; the pattern: walk to it as spawn_common does (1 + 8 x count bytes each)
+    clc
+    adc #E_PATTERNS
+    sta ptr2
+    lda pj_ptr+1
+    adc #0
+    sta ptr2+1
+    ldx tmp2
+    beq @walked
+@walk:
+    ldy #0
+    lda (ptr2),y
+    asl a
+    asl a
+    asl a
+    sec
+    adc ptr2
+    sta ptr2
+    bcc :+
+    inc ptr2+1
+:   dex
+    bne @walk
+@walked:
+    ldy #0
+    lda (ptr2),y
+    sta tmp2                                        ; the projectiles of one shot
+    lda #0
+    sta tmp3                                        ; the live homing Player projectiles
+    ldx #PLAYER_SLOTS - 1
+@live:
+    lda _proj_kind,x
+    beq @n
+    jsr set_row                                     ; clobbers tmp1 and pj_ptr
+    ldy #R_MOTION
+    lda (pj_ptr),y
+    cmp #MOTION_HOMING
+    bne @n
+    inc tmp3
+@n: dex
+    bpl @live
+    lda tmp3
+    clc
+    adc tmp2
+    cmp #PROJ_HOMING_MAX + 1
+    bcs @yes
+@no:
+    ldx #0
+    lda #0
+    rts
+@yes:
+    ldx #0
+    lda #1
+    rts
 ; ---- choose_searcher: called by the first live homing slot of a proj_update (pj_n bit 5 clear; sets it). The searcher is the next live homing Player slot after the one that searched last (bit 7 of
 ; _proj_tgt; slot 0 first when no slot has it), round the 4 slots; the caller is one, so there is one. Its bit 7 is set and the old one's cleared. Restores pj_ptr to the row of pj_i.
 ; Clobbers A, X, Y, tmp1, tmp2.
@@ -841,14 +931,31 @@ slot_box:
     sta dhi
 .endmacro
 _proj_draw:
-    lda _bank_r7
-    pha
-    lda #_sprite_table_bank
-    jsr mmc3_set_r7
+    lda #PLAYER_SLOTS
+    sta ptr4                                        ; the slot after the last to draw
+    lda #(PROJ_OAM_FIRST + PROJ_OAM_COUNT) * 4
+    sta pj_n                                        ; the OAM byte offset after the share
     lda #0
     sta pj_i
     lda #PROJ_OAM_FIRST * 4
     sta pj_g                                        ; the OAM byte offset of the next entry
+    bne draw_common                                 ; always
+; ---- void proj_draw_enemy(void) (task 10.3 part E): the same for the live Enemy projectiles, slots 4 to 11, into the fixed 8 OAM entries EPROJ_OAM_FIRST to + 7 (the "Enemy projectiles"
+; share of the Sprite_Budget; a stand-in for task 13.3, which takes the first entry from the config). Entries that are not used are hidden.
+_proj_draw_enemy:
+    lda #ALL_SLOTS
+    sta ptr4
+    lda #(EPROJ_OAM_FIRST + EPROJ_OAM_COUNT) * 4
+    sta pj_n
+    lda #PLAYER_SLOTS
+    sta pj_i
+    lda #EPROJ_OAM_FIRST * 4
+    sta pj_g
+draw_common:
+    lda _bank_r7
+    pha
+    lda #_sprite_table_bank
+    jsr mmc3_set_r7
 @slot:
     ldx pj_i
     lda _proj_kind,x
@@ -952,7 +1059,7 @@ _proj_draw:
     jmp @next
 :
     lda pj_g
-    cmp #(PROJ_OAM_FIRST + PROJ_OAM_COUNT) * 4
+    cmp pj_n
     bcc :+
     jmp @done                                       ; the share is full
 :   ldy #1
@@ -1003,12 +1110,12 @@ _proj_draw:
     ldx pj_i
     inx
     stx pj_i
-    cpx #PLAYER_SLOTS
+    cpx ptr4
     bcs @done
     jmp @slot
 @done:
     ldy pj_g                                        ; hide the entries that were not used
-:   cpy #(PROJ_OAM_FIRST + PROJ_OAM_COUNT) * 4
+:   cpy pj_n
     bcs @restore
     lda #OAM_HIDDEN
     sta _oam_buf,y

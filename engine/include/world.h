@@ -2,7 +2,7 @@
 #define WORLD_H
 /* The Camera and the Doorway and Door triggers (task 9.1; R10.12 to R10.17, R10.19, R11.4, R11.5, R11.10, R11.11, R11.23 to R11.25; design 4.4, 5.19).
  * Code: engine/src/world.s, in code bank 2 (the $8000 window, DR5; the Physics_Step is in bank 0 and bank 2 holds the task 9 code since task 9.4), built only with -D WORLD (the task 9 test ROM; the tour of task 9.6 uses it too).
- * Routine documentation: engine/docs/asm-routines.md. Guide: docs/task-guides/task-09/9.1-room-load-camera-and-triggers.md.
+ * Routine documentation: engine/docs/asm-routines.md. Guide: docs/engineering-notes/task-09/9.1-room-load-camera-and-triggers.md.
  *
  * The code is reached through the bank trampoline (`call_bank`): one banked call per routine per frame. The Room loader (rload.c, room_load) calls
  * camera_start once per Room; the frame loop calls camera_update once per frame, after the Physics_Step. */

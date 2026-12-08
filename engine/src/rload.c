@@ -1,5 +1,5 @@
 /* Room loader (task 7.9, part C). Built with -D VIEWER (the view-only ROM and, with -D WORLD, the task 9 ROMs); task 9.1 extends it with the Camera rules
- * and the Doorway and Door triggers. Header: engine/include/rload.h. Guide: docs/task-guides/task-07/7.9-view-only-rom.md.
+ * and the Doorway and Door triggers. Header: engine/include/rload.h. Guide: docs/engineering-notes/task-07/7.9-view-only-rom.md.
  * R2.2, R5.4, R5.5, R9.1, R12.12, R14.20; design 3.1, 4.3, 4.4, 6.1.
  *
  * What it reads (all produced by the Build_Tool, tables in the fixed bank unless noted):
@@ -35,6 +35,9 @@
 #include "frame.h"
 #include "mmc3.h"
 #include "ppu.h"
+#ifdef COMBAT
+#include "enemy.h"
+#endif
 #ifdef WORLD
 #include "world.h"
 #endif
@@ -351,6 +354,9 @@ void room_load(unsigned char index)
     ppu_ctrl = PPUCTRL_ENGINE;
     PPU_CTRL = PPUCTRL_ENGINE;
     ++rl_loads;
+#ifdef COMBAT
+    spawn_room_enter(index);            /* design 5.19, R27.9, R29.13: the Enemies of the old Room are gone, the new Room's placements are armed */
+#endif
 }
 
 #ifdef WORLD

@@ -17,6 +17,10 @@ Core, the first 18 bytes of every row:
     5 pattern index (ranged), 6 maximum simultaneous projectiles (ranged, else 0), 7 fire interval (ranged, else 0),
     8 melee width, 9 melee height, 10 s8 melee x offset, 11 s8 melee y offset, 12 startup frames, 13 active frames, 14 recovery frames,
     15 swing projectile index, 16 swing pattern index, 17 swing sprite index.
+A utility row (grapple, task 10.6 part A; combat-10-6 decisions 1 and 6) keeps the 18 core bytes with these four set from the `utility` block:
+    1 range / 2 (the range is 16 to 128 pixels, rounded down to an even number of pixels: 8 to 64), 7 pull speed in 1/16 pixel per frame (16 to 128),
+    16 miss_sfx (an index into the project's sound effects, default 0; it takes the swing pattern byte, which a utility row never reads because its
+    swing projectile index, byte 15, is none). Every other row, and a utility row with the defaults but miss_sfx, is as before.
 `weapon_table` row (20 bytes): core, 18 Item_Ammo maximum (0 when the Special_Item has infinite ammo, which is also 0 for a
 Main_Weapon), 19 Item_Ammo start.
 `temp_weapon_table` row (21 bytes): core, 18 limit type (0 uses, 1 seconds), 19 the configured uses or seconds, 20 the maximum."""
@@ -26,10 +30,11 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from .diagnostics import ErrorList
-from .sprites import _by_name, _files, _s8, _signed, projectile_patterns
+from .sprites import _by_name, _files, _s8, _signed, projectile_patterns, weapon_shots
 
 NONE = 0xFF
 KIND_RANGED, KIND_MELEE, KIND_UTILITY = 0, 1, 2
+UTIL_RANGE_DEFAULT, UTIL_SPEED_DEFAULT = 64, 4.0
 LIMIT_USES, LIMIT_SECONDS = 0, 1
 CORE_SIZE = 18
 WEAPON_ROW = 20
@@ -47,9 +52,14 @@ def _sections(models: Mapping[str, Any]):
     return sorted(mains, key=lambda t: t[1]["name"]), specials, sorted(temps, key=lambda t: t[1]["name"])
 
 
+MAX_HOMING = 2                                      # live homing Player projectiles at once (task 10.2 part F; the attack gate refuses a press that would exceed it)
 def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
-    """The cross-file checks of R23.18 (pickup amounts) and the row limit."""
+    """The cross-file checks of R23.18 (pickup amounts), the row limit and the homing pattern limit (a shot pattern holds at most 2 homing projectiles)."""
     mains, specials, temps = _sections(models)
+    motions = {n: p.get("motion") for n, p in _by_name(models, "projectiles", "projectiles").items()}
+    for file, path, line, name, count, _step, _mx, _rec in weapon_shots(models):
+        if motions.get(name) == "homing" and count > MAX_HOMING:
+            errors.add_text(file, line, path + ".count", "pattern has more than 2 homing projectiles", f"{count} shots of the homing projectile {name}")
     if len(mains) + len(specials) > MAX_ROWS:
         errors.add_text("config/weapons.yaml", 1, "main_weapons", f"at most {MAX_ROWS} Main_Weapons and Special_Items together (a Weapon index is one byte)",
                         f"{len(mains) + len(specials)}")
@@ -58,6 +68,7 @@ def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
     if len(mains) + len(specials) + len(temps) > MAX_ROWS and len(mains) + len(specials) <= MAX_ROWS and len(temps) <= MAX_ROWS:
         errors.add_text("config/weapons.yaml", 1, "main_weapons", f"at most {MAX_ROWS} Main_Weapons, Special_Items and Temporary_Weapons together (a Weapon id is one byte: "
                         "a weapon_table row, or the weapon_table row count plus a temp_weapon_table row)", f"{len(mains) + len(specials) + len(temps)}")
+    _utility_sfx_check(models, errors, specials)
     temp_max = {w["name"]: w["max"] for _f, w in temps}
     ammo_max = {s["name"]: s.get("item_ammo_max") for _f, s in specials}
     for file, data in _files(models, "items"):
@@ -72,6 +83,18 @@ def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
             if rec.get("effect") == "add_item_ammo" and ammo_max.get(rec.get("special_item")) is not None and amount > ammo_max[rec["special_item"]]:
                 errors.add_text(f"config/{file}", line, f"items[{rec['name']}].amount",
                                 f"an integer from 1 to {ammo_max[rec['special_item']]} (item_ammo_max of the Special_Item {rec['special_item']})", str(amount))
+
+
+def _utility_sfx_check(models: Mapping[str, Any], errors: ErrorList, specials) -> None:
+    """A `miss_sfx` must name a sound effect of audio.yaml (R23.39, combat-10-6 decision 6) when the project lists any; with none, only 0 (the default) is accepted."""
+    sounds = sum(len(d.get("sounds", ())) for _f, d in _files(models, "audio"))
+    for file, s in specials:
+        util = s.get("utility")
+        if s.get("action", "weapon") != "utility" or not isinstance(util, dict) or util.get("miss_sfx", 0) < max(sounds, 1):
+            continue
+        line = getattr(util, "key_lines", {}).get("miss_sfx", getattr(util, "line", 1))
+        errors.add_text(f"config/{file}", line, f"special_items[{s['name']}].utility.miss_sfx",
+                        f"an index of a sound effect of audio.yaml (0 to {sounds - 1})" if sounds else "0 (audio.yaml lists no sound effects)", str(util["miss_sfx"]))
 
 
 def _ability_ids(models: Mapping[str, Any]) -> dict[str, int]:
@@ -124,6 +147,10 @@ def emit_weapon_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]
         else:
             core = bytearray([0] * CORE_SIZE)
             core[0], core[3], core[4], core[15], core[17] = KIND_UTILITY, ability, NONE, NONE, NONE
+            util = s["utility"]
+            core[1] = util.get("range", UTIL_RANGE_DEFAULT) // 2
+            core[7] = round(util.get("pull_speed", UTIL_SPEED_DEFAULT) * 16)
+            core[16] = util.get("miss_sfx", 0)
         rows.append(core + bytes([s.get("item_ammo_max", 0), s.get("item_ammo_start", 0) if "item_ammo_max" in s else 0]))
     return bytes([len(rows)]) + b"".join(rows)
 
@@ -162,6 +189,21 @@ class DecodedWeapon:
     swing_sprite: int
     # weapon_table: Item_Ammo maximum, start. temp_weapon_table: limit type, configured uses or seconds, maximum.
     extra: tuple[int, ...]
+
+    @property
+    def grapple_range(self) -> int:
+        """Pixels (a utility row: the damage byte times 2)."""
+        return self.damage * 2
+
+    @property
+    def pull_speed_16(self) -> int:
+        """1/16 pixel per frame (a utility row: the fire interval byte)."""
+        return self.fire_interval
+
+    @property
+    def miss_sfx(self) -> int:
+        """Sound effect index (a utility row: the swing pattern byte)."""
+        return self.swing_pattern
 
 
 def _decode(blob: bytes, size: int) -> list[DecodedWeapon]:

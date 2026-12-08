@@ -3,7 +3,7 @@ R46.1, R51.10, R51.16; property P21). The recording walks the whole route with c
 Room 0 to the hub, death on the hub spikes and SELECT, the hub planks, the climb by Full_Jumps, the Area change into the Canyon, death on the arrival spikes and SELECT, the corridor,
 the Door in and out, the way back, down the climb, the hub and Room 0. It is replayed twice (test_harness/lua/tour_session.lua); the per-frame state hashes of the two runs must be
 equal (P21), and the state is checked at the marks (`# mark: name`, the frame count before the line) and over each transition. Expected values come from the geometry and the
-connections of games/tour (docs/task-guides/task-09/9.6-tour.md), not from an earlier run. Needs cc65 and Mesen like the other harness tests."""
+connections of games/tour (docs/engineering-notes/task-09/9.6-tour.md), not from an earlier run. Needs cc65 and Mesen like the other harness tests."""
 import re
 from pathlib import Path
 import pytest

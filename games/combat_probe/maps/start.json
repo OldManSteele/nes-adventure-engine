@@ -696,6 +696,86 @@
        "value": 152
       }
      ]
+    },
+    {
+     "id": 2,
+     "class": "Enemy",
+     "name": "grunt",
+     "x": 400,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 3,
+     "class": "Enemy",
+     "name": "bat",
+     "x": 120,
+     "y": 96,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "class": "Enemy",
+     "name": "gunner",
+     "x": 600,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 5,
+     "class": "Enemy",
+     "name": "walker",
+     "x": 200,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 6,
+     "class": "Enemy",
+     "name": "wave",
+     "x": 320,
+     "y": 80,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 7,
+     "class": "Enemy",
+     "name": "plated",
+     "x": 520,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 8,
+     "class": "Enemy",
+     "name": "sentry",
+     "x": 72,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 9,
+     "class": "Enemy",
+     "name": "ghost",
+     "x": 700,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
     }
    ],
    "visible": true,

@@ -307,6 +307,56 @@
        "value": 592
       }
      ]
+    },
+    {
+     "id": 3,
+     "class": "Enemy",
+     "name": "grunt",
+     "x": 64,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "class": "Enemy",
+     "name": "bat",
+     "x": 128,
+     "y": 80,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 5,
+     "class": "Enemy",
+     "name": "zapper",
+     "x": 200,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 6,
+     "class": "Enemy",
+     "name": "dazed",
+     "x": 160,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
+     "id": 7,
+     "class": "Enemy",
+     "name": "bruiser",
+     "x": 32,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
     }
    ],
    "visible": true,

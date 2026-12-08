@@ -19,6 +19,7 @@ from .diagnostics import ErrorList, LDict
 from .physics import check_physics
 from .schema import Collected, SchemaSet, Validator, load_schemas
 from .tiledload import TiledRoom
+from .enemies import check_enemy_archetypes
 from .weapons import check_weapons
 
 # Game_Config files that exist in the spec but have no Schema yet (their tasks come later). They are not reported.
@@ -76,6 +77,7 @@ def validate_config(config: dict[str, LDict], rooms: dict[str, TiledRoom], error
         _check_door_connections(models, stems, rooms, errors)
         _check_player_hitbox(models, stems, errors)
         check_weapons(models, errors)
+        check_enemy_archetypes(models, errors)
         check_physics(models, stems, errors)
         _check_area_names(models, stems, errors)
     return models

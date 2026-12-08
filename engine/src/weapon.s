@@ -1,5 +1,5 @@
 ; The weapon runtime state (task 10.1 part B; R23.2, R23.3, R23.8, R23.9, R23.13 to R23.17, R23.20 to R23.23, R23.27 to R23.33, R23.41; design 5.5). Built only with -D COMBAT
-; (the combat test ROM of task 10.1); no other ROM links it. The C interface and the call order are in weapon.h. Guide: docs/task-guides/task-10/10.1-weapons.md, part B.
+; (the combat test ROM of task 10.1); no other ROM links it. The C interface and the call order are in weapon.h. Guide: docs/engineering-notes/task-10/10.1-weapons.md, part B.
 ;
 ; The code is in code bank 0 (the $8000 window, DR5) with the Physics_Step, so the combat code of parts C to E reaches ph_* and these routines with a plain jsr; C code of the
 ; fixed bank calls them through the bank trampoline (weapon.h).
@@ -21,7 +21,7 @@
 .export _ability_mask, _wpn_sel, _wpn_tmp_type, _wpn_tmp_val, _wpn_ammo, _wpn_since_shot, _wpn_swing_phase, _wpn_swing_timer, _wpn_warn, _wpn_fire_id
 .export _ability_has, _ability_grant, _wpn_new_game, _wpn_death, _wpn_pickup_temp, _wpn_pickup_special, _wpn_select, _wpn_aim, _wpn_try_fire, _wpn_frame
 .export _wpn_seconds, _wpn_row, _wpn_timed
-.import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _wpn_main, _proj_active
+.import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _wpn_main, _proj_active, _proj_homing_full
 .import popa
 .importzp ptr1, ptr2, ptr3, tmp1, tmp2, tmp3, tmp4
 
@@ -646,6 +646,10 @@ _wpn_try_fire:
     cmp tmp1
     beq @full
     bcc @full
+    tsx                                             ; task 10.2 part F: at most 2 live homing projectiles; a press that would exceed it is refused like the maximum
+    lda $0101,x                                     ; (the Weapon id is on top of the stack)
+    jsr _proj_homing_full
+    bne @full
     pla
     sta tmp4
     sta _wpn_fire_id

@@ -45,10 +45,15 @@ TOUR_ASM_LATE = ["physics", "world"]
 TOUR_GENERATED_LINKED = ["area_names"]
 # The combat test ROM (task 10.1 part B, `-D COMBAT` on top of `-D VIEWER`, `nesbuild build games/combat_probe --combat-probe`): the view-only ROM plus the weapon runtime (weapon.s, code
 # bank 0 with the Physics_Step, DR5) and its probe (combat_probe.c, viewer_probe 4), and the weapon and Temporary_Weapon tables in the fixed bank. No other build links weapon.s or the tables.
-COMBAT_C_SOURCES = [*VIEWER_C_SOURCES, "combat_probe"]
+COMBAT_C_SOURCES = [*VIEWER_C_SOURCES, "combat_probe", "enemy"]   # enemy.c: the Enemy_Pool in code bank 4 (task 10.2 part B)
 # Part C: proj.s (the Player projectiles), and the physics probe is left out of this build: its 271 bytes of test RAM (and the 100 bytes of the projectile pool) do not fit the RAM
 # window next to the other probes. No combat test uses it; the harness reads and writes the ph_* variables directly.
-COMBAT_ASM_LATE = ["physics", "weapon", "proj", "combat"]
+COMBAT_ASM_LATE = ["physics", "weapon", "proj", "combat", "enemy_a", "eproj", "spawn", "grapple"]   # enemy_a.s: the contact overlap test in code bank 4 (task 10.2 part F1); eproj.s: the Enemy projectiles, bank 4 (task 10.3 part E)
+# The combined test ROM (task 10.5 part C2a, `-D WORLD -D COMBAT`, `nesbuild build <project> --combat-world`): the WORLD code and the combat code in one ROM. combat_probe.c is not linked (it does not fit the
+# fixed bank); the probe operations of the tests are in world_probe.c under COMBAT. physics_probe stays out as in COMBAT. spawn.s does not fit code bank 2 next to the task 9 code (over by 56 bytes), so it
+# is built into code bank 6 ($8000 window, unused by every other ROM) with -D SPAWN_BANK6 (spawn.s segment, the wrapped-call bank of spawn_frame in enemy.h).
+WORLD_COMBAT_C_SOURCES = [*WORLD_C_SOURCES, "enemy"]
+WORLD_COMBAT_ASM_LATE = ["physics", "weapon", "proj", "combat", "enemy_a", "eproj", "spawn", "grapple", "world"]   # grapple.s: the grapple, bank 4 (task 10.6 part C2)
 GENERATED_C = ["archetype_dispatch", "hook_table", "area_names"]   # compiled to prove they build; the viewer has no Enemies or hooks to link (area_names is linked by the tour only)
 CHR_UNIT = 0x2000
 
@@ -70,9 +75,10 @@ WORLD_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1280      # the test code of 
 
 
 TOUR_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES               # the tour's own code is in bank 4; only its entry point and the stand-ins (tour.c) and playtest.c's data are in the fixed bank
-COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1024     # the test code of the combat ROM (combat_probe.c, TESTCODE) and the lookup probe
-def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False) -> Plan:
-    fixed = COMBAT_FIXED_CODE_BYTES if combat else TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
+COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1776     # the test code of the combat ROM (combat_probe.c, TESTCODE) and the lookup probe (+256 in task 10.4 part B: the Enemy_Random probe ops and banked-call stubs; -16 in part C2: the fixed tables of the probe project outgrew the bank, the code had 32 bytes of slack)
+WORLD_COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1600   # the VIEWER code plus the world probe code and the combat probe ops of part C2c (about 5,070 of code with the 2,824 of tables fit the 8,192 bytes); +64 in task 10.6 part E (probe operation 21)
+def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False) -> Plan:
+    fixed = WORLD_COMBAT_FIXED_CODE_BYTES if combat_world else COMBAT_FIXED_CODE_BYTES if combat else TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
     return Plan(prg_banks=prg_banks, reserved_banks=VIEWER_RESERVED_BANKS, fixed_code_bytes=fixed, chr_base=VIEWER_CHR_BASE)
 
 
@@ -151,7 +157,7 @@ def game_data_source(result: PackResult, plan: Plan) -> str:
     return "\n".join(out) + "\n"
 
 
-def link_config(rp: RomPlan, result: PackResult) -> str:
+def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False) -> str:
     """The ld65 configuration for this ROM. The zero page, RAM, OAM, segment and feature parts are those of engine/cfg/mmc3_spike.cfg
     (a test compares them); the PRG memory areas are made for `prg_banks` banks and the CHR area for `chr_units` 8 KB units."""
     plan = rp.plan
@@ -165,7 +171,7 @@ def link_config(rp: RomPlan, result: PackResult) -> str:
              "    RAM:    file = \"\",  start = $0300, size = $0480, type = rw, define = yes;   # $0300-$077F, stack at $0780-$07FF",
              "    HEADER: file = %O,  start = $0000, size = $0010, fill = yes;"]
     for b in range(plan.fixed_bank):
-        start = "$8000" if b < 6 and b % 2 == 0 else "$A000"
+        start = "$8000" if (b < 6 and b % 2 == 0) or (code_bank6 and b == 6) else "$A000"
         lines.append(f"    PRG{b}:{' ' * (3 - len(str(b)))}file = %O,  start = {start}, size = $2000, fill = yes, fillval = $FF;")
     lines += [f"    PRGC:   file = %O,  start = $C000, size = ${plan.fixed_code_bytes:04X}, fill = yes, fillval = $FF;   # the Engine's code in the fixed bank",
               f"    PRGT:   file = %O,  start = ${FIXED_BASE + plan.fixed_code_bytes:04X}, size = ${fixed_free:04X}, fill = yes, fillval = $FF;   # the fixed tables",
@@ -176,7 +182,7 @@ def link_config(rp: RomPlan, result: PackResult) -> str:
               "    TESTZP:   load = ZP,             type = zp,  optional = yes;",
               "    OAM:      load = OAM,            type = bss, align = $100;",
               "    HEADER:   load = HEADER,         type = ro;"]
-    lines += [f"    BANK{b}:    load = PRG{b},           type = ro,  optional = yes;" for b in range(6) if b < plan.fixed_bank]
+    lines += [f"    BANK{b}:    load = PRG{b},           type = ro,  optional = yes;" for b in range(7 if code_bank6 else 6) if b < plan.fixed_bank]
     lines += [f"    GD{b}:{' ' * (7 - len(str(b)))}load = PRG{b},{' ' * (10 - len(str(b)))}type = ro,  optional = yes;" for b in data_banks]
     lines += ["    ONCE:     load = PRGC,           type = ro,  optional = yes;",
               "    CODE:     load = PRGC,           type = ro,  define = yes;",
@@ -185,6 +191,7 @@ def link_config(rp: RomPlan, result: PackResult) -> str:
               "    TESTRODATA: load = PRGC,         type = ro,  optional = yes;",
               "    DATA:     load = PRGC, run = RAM, type = rw, define = yes;",
               "    GDFIX:    load = PRGT,           type = ro,  optional = yes;",
+              "    FIXTBL:   load = PRGT,           type = ro,  optional = yes;   # the constant lookup tables of the combat code (task 10.2 part G), after the game tables",
               "    STARTUP:  load = PRGE,           type = ro,  define = yes;",
               "    LOWCODE:  load = PRGE,           type = ro,  optional = yes;",
               "    AUDIO:    load = PRGE,           type = ro,  optional = yes;",
@@ -202,7 +209,7 @@ def link_config(rp: RomPlan, result: PackResult) -> str:
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -216,13 +223,15 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     obj = out_dir / "obj"
     obj.mkdir(parents=True, exist_ok=True)
     playtest = playtest_room is not None
-    c_sources = COMBAT_C_SOURCES if combat else TOUR_C_SOURCES if tour else PLAYTEST_C_SOURCES if playtest else WORLD_C_SOURCES if world else VIEWER_C_SOURCES
-    asm_late = COMBAT_ASM_LATE if combat else TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
+    c_sources = WORLD_COMBAT_C_SOURCES if combat_world else COMBAT_C_SOURCES if combat else TOUR_C_SOURCES if tour else PLAYTEST_C_SOURCES if playtest else WORLD_C_SOURCES if world else VIEWER_C_SOURCES
+    asm_late = WORLD_COMBAT_ASM_LATE if combat_world else COMBAT_ASM_LATE if combat else TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
     cc_flags = ["-t", "nes", "-O", "-W", "error", "-D", "VIEWER", "-I", str(engine / "include"), "-I", str(generated_dir)]
     if playtest:
         cc_flags += ["-D", "PLAYTEST", "-D", f"PLAYTEST_ROOM={playtest_room}"]
     if combat:
         cc_flags += ["-D", "COMBAT"]
+    if combat_world:
+        cc_flags += ["-D", "SPAWN_BANK6"]
     if world or tour:
         cc_flags += ["-D", "WORLD"]
     if tour:
@@ -237,6 +246,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "PLAYTEST"]
     if combat:
         defines += ["-D", "COMBAT"]
+    if combat_world:
+        defines += ["-D", "SPAWN_BANK6"]
     if world or tour:
         defines += ["-D", "WORLD"]
     if tour:

@@ -1,5 +1,5 @@
 /* The tour (task 9.6, part 2 of 4). Built only with -D TOUR (on top of -D VIEWER and -D WORLD), see build_tool/nesbuild/rom.py and `nesbuild build <project> --tour`.
- * Guide: docs/task-guides/task-09/9.6-tour.md. Proposal: docs/spec-proposals/task9-demo.md.
+ * Guide: docs/engineering-notes/task-09/9.6-tour.md. Proposal: docs/spec-proposals/task9-demo.md.
  *
  * What it is: the entry point and the main loop of the tour. The loop (`tour_run`, code bank 4, DR5) reads the controller and runs one frame of the game as rules.h
  * describes it: transition_frame first; on TF_GAMEPLAY the hazard damage, physics_step, camera_update and triggers_test, in that order; on any other result no gameplay at all.

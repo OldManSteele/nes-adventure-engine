@@ -1,7 +1,7 @@
 #ifndef PHYSICS_H
 #define PHYSICS_H
-/* Physics_Step of the Player (tasks 8.2 and 8.3; R16, R17; design 5.1, 5.2, 5.4, 5.15). Code: engine/src/physics.s. Guides: docs/task-guides/task-08/8.2-physics-step.md,
- * docs/task-guides/task-08/8.3-movement-and-jump-timing.md,
+/* Physics_Step of the Player (tasks 8.2 and 8.3; R16, R17; design 5.1, 5.2, 5.4, 5.15). Code: engine/src/physics.s. Guides: docs/engineering-notes/task-08/8.2-physics-step.md,
+ * docs/engineering-notes/task-08/8.3-movement-and-jump-timing.md,
  * routine documentation: engine/docs/asm-routines.md.
  *
  * The code lives in code bank 0 (the $8000 window, DR5), so C reaches it through the bank trampoline (`call_bank`): one banked call per frame.
@@ -53,7 +53,8 @@
 #define PH_ST_DEAD           6
 #define PH_ST_FROZEN         7
 #define PH_ST_IN_TRANSITION  8
-#define PH_ST_COUNT          9
+#define PH_ST_GRAPPLING      9      /* the pull of the grapple (task 10.6, R23.39) */
+#define PH_ST_COUNT          10
 
 /* One Physics_Step with the buttons held this frame. Exactly one call in each frame in which gameplay is active (R17.4). */
 #pragma wrapped-call(push, call_bank, 0)
@@ -76,6 +77,7 @@ extern int ph_vx;               /* velocity, Fixed_Point_8_8 */
 extern int ph_vy;
 extern unsigned char ph_flags;  /* the Player_State_Flags (R22.1): PH_STANDING, PH_FACING_LEFT, PH_ATTACKING, PH_INVINCIBLE */
 extern unsigned char ph_state;  /* the State_Byte: a PH_ST_* value (R22.1); written only by request_state, except at the start of a game and by the arrival of a Transition_Scroll that keeps AIRBORNE (rules.c, R14.23) */
+extern unsigned char ph_gp_index; /* the index of the Grapple_Point of the pull in the Room's Grapple_Point list (task 10.6; written by grapple.s) */
 extern unsigned char ph_resume; /* the state the Player had when it became PH_ST_FROZEN: the state to leave frozen to (R22.10) */
 extern unsigned char ph_paused; /* 1 while the game is paused (R22.13): the main loop updates no Enemy, projectile or timer, and shows the pause text */
 extern unsigned char ph_drop;   /* frames of Drop_Through left (R17.15) */

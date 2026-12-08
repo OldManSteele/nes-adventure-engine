@@ -785,14 +785,20 @@ class SpriteBuild:
     area_names: list[str]
     weapon_table: bytes = b""            # task 10.1 part A: generated, not packed into the existing builds (see combat_tables)
     temp_weapon_table: bytes = b""
+    enemy_table: bytes = b""             # task 10.2 part A: u8 count, then 24 bytes an Enemy (nesbuild/enemies.py); combat builds only
     projectile_box_table: bytes = b""    # task 10.1 parts C and E: u8 count, then 16 bytes a projectile: hitbox in pixels and in 1/16 pixel (low bytes) and the update fields (emit_projectile_box_table); combat builds only
 
+    enemy_param_table: bytes = b""       # task 10.3 part A: u8 count, then 8 bytes an Enemy, same order as enemy_table (nesbuild/enemies.py); combat builds only
+    sine_table: bytes = b""              # task 10.3 part A: 64 bytes, the first quarter wave; combat builds only
     def combat_tables(self) -> list[Table]:
         """The weapon and Temporary_Weapon tables for the fixed bank. Only a combat build (task 10.1 part B) adds them to the packer;
         `tables()` leaves them out so that every existing ROM stays byte-identical."""
         return [Table("weapon_table", self.weapon_table, "fixed", "config/weapons.yaml"),
                 Table("temp_weapon_table", self.temp_weapon_table, "fixed", "config/weapons.yaml"),
-                Table("projectile_box_table", self.projectile_box_table, "fixed", "config/projectiles.yaml")]
+                Table("projectile_box_table", self.projectile_box_table, "fixed", "config/projectiles.yaml"),
+                Table("enemy_table", self.enemy_table, "fixed", "config/enemies.yaml"),
+                Table("enemy_param_table", self.enemy_param_table, "fixed", "config/enemies.yaml"),
+                Table("sine_table", self.sine_table, "fixed", "config/enemies.yaml")]
 
     def tables(self) -> list[Table]:
         """The tables for the bank packer: the Sprite_Definition table (graphics bank), the projectile table (fixed bank) and the sprite
@@ -828,7 +834,8 @@ def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, 
     if placement is None:
         return None
     index = {d.name: i for i, d in enumerate(defs)}
+    from .enemies import emit_enemy_param_table, emit_enemy_table, sine_table
     from .weapons import emit_temp_weapon_table, emit_weapon_table
     return SpriteBuild(defs, index, placement, emit_sprite_table(defs, placement.tile_numbers), emit_projectile_table(models, index),
                        [a[0] for a in areas], emit_weapon_table(models, index), emit_temp_weapon_table(models, index),
-                       emit_projectile_box_table(models, defs))
+                       emit_enemy_table(models), emit_projectile_box_table(models, defs), emit_enemy_param_table(models), sine_table())

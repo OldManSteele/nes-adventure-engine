@@ -1,0 +1,5 @@
+abilities:
+  - {name: Dynamite, id: 3, effect: weapon_unlock, message: msg.dynamite}
+  - {name: Lasso, id: 4, effect: weapon_unlock, message: msg.lasso}
+  - {name: Pickaxe_Skill, id: 5, effect: weapon_unlock, message: msg.pickaxe}
+  - {name: Torch, id: 6, effect: weapon_unlock, message: msg.torch}

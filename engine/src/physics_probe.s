@@ -1,5 +1,5 @@
 ; Test probe for the Physics_Step (task 8.2). Built only in the view-only ROM and entered only when the harness sets `viewer_probe` to 2 (viewer.c); the tour
-; and the Metatile lookup probe never run it. Guide: docs/task-guides/task-08/8.2-physics-step.md. Test: test_harness/tests/test_physics_step.py.
+; and the Metatile lookup probe never run it. Guide: docs/engineering-notes/task-08/8.2-physics-step.md. Test: test_harness/tests/test_physics_step.py.
 ;
 ; The harness script drives it with exec hooks and no frame wait (the loop runs as fast as the emulator does):
 ;   - at pp_before it writes the Room (pp_map, pp_width, pp_rows) and sets pp_setup to 1, or writes the buttons of the next step to pp_pad and the Player state

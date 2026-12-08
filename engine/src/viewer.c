@@ -1,4 +1,4 @@
-/* View-only ROM (task 7.9). Built only with -D VIEWER, see build_tool/nesbuild/rom.py. Guide: docs/task-guides/task-07/7.9-view-only-rom.md.
+/* View-only ROM (task 7.9). Built only with -D VIEWER, see build_tool/nesbuild/rom.py. Guide: docs/engineering-notes/task-07/7.9-view-only-rom.md.
  * R1.3, R2.2, R2.3, R5.3, R5.4, R9.1, R14.20; design 2.2, 2.3, 2.4.
  *
  * Part A: boots on the MMC3 (crt0.s), HUD_Band, Area palettes. Part C: the tour. The ROM loads Room 0 (rload.c) and then walks through the Rooms by
@@ -103,7 +103,7 @@ void main(void)
         } else if (viewer_probe == 3) {
             world_probe();
 #endif
-#ifdef COMBAT
+#if defined(COMBAT) && !defined(WORLD)
         } else if (viewer_probe == 4) {
             combat_probe();
 #endif

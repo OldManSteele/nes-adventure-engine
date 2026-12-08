@@ -1,6 +1,6 @@
 /* Fade_Transition and Direct_Load (task 9.3; R13.1 to R13.9, R14.17 to R14.21, R11.8, R11.22, R51.5, R51.10, R51.16, R45.25, R46.1; design 4.6, 4.7). Built only with -D WORLD
  * (the task 9 test ROM and the tour of task 9.6). Code in code bank 2 (the $8000 window, DR5), called through the bank trampoline (fade.h).
- * Guide: docs/task-guides/task-09/9.3-fade-transition-and-direct-load.md.
+ * Guide: docs/engineering-notes/task-09/9.3-fade-transition-and-direct-load.md.
  *
  * The palettes. The fade has 4 levels; level k lowers the luma of every colour of the background palettes 0 to 2 and the four Sprite palettes by k steps (luma is the high
  * nibble of an NES colour, so $2A goes to $1A, $0A, $0F), and level 4 is black. The HUD palette 3 ($3F0C to $3F0F) is never written: the Sprite palette 3 entry 0 is the

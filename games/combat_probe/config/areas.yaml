@@ -1,4 +1,4 @@
-# One Area with its three Rooms. The order of `rooms` is the Room index: start is Room 0, climb is Room 1, hub is Room 2.
+# One Area with its four Rooms. The order of `rooms` is the Room index: start is Room 0, climb is Room 1, hub is Room 2, wide is Room 3 (40 Enemy placements, task 10.4 part C2).
 # NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed.
 areas:
   - name: Meadow
@@ -14,4 +14,4 @@ areas:
       - [26, 42, 48]
       - [18, 33, 48]
     music: theme
-    rooms: [start, climb, hub]
+    rooms: [start, climb, hub, wide]

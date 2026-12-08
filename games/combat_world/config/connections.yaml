@@ -1,0 +1,9 @@
+# Which Doorway leads to which. Each Doorway has a partner that leads back (R11.12).
+# start and climb connect only through hub (R11.6, R11.7). start - hub: Transition_Scroll (same Area). hub - climb: Fade_Transition (two Areas). hub - grapple (task 10.6 part F): Fade_Transition (Meadow to Cave); the west Doorway of grapple is reached by a pull in test_grapple.py.
+connections:
+  - {room: start, doorway: east, to_room: hub, to_doorway: west}
+  - {room: hub, doorway: west, to_room: start, to_doorway: east}
+  - {room: hub, doorway: up, to_room: climb, to_doorway: down}
+  - {room: climb, doorway: down, to_room: hub, to_doorway: up}
+  - {room: hub, doorway: east, to_room: grapple, to_doorway: west}
+  - {room: grapple, doorway: west, to_room: hub, to_doorway: east}
