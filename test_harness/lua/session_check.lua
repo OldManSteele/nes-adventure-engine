@@ -1,5 +1,5 @@
 -- Task 4.3: replay a recorded session through the spike ROM, check it, and record the per-frame state (R50.2).
--- Docs: docs/task-guides/task-04/4.3-recorded-session-replay.md.
+-- Docs: docs/engineering-notes/task-04/4.3-recorded-session-replay.md.
 -- Use with a recording (REC), after scroll_check.lua, with the Room chosen by a global:
 --   harness run <rom> <recording> --script lua/scroll_check.lua --script lua/session_check.lua --define SESSION_ROOM=horizontal
 -- The script plays the part of a menu: at frame 10 it picks the Room, starts it and switches the spike's controller mapping on

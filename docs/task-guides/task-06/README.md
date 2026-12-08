@@ -1,59 +1,24 @@
-# Task 6 for dummies: the Build_Tool foundation
+# Task 6: The Build_Tool foundation
+## Overview
+- Builds the first half of the Build_Tool, the program that turns a game folder into a game file.
+- Reads a game's config files and Tiled maps.
+- Reports every mistake with the file, the line, the field, what was expected and what was found.
+- Checks names, references, duplicates and defaults against Schemas.
+- Makes no game file content yet. Later tasks add the steps that do.
+## Description
+A game author writes config files and draws Rooms in the Tiled editor. Task 6 teaches the Build_Tool to read those files and to say clearly what is wrong with them. Tasks 7 and later add the steps that turn the data into a game file.
 
-## What this task is for
+The parts build on each other:
+1. [6.1 The build command and the stage runner](6.1-build-command.md). One command builds a game. The build is a list of named steps that stop at the first failure. The Engine code is never changed.
+2. [6.2 Readers for game files and Tiled maps](6.2-yaml-and-tiled-loaders.md). The YAML and Tiled readers report syntax and shape errors with file and line. All errors of a step are collected, and no game file is written after any error.
+3. [6.3 Schemas, references, duplicates and defaults](6.3-schemas-and-validation.md). A Schema for every config file kind checks fields, names and duplicates, and fills in the default settings of each Archetype.
+4. [6.4 Round-trip tests](6.4-roundtrip-tests.md). Tests with many invented inputs prove that writing a file and reading it again loses nothing, and the exact error texts are tested.
+5. [6.5 Group check](6.5-group-check.md). The full test run, with coverage of the readers and checkers measured above the bar for every module.
 
-Task 6 builds the first half of the Build_Tool: the Python program that reads a game's config files and Tiled maps and reports every mistake in them with the file, the line and the field. It makes no ROM content yet. Tasks 7 and later add the stages that turn the data into a ROM (R1.5, R2.3, R2.6, R2.7, R3.1 to R3.4, R4.1 to R4.5).
+6.1 provides the build command and the steps. 6.2 fills the load step with readers. 6.3 adds the checks that need the meaning of the data. 6.4 and 6.5 test all of it. The result is that a mistake in any config file or map produces one precise message, and a build with a mistake produces no game file.
 
-## Glossary
+The group check closes when the full test run ends with a success result and the coverage of the six reader and checker modules meets the bar. The user runs the full suite, which takes about an hour and a half.
 
-| Term | Plain meaning |
-|---|---|
-| **Build_Tool** | The Python package `nesbuild` (in `build_tool/`). One command builds the game. |
-| **Stage** | One step of the build. The runner stops at the first failing stage and names it. |
-| **Config_Error** | A message that names the file, the line, the field path, the expected value and the value found. |
-| **Schema** | The rules for one kind of config file (game, enemies, areas and so on). |
-| **Tiled map** | A Room drawn in the Tiled editor and saved as JSON. |
-| **Round trip** | Read a file, write it back, read again. Nothing may change. |
-| **Coverage** | The share of code lines the tests ran. |
+Some things are not done yet. Task 7.2 adds the checks for Metatile numbers outside the Metatile table and for Room sizes outside the range of their Room type, with tests. Task 16 adds the remaining checks: reachability, gates, Limit_Report checks and the other rules.
 
-## The parts
-
-| Sub-task | Result | Guide |
-|---|---|---|
-| 6.1 | The `nesbuild` package, the single build command, the stage runner. Output goes to `build/<project>/`; the Engine directory is never changed. | [6.1-build-command.md](6.1-build-command.md) |
-| 6.2 | YAML, JSON and Tiled loaders that report syntax and shape errors with file and line. All errors of a stage are collected before exit, and no ROM is written after any error. | [6.2-yaml-and-tiled-loaders.md](6.2-yaml-and-tiled-loaders.md) |
-| 6.3 | Schemas for every file type the slice needs, reference resolution, duplicate detection (both files named) and Archetype parameter defaults. | [6.3-schemas-and-validation.md](6.3-schemas-and-validation.md) |
-| 6.4 | Hypothesis round-trip tests for YAML (P1) and Tiled (P2), 200 examples each, plus the exact-text error tests. | [6.4-roundtrip-tests.md](6.4-roundtrip-tests.md) |
-| 6.5 | Group check: coverage of the loaders and validator measured at 96 percent overall, each module from 94 to 99 percent. | [6.5-group-check.md](6.5-group-check.md) |
-
-## Coverage at the group check
-
-| Module | Coverage |
-|---|---|
-| `yamlload.py` | 94% |
-| `jsonload.py` | 97% |
-| `tiledload.py` | 96% |
-| `schema.py` | 95% |
-| `validate.py` | 99% |
-| `diagnostics.py` | 96% |
-
-These come from a partial run of 456 Build_Tool tests. The group check closes when the full run below exits with code 0 and its coverage lines show 90 percent or more for these modules.
-
-## How the parts fit together
-
-Not written yet.
-
-## How to run everything
-
-```sh
-cd /Users/jeff.steele/nes-adventure-engine && mkdir -p build/ci-logs && { date; caffeinate -i env PYTEST_ARGS='-rfEs --durations=40 --junitxml=build/ci-logs/junit-task6.xml' sh scripts/ci.sh; echo "EXIT CODE: $?"; date; } > build/ci-logs/ci-task6.log 2>&1
-```
-It takes about 1.5 hours. Do not change repository files while it runs. To run only the Build_Tool tests for a quick check:
-```sh
-.venv/bin/python -m pytest build_tool/tests -q --timeout=600 -p no:cacheprovider
-```
-
-## Open items and not verified
-
-* Task 7.2 adds the checks for R4.6 (Metatile index outside the Metatile_Table) and R4.7 (Room size outside the Room_Type range), with their tests.
-* Task 16 adds the remaining validation (reachability, gates, Limit_Report checks, remaining rules).
+Terms used in these guides are in [glossary.md](glossary.md) and [../glossary.md](../glossary.md).

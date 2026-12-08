@@ -1,4 +1,4 @@
--- Task 7.9 part C: the tour of the view-only ROM. Docs: docs/task-guides/task-07/7.9-view-only-rom.md.
+-- Task 7.9 part C: the tour of the view-only ROM. Docs: docs/engineering-notes/task-07/7.9-view-only-rom.md.
 -- Prepended before this script, in this order: lib.lua (by the runner), scroll_check.lua, then the globals
 --   TOUR_FRAMES   the frame at which the run ends
 -- The script reads the ROM's state by symbol and writes nothing to it. It prints, as `HARNESS INFO` keys that test_viewer_tour.py reads:

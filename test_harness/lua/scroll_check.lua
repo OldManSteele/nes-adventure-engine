@@ -2,7 +2,7 @@
 --
 -- Built in task 2.5 for the Vertical_Scrolling Room, from the checks of test_scroll_split.py (task 2.3); made the shared
 -- check of every Room type and tested on its own in task 2.6 (test_scroll_check.py). Interface in
--- docs/task-guides/task-02/2.6-ppu-scroll-check.md.
+-- docs/engineering-notes/task-02/2.6-ppu-scroll-check.md.
 -- Prepended after lib.lua. It reads the real PPU state of Mesen (v, t, fine X, scanline, dot, mapper registers).
 --
 --   local sc = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols" }

@@ -4,7 +4,7 @@ This is the first Hardware_Test_Checklist of the repository (R49.11). It covers 
 
 A run of this checklist ends with a results file (R49.16): copy `test_harness/hardware/results-template.md` and fill it in (section 6). The gate of task 4.5 is passed only when every item H1 to H9 below shows **pass** on the hardware.
 
-The ROM is the **demo ROM**. It needs no test harness: it starts by itself, plays music, and cycles through three modes. See the guide `docs/task-guides/task-04/4.5-hardware-test-kit.md` for how it works.
+The ROM is the **demo ROM**. It needs no test harness: it starts by itself, plays music, and cycles through three modes. See the guide `docs/engineering-notes/task-04/4.5-hardware-test-kit.md` for how it works.
 
 ## 1. Build the ROM and note its identity
 

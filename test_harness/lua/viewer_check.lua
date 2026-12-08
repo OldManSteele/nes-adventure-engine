@@ -1,5 +1,5 @@
 -- Task 7.9 parts A and C: check that the view-only ROM boots, reaches its main loop and shows the Area 0 backdrop colour and palettes
--- that the Build_Tool took from config/areas.yaml. Docs: docs/task-guides/task-07/7.9-view-only-rom.md.
+-- that the Build_Tool took from config/areas.yaml. Docs: docs/engineering-notes/task-07/7.9-view-only-rom.md.
 -- Prepended before this script, in this order: lib.lua (by the runner), then the globals
 --   VIEWER_FRAMES    the frame at which the run ends
 --   EXPECT_BG        the 12 bytes of background palettes 0 to 2 as areas.yaml gives them (the backdrop first in each palette)

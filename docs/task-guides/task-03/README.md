@@ -1,51 +1,16 @@
-# Task 3 for dummies: the audio spike
+# Task 3: the audio spike
+## Overview
+- Proves the ROM can play music and sound effects every frame without disturbing the picture.
+- Puts the FamiStudio sound engine into the ROM and runs it from the screen signal.
+- Shows how music written in FamiStudio gets built into the ROM the same way every time.
+- Finishes the audio part of the first technical test of the project.
+## Description
+Task 3 is the third part of the first technical test of the project. Tasks 1 and 2 gave a ROM with a frame loop, a HUD split and two kinds of scrolling Room. Task 3 adds sound and checks that sound and picture work together.
 
-## What this task is for
+It has two parts:
+- [3.1 The sound engine in the frame loop](3.1-famistudio-sound-engine.md) adds the FamiStudio sound engine, with checksums that pin its exact version. It plays a hand-written song and a sound effect, and measures the cost in time and memory.
+- [3.2 How music gets into the ROM](3.2-audio-conversion-method.md) decides how a song saved from FamiStudio becomes data the sound engine reads. The build calls FamiStudio's own command line. The build also checks that the song uses only the engine features that are turned on.
 
-Task 3 is the third part of Milestone 1 (the technical spike, R50.2). It proves that the ROM can play FamiStudio music and sound effects from the NMI without breaking the picture work of task 2, and that music written in FamiStudio can be built into the ROM the same way every time.
+The parts fit together. 3.1 shows that the sound engine can run last in each frame's screen update, with the music data in view, and that a late frame does not slow the music. 3.2 replaces the hand-written song with one converted from a real FamiStudio file, and measures how much time that costs. It found that a converted song can take too long for the first plan. The plan changed, with the user's approval. The sound update may now be interrupted by the HUD split, and the song's time budget is the frame, not the gap before the split.
 
-## Glossary
-
-| Term | Plain meaning |
-|---|---|
-| **APU** | The NES sound chip, written through registers `$4000`-`$4017`. |
-| **Sound_Engine** | The FamiStudio 4.5.4 sound engine (vendored, unchanged) plus our glue in `engine/src/audio.s`. |
-| **Tick** | One run of `famistudio_update`, once per NMI. |
-| **Music bank** | Bank 5, mapped at `$A000` while the engine runs. |
-| **Text export** | The `.txt` file that FamiStudio saves; the input of the Build_Tool for music. |
-| **Command line** | FamiStudio run without a window: it converts a text export into engine data. Needs the .NET 8 runtime. |
-| **Feature flag** | A `FAMISTUDIO_USE_...` define in `audio.s`. A song that needs one that is off crashes, so the build checks it. |
-| **`cli`** | The instruction that clears the CPU's I flag, so IRQs are taken again. The NMI executes it after its PPU work, before the sound update (DR9). |
-
-## The parts
-
-| Sub-task | Guide |
-|---|---|
-| 3.1 | [the FamiStudio sound engine in the NMI](3.1-famistudio-sound-engine.md) |
-| 3.2 | [how music gets from FamiStudio into the ROM](3.2-audio-conversion-method.md) |
-
-## How the parts fit together
-
-1. [3.1 The FamiStudio sound engine in the NMI](3.1-famistudio-sound-engine.md): pins FamiStudio 4.5.4, vendors its ca65 engine with checksums, links it into the fixed bank, runs it last in the NMI with the music bank mapped and restored, plays a hand-written song and effect, and measures cost and memory.
-2. [3.2 The audio conversion method](3.2-audio-conversion-method.md): decides how text exports become engine data (DR3: the FamiStudio command line, called by the Build_Tool), pins the .NET runtime it needs, checks a song's features against `audio.s`, measures the cost with a converted song, and lets the split IRQ interrupt the sound update (DR9).
-
-```
-spike_sample.txt --(dotnet FamiStudio.dll ... famistudio-asm-export / -sfx-export)--> music.s, sfx.s
-      --(feature check against audio.s)--> bank 5 --(NMI: map bank 5, famistudio_update, restore)--> APU
-```
-
-## How to run everything
-
-```sh
-.venv/bin/python -m nesbuild setup-tools
-.venv/bin/python -m pytest -q build_tool/tests/test_famistudio_pin.py build_tool/tests/test_audio_convert.py
-.venv/bin/python -m pytest -q test_harness/tests/test_audio.py test_harness/tests/test_audio_converted_song.py   # about 3 minutes
-```
-
-## Open items and not verified
-
-* **DR9 changed in task 3.2.** The converted song's loop tick costs 3,437 cycles (3,629 with two effects), and with IRQs masked for the whole NMI it left 53 cycles before the split IRQ. The NMI now does its PPU work with IRQs masked, then `cli`, then the sound update, which the split IRQ may interrupt. The update's budget is the frame (the worst NMI leaves 23,958 of 29,780 cycles). Confirm on hardware at checkpoint 5. See the 3.2 guide.
-* **Linux:** the conversion and the emulator tests have not run on Linux.
-* **Real hardware:** not verified (checkpoint 5).
-* **The effect priority rule (R46.9) and the jingle pause (R46.5)** are not built (3.1).
-* **The default spike build plays the hand-written song;** the converted song is built by the tests.
+Some things are not finished. Nothing has run on a real console, and only the Mesen emulator was used. The conversion and the emulator tests have not run on Linux. The rule that decides which sound effect wins, and the pause of music for a jingle, are not built. The normal test build still plays the hand-written song, and only the tests build with the converted one. Real songs, with volume tracks, slides and arpeggios, will cost more than either test song.

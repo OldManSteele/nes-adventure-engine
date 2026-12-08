@@ -1,4 +1,4 @@
--- Task 8.7: the recorded session of the playable demo. Docs: docs/task-guides/task-08/8.7-playable-demo.md.
+-- Task 8.7: the recorded session of the playable demo. Docs: docs/engineering-notes/task-08/8.7-playable-demo.md.
 -- Prepended before this script (by test_playtest.py): lib.lua (by the runner), then the globals
 --   RUN_FRAMES   the frame at which the run ends
 --   HUD_FRAMES   a table of frames at which the 27 Tiles of the HUD status line are read from the PPU (info key hud<frame>)

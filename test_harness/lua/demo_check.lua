@@ -1,5 +1,5 @@
 -- Task 4.5: check the demo ROM (the hardware test kit) the way a person with a console would see it, with NO RAM writes.
--- Docs: docs/task-guides/task-04/4.5-hardware-test-kit.md.
+-- Docs: docs/engineering-notes/task-04/4.5-hardware-test-kit.md.
 -- Prepended before this script, in this order: lib.lua (by the runner), scroll_check.lua, apu_log.lua, then the globals
 --   DEMO_FRAMES   the frame at which the run ends (with a recording: its length)
 --   DEMO_STEADY_FROM   first sound update compared with the one 240 updates earlier (the first loop of the song starts differently)
