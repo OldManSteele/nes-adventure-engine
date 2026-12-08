@@ -1,5 +1,5 @@
 # Task 10.1 decisions (approved by the user, 2026-12-07)
-The planning pass of task 10.1 (docs/task-guides/task-10/10.1-plan.md) found 12 gaps. The user accepted every recommendation:
+The planning pass of task 10.1 (docs/maintainer-notes/task-10/10.1-plan.md) found 12 gaps. The user accepted every recommendation:
 1. `apply_player_damage_to_target` is built in 10.1 against stand-in targets; 10.2 connects it to the Enemy_Pool and the Boss_Slot (tasks.md 10.2).
 2. A detonating projectile also detonates on impact; the area damage replaces the direct hit; a fuse longer than the lifetime is a Config_Error (R23.6, R23.40).
 3. Drop gating by Ability: 10.1 tests the Ability check only; 11.3 tests it with real Drops (tasks.md 11.3).

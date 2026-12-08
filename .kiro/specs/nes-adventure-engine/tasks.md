@@ -20,7 +20,7 @@ A task is done only when **all** of the following hold. A task marked done witho
 10. **Group checks run before moving on.** Each group of tasks ends with a group check that runs the whole group's tests together, so problems are found before the next group builds on them.
 11. **It is documented.** The task's guide exists at the path named in its Docs line, follows the guide layout above, matches the code as built, and lists open items and anything not verified. A task without its guide is reopened.
 
-**Documentation layout.** Guides live in `docs/task-guides/task-NN/`, with a two-digit folder per top-level task (task-01, task-02, task-10). Every sub-task N.M gets its own guide `docs/task-guides/task-NN/N.M-<short-name>.md`, written right after the sub-task passes its Verify line, in "for dummies" style: purpose, short glossary, what was built and where (file paths), how to run or check it, how we know it works, and what is still open or unverified. Every top-level task folder has a `README.md` overview (purpose, glossary shared by its sub-tasks, how the parts fit, how to run everything, open items, links to each sub-task guide), written or updated when the last sub-task of that top-level task completes. A top-level task with no sub-tasks (the checkpoint tasks 5, 15, 22 and 27) gets only `docs/task-guides/task-NN/README.md`.
+**Documentation layout.** Three kinds of documents, each in a two-digit folder per top-level task (task-01 ... task-10). (1) Guides in `docs/task-guides/task-NN/` are for non-technical readers: a `README.md` overview of the task and exactly one guide per sub-task, `N.M-<short-name>.md`, written right after the sub-task passes its Verify line. Every guide and README has only three parts: the title, `## Overview` (a few plain bullets on what the part does for the game and the player) and `## Description` (a plain explanation, with no requirement numbers, file names, byte or cycle counts and no test commands). Each guide part stays under about 60 lines (README about 80). Terms specific to one task are explained in `docs/task-guides/task-NN/glossary.md`; terms used across tasks are in `docs/task-guides/glossary.md`; guides do not have glossary sections. (2) Technical files in `docs/engineering-notes/task-NN/`, one per guide with the same file name: files, tests and how to run them, measurements, decisions, open items and history. Spec, code and tests refer to these. (3) Maintainer notes in `docs/maintainer-notes/task-NN/`: planning passes and measurement logs. A top-level task with no sub-tasks (the checkpoint tasks 5, 15, 22 and 27) gets only a README in each place.
 
 ---
 
@@ -327,7 +327,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Draw the Player as a stand-in box of sprite tiles the size of the Player_Hitbox at the Player_Position, directly into the OAM shadow buffer; the real `sprite_table` drawing stays in 13.3; decide at the start whether the box uses PLAYTEST-only tiles or tiles already in the Shared_Sprite_Bank, and record the choice in the guide
     - Show the Player_State, Health, position and vertical velocity in the HUD text line (tile row 2, font of the HUD bank), inside the HUD_Safe_Area (R45.24)
     - Extend the template generator so that the hub Room has a floor, two walls, platforms at three heights (one reachable only from another platform), a Drop_Through platform, a ceiling block, a one-Metatile gap and a hazard Metatile (add a hazard Metatile to `metatiles.yaml` if none exists); keep the Room legal under R10.22 and R10.23 and the build free of warnings
-    - Fill the engine's four Player hitbox RAM bytes (the ones `physics_step` reads, see docs/task-guides/task-08/8.2-physics-step.md) from the Player's Sprite_Definition in `sprite_table`, emitted by the Build_Tool
+    - Fill the engine's four Player hitbox RAM bytes (the ones `physics_step` reads, see docs/engineering-notes/task-08/8.2-physics-step.md) from the Player's Sprite_Definition in `sprite_table`, emitted by the Build_Tool
     - Set `invincibility_frames` in the template's `games/template/config/physics.yaml`, because 16.6 comes later and the engine's fallback is 0; choose a value that satisfies R19.4 with the template's Knockback duration (the `knockback_frames` default of 12 in `physics.py`; the template file does not set it) and say in the guide how it was chosen
     - Hazard contact gives damage, Knockback and invincibility flicker (8.5); death shows the state `dead`, and SELECT resets (no lives or Ready_Screen until 12.4); no Enemies, weapons, Items, saves, music, Camera or Room transitions
     - Verify: A harness test replays a recorded input session (walk to a wall, jump onto each platform, drop through, bump the ceiling, land on the corner of the gap, touch the hazard, die and reset) twice and compares per-frame position and state hashes (P21) and the expected positions at marked frames; a test checks the PLAYTEST ROM is byte-identical on two builds and the spike, demo and viewer ROMs are unchanged; the frame cycles stay inside the budget of `engine/docs/cpu-budget.md`; a test reads the four hitbox bytes from RAM and compares them with the Player's Sprite_Definition in `sprite_table`, and a test checks that `invincibility_frames` is set in the template file and is at least the Knockback duration (R19.4); the user plays the ROM in Mesen and on the cartridge and checks that walking, the jump height (38.25 pixels Full_Jump and 20.25 pixels Tap_Jump with the template values) and the platforms feel right.
@@ -412,40 +412,50 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-10/10.1-.md
     - _Requirements: R7.3, R23.1 to R23.38, R23.40, R23.41, R42.21_
     - _Design: 5.5, 5.21_
-  - [ ] 10.2 Implement the Enemy_Pool, the Lifecycle_State machine, contact damage, hit reactions and the shared damage function
+  - [x] 10.2 Implement the Enemy_Pool, the Lifecycle_State machine, contact damage, hit reactions and the shared damage function
     - Re-measure `combat_frame` with real Enemies (10.1 measured 3,283 typical and 6,807 worst with stand-ins against the 1,500 projectile row of design 3.4) and set the row to the measured figure, taking the cycles from rows with room; if it does not fit, lower the maximum Player projectiles from 4 to 3. Homing: 4 homing projectiles with 5 targets measured 10,748 cycles after the one-search-per-frame change; steer each homing projectile every other frame, in turn, and allow at most 2 homing projectiles at once (approved 2026-12-07), then re-measure. Move the 608 bytes of combat lookup tables from code bank 0 to the fixed bank once the fixed bank's room is measured (bank 0 holds 7,707 of 8,192)
     - Task 10.1 builds `apply_player_damage_to_target` against stand-in targets; connect it to the Enemy_Pool and the Boss_Slot. Put the Enemy code of 10.2 to 10.4 in code bank 4 (bank 0 holds the physics and the combat code of 10.1)
     - Use the Sprite_Definition hitbox as the bounding box (mirrored when facing left), the Enemy's own gravity and terminal fall velocity, and no water or ladder behavior for Enemies (R3.15, R24.21, R24.22)
     - Verify: Harness tests: every Lifecycle_State transition against the table (P13); hit reaction timing; armored and invulnerable hits leave Health unchanged (P17).
+    - Decisions of 2026-12-07 (approved by the user, in docs/spec-proposals/combat-10-2.md): the damage function reads the pool directly, the Boss_Slot connects in 11.1, spawning 1 frame and dying the death Animation length, at most 2 homing projectiles (R23.34), tables moved to the fixed bank, Enemy_Pool and projectile rows tracked with the full-frame check in task 15
     - Docs: docs/task-guides/task-10/10.2-.md
     - _Requirements: R24.1 to R24.7, R24.21, R24.22, R3.15, R26.1 to R26.13, R27.3, R27.4, R31.1 to R31.13_
     - _Design: 5.6, 5.17_
-  - [ ] 10.3 Implement the Patrol, Shooter and Sine_Flyer Archetypes
+  - [x] 10.3 Implement the Patrol, Shooter and Sine_Flyer Archetypes
     - Verify: Per-Archetype harness tests with scripted Player positions: Patrol reverses at edges, Shooter spacing at least the fire interval, Sine_Flyer offset within 1 pixel.
+    - Add a horizontal velocity for walking Enemies in the Archetype_State bytes (the pool has none; 10.2 moved only Knockback on x) with a shared assembler move routine and the leading-edge solid test of `enemy_a.s`, so no new Engine RAM is needed; walking cost 1,640 cycles per Enemy in 10.2 (Knockback motion), re-measure
+    - Bank 0 holds 8,061 of 8,192 after 10.2 (131 free): put new Enemy code in bank 4 and move more bank 0 code or tables if a later task needs room
+    - Decisions of 2026-12-08 (approved by the user, in docs/spec-proposals/combat-10-3.md): direction in EF_LEFT and speed from the row, timers in `enemy_atimer`, Enemy projectile code in bank 4 with a 1-byte Enemy_Weapon column and 8 fixed OAM entries, Sine_Flyer without wall reversal (R25.11), a Shooter's first shot staggered by 7 frames per pool index
     - Docs: docs/task-guides/task-10/10.3-.md
     - _Requirements: R7.1, R7.2, R25.1 to R25.12_
     - _Design: 5.16_
-  - [ ] 10.4 Implement Enemy_Random and the spawn and despawn system with the Spawn_Queue
+  - [x] 10.4 Implement Enemy_Random and the spawn and despawn system with the Spawn_Queue
     - Add the Room load calls of design 5.19 to `room_load` (reseed Enemy_Random, reset the flicker counter, create the Enemy placements) and the Enemy spawn on arrival of R14.12
     - Verify: Harness tests: defeat, leave, return gives one Enemy at the original position (P19); spawn order by distance; deferral when the pool or the sprite budget is full; same seed gives the same Enemy_Random sequence (P18).
+    - Decisions of 2026-12-08 (approved by the user, in docs/spec-proposals/combat-10-4.md): at most 255 placements per Room (index 0xFF is for Minions; R29.27 amended in the proposal text), a 5-byte placement entry, the scan window `sp_lo`/`sp_hi` and the queue use 14 bytes of the Spawn_Queue row (the plan reserve is now 205, exactly the 205 target, with 0 bytes to spare), arrival does not bypass Max_Spawns_Per_Frame, distance 0 inside the view otherwise the larger axis, spawn code in code bank 2 for the combat build, a stub Enemies sprite budget of 8 until 13.3
     - Docs: docs/task-guides/task-10/10.4-.md
     - _Requirements: R27.6 to R27.14, R29.1 to R29.26_
     - _Design: 5.6_
-  - [ ] 10.5 Write harness tests for combat and spawning
+  - [x] 10.5 Write harness tests for combat and spawning
     - Register the real Enemy_Pool, projectile and timer RAM in the freeze check of the task 9.5 suite (R14.3 to R14.5), which today covers a stand-in region
+    - Add the same reseed, pool clear and arming call to the Transition_Scroll loads, which do not reach `room_load`, and test it (R14.12, R29.30). Built in `arrive` (`rules.c`, `-D COMBAT` with `-D WORLD`), not in `room_open_for_transition`, because `refuse()` restores the outgoing Room through that function and R14.3 keeps the pool unchanged on every transition frame (docs/spec-proposals/combat-10-5.md)
     - Verify: This task is the test suite for 10.1 to 10.4 and must run in CI.
+    - Decisions of 2026-12-08 (approved by the user, in docs/spec-proposals/combat-10-5.md): a combined `-D WORLD` and `-D COMBAT` test ROM in its own test Game_Project and build option hosts the freeze check and the Transition_Scroll loads (a harness fixture, not playable; the playable ROM is 10.7), and the arrival spawn call goes into `arrive` for it, reused by 10.7
     - Docs: docs/task-guides/task-10/10.5-.md
     - _Requirements: R23.19 to R23.21, R23.23, R26.19, R26.20, R26.21, R26.24, R26.25, R29.29, R29.30_
     - _Design: 8 (P14 to P19)_
-  - [ ] 10.6 Implement utility Special_Items and the grapple
+  - [x] 10.6 Implement utility Special_Items and the grapple
     - Add the grapple's range and pull speed columns to the `weapon_table` row of a utility Special_Item (task 10.1 part A gives it only the kind and the Ability index)
     - Add the GRAPPLING Player state and the 10 by 10 transition matrix, read Grapple_Points from the Room blob, pull the Player to the landing position, and play the miss sound when no point is in range (R23.39, R39.14)
     - Verify: Harness tests: a Grapple_Point in range pulls the Player to the landing position and leaves the Player standing; no point in range does nothing but the miss sound; input and gravity are ignored while grappling; a Grapple_Point guards a Doorway in the reachability analysis; a landing position on a solid Metatile is rejected.
-    - Docs: docs/task-guides/task-10/10.6-.md
+    - Decisions of 2026-12-08 (approved by the user, in docs/spec-proposals/combat-10-6.md; how to run it: docs/maintainer-notes/task-10/10.6-handoff.md): range and pull speed in two zero bytes of the utility row, a trailing Grapple_Point section (9 bytes each, at most 8 per Room, no new offset), GRAPPLING built into `physics.s` for every ROM (every Player ROM gets a new hash once) with one new RAM byte from the Player-state row (reserve 204 against 205, measured in part C1; the 206 first written was wrong), a landing beyond the range is a warning, the pull ignores solids on its path, an optional `miss_sfx`, entry from GROUNDED and AIRBORNE only, the eligibility rule (nearest in range, not behind, ties to the lowest index)
+    - Docs: docs/task-guides/task-10/10.6-grapple.md
     - _Requirements: R23.39, R39.13, R39.14_
     - _Design: 5.4, 5.5_
   - [ ] 10.7 Build a playable arena demo for shooting Enemies and trying every weapon type (needs 10.1 to 10.6 and 9.6)
     - Link the combat code of 10.1 into a game build: define `proj_active` as `proj_count`, add `projectile_box_table` and the weapon tables to the packer, and take `wpn_main` from the Starting_State as a constant (no RAM byte)
+    - Carried from 10.4: call `enemy_frame`, `spawn_frame` and `combat_frame` from the arena main loop (`arrive` in `rules.c` already calls `spawn_room_enter` in the combined test ROM of 10.5; the arena reuses it, and its Enemies appear one per frame from `spawn_frame`), plumb the Random_Seed of Game_Config into `ENEMY_SEED_STUB` (1 in 10.4), and re-check the bank placement of `spawn.s` (code bank 2 in the combat build)
+    - The arena's Lasso and Grapple_Points use the data, the `grapple` Room pattern and the probe of 10.6 (`utility: {archetype: grapple, range, pull_speed, miss_sfx}`, Grapple_Point objects with `landing_x`, `landing_y`, `ability`, `guards`; at most 8 per Room)
     - A new Game_Project `games/arena` with its own build option (`nesbuild build games/arena --arena`, ROM `build/arena-arena/arena-arena.nes`), made by a generator script like the tour's; every existing ROM stays byte-identical
     - Rooms of all three Room_Types joined by Doorways and a Door, with Patrol, Shooter and Sine_Flyer Enemies and an Enemy_Random spawner, up to the Max_Active_Enemies cap in one Room
     - The Main_Weapon plus pickups for every Temporary_Weapon kind and Special_Item that 10.1 and 10.6 build: straight, spread, arc and homing shots, a detonation (including the full-screen radius), a melee Swing, a hybrid swing projectile, a use-limited and a time-limited Temporary_Weapon, an Item_Ammo Special_Item and the grapple with Grapple_Points; the SELECT cycle and the Ammo_Warning work as in a game
@@ -457,6 +467,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 5.5, 5.6, 5.16, 5.17, 5.21_
   - [ ] 10.8 Group check: combat and enemies
     - Verify: Run a 5-minute scripted fight with the Max_Active_Enemies cap reached; check pool RAM, cycles and the full harness suite.
+    - Carried from 10.4: spawn code is in code bank 2 in the combat build (bank 2 holds 6.6 KB of task 9 code in the real game, so re-check the total in 10.7); the scan with a full queue and pool in the 40-placement Room costs 9,759 cycles per frame against the 800 row of design 3.4 and the despawn check with 5 Enemies 2,707 (figures in `docs/maintainer-notes/task-10/10.2-tables.md`): optimise or lower the scan rate and re-measure
+    - Carried from 10.3: the Archetype updates cost more than the design 3.4 rows (5 Patrol 11,018, 5 Sine_Flyers 11,785 to 16,110, 5 Shooters idle 12,919, 1 firing 17,370; 8 live Enemy projectiles 6,328 to 9,039; figures in `docs/maintainer-notes/task-10/10.2-tables.md`). Optimise the Archetype updates (assembler, fewer cross-bank calls) and cap the live Enemy projectiles (recommended 4), then re-measure the fight with the cap reached; the Enemy projectile's owner byte (damage comes from the first Enemy whose weapon uses the projectile) may be added if the cap work needs it
+    - Carried from 10.6: re-measure the grapple press frame (`grapple_start` adds about 3,600 to 6,200 cycles once per press, mostly the division and the step-count loop; bank 4 has 13 bytes and bank 0 17 free in the combat build) and optimise or accept it; figures in `docs/maintainer-notes/task-10/10.6-plan.md`
     - Run before starting the next task group
     - Docs: docs/task-guides/task-10/10.8-.md
 
@@ -464,6 +477,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - Docs: docs/task-guides/task-11/README.md (overview, updated when the last sub-task completes)
   - [ ] 11.1 Implement the Boss_Slot, the Boss_Vulnerable_Flag, title card, exit sealing and the defeat sequence
     - Add the Boss call to `room_load` (design 5.19) and the Boss presentation on arrival (R14.12)
+    - Connect the Boss_Slot to the shared damage function: target index `MAX_ACTIVE_ENEMIES` and the `TF_BOSS` and `tgt_boss_vuln` seam are reserved in `combat.h` (10.2 connected the Enemy_Pool only); add the Boss_Vulnerable_Flag test on the real slot
     - Verify: Harness tests: seal on entry, no recreation after defeat (P31), title card only on first entry, hit rejection when not vulnerable; a Boss Room that holds an Enemy_Placement, Placed_Item, Save_Point or Checkpoint is rejected (R32.9).
     - Docs: docs/task-guides/task-11/11.1-.md
     - _Requirements: R31.14 to R31.17, R32.1 to R32.9, R33.1 to R33.4, R33.15, R33.17_
@@ -538,7 +552,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Draw the player name, the Weapon_Meter (infinity symbol, uses, seconds, flash near expiry) and the item icons with the highlighted graphic for the equipped Special_Item (R45.4, R45.21 to R45.23)
     - Add the HUD_Message_Line (R45.27): draw a message string in the line for the message time, clear it, replace it by a newer message, and reject a string wider than the line
     - Lay the HUD out in tile rows 2 and 3 and columns 1 to 30, mark elements essential or decorative, and warn about essential elements outside the HUD_Safe_Area (R45.24)
-    - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/task-guides/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget.
+    - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/engineering-notes/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget.
     - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change, Boss start) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap; a message shows in the HUD_Message_Line for the message time, is replaced by a newer one, and the Player keeps moving while it shows.
     - Docs: docs/task-guides/task-13/13.1-.md
     - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.28_
@@ -553,6 +567,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Replace the stand-in box of tasks 9.2, 9.3 and 9.6: draw the Player Sprite at the Transition_Scroll position, hide it at the black frames of a Fade_Transition and draw it again at the Entry_Position
     - Draw each object from its `sprite_table` entry: palette bits from the Sprite_Palette (R30.25), left-facing objects mirrored with the flip bit and reversed columns (R30.26), the Animation step counter and the Animation chosen by the Player_State or the Lifecycle_State and Behavior_State (R3.11, R3.12)
     - Verify: Harness test with maximum sprites: Player entries first, each category within budget, every sprite appears exactly once (P20), no Playfield sprite row above the Playfield top; a facing-left object has the flip bit set and its columns reversed with the origin offset applied in the drawn frame; an Animation that is not defined plays `idle`; a looping Animation restarts and a non-looping one holds its last step.
+    - Apply the sprite-count skip of R27.2 to Enemy spawns and Enemy projectile shots (the sprite count of a definition is in a data bank, so 10.3 limits shots by slot count only)
+    - Add the flicker counter and reset it in `room_load` (design 5.19; 10.4 has no flicker counter to reset)
+    - Replace `ENEMY_SPRITE_BUDGET_STUB` (8, in `spawn.s`) with the real Enemies budget of the Sprite_Budget
     - Docs: docs/task-guides/task-13/13.3-.md
     - _Requirements: R30.1 to R30.17, R30.20 to R30.26, R3.10 to R3.12, R9.4_
     - _Design: 5.11, 6.6_
@@ -612,6 +629,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - The full Hardware_Test_Checklist passes on real hardware and the results file is committed
   - Re-measure RAM and cycles against the budgets (R50.5)
   - Fill the Limit_Report line "ROM size and banks" for a real build and measure the bytes per screen of the Room maps; re-check the world size estimate (about 400 to 550 screens over at most 256 Rooms and 16 Areas, uncompressed one-byte Metatile maps, 256 KB PRG) and record the options to grow it (compressed Room maps, 512 KB PRG, a 2-byte Room index) for the user's decision
+  - Measure the full frame with combat (task 10.2 figures in `docs/maintainer-notes/task-10/10.2-tables.md`: 5 resting Enemies 5,260, typical `combat_frame` 4,454, 4 detonations 11,218, against the 8.7 hub frame of 17,873 of 23,980); fall back to 3 Player projectiles if the worst frame does not fit, and decide whether the Enemy_Pool and projectile rows of design 3.4 are re-set
   - Re-measure the Input row's worst case with a corrupted controller read (609 cycles measured in task 8.4 against the 460-cycle row) once the full frame exists, and record whether the frame still fits
   - Re-measure, once the full frame exists, the worst NMI with music playing (6,279 cycles measured in task 9.6 and 6,271 in 9.7, against the 5,800 set aside) and the frame where a Transition_Scroll is refused (24,044 in 9.6, 20,456 in 9.7, against the 23,980 main-loop line), and record whether the frame still fits
   - Docs: docs/task-guides/task-15/README.md
@@ -627,6 +645,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 - [ ] 16. Remaining Build_Tool validation
   - Docs: docs/task-guides/task-16/README.md (overview, updated when the last sub-task completes)
   - [ ] 16.1 Implement reachability and the gate fixpoint
+    - Carried from 10.6: extend `build_tool/nesbuild/reach.py` (`analyse`, `passable`, `guard_table`; Doorway and Door guards of Grapple_Points only) with Ability_Gates, one-way Doorways, Placed_Items and the build report
     - Parse the `guards` list of each Ability_Gate (Doorways, Doors and Placed_Items) and compute reachable Rooms and Items
     - Verify: Host tests on fixture worlds: a gate needing an Ability with no source is reported; an unreachable Room is reported; a solvable world passes; one-way Doorways respected; a locked Door hides its interior Room until its Ability is held.
     - Docs: docs/task-guides/task-16/16.1-.md
@@ -641,6 +660,8 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Design: 2.6, 5.20_
   - [ ] 16.3 Implement the remaining validation rules
     - Enemy, Boss, Miniboss, Weapon, Hit_Reaction, Item, HUD, audio and text checks
+    - Config_Error when two Enemies share one projectile with different weapon damage (Enemy projectile slots have no owner byte; 10.3)
+    - Knockback frames (`ceil(distance / speed)`, design 5.17) must fit the one-byte `hit_timer`: the table builder of 10.2 clamps to 255 and the real maximum is 1,024 (64 px at speed 1), so emit a Config_Error when the Knockback needs more than 255 frames
     - Add the Schema keys for the fade duration and the Area_Intro time (R13.1, R13.9) with the R13.5 check (2 x fade + 17 frames against the maximum Room_Transition duration) and the R13.9 checks
     - Verify: Every rule has a failing fixture asserting the exact message, plus a passing fixture at each boundary.
     - Docs: docs/task-guides/task-16/16.3-.md
@@ -674,7 +695,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R10.24_
     - _Design: 5.20_
   - [ ] 16.8 Implement the odd-width scroll check
-    - For every Doorway in the Transition_Scroll mode, emit the Config_Error of R10.25 when it leaves a Horizontal_Scrolling Room of odd width to the right, or enters a Horizontal_Scrolling Room of odd width from its right end (Transition_Direction left, destination of odd width). This is the Build_Tool side of the Engine refusal `TX_ODD_COLUMN` of task 9.2 (guide `docs/task-guides/task-09/9.2-transition-scroll.md`, open item 2). The destination may be a Non_Scrolling or a Horizontal_Scrolling Room; the guide's condition makes no exception for either, because the parity of the ring column is what matters. A Fade_Transition Doorway and a Doorway on the left end of an odd-width Room are not checked. Vertical Rooms are not checked (vertical rings pair by physical slot, so any height is allowed)
+    - For every Doorway in the Transition_Scroll mode, emit the Config_Error of R10.25 when it leaves a Horizontal_Scrolling Room of odd width to the right, or enters a Horizontal_Scrolling Room of odd width from its right end (Transition_Direction left, destination of odd width). This is the Build_Tool side of the Engine refusal `TX_ODD_COLUMN` of task 9.2 (guide `docs/engineering-notes/task-09/9.2-transition-scroll.md`, open item 2). The destination may be a Non_Scrolling or a Horizontal_Scrolling Room; the guide's condition makes no exception for either, because the parity of the ring column is what matters. A Fade_Transition Doorway and a Doorway on the left end of an odd-width Room are not checked. Vertical Rooms are not checked (vertical rings pair by physical slot, so any height is allowed)
     - Also emit the Config_Error of R11.32 for every Doorway whose trigger span across its Transition_Direction is shorter than the Player_Hitbox along that axis (a side Doorway shorter than the hitbox height, an up or down Doorway narrower than the hitbox width), naming the Room, the Doorway, the span and the hitbox size
     - Message: `Room <room>: Doorway <doorway>: a Transition_Scroll to the right from a Horizontal_Scrolling Room of odd width <width> is not allowed (the Room after it would share colour-attribute bytes with it); make the width even or use a Fade_Transition`, and for the entering case `Room <destination>: Doorway <doorway>: a Transition_Scroll into Room <destination> from the right end of a Horizontal_Scrolling Room of odd width <width> is not allowed (the Room after it would share colour-attribute bytes with it); make the width even or use a Fade_Transition`
     - Verify: Host tests with the exact messages: an odd-width (for example 47) Horizontal_Scrolling Room with a Transition_Scroll Doorway on its right end to a Horizontal_Scrolling neighbour fails with the leaving message; the same Room with a Non_Scrolling neighbour fails with the same message (the guide makes no exception for a Non_Scrolling neighbour; this is a separate fixture); a Transition_Scroll from a Non_Scrolling Room into the right end of an odd-width Room (Transition_Direction left) fails with the entering message; an even-width Room (48) with the same neighbours passes; the left end of the odd-width Room passes; a Fade_Transition Doorway at the right end of the odd-width Room passes; a Vertical_Scrolling Room of odd height passes; a build of `games/template` still prints no new error; a side Doorway whose span is shorter than the hitbox height, and an up or down Doorway narrower than the hitbox width, each fail with the R11.32 error naming the Room, the Doorway, the span and the hitbox size; a span equal to the hitbox size passes.
@@ -736,16 +757,16 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R18.3 to R18.10, R23.17_
     - _Design: 5.15_
   - [ ] 18.2 Implement hazards, the Bottomless_Pit and drowning damage
-    - The Bottomless_Pit kills the Player within a few frames of leaving the bottom of the Room, before the 16-bit Y position can wrap (the 8.6 reproduction wraps at step 2,055 with a terminal velocity of 16; see docs/task-guides/task-08/8.6-movement-and-collision-properties.md). The engine's Y handling stays as it is (no clamp)
+    - The Bottomless_Pit kills the Player within a few frames of leaving the bottom of the Room, before the 16-bit Y position can wrap (the 8.6 reproduction wraps at step 2,055 with a terminal velocity of 16; see docs/engineering-notes/task-08/8.6-movement-and-collision-properties.md). The engine's Y handling stays as it is (no clamp)
     - Arena_Hazard and dynamic override cases: the hazard support check of R10.24 (task 16.7) reads the static Metatile_Map only, so a dynamic Metatile that becomes a hazard (an Arena_Hazard rising floor hazard or an override) must keep a solid Metatile below it
-    - Fold the hazard test that task 8.7's playtest frame loop does as a second scan of the cells the Physics_Step already scans (see docs/task-guides/task-08/8.7-playable-demo.md) into the Physics_Step's own scan, so hazard contact is detected in one pass and the cost stays inside the Player physics row
+    - Fold the hazard test that task 8.7's playtest frame loop does as a second scan of the cells the Physics_Step already scans (see docs/engineering-notes/task-08/8.7-playable-demo.md) into the Physics_Step's own scan, so hazard contact is detected in one pass and the cost stays inside the Player physics row
     - Verify: Harness tests: hazard Knockback direction, invincibility blocks hazards, pit death regardless of invincibility, drowning ignores invincibility; a test starts a fall from a Room with no floor and asserts death well before 2,000 steps.
     - Docs: docs/task-guides/task-18/18.2-.md
     - _Requirements: R19.5 to R19.9, R10.24_
     - _Design: 5.15_
   - [ ] 18.3 Implement ladders and swimming with breath
     - Decide whether Up held counts as moving in the Transition_Direction at a top Doorway on a ladder (R11.4, 9.1 guide)
-    - The Breath_Timer and the climb and swim state bytes (about 3 to 5 bytes in all; see docs/task-guides/task-08/README.md open item G and the 8.5 guide) do not fit the 33-byte Player physics row. Size the real bytes at the start of the task and take them from plan rows of ram-budget.md that have measured slack (the method used for the Metatile lookup row in 8.1), keeping the reserve at 205 or more. Add a Player swimming and climbing state row to the plan table, and mirror it in build_tool/nesbuild/limits.py ENGINE_RAM and in the golden files with exact values.
+    - The Breath_Timer and the climb and swim state bytes (about 3 to 5 bytes in all; see docs/engineering-notes/task-08/README.md open item G and the 8.5 guide) do not fit the 33-byte Player physics row. Size the real bytes at the start of the task and take them from plan rows of ram-budget.md that have measured slack (the method used for the Metatile lookup row in 8.1), keeping the reserve at 205 or more. Add a Player swimming and climbing state row to the plan table, and mirror it in build_tool/nesbuild/limits.py ENGINE_RAM and in the golden files with exact values.
     - Verify: Harness tests: ladder centering (P10), Ladder_Top rules, swimming constants, Breath_Timer range (P11).
     - Docs: docs/task-guides/task-18/18.3-.md
     - _Requirements: R20.1 to R20.10, R21.1 to R21.9_

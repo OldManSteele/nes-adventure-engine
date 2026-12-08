@@ -24,7 +24,7 @@ The `hub` Room must offer something to collide with: a floor, two walls, a few p
 
 ## 4. Proposed task (tasks.md)
 
-New task 8.7 after 8.6. The old 8.7 group check becomes 8.8 and its guide path `docs/task-guides/task-08/8.8-.md`.
+New task 8.7 after 8.6. The old 8.7 group check becomes 8.8 and its guide path `docs/engineering-notes/task-08/8.8-.md`.
 
 ```
   - [ ] 8.7 Build a playable stand-in demo in the template's hub Room (needs 8.2 to 8.5 and 7.9)

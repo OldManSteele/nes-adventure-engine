@@ -35,7 +35,7 @@ New task 7.9 after the pipeline stages. The old 7.9 group check becomes 7.10.
 ## 4. Other changes
 
 * Task 9.1 gets the line "Extend the Room loader of 7.9 with the Camera rules and the Doorway and Door triggers".
-* Tasks, guides and notes that name 7.9 as the group check change to 7.10 (the path `docs/task-guides/task-07/7.9-.md` of the group check becomes `7.10-.md`).
+* Tasks, guides and notes that name 7.9 as the group check change to 7.10 (the path `docs/engineering-notes/task-07/7.9-.md` of the group check becomes `7.10-.md`).
 * Requirements and design: no change. R2.2 (a template that boots to a playable Room) is met in two steps, view-only at 7.9 and playable at task 9.
 * The template needs a tileset, so the loader of 6.2 and the sample `maps/start.json` change: the sample Room becomes the Horizontal_Scrolling Room of the template, and its Doorways get partners in the other two Rooms (the checks of 7.2 need them anyway).
 

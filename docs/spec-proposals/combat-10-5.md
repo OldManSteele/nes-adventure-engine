@@ -1,0 +1,7 @@
+# Task 10.5 decisions (2026-12-08, approved by the user: "1. yes, 2. yes")
+1. A combined test ROM (`-D WORLD` and `-D COMBAT`) in a new test Game_Project with its own build option. The freeze check (R14.3 to R14.5) and the Transition_Scroll loads (R14.12, R29.30) run on it. It is a harness fixture, not a playable ROM; the playable ROM is the 10.7 arena. Every existing ROM stays byte-identical (the code links only under the new option).
+2. The arrival spawn call goes into `arrive` (rules.c) for the combined ROM; the arena of 10.7 reuses it.
+3. The 10.4 CI run (ci-task10-4.log, 2,641 passed, 1 failed) failed only `test_every_criterion_table_test_exists`, because the task 9 docs were rewritten during the run; the test passes alone. The user accepted this as the 10.4 result.
+4. (Part C1, approved by the user: "i go with your recommendations") The combined ROM is over by 56 bytes in code bank 2: `spawn.s` goes into a new code bank used only by this build option (bank 6 as proposed in the plan section 7; the worker of C2a confirms the bank is allowed, otherwise it is a question), and the bank macro keeps its default so every other ROM stays byte-identical.
+5. `combat_probe.c` is not linked in the combined ROM (it does not fit the fixed bank by 935 bytes); the few probe operations the tests need go into `world_probe.c` under `#ifdef COMBAT`. The existing combat tests stay on `--combat-probe`.
+6. The new test project accepts the 204-byte RAM reserve warning (target 205), as `combat_probe` does, so the tests can fill the pool.
