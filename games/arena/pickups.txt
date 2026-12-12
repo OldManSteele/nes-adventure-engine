@@ -1,0 +1,9 @@
+# The arena's pickups: <room> <x> <y> temp <weapon> <amount> | <room> <x> <y> special <weapon>   (task 10.7 parts C and E1; written by build_tool/scripts/make_arena.py)
+armory 56 168 temp rapid_fire 20
+armory 104 168 temp buckshot 10
+armory 152 168 special lasso
+range 560 168 temp wisp 10
+range 296 104 special dynamite_blast
+tower 40 232 temp spear 5
+tower 40 40 special pickaxe
+lasso 184 72 special flare

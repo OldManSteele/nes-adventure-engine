@@ -452,16 +452,17 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Docs: docs/task-guides/task-10/10.6-grapple.md
     - _Requirements: R23.39, R39.13, R39.14_
     - _Design: 5.4, 5.5_
-  - [ ] 10.7 Build a playable arena demo for shooting Enemies and trying every weapon type (needs 10.1 to 10.6 and 9.6)
+  - [x] 10.7 Build a playable arena demo for shooting Enemies and trying every weapon type (needs 10.1 to 10.6 and 9.6)
     - Link the combat code of 10.1 into a game build: define `proj_active` as `proj_count`, add `projectile_box_table` and the weapon tables to the packer, and take `wpn_main` from the Starting_State as a constant (no RAM byte)
-    - Carried from 10.4: call `enemy_frame`, `spawn_frame` and `combat_frame` from the arena main loop (`arrive` in `rules.c` already calls `spawn_room_enter` in the combined test ROM of 10.5; the arena reuses it, and its Enemies appear one per frame from `spawn_frame`), plumb the Random_Seed of Game_Config into `ENEMY_SEED_STUB` (1 in 10.4), and re-check the bank placement of `spawn.s` (code bank 2 in the combat build)
+    - Carried from 10.4: call `enemy_frame`, `spawn_frame` and `combat_frame` from the arena main loop (`arrive` in `rules.c` already calls `spawn_room_enter` in the combined test ROM of 10.5; the arena reuses it, and its Enemies appear one per frame from `spawn_frame`), plumb the `random_seed` of `physics.yaml` (default 44257) into `ENEMY_SEED_STUB` in the arena build (1 in 10.4), and re-check the bank placement of `spawn.s` (code bank 2 in the combat build)
     - The arena's Lasso and Grapple_Points use the data, the `grapple` Room pattern and the probe of 10.6 (`utility: {archetype: grapple, range, pull_speed, miss_sfx}`, Grapple_Point objects with `landing_x`, `landing_y`, `ability`, `guards`; at most 8 per Room)
     - A new Game_Project `games/arena` with its own build option (`nesbuild build games/arena --arena`, ROM `build/arena-arena/arena-arena.nes`), made by a generator script like the tour's; every existing ROM stays byte-identical
-    - Rooms of all three Room_Types joined by Doorways and a Door, with Patrol, Shooter and Sine_Flyer Enemies and an Enemy_Random spawner, up to the Max_Active_Enemies cap in one Room
+    - Rooms of all three Room_Types joined by Doorways and a Door, with Patrol, Shooter and Sine_Flyer Enemies, up to the Max_Active_Enemies cap in one Room
     - The Main_Weapon plus pickups for every Temporary_Weapon kind and Special_Item that 10.1 and 10.6 build: straight, spread, arc and homing shots, a detonation (including the full-screen radius), a melee Swing, a hybrid swing projectile, a use-limited and a time-limited Temporary_Weapon, an Item_Ammo Special_Item and the grapple with Grapple_Points; the SELECT cycle and the Ammo_Warning work as in a game
     - The HUD_Band shows Health, the selected weapon and its uses, seconds or ammo; death and SELECT respawn as in the tour; Enemies respawn when their Room is entered again
     - Music: only the good third-party songs, Mars first, never Theme or Blip of `spike_sample.txt`. Each song must pass the DR9 per-tick limit of 3,700 cycles (Mercury, 4,403, does not) and has a `SOURCE.md` with its licence, author, URL and derivation; extend the one-sentence Mars exception in `test_harness/fixtures/audio/third_party/README.md` to `games/arena`. If one song is all that fits, every Area uses it and the Area_Intro jingle is cut from it
-    - Verify: A recorded session (`test_harness/recordings/arena.txt`, `# mark:` lines) fires every weapon kind at every Archetype, kills Enemies with each, hits the cap, picks up and runs out a use-limited and a time-limited weapon, cycles SELECT, grapples, dies once and respawns; a harness test replays it twice with equal per-frame hashes (P21) and checks at the marks the selected weapon, uses or seconds, Enemy counts, Health and the Room; no frame lags outside the load frames and the frame cycles stay inside `engine/docs/cpu-budget.md`; the ROM is byte-identical on two builds and every other pinned ROM hash is unchanged; the user plays it in Mesen and on the cartridge.
+    - Verify: A recorded session (`test_harness/recordings/arena.txt`, `# mark:` lines) fires every weapon kind at every Archetype, kills Enemies with each, hits the cap, picks up and runs out a use-limited and a time-limited weapon, cycles SELECT, grapples, dies once and respawns; a harness test replays it twice with equal per-frame hashes (P21) and checks at the marks the selected weapon, uses or seconds, Enemy counts, Health and the Room; no frame lags outside the load frames in the idle cap Room, on a weapon change, a pickup, a grapple press and in every Room, and the four cases of the decision bullet below are measured and carried to 10.8, and the frame cycles are checked against `engine/docs/cpu-budget.md`; the ROM is byte-identical on two builds and every other pinned ROM hash is unchanged; the user plays it in Mesen and on the cartridge.
+    - Decisions (approved by the user, in docs/spec-proposals/combat-10-7.md, 28 decisions): the arena build is `-D ARENA` on the tour loop with the combat code, `tour_run` and `playtest.c` in bank 6; pickups are an arena-only table keyed by Room and collecting a Special_Item grants its Ability in the arena only; Enemy Sprites, the Swing and the weapon HUD field are stand-ins in the arena only; Mars is the only song and the Area_Intro jingle is cut from it; death calls `wpn_death` (R23.31); the Enemy_Random spawner is dropped (Enemy_Random is the random source only, the cap Room uses 7 placements for a pool of 5); five lag cases are carried to 10.8 (the cap Room while shooting, 8 live Enemy projectiles, the pickaxe Swing in the cap Room, the wisp_pair shot in `range`, a weapon change in the cap Room); play-test fix H1 drew the projectiles, made the Enemies 8 by 16 and moved Enemies away from arrival points (decisions 29, 30); the tour logic row stays print-only
     - Docs: docs/task-guides/task-10/10.7-arena-demo.md (commands for Mesen and the SD card, controls, the Rooms, the weapon pickups and where they are, the songs and licences, bank and RAM figures)
     - _Requirements: R23.1 to R23.39, R24.1 to R24.7, R25.1 to R25.12, R26.1 to R26.13, R31.1 to R31.13_
     - _Design: 5.5, 5.6, 5.16, 5.17, 5.21_
@@ -470,8 +471,15 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Carried from 10.4: spawn code is in code bank 2 in the combat build (bank 2 holds 6.6 KB of task 9 code in the real game, so re-check the total in 10.7); the scan with a full queue and pool in the 40-placement Room costs 9,759 cycles per frame against the 800 row of design 3.4 and the despawn check with 5 Enemies 2,707 (figures in `docs/maintainer-notes/task-10/10.2-tables.md`): optimise or lower the scan rate and re-measure
     - Carried from 10.3: the Archetype updates cost more than the design 3.4 rows (5 Patrol 11,018, 5 Sine_Flyers 11,785 to 16,110, 5 Shooters idle 12,919, 1 firing 17,370; 8 live Enemy projectiles 6,328 to 9,039; figures in `docs/maintainer-notes/task-10/10.2-tables.md`). Optimise the Archetype updates (assembler, fewer cross-bank calls) and cap the live Enemy projectiles (recommended 4), then re-measure the fight with the cap reached; the Enemy projectile's owner byte (damage comes from the first Enemy whose weapon uses the projectile) may be added if the cap work needs it
     - Carried from 10.6: re-measure the grapple press frame (`grapple_start` adds about 3,600 to 6,200 cycles once per press, mostly the division and the step-count loop; bank 4 has 13 bytes and bank 0 17 free in the combat build) and optimise or accept it; figures in `docs/maintainer-notes/task-10/10.6-plan.md`
+    - Carried from 10.7: five cases still lag in the arena (`test_arena_session.py` allowance, frame figure NMI to `frame_end`): the cap Room while shooting (64 of 301 passes, max 40,215), 8 live Enemy projectiles (50 of 61, max 36,018), the pickaxe Swing in the cap Room (8 of 64, max 35,954), the wisp_pair shot in `range` (frame 5,008, 31,983; gone: engine fix list item 5 removed wisp_pair from the arena, and its allowance with it) and, since the play-test fix H1, a weapon change in the cap Room (1 of 79 passes, 33,018; `test_arena_cycles.py`), and, since engine fix list item 6, a pass in `range` with live Enemies and Enemy shots (frame 4,993, 32,029: 3 Enemies, 2 Enemy shots and a HUD redraw; decision 31 of combat-10-7.md, allowed by Room and those counts in `test_arena_session.py`). Optimise `enemy_frame`, `combat_frame`, `eproj_update` and the hit pass (shared with the combat ROMs, so their pins change once), then remove the allowance from the test. Figures in `docs/maintainer-notes/task-10/10.7-plan.md`
+    - Carried from 10.8a (decision 34 (a), approved; allowance in `test_arena_cycles.py`): a grapple press in the cap Room with 5 Enemies (`test_arena_cycles.py` `grapple_c5`, 1 of 39 passes, 31,709); the sound effects add about 250 cycles to the NMI while one plays
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-10/10.8-.md
+    - Docs: docs/task-guides/task-10/10.8-group-check.md, docs/engineering-notes/task-10/10.8-group-check.md, docs/maintainer-notes/task-10/10.8-plan.md (how to pick up the next session: docs/maintainer-notes/task-10/10.8-handoff.md)
+  - [ ] 10.8a Engine fix list from the arena play-test (items 1 to 15, asked for by the user one at a time)
+    - Projectiles 2 by 2 px; Sine_Flyer bounces; grounded Enemies on one-way platforms; tower zapper on a plank and the thin spear; wisp_pair removed and pickup letters; Grapple_Point rings; grapple reach 16 px in x, points on ledge ends, computed landing (decision 32); a Swing drawn twice its active frames touching the Player; START pauses the whole arena game; the Lasso grabs only points at least 8 px above the feet; five arena sound effects; a ranged press whose whole shot pattern does not fit the free Player slots is refused, buckshot 3 projectiles and 30 frames; the dynamite thrown further and its explosion drawn; enemies spawn only off screen (the entry wave excepted) and no Enemy fires or attacks during its Spawn_Grace of 25 frames (items 14 and 15, decisions 41 and 42)
+    - Verify: the tests of each item (docs/engineering-notes/task-10/10.8a-engine-fix-list.md), the user's full run, pins arena `364b77e4`, combat probe `5fe593da`, combat world `209e36d0`, every other ROM unchanged
+    - Decisions: docs/spec-proposals/combat-10-7.md 31 to 36, 41 and 42 (approved; 34 (a): the cellar grapple press allowance; 35: the R23.3, R23.39 and design 04 text, edited)
+    - Docs: docs/task-guides/task-10/10.8a-engine-fix-list.md, docs/engineering-notes/task-10/10.8a-engine-fix-list.md, docs/maintainer-notes/task-10/10.8a-plan.md
 
 - [ ] 11. Boss, items and flags for the slice
   - Docs: docs/task-guides/task-11/README.md (overview, updated when the last sub-task completes)
@@ -488,6 +496,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R34.1 to R34.4_
     - _Design: 5.7_
   - [ ] 11.3 Implement Items, Drops, Drop_Eviction, Placed_Items and reward persistence
+    - Carried from 10.7: the arena has its own small pickup table (`pickup.c`, `pickups.txt`); Placed_Items replace it with the general Room blob section
     - Add the Placed_Items call to `room_load` (design 5.19)
     - Test drop gating by Ability with real Drops (task 10.1 tests only the Ability check, `ability_has`)
     - Verify: Harness tests: Drop_Eviction order, expiry at exactly Drop_Lifetime, protected Items never evicted, reward appears once (P29, P30).
@@ -495,6 +504,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R40.3 to R40.8, R41.1 to R41.4, R41.7, R42.1 to R42.18, R43.1 to R43.11_
     - _Design: 5.8, 5.18, 5.21_
   - [ ] 11.4 Implement the Ability_Mask, Ability pickup and the Ability_Gate
+    - Carried from 10.7: the arena grants the Ability when a Special_Item is collected (`pickup_collect`, arena only); the real Ability pickup and the Ability_Mask replace it
     - Verify: Harness tests: gate is solid without the Ability and passable with it; Ability pickup sets the bit and the Collected_Flag on the same frame.
     - Docs: docs/task-guides/task-11/11.4-.md
     - _Requirements: R39.1 to R39.6, R39.8, R39.10, R7.4_
@@ -546,6 +556,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 - [ ] 13. Presentation for the slice
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
   - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, name, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight, Boss bar and the meter flash
+    - Carried from 10.7: replace the arena status-line weapon field (`playtest.c`, arena only: name, count, seconds, NO AMMO) with the real Weapon_Meter
+    - Carried from 10.8: build the Weapon_Meter redraw the way 10.8 made the arena field fast (`pt_draw_hud`, assembler in `arena_draw_a.s`, arena only; a queued field 3,880 to 4,343 cycles before, at most 1,017 after, 80 on a pass that only checks): assembler for the per-frame path, digits from a table with no division or multiply, direct writes to the PPU queue, redraw only on change. Measure it against the HUD row of design 3.4
     - Flash the Weapon_Meter while `wpn_warn` is above 0 (the Ammo_Warning timer of task 10.1, R23.14)
     - Settle with the user where the HUD_Message_Line sits once the real HUD can be seen (row 3 is a diagnostic row in the tour); check the HUD background and text during a Fade_Transition
     - Keep the HUD update inside the remaining PPU buffer budget
@@ -564,6 +576,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R10.4, R45.5, R45.6, R45.18, R45.19_
     - _Design: 5.10_
   - [ ] 13.3 Implement the Sprite_Budget, the OAM builder, Flicker_Policy and the Playfield offset
+    - Carried from 10.7: replace the arena stand-ins `enemy_draw`, `swing_draw` and the pickup Sprites (`arena_draw*.c/.s`, `pickup*.c/.s`, OAM entries 24 to 47) and clear the four sprites-per-scanline warnings of the arena Rooms (range 10 of 8, tower 9, cellar 14, lasso 9)
+    - Carried from 10.8: build the OAM builder the way 10.8 made the arena draws fast (arena-only versions in `arena_draw_a.s` and bank 6 of `proj.s` under `.ifdef ARENA`; the other ROMs keep the bank-0 `proj_draw`): one Swing 2,756 to 2,948 cycles before, 1,379 after; `proj_draw` with 4 shots 2,550 before, 1,334 after; `proj_draw_enemy` 2,547 before, 1,330 after. Methods: assembler, the Camera subtracted once per call, the Sprite lookup cached per projectile kind, a short path for one-Sprite kinds, no trampoline and no per-Sprite function call, the bank switched only when a shot is live. `enemy_draw` (1,700 cycles for 5 Enemies) was not optimised
+    - Carried from the engine fix list (item 1, 2 by 2 projectiles): replace the arena's projectile stand-in, Tile $05 of `chr.s` (`.ifdef ARENA`) that `proj.s` draws for every projectile (`PROJ_STANDIN_TILE`), with the `spark` Sprite from the `sprite_table` and the Shared_Sprite_Bank; `test_arena_shots.py` then checks the `sprite_table` tile instead of $05
     - Replace the stand-in box of tasks 9.2, 9.3 and 9.6: draw the Player Sprite at the Transition_Scroll position, hide it at the black frames of a Fade_Transition and draw it again at the Entry_Position
     - Draw each object from its `sprite_table` entry: palette bits from the Sprite_Palette (R30.25), left-facing objects mirrored with the flip bit and reversed columns (R30.26), the Animation step counter and the Animation chosen by the Player_State or the Lifecycle_State and Behavior_State (R3.11, R3.12)
     - Verify: Harness test with maximum sprites: Player entries first, each category within budget, every sprite appears exactly once (P20), no Playfield sprite row above the Playfield top; a facing-left object has the flip bit set and its columns reversed with the origin offset applied in the drawn frame; an Animation that is not defined plays `idle`; a looping Animation restarts and a non-looping one holds its last step.
@@ -576,6 +591,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - [ ] 13.4 Implement audio events, priorities, jingles and music switching
     - Play the insufficient-Ammo sound on `WF_WARNING` (the Ammo_Warning request of task 10.1, R23.14)
     - Replace the stand-in Area_Intro jingle (Blip, which loops about 5.6 times in 3 s) with the real jingle, played once (R46.1)
+    - Carried from 10.8a: replace the arena's placeholder sound effects (`shot`, `hurt`, `lasso_hit`, `lasso_miss`, `swing`, written by `make_arena.py` `sound_files`, one flat note per channel for DR9) and the arena's ad hoc effect requests in `tour.c` with the real event table of R46.1 and the priorities of R46.9
     - Verify: Harness tests: sound priority (higher wins, equal drops), jingle pauses and resumes the music, Boss music starts within one frame.
     - Docs: docs/task-guides/task-13/13.4-.md
     - _Requirements: R46.1 to R46.6, R46.9, R46.11, R46.12_
@@ -630,8 +646,10 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - Re-measure RAM and cycles against the budgets (R50.5)
   - Fill the Limit_Report line "ROM size and banks" for a real build and measure the bytes per screen of the Room maps; re-check the world size estimate (about 400 to 550 screens over at most 256 Rooms and 16 Areas, uncompressed one-byte Metatile maps, 256 KB PRG) and record the options to grow it (compressed Room maps, 512 KB PRG, a 2-byte Room index) for the user's decision
   - Measure the full frame with combat (task 10.2 figures in `docs/maintainer-notes/task-10/10.2-tables.md`: 5 resting Enemies 5,260, typical `combat_frame` 4,454, 4 detonations 11,218, against the 8.7 hub frame of 17,873 of 23,980); fall back to 3 Player projectiles if the worst frame does not fit, and decide whether the Enemy_Pool and projectile rows of design 3.4 are re-set
+  - Carried from 10.8 (decision 38 of docs/spec-proposals/combat-10-7.md): (1) move the arena-only savings of `weapon.s` (`row_ptr`, `trow_ptr`: 8-bit multiply for a row index of 12 or less, about 65 cycles a call) and `proj.s` (`proj_homing_full` counts live slots without `set_row` for a non-homing Weapon, about 140 a shot; the unrolled shift in `spawn_common`, about 20) out of `.ifdef ARENA` into every combat ROM once code bank 0 has room (the combat probe ROM was 96 bytes short); (2) the remaining arena cellar lag (5 Enemies, the narrow allowance in `test_arena_cycles.py` and `test_arena_session.py`): the passes are 1,600 to 3,500 cycles over, spread over `enemy_frame` (8.7k to 13.4k; about 6.4k to 7.5k in its own code and `enemy_overlap`), `enemy_sine_v` (about 1,000), `enemy_draw` (1,700), `hit_slot` (2,300 to 3,800), `eproj_update` with shots (2,200 to 3,400) and Mars rows of the music tick (up to 3,500, under DR9); `enemy_on_hit` is a banked call of 349 cycles per hit that the arena Archetypes do not use. Optimise or accept it with the full frame and remove the allowance; figures in `docs/maintainer-notes/task-10/10.8-plan.md`
   - Re-measure the Input row's worst case with a corrupted controller read (609 cycles measured in task 8.4 against the 460-cycle row) once the full frame exists, and record whether the frame still fits
   - Re-measure, once the full frame exists, the worst NMI with music playing (6,279 cycles measured in task 9.6 and 6,271 in 9.7, against the 5,800 set aside) and the frame where a Transition_Scroll is refused (24,044 in 9.6, 20,456 in 9.7, against the 23,980 main-loop line), and record whether the frame still fits
+  - Carried from 10.8a item 14 (decision 44 of docs/spec-proposals/combat-10-7.md): after a Transition_Scroll the entry wave spawns on the last slide frame, on a Room that is already visible (pop-in); spawn it at the start of the slide, from off-screen, and re-measure; edit R29.24, R29.31 and design 04 to match
   - Docs: docs/task-guides/task-15/README.md
   - _Requirements: R50.4, R49.11 to R49.17, R9.8_
   - _Design: 9.3, 10_
@@ -707,11 +725,13 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
   - Docs: docs/task-guides/task-17/README.md (overview, updated when the last sub-task completes)
   - [ ] 17.1 Implement the Hopper, Charger, Dropper, Turret and Chaser Archetypes
     - The Chaser uses the 64-step heading table that task 10.1 built for homing projectiles
+    - Carried from 10.8a item 15 (decision 46 of docs/spec-proposals/combat-10-7.md): the Turret reads `enemy_grace[i]` (0 means the Spawn_Grace is over) before its first shot (R25.31); add a harness test
     - Verify: Per-Archetype harness tests with scripted Player tracks (Hopper apex within 1 pixel with the physics Gravity and with an Enemy gravity override, Charger direction fixed, Dropper return, Turret 8 directions, Chaser turn limit).
     - Docs: docs/task-guides/task-17/17.1-.md
     - _Requirements: R25.13 to R25.34, R25.36_
     - _Design: 5.16_
   - [ ] 17.2 Implement Enemy melee Weapons, armor, Invulnerable_Flag and the Enemy projectile rules
+    - Carried from 10.8a item 15 (decision 46): a melee Enemy starts no attack while `enemy_grace[i]` is above 0 (R24.16); add a harness test
     - Verify: Harness tests: melee damage once per attack and not before startup; armor tables; projectile skip when the category is full.
     - Docs: docs/task-guides/task-17/17.2-.md
     - _Requirements: R24.11 to R24.20, R26.11 to R26.14, R26.23, R27.1, R27.2, R31.27, R31.28_
@@ -739,6 +759,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Design: 5.18_
   - [ ] 17.7 Implement custom Enemy and Boss Archetype runtime support
     - Bank selection, public header accessors and the Boss_Vulnerable_Flag functions
+    - Carried from 10.8a item 15 (decision 46): add `enemy_grace_over(idx)` to the public header, and a Custom_Enemy_Archetype that fires must honor it (R29.32); edit R28 to name it
     - Verify: A sample custom Enemy and custom Boss are built, run for 3600 frames, and checked for correct bank restore and state size.
     - Docs: docs/task-guides/task-17/17.7-.md
     - _Requirements: R28.14 to R28.19, R37.13 to R37.16, R8.9_

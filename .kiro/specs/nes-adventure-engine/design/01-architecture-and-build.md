@@ -156,7 +156,7 @@ The Build_Tool rejects a Doorway whose Transition_Axis differs from the Scroll_A
 |---|---|
 | `game.yaml` | Game identifier, Game_Config version, title, `player_sprite` (a Sprite_Reference) |
 | `starting_state.yaml` | Room, entry position, maximum Health, maximum Ammo, base breath, Abilities, equipped weapon |
-| `physics.yaml` | All Requirement 15 values, Transition_Speed, maximum transition frames, fade frames, Random_Seed, Spawn_Margin, Despawn_Margin, Max_Active_Enemies, Max_Spawns_Per_Frame, Sprite_Budget, Drop_Lifetime, Drop_Blink_Period, Boss rotation exemption, invincibility frames |
+| `physics.yaml` | All Requirement 15 values, Transition_Speed, maximum transition frames, fade frames, Random_Seed, Spawn_Margin, Despawn_Margin, Max_Active_Enemies, Max_Spawns_Per_Frame, Spawn_Grace, Sprite_Budget, Drop_Lifetime, Drop_Blink_Period, Boss rotation exemption, invincibility frames |
 | `abilities.yaml`, `weapons.yaml`, `items.yaml` | Requirement 39, 23 and 41 definitions |
 | `projectiles.yaml` | One projectile definition per projectile (R23.24) |
 | `enemies.yaml`, `bosses.yaml`, `minibosses.yaml` | Requirement 24, 32 and 38 definitions |

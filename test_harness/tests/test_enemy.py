@@ -11,7 +11,7 @@ import pytest
 import yaml
 from harness import lifecycle_states as ls
 from harness import run_rom
-from test_combat import LUA, Built, Step, emulator
+from test_combat import LUA, Built, Step, built_with_pool, emulator
 
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 REPO = HARNESS_DIR.parent
@@ -19,13 +19,14 @@ PROJECT = REPO / "games" / "combat_probe"
 CFG = PROJECT / "config"
 
 OP_ROOM, OP_POOL_INIT, OP_SPAWN, OP_FRAME, OP_SET, OP_ON_HIT, OP_BEHAVIOR = 18, 26, 27, 28, 29, 30, 31
-N = 5                                       # Max_Active_Enemies of the probe (the default, R29.1)
+N = 5                                       # Max_Active_Enemies of the probe in this file: set to 5 explicitly (the default is 4 since decision 40, R29.1); the tests use 5 Enemies on purpose
 ASTATE = 8
 NONE = 0xFF
 ARRAYS = ["enemy_def", "enemy_state", "enemy_timer", "enemy_xf", "enemy_xl", "enemy_xyhi", "enemy_yf", "enemy_yl", "enemy_vyl", "enemy_vyh", "enemy_health", "enemy_flags",
-          "enemy_place", "enemy_hit", "enemy_aphase", "enemy_atimer"]
+          "enemy_place", "enemy_hit", "enemy_aphase", "enemy_atimer", "enemy_grace"]
 READS = [(a, 0, N) for a in ARRAYS] + [("enemy_astate", 0, N * ASTATE), ("cp_r", 0, 1), ("enemy_trans", 0, 6)]
 MARK = 0x5A
+SPAWN_GRACE = 25                           # the probe's physics.yaml names no spawn_grace: the default (R29.1)
 
 # ------------------------------------------------------------------------------------------------ the project's data
 ENEMIES = {e["name"]: e for e in yaml.safe_load((CFG / "enemies.yaml").read_text())["enemies"]}
@@ -107,6 +108,7 @@ class Model:
         a["enemy_xyhi"][i] = ((x >> 8) & 15) | (((y >> 8) & 15) << 4)
         a["enemy_state"][i] = ls.SPAWNING << 5
         a["enemy_timer"][i] = 1
+        a["enemy_grace"][i] = SPAWN_GRACE                    # task 10.8a item 15 (R29.32): the Spawn_Grace of the definition (the probe's physics.yaml names none: the default 25)
         if ROWS[d]["patrol"]:
             a["enemy_flags"][i] = 1                          # R25.2: a Patrol Enemy starts toward the left; it has no Archetype_State
         else:
@@ -145,6 +147,13 @@ class Model:
 
     def solid_row(self, x0, x1, y):
         return any(self.solid(c << 4, y) for c in range((x0 >> 4), (x1 >> 4) + 1))
+    def support(self, x, y):
+        """Engine fix list item 3: a solid or a platform Metatile carries an Enemy (from above only)."""
+        if x < 0 or y < 0 or x >= 256 or y >= ROOM_ROWS * 16:
+            return False
+        return COLLISION[self.cells.get((x >> 4, y >> 4), 0)] in ("solid", "platform")
+    def support_row(self, x0, x1, y):
+        return any(self.support(c << 4, y) for c in range((x0 >> 4), (x1 >> 4) + 1))
 
     def physics(self, i):
         a = self.a
@@ -155,6 +164,7 @@ class Model:
             vy = min(vy, s16(r["terminal"]))
         if vy:
             fr = a["enemy_yf"][i] + (vy & 255)
+            old_y = a["enemy_yl"][i] + ((a["enemy_xyhi"][i] >> 4) << 8)
             py = a["enemy_yl"][i] + ((a["enemy_xyhi"][i] >> 4) << 8) + (vy >> 8) + (fr >> 8)
             a["enemy_yf"][i] = fr & 255
             if py < 0:
@@ -166,10 +176,12 @@ class Model:
                 x0 = x0 - r["ox"] - r["w"] if a["enemy_flags"][i] & 1 else x0 + r["ox"]
                 y0 = py + r["oy"]
                 if vy > 0:
-                    if self.solid_row(x0, x0 + r["w"] - 1, y0 + r["h"] - 1):
-                        py = (((y0 + r["h"] - 1) >> 4) << 4) - r["h"] - r["oy"]
+                    last, old_last = y0 + r["h"] - 1, old_y + r["oy"] + r["h"] - 1
+                    crossed = (old_last >> 4) < (last >> 4)                       # item 3: the last pixel entered a new Metatile row in this move (it crossed that row's top)
+                    if self.solid_row(x0, x0 + r["w"] - 1, last) or (crossed and self.support_row(x0, x0 + r["w"] - 1, last)):
+                        py = ((last >> 4) << 4) - r["h"] - r["oy"]
                         a["enemy_yf"][i], vy = 0, 0
-                    elif self.solid_row(x0, x0 + r["w"] - 1, y0 + r["h"]):
+                    elif (last & 15) == 15 and self.support_row(x0, x0 + r["w"] - 1, last + 1):     # resting on a solid or a platform Metatile
                         a["enemy_yf"][i], vy = 0, 0
                 elif self.solid_row(x0, x0 + r["w"] - 1, y0):
                     py = (((y0 >> 4) + 1) << 4) - r["oy"]
@@ -179,9 +191,23 @@ class Model:
         a["enemy_vyl"][i] = vy & 255
         a["enemy_vyh"][i] = (vy >> 8) & 255
 
+    def grace(self, i):
+        """R29.32: while the counter is above 0 it goes down by 1 on each frame of a live Enemy from the first one inside the Camera_View (a Non_Scrolling Room in the probe: x 0 to 255, y 0 to 207), at the position the Enemy has at
+        that moment of the frame (after the Archetype update, before the physics); EF_GRACE (0x20 of enemy_flags) latches the start."""
+        a = self.a
+        if a["enemy_grace"][i] == 0:
+            return
+        if not a["enemy_flags"][i] & 0x20:
+            x, y = self.pos(i)
+            if x > 255 or y > 207:
+                return
+            a["enemy_flags"][i] |= 0x20
+        a["enemy_grace"][i] -= 1
     def frame(self):
         for i in range(N):
             lc = self.lc(i)
+            if lc == ls.SPAWNING:
+                self.grace(i)
             if lc in (ls.SPAWNING, ls.DYING):
                 self.a["enemy_timer"][i] = (self.a["enemy_timer"][i] - 1) & 255
                 if self.a["enemy_timer"][i] == 0:
@@ -189,8 +215,10 @@ class Model:
             elif lc == ls.ACTIVE:
                 if ROWS[self.a["enemy_def"][i]]["patrol"]:
                     self.patrol(i)
+                self.grace(i)
                 self.physics(i)
             elif lc in (ls.STUNNED, ls.KNOCKED_BACK):
+                self.grace(i)
                 self.knock(i)
                 self.physics(i)
                 a = self.a
@@ -325,9 +353,13 @@ class Script:
 
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    b = Built(tmp_path_factory.mktemp("enemy"))
+    b = built_with_pool(tmp_path_factory.mktemp("enemy"), N)
     Script.sym = b.sym
     return b
+@pytest.fixture(scope="module")
+def built_default(tmp_path_factory):
+    """The probe as it is in games/combat_probe: no max_active_enemies in physics.yaml, so the default pool (4)."""
+    return Built(tmp_path_factory.mktemp("enemy_default"))
 
 
 def y_of(rec, i):
@@ -599,11 +631,62 @@ def test_water_and_ladder_metatiles_have_no_effect_on_an_enemy(built, kind):
     assert any(y_of(recs[k], 0) + 2 < 64 and y_of(recs[k], 0) + 2 > 20 for k in fr)             # it was inside the column at some frame
 
 
+# ------------------------------------------------------------------------------------------------ platforms (engine fix list item 3, R24.22 as changed): one way, from above
+PLANK = MT["plank"]
+PLANK_ROW = 2                                              # y 32 to 47
+@emulator
+def test_a_grounded_enemy_lands_on_a_platform_and_stands_on_it_and_a_flying_one_passes_through(built):
+    cells = {(c, PLANK_ROW): PLANK for c in range(16)}
+    cells.update({(c, FLOOR_ROW): GROUND for c in range(16)})
+    s = Script(cells)
+    s.add(0, w=no_sine())
+    s.spawn(GRUNT, 40, 0)
+    s.spawn(BAT, 40, 0)
+    s.frame()
+    s.poke("enemy_vyh", 1, 2)                              # the bat (no Solid_Collision_Flag) moves down 2 pixels a frame
+    fr = s.frame(60)
+    recs = play_rows(built, s.steps)
+    box = ROWS[GRUNT]
+    top = PLANK_ROW * 16
+    assert all(y_of(recs[k], 0) + box["oy"] + box["h"] <= top for k in fr)                    # never into the plank
+    last = recs[fr[-1]]
+    assert y_of(last, 0) == top - box["h"] - box["oy"] and vy_of(last, 0) == 0 and last["enemy_yf"][0] == 0     # it stands on the plank
+    assert y_of(recs[fr[-1]], 1) == 2 * 60                                                    # the bat went through the plank and the floor (2 pixels a frame from y 0)
+@emulator
+def test_a_rising_enemy_passes_up_through_a_platform_and_lands_on_it_when_it_falls_back(built):
+    cells = {(c, PLANK_ROW): PLANK for c in range(16)}
+    cells.update({(c, FLOOR_ROW): GROUND for c in range(16)})
+    s = Script(cells)
+    s.add(0, w=no_sine())
+    box = ROWS[GRUNT]
+    s.spawn(GRUNT, 40, FLOOR_ROW * 16 - box["h"] - box["oy"])   # standing on the floor
+    s.frame()
+    s.poke("enemy_vyh", 0, 0xF8)                           # -8 pixels a frame: up through the plank row
+    fr = s.frame(60)
+    recs = play_rows(built, s.steps)
+    ys = [y_of(recs[k], 0) for k in fr]
+    assert min(ys) + box["oy"] + box["h"] <= PLANK_ROW * 16                                   # the whole box rose above the plank: nothing stopped it
+    assert ys[-1] == PLANK_ROW * 16 - box["h"] - box["oy"] and vy_of(recs[fr[-1]], 0) == 0   # then it came down on top of it
+@emulator
+def test_a_patrol_enemy_walks_on_a_platform_and_turns_at_its_ends(built):
+    cells = {(c, PLANK_ROW): PLANK for c in range(2, 7)}  # a plank from x 32 to 111, nothing under it but the floor
+    cells.update({(c, FLOOR_ROW): GROUND for c in range(16)})
+    s = Script(cells)
+    box = ROWS[GRUNT]
+    y = PLANK_ROW * 16 - box["h"] - box["oy"]
+    s.spawn(GRUNT, 70, y)
+    s.frame()
+    fr = s.frame(400)
+    recs = play_rows(built, s.steps)
+    assert all(y_of(recs[k], 0) == y for k in fr)                                              # it never left the plank
+    xs = [recs[k]["enemy_xl"][0] for k in fr]
+    flips = sum((recs[fr[n]]["enemy_flags"][0] ^ recs[fr[n - 1]]["enemy_flags"][0]) & 1 for n in range(1, len(fr)))
+    assert flips >= 2 and min(xs) < 50 and max(xs) > 90, (flips, min(xs), max(xs))            # and walked from end to end, turning at each
 # ------------------------------------------------------------------------------------------------ P13 (R31.26): seeded random sequences against the model
 def random_script(seed, steps):
     rng = random.Random(seed)
     cells = {(c, FLOOR_ROW): GROUND for c in range(16) if rng.random() < 0.7}
-    cells.update({(rng.randrange(16), rng.randrange(0, 4)): rng.choice([GROUND, MT["water"], MT["ladder"]]) for _ in range(6)})
+    cells.update({(rng.randrange(16), rng.randrange(0, 4)): rng.choice([GROUND, MT["water"], MT["ladder"], MT["plank"]]) for _ in range(6)})      # planks: engine fix list item 3
     s = Script(cells)
     s.add(0, w=no_sine())
     m = Model(cells)
@@ -718,17 +801,24 @@ def map_segments(path):
     return out
 
 
-def enemy_bss(built):
-    """The BSS of enemy.o: the pool 120, the Spawn_Queue 8, the window 2 and the armed bits, one bit per placement of the Room with the most placements (the Build_Tool sizes them, R29.29)."""
+def enemy_bss(built, pool):
+    """The BSS of enemy.o: the pool (25 bytes an entry: 17 shared, 8 Archetype_State; 24 before item 15 added the Spawn_Grace counter, R29.32), the Spawn_Queue 8, the window 2 and the armed bits, one bit per placement of the Room with the most placements (the Build_Tool sizes them, R29.29)."""
     most = max(sum(1 for o in layer["objects"] if o["class"] == "Enemy") for p in (PROJECT / "maps").glob("*.json")
                for layer in json.loads(p.read_text())["layers"] if layer["type"] == "objectgroup")
-    return 120 + 8 + 2 + max(1, -(-most // 8))
+    return 25 * pool + 8 + 2 + max(1, -(-most // 8))
 @emulator
-def test_the_pool_is_120_bytes_of_engine_ram_and_the_code_is_in_bank_4_only(built):
-    """ram-budget.md: Enemy_Pool 5 entries x 24 bytes. enemy.c holds the pool in BSS (Engine RAM), the code in BANK4 and 6 bytes of table in the fixed bank's RODATA."""
+def test_the_pool_is_100_bytes_of_engine_ram_and_the_code_is_in_bank_4_only(built_default):
+    """ram-budget.md: Enemy_Pool 4 entries x 25 bytes (the default, R29.1, decision 40). enemy.c holds the pool in BSS (Engine RAM), the code in BANK4 and 6 bytes of table in the fixed bank's RODATA."""
+    mods = map_segments(built_default.out / "combat_probe-combat.map")
+    assert set(mods["enemy.o"]) == {"BSS", "BANK4", "RODATA"}
+    assert mods["enemy.o"]["BSS"] == enemy_bss(built_default, 4) and mods["enemy.o"]["RODATA"] == 6 + 1 + 1      # + the spawn state of task 10.4 part C1 (queue 8, armed bits, window 2); RODATA: the 6 bytes of enemy_trans, enemy_pool_size (part C2) and enemy_pool_last (task 10.8: combat.s loops from ENEMY_COUNT - 1 down to 0 instead of a constant 5, so a smaller pool is not overrun)
+    assert mods["enemy.o"]["BANK4"] <= 8192
+@emulator
+def test_the_pool_is_125_bytes_with_max_active_enemies_set_to_5_of_engine_ram_and_the_code_is_in_bank_4_only(built):
+    """ram-budget.md: Max_Active_Enemies set to 5 in physics.yaml: 5 entries x 25 bytes. enemy.c holds the pool in BSS (Engine RAM), the code in BANK4 and 6 bytes of table in the fixed bank's RODATA."""
     mods = map_segments(built.out / "combat_probe-combat.map")
     assert set(mods["enemy.o"]) == {"BSS", "BANK4", "RODATA"}
-    assert mods["enemy.o"]["BSS"] == enemy_bss(built) and mods["enemy.o"]["RODATA"] == 6 + 1      # + the spawn state of task 10.4 part C1 (queue 8, armed bits, window 2); RODATA: the 6 bytes of enemy_trans and enemy_pool_size (part C2)
+    assert mods["enemy.o"]["BSS"] == enemy_bss(built, 5) and mods["enemy.o"]["RODATA"] == 6 + 1 + 1      # + the spawn state of task 10.4 part C1 (queue 8, armed bits, window 2); RODATA: the 6 bytes of enemy_trans, enemy_pool_size (part C2) and enemy_pool_last (task 10.8: combat.s loops from ENEMY_COUNT - 1 down to 0 instead of a constant 5, so a smaller pool is not overrun)
     assert mods["enemy.o"]["BANK4"] <= 8192
 # ================================================================================================ part C: the damage function on pool Enemies and the Hit_Reaction (engine/src/combat.s, enemy.c)
 # R26.3 to R26.13, R26.19 to R26.21, R26.23 to R26.25, R31.7 to R31.12; design 5.17. The scripts are those of test_combat.py (DScript): target(i, ...) puts Enemy i of definition row i in the
@@ -1091,7 +1181,7 @@ def test_cycles_of_enemy_frame_with_gravity_and_velocity_are_measured_and_within
         assert v <= ceiling, (name, v, ceiling)
     fly, fly_inv = best["5 flying (gravity 0, vy 1 px a frame, not solid)"], best["5 flying, one overlapping, Player invincible"]
     assert fly_inv - fly < 500, best
-CYCLE_CEILINGS = (5400, 8900, 5400, 2750, 2750, 8200)       # measured in part F1b: 5,260, 8,673, 5,185, 2,645, 2,280, 7,995
+CYCLE_CEILINGS = (5750, 9450, 5670, 2820, 2750, 8580)       # measured in part F1b: 5,260, 8,673, 5,185, 2,645, 2,280, 7,995; engine fix list item 3 (one-way platforms: the crossing test and the second srow, scolp) measured 5,577, 9,160, 5,502, 2,737, 2,372, 8,329
 # The model on physics-heavy sequences (part F1b: enemy_physics and enemy_knock replaced the C functions). Each seed patches the 5 rows of the probe's table to random hitboxes
 # (1 to 33 pixels, offsets -20 to 20, so boxes span several Metatiles and leave the Room on the left and the top), gravity, terminal velocities and Hit_Reactions, builds a Room
 # with a broken floor, walls and a ceiling block, and plays spawns, frames, Knockbacks to either side (enemy_hit and EF_KB_RIGHT written as the damage function writes them),
@@ -1252,7 +1342,7 @@ def walk_model(m, spec, x, xf):
     if spec["gravity"]:
         x0 = x - ox - w if left else x + ox
         lead = x0 if left else x0 + w - 1
-        edge = 0 if m.solid(lead, spec["y"] + spec["oy"] + spec["h"]) else EW_EDGE
+        edge = 0 if m.support(lead, spec["y"] + spec["oy"] + spec["h"]) else EW_EDGE                   # a platform carries the foot too (engine fix list item 3)
     return x, xf, blocked | edge
 def walk_spec(**kw):
     spec = dict(w=4, h=4, ox=0, oy=0, speed=0x100, left=False, gravity=64, solid=1, x=40)
@@ -1555,7 +1645,6 @@ def test_a_sine_flyer_stays_within_1_pixel_of_the_ideal_sine_for_several_periods
         assert rec["enemy_atimer"][0] == (n + 1) % period, n                                                           # the frame count wraps at the period
     assert [sine_y(r) for r in recs[:period]] == [sine_y(r) for r in recs[period:2 * period]] == [sine_y(r) for r in recs[3 * period:]]   # R25.12: repeats after each period
     assert max(sine_y(r) for r in recs) - SINE_Y >= amplitude - 1 and SINE_Y - min(sine_y(r) for r in recs) >= amplitude - 1       # it reaches the crests
-    assert all(rec["enemy_xl"][0] == 100 and rec["enemy_xf"][0] == 0 for rec in recs)                                     # the Player is above it: no horizontal move
 @emulator
 def test_a_sine_flyer_spawns_at_phase_0_with_the_placement_y_as_the_centre_line_and_keeps_the_state_in_the_archetype_bytes(built):
     s = Script()
@@ -1565,7 +1654,8 @@ def test_a_sine_flyer_spawns_at_phase_0_with_the_placement_y_as_the_centre_line_
     u = s.frame()[0]                                                             # the first update
     recs = play_rows(built, s.steps)
     a = recs[k]["enemy_astate"][:ASTATE]
-    assert a == [77, 0, 150, 0, 0, 0, 0, 0] and recs[k]["enemy_atimer"][0] == 0, a         # spawn y, the Player's x, the phase 0, the count 0
+    assert a == [77, 0, 0, 0, 0, 0, 0, 0] and recs[k]["enemy_atimer"][0] == 0, a           # spawn y, the phase 0, the count 0 (no Player x since engine fix list item 2)
+    assert recs[k]["enemy_flags"][0] & 1 == 0                                         # it starts toward the Player's side: the Player (x 150) is to the right
     assert (y_of(recs[f], 0), recs[f]["enemy_atimer"][0]) == (77, 0)
     assert (y_of(recs[u], 0), recs[u]["enemy_atimer"][0]) == (77, 1)               # offset 0 at phase 0
     assert recs[u]["enemy_astate"][4] | recs[u]["enemy_astate"][5] << 8 == phase_step(100)
@@ -1591,32 +1681,50 @@ def test_a_stun_suspends_a_sine_flyer_and_the_phase_continues_where_it_stopped(b
             assert allrecs[k]["enemy_astate"][4:6] == allrecs[k - 1]["enemy_astate"][4:6], k
             skipped += 1
     assert (updates, skipped) == (43, 7), (updates, skipped)                      # 6 stunned records and the frame that ends the reaction (R31.9)
-def lag_model(x, tx, speed, frames, moves):
-    """The Player's x on the previous frame is the target; the Enemy steps by speed (8.8) toward it, does not pass it and holds on it. Returns the (x, xf) after each update."""
+ROOM_END = 16 * 16                                                              # the probe's Room is 16 Metatiles wide: its right end is pixel 256 ((col_wlim + 1) * 16)
+WAVE_W, WAVE_OX = 4, 2                                                          # the probe's `wave` uses the `spark` Sprite: hitbox 4 x 4 at offset 2, 2
+def bounce_model(x, left, speed, frames, w=WAVE_W, ox=WAVE_OX, end=ROOM_END):
+    """Engine fix list item 2 (R25.11 as changed): each update steps by speed (8.8) in the facing direction, never toward the Player; when the hitbox (mirrored facing left) reaches an end
+    of the Room the direction flips and the box of the new facing is put flush with that end, the fraction 0. Returns the (x, xf, left) after each update."""
     out, p = [], x << 8
-    for n in range(frames):
-        if p >> 8 != tx:
-            p += speed if tx > p >> 8 else -speed
-            if (tx > x and p >> 8 > tx) or (tx < x and p >> 8 < tx):
-                p = tx << 8
+    for _ in range(frames):
+        p += -speed if left else speed
         x = p >> 8
-        out.append((p >> 8, p & 255))
-        tx = moves.get(n, tx)                                                     # the Player's x set during this frame is the target of the next update
+        if left and x - ox - w <= 0:                                            # turned around, then the box of the new facing (x + ox) put flush with the end
+            p, left = max(0, -ox) << 8, False
+        elif not left and x + ox + w >= end:                                    # facing left the box is x - ox - w
+            p, left = min(4095, end + ox) << 8, True
+        out.append((p >> 8, p & 255, left))
     return out
 @emulator
-def test_a_sine_flyer_moves_toward_the_players_x_of_the_previous_frame_at_its_speed_and_holds_on_arrival(built):
-    moves = {5: 120, 40: 60, 100: 200}
-    recs, _, _ = sine_run(built, 24, 100, 300, x=100, px=180, moves=moves)
-    want = lag_model(100, 180, WAVE_SPEED, 300, moves)
-    got = [(rec["enemy_xl"][0] | (rec["enemy_xyhi"][0] & 15) << 8, rec["enemy_xf"][0]) for rec in recs]
-    assert got == want
-    xs = [x for x, _ in got]
-    assert {120, 60, 200} <= set(xs)                                               # it reached each target
-    assert xs.count(120) >= 5 and xs.count(60) >= 5 and xs[-30:] == [200] * 30     # and held on each of them until the Player moved
-    assert xs.index(120) < 40 and xs.index(60) < 100                                # without overshooting: the first arrival is before the next target is set
-    assert all(abs(sine_y(r) - SINE_Y) <= 25 for r in recs)                        # the sine goes on while it flies
+def test_a_sine_flyer_flies_its_own_way_turns_around_at_both_ends_of_the_room_and_ignores_the_player(built):
+    """Engine fix list item 2: the Sine_Flyer starts toward the Player's side, then keeps flying in that direction until its hitbox reaches an end of the Room, turns around there and goes on;
+    a Player that moves (left, right, above, below) changes neither its x nor its y: the y is always the spawn y plus the sine offset."""
+    speed, frames = 0x300, 200                                                     # 3 px a frame: both ends of the 256 pixel Room within 200 frames
+    table, step = sine_table(), phase_step(100)
+    for px, left in ((180, False), (20, True)):
+        s = Script()
+        s.add(0, w=param_writes(built, WAVE, 24, 100) + [("enemy_table", 1 + 24 * WAVE + 2, speed, 2)] + player_x(px))
+        s.spawn(WAVE, 100, SINE_Y)
+        s.frame()
+        ks = []
+        for n in range(frames):
+            if n % 20 == 0:                                                        # the Player jumps about: its x and y never pull the Enemy
+                s.add(0, w=player_x((n * 37) % 240) + [("ph_y", 1, (n * 13) % 200, 1), ("ph_y", 2, 0, 1)])
+            ks += s.frame()
+        allrecs = play_rows(built, s.steps)
+        recs = [allrecs[k] for k in ks]
+        want = bounce_model(100, left, speed, frames)
+        got = [(r["enemy_xl"][0] | (r["enemy_xyhi"][0] & 15) << 8, r["enemy_xf"][0], bool(r["enemy_flags"][0] & 1)) for r in recs]
+        assert got == want, next(n for n in range(frames) if got[n] != want[n])
+        boxes = [x - WAVE_OX - WAVE_W if lf else x + WAVE_OX for x, _, lf in got]
+        turns = [n for n in range(1, frames) if got[n][2] != got[n - 1][2]]
+        assert {got[n][2] for n in turns} == {False, True}                                # it turned at both ends
+        for n in turns:                                                                   # at the right end the new (left) box is flush with pixel 255; at the left end x is 0 (the box at offset 2 starts at 2)
+            assert (boxes[n] + WAVE_W == ROOM_END) if got[n][2] else (got[n][0] == 0 and boxes[n] == WAVE_OX), (n, got[n])
+        assert [sine_y(r) for r in recs] == [SINE_Y + sine_offset(24, step, n % 100, table) for n in range(frames)]   # the y is the wave alone
 @emulator
-def test_a_sine_flyer_with_the_solid_flag_stops_flush_at_a_wall_and_does_not_turn_back(built):
+def test_a_sine_flyer_with_the_solid_flag_stops_flush_at_a_wall_and_turns_around(built):
     cells = {(8, r): GROUND for r in range(ROOM_ROWS)}                            # a wall at pixels 128 to 143 over the whole Room height
     solid = [("enemy_table", 1 + 24 * WAVE + 13, 1, 1), ("enemy_table", 1 + 24 * WAVE + 4, 4, 1), ("enemy_table", 1 + 24 * WAVE + 5, 4, 1), ("enemy_table", 1 + 24 * WAVE + 6, 2, 1),
              ("enemy_table", 1 + 24 * WAVE + 7, 2, 1)]
@@ -1624,11 +1732,12 @@ def test_a_sine_flyer_with_the_solid_flag_stops_flush_at_a_wall_and_does_not_tur
     boxes = []
     for r in recs:
         x = r["enemy_xl"][0] | (r["enemy_xyhi"][0] & 15) << 8
-        x0 = x - 4 if r["enemy_flags"][0] & 1 else x + 2                           # the 4 x 4 box at offset 2, 2 (mirrored facing left)
+        x0 = x - 2 - 4 if r["enemy_flags"][0] & 1 else x + 2                       # the 4 x 4 box at offset 2, 2 (mirrored facing left)
         boxes.append(x0)
         assert x0 + 3 < 128, x0                                                    # never into the wall
-    assert max(boxes) == 127 - 3 and boxes[-1] == boxes[-30], (max(boxes), boxes[-1])        # flush against it and held there
-    assert all(boxes[n] <= boxes[n + 1] for n in range(len(boxes) - 1))             # never turned back
+    top = boxes.index(127 - 3)                                                     # flush against it
+    assert recs[top]["enemy_flags"][0] & 1 == 0 and recs[top + 1]["enemy_flags"][0] & 1 == 1      # it turned around there
+    assert all(boxes[n] < boxes[n - 1] for n in range(top + 2, len(boxes)))         # and flies away from it
 @emulator
 def test_a_sine_flyer_with_the_solid_flag_stops_at_a_floor_and_one_without_passes_through(built):
     cells = {(c, FLOOR_ROW): GROUND for c in range(16)}                           # the floor at y 64 to 79
@@ -1648,8 +1757,8 @@ def test_a_sine_flyer_at_the_top_of_the_world_follows_the_sine_where_it_can_and_
     assert [sine_y(r) for r in recs] == [max(0, 10 + sine_offset(24, step, n, table)) for n in range(100)]
 @emulator
 def test_cycles_of_enemy_frame_with_5_sine_flyers_are_measured(built):
-    """Task 10.3 part D; figures in docs/maintainer-notes/task-10/10.2-tables.md under '10.3 cycles'. 5 active Sine_Flyers (4 x 4 boxes, amplitude 24, period 100), flying toward a far Player, and holding over the Player's x. The
-    largest of 40 timed calls, including the probe's banked call."""
+    """Task 10.3 part D; figures in docs/maintainer-notes/task-10/10.2-tables.md under '10.3 cycles'. 5 active Sine_Flyers (4 x 4 boxes, amplitude 24, period 100), flying, and put back at x 100 every
+    frame (since engine fix list item 2 a Sine_Flyer never follows the Player; the Player x writes are left over and do nothing). The largest of 40 timed calls, including the probe's banked call."""
     best = {}
     at = built.sym["enemy_param_table"] - built.sym["enemy_table"] + 1
     for name, hold, solid in (("5 flying toward a far Player", False, 0), ("5 holding over the Player", True, 0), ("5 flying toward a far Player, Solid_Collision_Flag set", False, 1)):
@@ -1669,3 +1778,87 @@ def test_cycles_of_enemy_frame_with_5_sine_flyers_are_measured(built):
         best[name] = max(recs[k]["cycles"] for k in ks)
     print("enemy_frame cycles with 5 Sine_Flyers (largest timed call):", best)
     assert all(0 < v < 20000 for v in best.values()), best
+# ------------------------------------------------------------------------------------------------ task 10.8: enemy_spawn in assembler (enemy_a.s) equals the C version it replaced
+# The fixture test_harness/fixtures/enemy/spawn_c_outputs.json holds the inputs and every pool byte that the C `enemy_spawn` (and `arch_init`) of enemy.c produced for them on the probe ROM, recorded before
+# the rewrite (`.venv/bin/python test_harness/tests/test_enemy.py record`). Cases: every Enemy definition of the probe and three that do not exist, random positions (16 bit, so the masking of the
+# high bits is covered), pools of 5 with random free entries (random Behavior bits in the free ones), garbage in every byte of every array, a random Player x for the Sine_Flyer's side, and for the Shooters
+# a random fire interval (to 255, so the stagger cap shows) and patrol flag written into the parameter table.
+SPAWN_FIXTURE = HARNESS_DIR / "fixtures" / "enemy" / "spawn_c_outputs.json"
+def spawn_cases(shooter_defs=None):
+    rnd = random.Random(1008)
+    shooters = [d for d, n in enumerate(sorted(ENEMIES)) if ENEMIES[n]["archetype"] == "Shooter"]
+    cases = []
+    for d in list(range(len(ROWS))) + [len(ROWS), len(ROWS) + 1, 255]:
+        for k in range(10):
+            free = [rnd.random() < 0.45 for _ in range(N)]
+            if k == 0:
+                free = [False] * N                                   # a full pool
+            elif k == 1:
+                free = [True] * N
+            elif k == 2:
+                free = [i == N - 1 for i in range(N)]               # only the last entry free
+            state = [(rnd.randrange(32) if f else rnd.randrange(1, 6) << 5 | rnd.randrange(32)) for f in free]
+            garbage = {n: [rnd.randrange(256) for _ in range(N)] for n in ARRAYS if n not in ("enemy_state", "enemy_grace")}       # the recorded cases are those of the C version: no Spawn_Grace byte
+            garbage["enemy_state"] = state
+            garbage["enemy_astate"] = [rnd.randrange(256) for _ in range(N * ASTATE)]
+            x = rnd.choice([rnd.randrange(65536), rnd.randrange(4096), rnd.randrange(256)])
+            y = rnd.choice([rnd.randrange(65536), rnd.randrange(4096), rnd.randrange(256)])
+            case = {"def": d, "x": x, "y": y, "px": rnd.choice([rnd.randrange(65536), x, x + 1, x - 1 & 0xFFFF, rnd.randrange(4096)]), "garbage": garbage}
+            if d in shooters:
+                case["interval"] = rnd.choice([rnd.randrange(256), 255, 250, 227, 226, 225, 30, 0])
+                case["patrol"] = rnd.randrange(2)
+            cases.append(case)
+    return cases
+def spawn_script(b, cases):
+    s = Script()
+    ks = []
+    at = b.sym["enemy_param_table"] - b.sym["enemy_table"] + 1
+    for c in cases:
+        w = [(n, i, v, 1) for n, vals in c["garbage"].items() for i, v in enumerate(vals)]
+        w += [("ph_x", 1, c["px"] & 255, 1), ("ph_x", 2, c["px"] >> 8, 1)]
+        if "interval" in c:
+            w += [("enemy_table", at + 8 * c["def"] + 1, c["interval"], 1), ("enemy_table", at + 8 * c["def"] + 2, c["patrol"], 1)]
+        s.add(0, w=w)
+        ks.append(s.spawn(c["def"], c["x"], c["y"]))
+    return s, ks
+def play_timed(b, steps):
+    """play_rows with the cycles of the largest timed call of enemy_spawn (from its first instruction to the probe's cp_after: the trampoline is not included)."""
+    lua = f"ENEMY_TABLE_PRG = {b.table_prg}\n" + lua_steps(steps).replace("ENTRIES = {}", 'ENTRIES = {"_enemy_spawn"}')
+    result = run_rom(b.rom, b.sym, lua, timeout_s=200, allow_lag=True)
+    assert result.ok, (result.failed, result.output[-800:])
+    size = sum(c for _, _, c in READS)
+    recs = parse(result.info["records"])
+    for r, rec in zip(recs, result.info["records"].split(",")):
+        r["cycles"] = int(rec[2 * size:], 16)
+    return recs
+def spawn_outputs(b, cases):
+    s, ks = spawn_script(b, cases)
+    recs = play_timed(b, s.steps)
+    out = []
+    for k in ks:
+        r = recs[k]
+        out.append({"ret": r["cp_r"], "arrays": {n: r[n] for n in ARRAYS + ["enemy_astate"] if n != "enemy_grace"}, "grace": r["enemy_grace"], "cycles": r["cycles"]})
+    return out
+@emulator
+def test_enemy_spawn_in_assembler_writes_every_pool_byte_as_the_c_version_did(built):
+    fixture = json.loads(SPAWN_FIXTURE.read_text())
+    cases = spawn_cases()
+    assert fixture["cases"] == json.loads(json.dumps(cases)), "the generator changed: record the fixture again from the C version"
+    got = spawn_outputs(built, cases)
+    bad = [(i, cases[i]["def"]) for i, (g, w) in enumerate(zip(got, fixture["outputs"])) if (g["ret"], g["arrays"]) != (w["ret"], w["arrays"])]
+    assert not bad, bad[:5]
+    assert all(g["grace"][g["ret"]] == SPAWN_GRACE for g in got if g["ret"] != NONE)        # task 10.8a item 15: the spawn loads the Spawn_Grace of the definition (the byte is not in the recorded C outputs)
+    assert len({c["ret"] for c in got}) > 3 and any(c["ret"] == NONE for c in got)
+    done = [g["cycles"] for g, c in zip(got, cases) if g["ret"] != NONE and g["cycles"]]
+    print("enemy_spawn cycles (from its first instruction to the probe's return): min", min(done), "max", max(done), "old C: max", max(o["cycles"] for o, c in zip(fixture["outputs"], cases) if o["ret"] != NONE))
+if __name__ == "__main__":
+    import sys
+    import tempfile
+    if sys.argv[1:] == ["record"]:
+        b = Built(Path(tempfile.mkdtemp()))
+        Script.sym = b.sym
+        cs = spawn_cases()
+        outs = spawn_outputs(b, cs)
+        SPAWN_FIXTURE.parent.mkdir(parents=True, exist_ok=True)
+        SPAWN_FIXTURE.write_text(json.dumps({"cases": cs, "outputs": outs}, separators=(",", ":")))
+        print("recorded", len(cs), "cases; old C max cycles", max(o["cycles"] for o in outs if o["ret"] != NONE))

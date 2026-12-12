@@ -39,6 +39,7 @@ from typing import Any, Mapping, Sequence
 from .banks import Table
 from .chrconv import BYTES_PER_TILE, TILE, convert_indices, first_bad_pixel, read_indexed_png
 from .diagnostics import ErrorList, display_path
+from .limits import DEFAULT_MAX_ACTIVE_ENEMIES
 from .tiledload import TiledRoom
 
 SHARED_TILES = 64
@@ -652,7 +653,7 @@ def check_sprite_budget(models: Mapping[str, Any], defs: Sequence[SpriteDef], er
     by = {d.name: d for d in defs}
     budget = budget_values(models)
     physics = models.get("physics.yaml") or {}
-    max_active = int(physics.get("max_active_enemies", 5))
+    max_active = int(physics.get("max_active_enemies", DEFAULT_MAX_ACTIVE_ENEMIES))
     total = sum(budget.values())
     if total > TOTAL_BUDGET:
         errors.add_text("config/physics.yaml", getattr(physics.get("sprite_budget"), "line", 1), "sprite_budget",
@@ -722,7 +723,7 @@ def room_scanlines(room: TiledRoom, models: Mapping[str, Any], by: Mapping[str, 
     if player is None:
         return None
     physics = models.get("physics.yaml") or {}
-    max_active = int(physics.get("max_active_enemies", 5))
+    max_active = int(physics.get("max_active_enemies", DEFAULT_MAX_ACTIVE_ENEMIES))
     margin = int(physics.get("spawn_margin", 2)) * METATILE
     budget = budget_values(models)
     enemies, bosses = _by_name(models, "enemies", "enemies"), _by_name(models, "bosses", "bosses")
@@ -790,6 +791,7 @@ class SpriteBuild:
 
     enemy_param_table: bytes = b""       # task 10.3 part A: u8 count, then 8 bytes an Enemy, same order as enemy_table (nesbuild/enemies.py); combat builds only
     sine_table: bytes = b""              # task 10.3 part A: 64 bytes, the first quarter wave; combat builds only
+    enemy_grace_table: bytes = b""       # task 10.8a item 15: one byte an Enemy, the Spawn_Grace in frames, same order as enemy_table (nesbuild/enemies.py); combat builds only
     def combat_tables(self) -> list[Table]:
         """The weapon and Temporary_Weapon tables for the fixed bank. Only a combat build (task 10.1 part B) adds them to the packer;
         `tables()` leaves them out so that every existing ROM stays byte-identical."""
@@ -798,7 +800,8 @@ class SpriteBuild:
                 Table("projectile_box_table", self.projectile_box_table, "fixed", "config/projectiles.yaml"),
                 Table("enemy_table", self.enemy_table, "fixed", "config/enemies.yaml"),
                 Table("enemy_param_table", self.enemy_param_table, "fixed", "config/enemies.yaml"),
-                Table("sine_table", self.sine_table, "fixed", "config/enemies.yaml")]
+                Table("sine_table", self.sine_table, "fixed", "config/enemies.yaml"),
+                Table("enemy_grace_table", self.enemy_grace_table, "fixed", "config/enemies.yaml")]
 
     def tables(self) -> list[Table]:
         """The tables for the bank packer: the Sprite_Definition table (graphics bank), the projectile table (fixed bank) and the sprite
@@ -834,8 +837,8 @@ def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, 
     if placement is None:
         return None
     index = {d.name: i for i, d in enumerate(defs)}
-    from .enemies import emit_enemy_param_table, emit_enemy_table, sine_table
+    from .enemies import emit_enemy_grace_table, emit_enemy_param_table, emit_enemy_table, sine_table
     from .weapons import emit_temp_weapon_table, emit_weapon_table
     return SpriteBuild(defs, index, placement, emit_sprite_table(defs, placement.tile_numbers), emit_projectile_table(models, index),
                        [a[0] for a in areas], emit_weapon_table(models, index), emit_temp_weapon_table(models, index),
-                       emit_enemy_table(models), emit_projectile_box_table(models, defs), emit_enemy_param_table(models), sine_table())
+                       emit_enemy_table(models), emit_projectile_box_table(models, defs), emit_enemy_param_table(models), sine_table(), emit_enemy_grace_table(models))

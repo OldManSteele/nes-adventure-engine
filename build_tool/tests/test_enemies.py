@@ -151,3 +151,25 @@ def test_param_table_round_trip_and_determinism(models):
         decode_enemy_param_table(blob[:-1], [0] * 10)
     with pytest.raises(ValueError):
         decode_enemy_param_table(blob, [0] * 9)
+# ------------------------------------------------------------------------------------------------ task 10.8a item 15: Spawn_Grace (R29.1, R29.3, R29.32)
+from nesbuild.enemies import DEFAULT_SPAWN_GRACE, emit_enemy_grace_table, enemy_names
+def test_the_grace_table_is_one_byte_an_enemy_in_enemy_table_order_and_defaults_to_25(models):
+    blob = emit_enemy_grace_table(models)
+    assert DEFAULT_SPAWN_GRACE == 25 and models["physics.yaml"]["spawn_grace"] == 25                      # the probe's physics.yaml names none: the Schema supplies the default
+    assert blob == bytes([25]) * len(enemy_names(models)) == bytes([25]) * emit_enemy_table(models)[0]
+def test_the_physics_value_is_the_grace_of_every_enemy_without_one_of_its_own(models):
+    for value in (0, 1, 60, 255):
+        m = copy.deepcopy(models)
+        m["physics.yaml"]["spawn_grace"] = value
+        assert emit_enemy_grace_table(m) == bytes([value]) * len(enemy_names(m))
+def test_an_enemys_own_spawn_grace_overrides_the_physics_value_for_that_enemy_only(models):
+    m = copy.deepcopy(models)
+    m["physics.yaml"]["spawn_grace"] = 40
+    names = enemy_names(m)
+    next(e for e in m["enemies.yaml"]["enemies"] if e["name"] == "bat")["spawn_grace"] = 0
+    next(e for e in m["enemies.yaml"]["enemies"] if e["name"] == "grunt")["spawn_grace"] = 255
+    got = dict(zip(names, emit_enemy_grace_table(m)))
+    assert got["bat"] == 0 and got["grunt"] == 255
+    assert {v for n, v in got.items() if n not in ("bat", "grunt")} == {40}
+def test_the_grace_table_is_deterministic(models):
+    assert emit_enemy_grace_table(models) == emit_enemy_grace_table(copy.deepcopy(models)) == emit_enemy_grace_table(_models())

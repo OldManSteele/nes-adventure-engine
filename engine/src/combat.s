@@ -36,6 +36,7 @@
 .import _grapple_entry, _ph_state
 .import _ph_x, _ph_y, _ph_flags, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .import _enemy_astate, _enemy_table, _enemy_def, _enemy_state, _enemy_timer, _enemy_xl, _enemy_xyhi, _enemy_yl, _enemy_health, _enemy_flags, _enemy_hit
+.import _enemy_pool_size, _enemy_pool_last
 .import _enemy_on_hit, _call_bank, _audio_sfx_req, _audio_sfx_stream
 .import _tgt_boss_vuln
 .import _cam_x, _vcam_y
@@ -43,7 +44,7 @@
 .export _cp_map                                     ; test alias (task 10.2 part B): the probe's 16 x 6 Room map shares the 256 bytes of mt_pal_ram, which only a loaded Room uses (the combat ROM loads none)
 _cp_map = _mt_pal_ram
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, pj_i, pj_a, pj_b, pj_f, pj_g, pj_ptr, pj_n, sp
-TGT_COUNT    = 5
+; TGT_COUNT is the runtime pool size _enemy_pool_size (Max_Active_Enemies; enemy.c, fixed bank): a constant 5 here ran the loops past a smaller pool into the next array (task 10.8)
 PLAYER_SLOTS = 4
 EF_LEFT      = $01                                  ; enemy.h: enemy_flags
 EF_KB_RIGHT  = $02
@@ -168,8 +169,7 @@ cb_view: .res 1                                     ; the targets that overlap t
 ; loops, to TGT_LIVE and to ld_x and ld_y); until then EF_BOSS in enemy_flags marks a pool Enemy that the Boss_Vulnerable_Flag (_tgt_boss_vuln) guards (R32.8).
 ; TGT_LIVE: X = the target; C clear when a hit can land: the Lifecycle_State is active, stunned or knocked_back (R31.12, R31.15). Clobbers A.
 .macro TGT_LIVE
-    lda _enemy_state,x
-    and #$E0
+    lda _enemy_state,x                              ; the state bits 7 to 5 are 2 to 4 exactly when state - $40 is below $60 (unsigned): no mask needed
     sec
     sbc #LC_ACTIVE_S
     cmp #$60
@@ -580,7 +580,7 @@ _apply_player_damage_to_target:
     rts
 ; ---- any_target: A = 1 when some target is active, else 0. Clobbers X.
 any_target:
-    ldx #TGT_COUNT - 1
+    ldx _enemy_pool_last
 :   TGT_LIVE
     bcc @yes
     dex
@@ -639,7 +639,7 @@ hit_slot:
     rts
 @next:
     inx
-    cpx #TGT_COUNT
+    cpx _enemy_pool_size
     bne @loop
     clc
     rts
@@ -756,7 +756,7 @@ detonate_slot:
 @next:
     inc pj_a
     lda pj_a
-    cmp #TGT_COUNT
+    cmp _enemy_pool_size
     bcc @target
     ldx pj_i
     lda #0
@@ -1047,7 +1047,7 @@ set_vel:
 view_mask:
     lda #0
     sta cb_view
-    ldx #TGT_COUNT - 1
+    ldx _enemy_pool_last
 @t:
     asl cb_view
     TGT_LIVE
@@ -1227,7 +1227,7 @@ homing_turn:
 @nt:
     inc pj_f
     lda pj_f
-    cmp #TGT_COUNT
+    cmp _enemy_pool_size
     bcs :+
     jmp @t
 :   ldx pj_i
@@ -1516,7 +1516,7 @@ _swing_step:
     lda (ptr1),y
     cmp _wpn_swing_timer
     bne @box                                        ; not the first active frame
-    ldx #TGT_COUNT - 1                              ; a new Swing: nobody is hit yet
+    ldx _enemy_pool_last                              ; a new Swing: nobody is hit yet
 :   lda _enemy_flags,x
     and #<~EF_SWUNG
     sta _enemy_flags,x
@@ -1562,6 +1562,6 @@ _swing_step:
 @nexttarget:
     inc pj_a
     lda pj_a
-    cmp #TGT_COUNT
+    cmp _enemy_pool_size
     bcc @target
     jmp cache_free

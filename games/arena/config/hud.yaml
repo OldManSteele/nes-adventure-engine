@@ -1,0 +1,8 @@
+# Positions are in Tiles of the HUD_Band (32 across, 4 down). `graphics` is the 128-Tile HUD bank: the font and the HUD pictures.
+graphics: graphics/hud.png
+# Background palette 3, the HUD's own in every Area (R45.12, R45.28): colours 1 to 3. Colour 0 is the shared backdrop (the Area's sky), so the
+# HUD Tiles never use it: colour 1 red (the red stripe), colour 2 black (the background of the text), colour 3 white (the text and the white stripe).
+palette: [22, 15, 48]
+elements:
+  player_name: {x: 1, y: 0, width: 8, height: 1, length: 8}
+  health_bar: {x: 1, y: 1, width: 10, height: 1, segment_size: 5}

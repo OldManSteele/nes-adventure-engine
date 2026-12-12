@@ -4,7 +4,7 @@
 ; The code is in code bank 0 (the $8000 window, DR5) with the Physics_Step and weapon.s, so it reaches ph_*, wpn_row and the other routines with a plain jsr; the Metatile lookup
 ; (col_find) and the tables are in the fixed bank.
 ;
-; Pool. 12 slots in structure-of-arrays form (design 3.2): slots 0 to 3 are the Player projectiles, slots 4 to 11 the Enemy projectiles (declared here, driven by task 10.3).
+; Pool. 8 slots in structure-of-arrays form (design 3.2): slots 0 to 3 are the Player projectiles, slots 4 to 7 the Enemy projectiles (task 10.8 decision 37: was 8 Enemy slots) (declared here, driven by task 10.3).
 ;   proj_kind    0 = free, else the index in projectile_table plus 1
 ;   proj_age     frames the projectile has lived (updates run since it was created)
 ;   proj_xlo/hi  the center of the projectile's hitbox, x in 12.4 fixed point: 1/16 pixel, 0 to 65,535 = Room pixels 0 to 4,095.9 (R15.2: 12 bit coordinates)
@@ -41,8 +41,8 @@
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, _bank_r7, _sprite_table_bank
 
 PLAYER_SLOTS = 4
-ALL_SLOTS    = 12
-ENEMY_SLOTS  = 8
+ALL_SLOTS    = 8
+ENEMY_SLOTS  = 4
 NONE         = $FF
 AIM_FORWARD  = 0
 AIM_UP       = 2
@@ -55,6 +55,7 @@ E_GRAVITY    = 4
 E_LIFT       = 5
 E_PATTERNS   = 10
 MOTION_HOMING = 2
+PROJ_STANDIN_TILE = $05                              ; the arena only: the 2 by 2 projectile dot of chr.s (engine fix list item 1)
 R_BX         = 0                                    ; projectile_box_table row (16 bytes, sprites.py): the hitbox in pixels before and after the center (x, then y) at 0 to 3, the low
 R_BY         = 2                                    ; bytes of the same four numbers in 1/16 pixel at 4 to 7, then the update fields
 R_BXL        = 4
@@ -108,7 +109,7 @@ _proj_vx:    .res ALL_SLOTS
 _proj_vy:    .res ALL_SLOTS
 _proj_owner: .res PLAYER_SLOTS
 _proj_head:  .res 8                                 ; the heading of a homing projectile, 0 to 63 steps of the 64-step circle (0 right, 16 up, 32 left, 48 down): slots 0 to 3 are the Player's,
-                                                    ; 4 to 7 the first four Enemy slots (task 10.3). It is set from the velocity on the projectile's first update (age 0).
+                                                    ; 4 to 7 the four Enemy slots (task 10.3; task 10.8 decision 37: all of them). It is set from the velocity on the projectile's first update (age 0).
 _proj_tgt:   .res PLAYER_SLOTS                      ; a Player homing projectile (an Enemy one has one target, the Player, R23.34): bits 0 to 6 the target it found on its last search, $7F none (set on
                                                     ; the first update, dropped when the target is no longer in the Camera_View); bit 7 marks the slot that searched last (design 5.5: one a frame, in turn)
 
@@ -152,6 +153,10 @@ _proj_init:
 ; ---- unsigned char proj_count(unsigned char id): A = the number of active Player projectiles of Weapon id. X = 0. Clobbers Y, tmp1.
 _proj_count:
 _proj_count_direct:                                 ; the same routine under a second name: the probe declares it without the bank trampoline (weapon.s calls proj_active from bank 0)
+.ifdef ARENA
+.export _proj_active
+_proj_active = _proj_count                          ; the game build: proj_active is proj_count (proj.h, task 10.7 part B2); the probes define their own, so the other ROMs do not see this
+.endif
     sta tmp1
     ldy #0
     ldx #PLAYER_SLOTS - 1
@@ -315,6 +320,14 @@ spawn_common:
     lsr a
     ADDW ptr3
 @start_done:
+.ifdef ARENA
+.repeat 4                                           ; pixels to 12.4 (the arena: unrolled, task 10.8 part 3d)
+    asl ptr1
+    rol ptr1+1
+    asl ptr3
+    rol ptr3+1
+.endrepeat
+.else
     ldx #4
 :   asl ptr1
     rol ptr1+1
@@ -322,6 +335,7 @@ spawn_common:
     rol ptr3+1
     dex
     bne :-
+.endif
     lda #0
     sta pj_i                                        ; the shots made
     sta pj_k                                        ; the offset of the next shot's velocities in the pattern
@@ -711,8 +725,8 @@ _proj_update:
 :   rts
 
 ; ---- unsigned char proj_homing_full(unsigned char weapon_id) (task 10.2 part F): A = 1 when one shot of the ranged Weapon would leave more than PROJ_HOMING_MAX (2) live homing Player
-; projectiles (its pattern's projectile count plus the live ones), else 0. The attack gate (weapon.s) refuses the press then: no Ammo is spent, no shot, no state change (like the
-; projectile maximum). A Weapon whose projectile does not home, and a melee Weapon, are never refused. Clobbers ptr1, ptr2, pj_ptr, pj_wid, pj_pidx, tmp1 to tmp3.
+; projectiles (its pattern's projectile count plus the live ones), or (engine fix list item 12, any ranged Weapon) more live Player projectiles than the 4 Player slots, else 0. The attack gate (weapon.s) refuses the press then: no Ammo is spent, no shot, no state change (like the
+; projectile maximum). A melee Weapon is never refused; a Weapon whose projectile does not home is refused only when its whole pattern does not fit the free slots. Clobbers ptr1, ptr2, pj_ptr, pj_wid, pj_pidx, tmp1 to tmp3.
 PROJ_HOMING_MAX = 2
 _proj_homing_full:
     sta pj_wid
@@ -721,11 +735,22 @@ _proj_homing_full:
     stx ptr1+1
     ldy #0
     lda (ptr1),y
+.ifdef ARENA
+    bne @no_far                                     ; melee: the swing projectile has no maximum and no gate
+    ldy #4
+    lda (ptr1),y
+    cmp #NONE
+    bne :+
+@no_far:
+    jmp @no                                         ; (the arena's count loop below puts @no out of branch range)
+:
+.else
     bne @no                                         ; melee: the swing projectile has no maximum and no gate
     ldy #4
     lda (ptr1),y
     cmp #NONE
     beq @no
+.endif
     sta pj_pidx
     ldy #5
     lda (ptr1),y
@@ -734,8 +759,7 @@ _proj_homing_full:
     jsr entry_ptr
     ldy #E_MOTION
     lda (pj_ptr),y
-    cmp #MOTION_HOMING
-    bne @no
+    sta pj_wid                                      ; the motion of the Weapon's projectile (pj_wid is free after wpn_row)
     lda pj_ptr                                      ; the pattern: walk to it as spawn_common does (1 + 8 x count bytes each)
     clc
     adc #E_PATTERNS
@@ -764,10 +788,24 @@ _proj_homing_full:
     sta tmp2                                        ; the projectiles of one shot
     lda #0
     sta tmp3                                        ; the live homing Player projectiles
+    sta ptr2                                        ; the live Player projectiles of any kind (ptr2 is free after the walk)
     ldx #PLAYER_SLOTS - 1
+.ifdef ARENA
+    lda pj_wid
+    cmp #MOTION_HOMING
+    beq @live
+@count:                                             ; the arena: a Weapon whose projectile does not home counts only the live slots (task 10.8 part 3d: no set_row per slot)
+    lda _proj_kind,x
+    beq :+
+    inc ptr2
+:   dex
+    bpl @count
+    bmi @counted                                    ; always
+.endif
 @live:
     lda _proj_kind,x
     beq @n
+    inc ptr2
     jsr set_row                                     ; clobbers tmp1 and pj_ptr
     ldy #R_MOTION
     lda (pj_ptr),y
@@ -776,6 +814,15 @@ _proj_homing_full:
     inc tmp3
 @n: dex
     bpl @live
+@counted:
+    lda ptr2                                        ; engine fix list item 12: a whole shot pattern must fit the free Player slots, or the press is refused (no shot is clipped)
+    clc
+    adc tmp2
+    cmp #PLAYER_SLOTS + 1
+    bcs @yes
+    lda pj_wid
+    cmp #MOTION_HOMING
+    bne @no
     lda tmp3
     clc
     adc tmp2
@@ -915,6 +962,7 @@ slot_box:
 ; PROJ_OAM_COUNT - 1 are the "Player projectiles and weapons" share of the Sprite_Budget (8 entries by default, R30.1) after the Player's 8; entries that are not used are hidden. A Sprite
 ; outside the screen (x outside 0 to 255, y outside the Playfield) takes no entry. The sprite_table is in the data window: R7 is mapped to it and restored. Sprite offsets and hitbox
 ; offsets are assumed to be within 64 pixels.
+.ifndef ARENA                                       ; the arena's two draws are in code bank 6 (below; task 10.8 part 4)
 .macro ADD_S8 lo, hi, dlo, dhi                      ; (dhi:dlo) = (hi:lo) + the signed byte in A
     sta tmp3
     asl a
@@ -940,7 +988,7 @@ _proj_draw:
     lda #PROJ_OAM_FIRST * 4
     sta pj_g                                        ; the OAM byte offset of the next entry
     bne draw_common                                 ; always
-; ---- void proj_draw_enemy(void) (task 10.3 part E): the same for the live Enemy projectiles, slots 4 to 11, into the fixed 8 OAM entries EPROJ_OAM_FIRST to + 7 (the "Enemy projectiles"
+; ---- void proj_draw_enemy(void) (task 10.3 part E): the same for the live Enemy projectiles, slots 4 to 7, into the fixed 8 OAM entries EPROJ_OAM_FIRST to + 7 (the "Enemy projectiles"
 ; share of the Sprite_Budget; a stand-in for task 13.3, which takes the first entry from the config). Entries that are not used are hidden.
 _proj_draw_enemy:
     lda #ALL_SLOTS
@@ -1084,8 +1132,12 @@ draw_common:
     ldy pj_g
     sta _oam_buf,y                                  ; Y
     sty tmp3
+.ifdef ARENA
+    lda #PROJ_STANDIN_TILE                          ; the arena: the 2 by 2 dot of chr.s (the sprite pattern table is still the stand-in bank until task 13.3)
+.else
     ldy #0
     lda (ptr2),y                                    ; the tile
+.endif
     ldy tmp3
     sta _oam_buf+1,y
     lda pj_d
@@ -1128,3 +1180,371 @@ draw_common:
     pla
     jsr mmc3_set_r7
     rts
+.else
+; ---- The arena (task 10.8 part 4): proj_draw and proj_draw_enemy in code bank 6, called with a plain jsr from tour_run (proj.h), the same OAM bytes as the routine above at about half the
+; cycles: the sprite_table entry, the hitbox center and the Sprite count and palette are looked up once for a run of slots with the same projectile kind (the arena's projectiles all use one
+; Sprite_Definition), and the per-Sprite sign extension is inline. Scratch: pj_a the kind looked up (0: none yet), pj_b its Sprite count, pj_d its palette, tmp1 and tmp2 the hitbox center's
+; distance from the origin, sreg its frame 0; ptr1 and ptr3 the slot's center (screen x, OAM y, 16 bit), ptr2 the Sprite, pj_e the Sprites left, regsave+0 and +1 the Sprite's x and y.
+.importzp regsave, sreg
+.segment "BANK6"
+_proj_draw:
+    lda #PLAYER_SLOTS
+    sta ptr4                                        ; the slot after the last to draw
+    lda #(PROJ_OAM_FIRST + PROJ_OAM_COUNT) * 4
+    sta pj_n                                        ; the OAM byte offset after the share
+    lda #0
+    sta pj_i
+    lda #PROJ_OAM_FIRST * 4
+    sta pj_g                                        ; the OAM byte offset of the next entry
+    bne adraw                                       ; always
+_proj_draw_enemy:
+    lda #ALL_SLOTS
+    sta ptr4
+    lda #(EPROJ_OAM_FIRST + EPROJ_OAM_COUNT) * 4
+    sta pj_n
+    lda #PLAYER_SLOTS
+    sta pj_i
+    lda #EPROJ_OAM_FIRST * 4
+    sta pj_g
+adraw:
+    lda #0
+    sta pj_a
+@slot:
+    ldx pj_i
+    lda _proj_kind,x
+    bne :+
+    jmp @next
+:   cmp pj_a
+    bne @new
+    ldy pj_b
+    cpy #1
+    bne :+
+    jmp @fast
+:   jmp @center
+@new:
+    ldx pj_a
+    bne :+
+    pha                                             ; the first kind: R7 is mapped to the sprite_table (and mapped back at the end; no switch in a pass without a live slot)
+    lda _bank_r7
+    sta regsave+2
+    lda #_sprite_table_bank
+    jsr mmc3_set_r7
+    pla
+:   sta pj_a                                        ; a new kind: its projectile_box_table row (set_row), the sprite_table entry, the hitbox center, the count and palette
+    sec
+    sbc #1
+    sta tmp1
+    LSR4
+    clc
+    adc #>(_projectile_box_table + 1)
+    sta pj_ptr+1
+    lda tmp1
+    ASL4
+    clc
+    adc #<(_projectile_box_table + 1)
+    sta pj_ptr
+    bcc :+
+    inc pj_ptr+1
+:   ldy #R_SPRITE
+    lda (pj_ptr),y
+    asl a
+    tay
+    lda #0
+    rol a
+    sta ptr3+1                                      ; 2 x the sprite index: 0 to 510
+    tya
+    clc
+    adc #<(_sprite_table + 1)
+    sta ptr1
+    lda ptr3+1
+    adc #>(_sprite_table + 1)
+    sta ptr1+1
+    ldy #0
+    lda (ptr1),y
+    clc
+    adc #<_sprite_table
+    sta ptr2
+    iny
+    lda (ptr1),y
+    adc #>_sprite_table
+    sta ptr2+1                                      ; ptr2 = the entry
+    ldy #SPR_HBW
+    lda (ptr2),y
+    lsr a
+    sta tmp1
+    ldy #SPR_HBX
+    lda (ptr2),y
+    clc
+    adc tmp1
+    sta tmp1                                        ; the hitbox offset + w / 2: the center's distance from the origin
+    ldy #SPR_HBH
+    lda (ptr2),y
+    lsr a
+    sta tmp2
+    ldy #SPR_HBY
+    lda (ptr2),y
+    clc
+    adc tmp2
+    sta tmp2
+    ldy #0
+    lda (ptr2),y
+    sta pj_b                                        ; the Sprite count of the definition
+    ldy #SPR_PALETTE
+    lda (ptr2),y
+    and #3
+    sta pj_d
+    lda ptr2
+    clc
+    adc #SPR_FRAME0
+    sta sreg
+    lda ptr2+1
+    adc #0
+    sta sreg+1
+    lda pj_b
+    cmp #1
+    beq :+
+    jmp @center
+:   ldy #SPR_FRAME0 + 2                             ; one Sprite (every arena projectile): sreg = its y offset from the center (s8) minus vcam_y plus the Playfield's OAM y, tmp1:tmp2 = its
+    lda (ptr2),y                                    ; x offset minus cam_x (16 bit); then a slot costs one 16 bit add per axis (the same sums as below, in another order)
+    sec
+    sbc tmp2
+    ldx #0
+    cmp #$80
+    bcc :+
+    dex
+:   sec
+    sbc _vcam_y
+    sta sreg
+    txa
+    sbc _vcam_y+1
+    sta sreg+1
+    lda sreg
+    clc
+    adc #PLAYFIELD_TOP - 1
+    sta sreg
+    bcc :+
+    inc sreg+1
+:   dey
+    lda (ptr2),y
+    sec
+    sbc tmp1
+    ldx #0
+    cmp #$80
+    bcc :+
+    dex
+:   sec
+    sbc _cam_x
+    sta tmp1
+    txa
+    sbc _cam_x+1
+    sta tmp2
+@fast:
+    lda pj_g
+    cmp pj_n
+    bcc :+
+    jmp @done                                       ; the share is full
+:   ldx pj_i
+    lda _proj_xhi,x                                 ; x: the pixel (16 bit) + tmp1:tmp2
+    LSR4
+    sta pj_f+1
+    lda _proj_xlo,x
+    LSR4
+    sta pj_f
+    lda _proj_xhi,x
+    ASL4
+    ora pj_f
+    clc
+    adc tmp1
+    sta regsave
+    lda pj_f+1
+    adc tmp2
+    bne @fnext                                      ; outside 0 to 255
+    lda _proj_yhi,x                                 ; y: the pixel + sreg
+    LSR4
+    sta pj_f+1
+    lda _proj_ylo,x
+    LSR4
+    sta pj_f
+    lda _proj_yhi,x
+    ASL4
+    ora pj_f
+    clc
+    adc sreg
+    sta regsave+1
+    lda pj_f+1
+    adc sreg+1
+    bne @fnext
+    lda regsave+1
+    cmp #PLAYFIELD_TOP - 1
+    bcc @fnext
+    cmp #239
+    bcs @fnext
+    ldy pj_g
+    sta _oam_buf,y
+    lda #PROJ_STANDIN_TILE
+    sta _oam_buf+1,y
+    lda pj_d
+    sta _oam_buf+2,y
+    lda regsave
+    sta _oam_buf+3,y
+    tya
+    clc
+    adc #4
+    sta pj_g
+@fnext:
+    inx
+    stx pj_i
+    cpx ptr4
+    bcc :+
+    jmp @done
+:   lda _proj_kind,x                                ; the next live slot of the same kind takes the short way again
+    beq @fnext
+    cmp pj_a
+    bne :+
+    jmp @fast
+:   jmp @slot
+@center:
+    ldx pj_i                                        ; ptr1 = the screen x of the center, ptr3 = the OAM y of the center (16 bit)
+    lda _proj_xlo,x
+    LSR4
+    sta pj_f
+    lda _proj_xhi,x
+    ASL4
+    ora pj_f
+    sec
+    sbc _cam_x
+    sta ptr1
+    php                                             ; the borrow survives the shifts
+    lda _proj_xhi,x
+    LSR4
+    plp
+    sbc _cam_x+1
+    sta ptr1+1
+    lda _proj_ylo,x
+    LSR4
+    sta pj_f
+    lda _proj_yhi,x
+    ASL4
+    ora pj_f
+    sec
+    sbc _vcam_y
+    sta ptr3
+    php
+    lda _proj_yhi,x
+    LSR4
+    plp
+    sbc _vcam_y+1
+    sta ptr3+1
+    lda ptr3
+    clc
+    adc #PLAYFIELD_TOP - 1                          ; the OAM y is the scanline minus 1
+    sta ptr3
+    bcc :+
+    inc ptr3+1
+:   lda sreg
+    sta ptr2
+    lda sreg+1
+    sta ptr2+1
+    lda pj_b
+    sta pj_e
+@sprite:
+    lda pj_e
+    beq @next
+    lda pj_g
+    cmp pj_n
+    bcc :+
+    jmp @done                                       ; the share is full
+:   ldy #1
+    lda (ptr2),y
+    sec
+    sbc tmp1                                        ; the Sprite's offset from the center (8 bit), sign extended into X
+    ldx #0
+    cmp #$80
+    bcc :+
+    dex
+:   clc
+    adc ptr1
+    sta regsave
+    txa
+    adc ptr1+1
+    bne @skip                                       ; outside 0 to 255
+    ldy #2
+    lda (ptr2),y
+    sec
+    sbc tmp2
+    ldx #0
+    cmp #$80
+    bcc :+
+    dex
+:   clc
+    adc ptr3
+    sta regsave+1
+    txa
+    adc ptr3+1
+    bne @skip
+    lda regsave+1
+    cmp #PLAYFIELD_TOP - 1
+    bcc @skip
+    cmp #239
+    bcs @skip
+    ldy pj_g
+    sta _oam_buf,y                                  ; Y
+    lda #PROJ_STANDIN_TILE                          ; the 2 by 2 dot of chr.s (the sprite pattern table is still the stand-in bank until task 13.3)
+    sta _oam_buf+1,y
+    lda pj_d
+    sta _oam_buf+2,y
+    lda regsave
+    sta _oam_buf+3,y
+    tya
+    clc
+    adc #4
+    sta pj_g
+@skip:
+    lda ptr2
+    clc
+    adc #3
+    sta ptr2
+    bcc :+
+    inc ptr2+1
+:   dec pj_e
+    jmp @sprite
+@next:
+    ldx pj_i
+    inx
+    stx pj_i
+    cpx ptr4
+    bcs @done
+    jmp @slot
+@done:
+    lda pj_n                                        ; hide the entries that were not used: (pj_n - pj_g) / 4 of them, by a jump into the unrolled stores
+    sec
+    sbc pj_g
+    beq @restore
+    lsr a
+    lsr a
+    sta tmp3
+    asl a
+    adc tmp3                                        ; 3 bytes a store (C clear)
+    sta tmp3
+    lda #<@hide_end
+    sec
+    sbc tmp3
+    sta ptr2
+    lda #>@hide_end
+    sbc #0
+    sta ptr2+1
+    ldy pj_g
+    lda #OAM_HIDDEN
+    jmp (ptr2)
+    .repeat 8, k
+    sta _oam_buf + (7 - k) * 4,y
+    .endrepeat
+@hide_end:
+@restore:
+    lda pj_a
+    beq :+
+    lda regsave+2
+    jmp mmc3_set_r7
+:   rts
+.segment "BANK0"
+.endif

@@ -58,6 +58,8 @@ class BuildContext:
     tour: bool = False                                          # build the tour of task 9.6 (`build --tour`): the task 9 code with the main loop of tour.c
     combat: bool = False                                        # build the task 10.1 test ROM (`build --combat-probe`): the view-only ROM plus the weapon runtime and its probe
     combat_world: bool = False                                  # build the task 10.5 combined test ROM (`build --combat-world`): world and combat set as well; spawn.s in code bank 6
+    arena: bool = False                                         # build the task 10.7 arena demo (`build --arena`): tour and combat set; tour_run, playtest.c and spawn.s in code bank 6
+    room_order: list[str] = field(default_factory=list)         # the Room names in Room index order, filled by the pipeline stage (the arena's pickup table keys on it)
     world: bool = False                                         # build the task 9 test ROM (task 9.1, `build --world-probe`): the view-only ROM plus the Camera and trigger code and its probe
 
 
@@ -156,6 +158,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if data is None:
         raise ConfigErrors("pipeline", errors.errors)
     order = sorted(data.room_index, key=data.room_index.get)
+    ctx.room_order = list(order)
     flags = assign_flags(ctx.rooms, order, errors, minibosses_with_reward(ctx.config))
     areas = areas_from_models(ctx.models)
     area_chr = [area_tileset_chr(ctx.project / a["tileset"], ctx.project, errors) for a in ctx.models["areas.yaml"]["areas"]]
@@ -172,7 +175,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         tables += sprites.combat_tables()
     result = plan = None
     for banks in romlib.VIEWER_PRG_BANKS:
-        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world), ErrorList()
+        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena), ErrorList()
         result = pack(tables, plan, pack_errors)
         if result is not None:
             break
@@ -190,7 +193,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise ConfigErrors("pipeline", rep.errors.errors)
     out = ctx.out_dir
     game = ctx.models.get("game.yaml") or {}
-    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-combatworld" if ctx.combat_world else "-world" if ctx.world else "-tour" if ctx.tour else "-combat" if ctx.combat else "")
+    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-arena" if ctx.arena else "-combatworld" if ctx.combat_world else "-world" if ctx.world else "-tour" if ctx.tour else "-combat" if ctx.combat else "")
     if ctx.playtest:
         ctx.playtest_room = playtest_room_index(ctx, order, sprites)
     generated = generate(ctx.models, ctx.rooms, plan=plan, errors=errors)
@@ -205,7 +208,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     (out / "tables.map").write_text(format_map(result, flags))
     (out / "tables.lbl").write_text(symbols)
     (out / "game_data.s").write_text(romlib.game_data_source(result, plan))
-    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world))
+    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world or ctx.arena))
     ctx.tables, ctx.pack, ctx.rom_plan = tables, result, rp
     ctx.limit_lines = format_limits(rep)
 
@@ -217,10 +220,16 @@ def stage_compile(ctx: BuildContext) -> None:
     if ctx.tour:        # the tour only (task 9.6 part 3): the converted tracks replace the Engine's hand-written music data, and tour.c gets its song numbers
         from . import audio
         audio_dir = ctx.out_dir / "audio"
-        conv = audio.convert_tracks(ctx.project, audio.tracks_of(ctx.models), audio_dir, enabled=audio.engine_enabled_features(defines=["TOUR"]))
+        conv = audio.convert_tracks(ctx.project, audio.tracks_of(ctx.models), audio_dir, enabled=audio.engine_enabled_features(defines=["TOUR"]), sounds=audio.sounds_of(ctx.models))
         (audio_dir / "audio_data.s").write_text(audio.audio_data_source(conv, "tracks.txt", empty_sfx=True))
         (ctx.out_dir / "generated" / "tour_music.h").write_text(audio.tour_music_header(ctx.models))
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world)
+    if ctx.arena:       # task 10.7 part C: the pickup table of the arena (games/arena/pickups.txt), resolved against the Room indexes and the weapon rows
+        from . import pickups, weapons
+        (ctx.out_dir / "generated" / "weapon_names.h").write_text(weapons.weapon_names_header(ctx.models))
+        (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
+        (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
+        (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena)
 
 
 def stage_link(ctx: BuildContext) -> None:
@@ -266,13 +275,14 @@ def run_stages(stages: Sequence[Stage], ctx: BuildContext, out=None, err=None) -
     return 0
 
 
-def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False) -> int:
+def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False) -> int:
     """Run the stages. With `playtest` the ROM is the playable stand-in demo of task 8.7, written to `build/<project>-playtest/<id>-playtest.nes`, so it never
     replaces the view-only ROM of the same project. With `world` it is the task 9 test ROM (the Camera and the triggers, task 9.1), written to `build/<project>-world/<id>-world.nes`. With `tour` it is the tour of task 9.6, written to `build/<project>-tour/<id>-tour.nes`. With `combat` it is the task 10.1 test ROM, written to `build/<project>-combat/<id>-combat.nes`."""
     project = Path(project).resolve()
     root = Path(build_root).resolve() if build_root is not None else DEFAULT_BUILD_ROOT
     world, combat = world or combat_world, combat or combat_world      # the combined ROM sets both (task 10.5 part C2a)
-    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-combatworld" if combat_world else "-world" if world else "-tour" if tour else "-combat" if combat else "")), playtest=playtest, world=world, tour=tour, combat=combat, combat_world=combat_world)
+    tour, combat = tour or arena, combat or arena                      # the arena (task 10.7 part B1) is the tour loop with the combat code
+    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-arena" if arena else "-combatworld" if combat_world else "-world" if world else "-tour" if tour else "-combat" if combat else "")), playtest=playtest, world=world, tour=tour, combat=combat, combat_world=combat_world, arena=arena)
     stages = STAGES if stages is None else stages
     status = run_stages(stages, ctx, out, err)
     for warning in ctx.warnings:

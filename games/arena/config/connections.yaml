@@ -1,0 +1,15 @@
+# Which Doorway or Door leads to which, both ways (R11.12, R11.27). Task 10.7 part E1.
+# yard - range, yard - tower, yard - armory: Transition_Scroll (same Area). armory - lasso: Fade_Transition with the Area_Intro (Meadow to Canyon, R11.8).
+# yard - cellar: a Door, Fade_Transition without the Area_Intro (R11.22). range (Horizontal_Scrolling) and tower (Vertical_Scrolling) connect only through the yard (R11.6, R11.7).
+connections:
+  - {room: yard, doorway: west, to_room: range, to_doorway: east}
+  - {room: range, doorway: east, to_room: yard, to_doorway: west}
+  - {room: yard, doorway: up, to_room: tower, to_doorway: down}
+  - {room: tower, doorway: down, to_room: yard, to_doorway: up}
+  - {room: yard, doorway: east, to_room: armory, to_doorway: west}
+  - {room: armory, doorway: west, to_room: yard, to_doorway: east}
+  - {room: armory, doorway: east, to_room: lasso, to_doorway: west}
+  - {room: lasso, doorway: west, to_room: armory, to_doorway: east}
+doors:
+  - {room: yard, door: gate, to_room: cellar, to_door: gate}
+  - {room: cellar, door: gate, to_room: yard, to_door: gate}

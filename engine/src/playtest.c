@@ -23,7 +23,9 @@
  * leave it out. */
 #ifdef PLAYTEST
 #pragma bss-name(push, "TESTBSS")
-#ifdef TOUR
+#ifdef ARENA
+#pragma code-name(push, "BANK6")                    /* the arena (task 10.7 part B1, decision 6): code bank 6, next to spawn.s and tour_run */
+#elif defined(TOUR)
 #pragma code-name(push, "BANK4")                    /* the tour (task 9.6) compiles this file again: its code is in code bank 4 (DR5), the fixed bank stays free */
 #else
 #pragma code-name(push, "TESTCODE")
@@ -39,6 +41,10 @@
 #include "mmc3.h"
 #include "physics.h"
 #include "collide.h"
+#ifdef ARENA
+#include "weapon.h"
+#include "weapon_names.h"       /* generated: WPN_MAIN_COUNT and weapon_names[] (nesbuild/weapons.py) */
+#endif
 
 #ifndef PLAYER_SPRITE
 #error "the playtest ROM needs PLAYER_SPRITE in config_generated.h (game.yaml player_sprite and the Sprite_Definitions)"
@@ -51,7 +57,19 @@
 #endif
 
 #define HUD_LINE_ADDR       0x2042  /* tile row 2, column 2 (rload.c HUD_TEXT_ADDR) */
-#ifdef TOUR
+#ifdef ARENA
+/* The arena (task 10.7 parts B2 and D2, decision 10): no X and Y fields, their space is the weapon field. STATE (6)  space  H nnn  space  V s nn  space  WEAP nnn u
+ * (26 characters, 27 with the pad: for example GROUND H050 VD00 PIST --). The weapon field (hud_weapon_text, offsets 17 to 25): a 4 letter name, a space, then three digits of the
+ * uses, the seconds (unit S) or the Item_Ammo, or -- for the Main_Weapon (and a Special_Item without Item_Ammo); NO AMMO while wpn_warn runs. */
+#define HUD_LINE_LEN        27
+#define HUD_W_AT            17
+#define HUD_W_LEN           9
+#define HUD_HP_AT           8
+#define HUD_V_LETTER        12
+#define HUD_V_AT            13
+#define HUD_PIECES          3       /* the first full line is queued in 3 pieces of 9 Tiles */
+#define HUD_PIECE_LEN       9
+#elif defined(TOUR)
 /* The tour (9.6) has Rooms wider and taller than 255 pixels, so its line has X and Y with 4 digits and the Health as H nnn: 28 characters, the width of the HUD_Safe_Area
  *   STATE (6)  space  H nnn  space  X nnnn  space  Y nnnn  space  V s nn      (for example GROUND H050 X0096 Y0168 VD00) */
 #define HUD_LINE_LEN        28
@@ -105,16 +123,31 @@ unsigned int  playtest_frames;      /* frames run by the main loop since the pic
 unsigned int  playtest_entry_x;     /* the Room's Entry_Position: where a new game and a reset put the Player */
 unsigned int  playtest_entry_y;
 unsigned char playtest_pad;         /* the controller byte that the main loop read in the latest frame (the harness compares it with the recording) */
+#ifdef ARENA                        /* the arena has no RAM for the three diagnostic bytes (task 10.7 part B1); the code that sets them is not built either */
+#define PT_DIAG(stmt)
+#define PT_RESULT(call) (void)(call)
+#else
+#define PT_DIAG(stmt) stmt
+#define PT_RESULT(call) playtest_result = (call)
 unsigned char playtest_hazard;      /* 1 in a frame in which the hitbox touched a hazard Metatile and damage_player was called */
 unsigned char playtest_result;      /* the last damage_player answer (PH_DAMAGE_*) */
 unsigned char playtest_resets;      /* resets since the start (wraps) */
+#endif
 static unsigned int haz_x;          /* the horizontal center of the hazard cell found by touching_hazard */
+#ifdef ARENA
+unsigned char hud_line[HUD_LINE_LEN];               /* not static: the status line routines of arena_draw_a.s (hud_send, hud_state, hud_hp, hud_velocity) use it */
+#else
 static unsigned char hud_line[HUD_LINE_LEN];
+#endif
 
 /* Names of the Player_States, six HUD font Tiles each, in the order of PH_ST_*, then PAUSE (a space is Tile 0). */
 #define T(c) ((unsigned char)((c) - 32))            /* hud.png: Tile n is the character with ASCII code n + 32 */
 #define S ' '
+#ifdef ARENA
+const unsigned char state_names[PH_ST_COUNT + 1][6] = {        /* not static: arena_draw_a.s hud_state reads it */
+#else
 static const unsigned char state_names[PH_ST_COUNT + 1][6] = {
+#endif
     {T('G'), T('R'), T('O'), T('U'), T('N'), T('D')}, {T('A'), T('I'), T('R'), T(S), T(S), T(S)}, {T('C'), T('R'), T('A'), T('W'), T('L'), T(S)},
     {T('C'), T('L'), T('I'), T('M'), T('B'), T(S)}, {T('S'), T('W'), T('I'), T('M'), T(S), T(S)}, {T('H'), T('U'), T('R'), T('T'), T(S), T(S)},
     {T('D'), T('E'), T('A'), T('D'), T(S), T(S)}, {T('F'), T('R'), T('O'), T('Z'), T('E'), T('N')}, {T('T'), T('R'), T('A'), T('N'), T('S'), T(S)},
@@ -173,7 +206,7 @@ static void reset_player(void)
     ph_health = START_MAX_HEALTH;
     ph_inv = 0;
     ph_kb = 0;
-    ++playtest_resets;
+    PT_DIAG(++playtest_resets;)
 }
 
 static int player_x(void)
@@ -216,11 +249,16 @@ unsigned char pt_touching_hazard(void)
  * (the last column and the last row are right and bottom aligned, so the box is exactly the hitbox and its Sprites overlap when the size is not a multiple of 8).
  * Sprite 0 is the cell that holds the eye when the Player faces right (top row, last column), Sprite 1 the one for facing left (top row, first column; a box one
  * Sprite wide has only Sprite 0): they come first in OAM, so the eye is in front of the Sprites that overlap it. A box of more than 16 Sprites is cut to 16. */
-static unsigned char box_n;
-static unsigned char box_style;                     /* palette | 0x80 when facing left, as last written to the Tile and attribute bytes; 0xFF (set by box_layout) = not written yet. Not initialised here: an initialised variable would go to the Engine's DATA segment */
+#ifdef ARENA
+#define BOX_LINK                                    /* the arena's box drawing is in arena_draw_a.s (task 10.7 part D3), which reads these four */
+#else
+#define BOX_LINK static
+#endif
+BOX_LINK unsigned char box_n;
+BOX_LINK unsigned char box_style;                   /* palette | 0x80 when facing left, as last written to the Tile and attribute bytes; 0xFF (set by box_layout) = not written yet. Not initialised here: an initialised variable would go to the Engine's DATA segment */
 static unsigned char box_cols, box_rows;
-static unsigned char box_dx[BOX_MAX_SPRITES];
-static unsigned char box_dy[BOX_MAX_SPRITES];
+BOX_LINK unsigned char box_dx[BOX_MAX_SPRITES];
+BOX_LINK unsigned char box_dy[BOX_MAX_SPRITES];
 
 static void box_add(unsigned char r, unsigned char c)
 {
@@ -257,6 +295,10 @@ static void box_layout(void)
  * any part of it would be outside the Playfield, and in the flicker frames of the invincibility. The Tile, palette and flip bytes change only when the Player turns
  * or dies (box_style), so a frame writes only the Y and X bytes. */
 
+#ifdef ARENA
+void __fastcall__ box_style_oam(unsigned int attr_left);            /* arena_draw_a.s: box_restyle below in assembler (A = attr, X = left) */
+#define box_restyle(left, attr) box_style_oam((attr) | ((unsigned int)(left) << 8))
+#else
 static void box_restyle(unsigned char left, unsigned char attr)
 {
     unsigned char n, i;
@@ -272,6 +314,7 @@ static void box_restyle(unsigned char left, unsigned char attr)
         oam_buf[i + OAM_ATTR] = attr | 0x40;        /* horizontal flip: the eye is on the left */
     }
 }
+#endif
 
 void pt_draw_box(void)
 {
@@ -298,6 +341,7 @@ void pt_draw_box(void)
     }
 }
 
+#ifndef ARENA                                       /* the arena's digits are in arena_draw_a.s (hud_digits3) */
 /* Three decimal digits of v as HUD font Tiles at p. */
 static void put3(unsigned char *p, unsigned char v)
 {
@@ -315,8 +359,11 @@ static void put3(unsigned char *p, unsigned char v)
     p[1] = FONT_0 + d;
     p[2] = FONT_0 + v;
 }
-
-#ifdef TOUR
+#else
+void __fastcall__ hud_hp(unsigned char v);          /* arena_draw_a.s: the three digits of v at hud_line + HUD_HP_AT (put3 of the other ROMs) */
+#define put3(p, v) hud_hp(v)                         /* the arena calls put3 for the Health field only */
+#endif
+#if defined(TOUR) && !defined(ARENA)
 /* Four decimal digits of v (0 to 9999) as HUD font Tiles at p. */
 static void put4(unsigned char *p, unsigned int val)
 {
@@ -372,7 +419,7 @@ static unsigned int clamp9999(int v)
 {
     return (v < 0) ? 0 : (v > 9999) ? 9999 : (unsigned int)v;
 }
-#else
+#elif !defined(ARENA)
 static unsigned char clamp255(int v)
 {
     return (v < 0) ? 0 : (v > 255) ? 255 : (unsigned char)v;
@@ -382,10 +429,17 @@ static unsigned char clamp255(int v)
 /* The status line is built once (letters and spaces) and queued whole over the first three frames in pieces of 9 Tiles (a whole entry of 27 bytes costs more than
  * the rest of a frame's logic); after that a frame queues only the fields whose value changed since the value that was sent (the state name, Health, X, Y, and the
  * velocity): at most 5 short entries, about 48 of the 80 budget units of the NMI, and a Player who stands still costs nothing. */
-static unsigned char hud_sent_state, hud_sent_hp;
+#ifdef ARENA
+#define HUD_VAR                                     /* not static in the arena: the status line routines of arena_draw_a.s read and write them */
+#else
+#define HUD_VAR static
+#endif
+HUD_VAR unsigned char hud_sent_state, hud_sent_hp;
+#ifndef ARENA
 static hud_pos hud_sent_x, hud_sent_y;
-static int hud_sent_vy;
-static unsigned char hud_all;                       /* pieces of the first full line still to queue (HUD_PIECES at the start, 0 when done) */
+#endif
+HUD_VAR int hud_sent_vy;
+HUD_VAR unsigned char hud_all;                       /* pieces of the first full line still to queue (HUD_PIECES at the start, 0 when done) */
 
 static void hud_init(void)
 {
@@ -397,12 +451,20 @@ static void hud_init(void)
 #ifndef TOUR
     hud_line[8] = T('P');
 #endif
+#ifndef ARENA
     hud_line[HUD_X_LETTER] = T('X');
     hud_line[18] = T('Y');
+#endif
     hud_line[HUD_V_LETTER] = T('V');
     hud_all = HUD_PIECES;
 }
 
+#ifdef ARENA
+/* arena_draw_a.s (task 10.8 part 4): the same as the C versions below, in assembler. hud_send queues straight from hud_line into the PPU ring (no ppu_queue call). */
+unsigned char __fastcall__ hud_send(unsigned char off, unsigned char len);
+void __fastcall__ hud_velocity(int vy);
+void __fastcall__ hud_state(unsigned char st);
+#else
 /* Queue `len` bytes of the status line from offset `off`; 1 when they were queued (a full PPU buffer drops the entry and the next frame tries again). */
 static unsigned char hud_send(unsigned char off, unsigned char len)
 {
@@ -431,7 +493,28 @@ static void hud_state(unsigned char st)
         hud_line[i] = state_names[st][i];
     }
 }
+#endif
 
+#ifdef ARENA
+/* The weapon field (task 10.7 part D2): HUD_W_LEN Tiles at hud_line + HUD_W_AT, a function of the weapon state alone. The weapon shown is the one that wpn_try_fire uses (weapon.s
+ * `equipped`): the selected Special_Item, else the Temporary_Weapon, else the Main_Weapon. While wpn_warn runs (WARN_FRAMES after a WF_WARNING) the field reads NO AMMO.
+ * The text is written in place, and the return value says which part changed (bit 0 the name and the space, Tiles 0 to 4; bit 1 the count, Tiles 5 to 8), so no second copy of the
+ * field is needed (no RAM). The first version (memset, memcmp, memcpy and a pointer argument) cost about 3,200 cycles a look; this one is measured in the part D2 notes. */
+const unsigned char hw_no_ammo[4] = { T('N'), T('O'), FONT_SPACE, T('A') };            /* NO A, then MMO from the count Tiles (arena_draw_a.s hud_weapon_name reads it) */
+const unsigned char hud_cfg[3] = { START_MAIN_WEAPON, WPN_MAIN_COUNT, PH_ST_COUNT };   /* the constants that arena_draw_a.s needs from the C headers */
+/* The weapon field is two parts that are looked at in different frames (task 10.7 part D3, decision 17): the name (Tiles 0 to 4: the 4 letters and the space, or NO AMMO's first five Tiles) and the
+ * count (Tiles 5 to 8). Each returns 1 when it changed a Tile of its part. A weapon change then costs one part in each of two looks, not the whole field in one. In assembler since task 10.8
+ * part 4 (arena_draw_a.s; the C versions cost about 500 and 600 to 960 cycles a look): the Weapon shown is the selected Special_Item, else the Temporary_Weapon, else the Main_Weapon; the count is
+ * the Item_Ammo of a Special_Item that has some, the seconds of a timed Temporary_Weapon (unit S) or its uses (at most 254), three digits, or a space and -- for none (and for a count of 255). */
+unsigned char __fastcall__ hud_weapon_name(void);
+unsigned char __fastcall__ hud_weapon_count(void);
+static void hud_weapon_text(void)                   /* the whole field, for the first full line (no queue) */
+{
+    (void)hud_weapon_name();
+    (void)hud_weapon_count();
+}
+#endif
+#ifndef ARENA                                       /* the arena's look of every frame is in arena_draw_a.s (pt_draw_hud, task 10.8 part 4) */
 /* Field k of the status line (0 state name, 1 Health, 2 X, 3 Y, 4 velocity): when its value differs from the one that was sent, rebuild its Tiles and queue them.
  * Returns 1 when an entry was queued. */
 static unsigned char hud_field(unsigned char k, unsigned char st)
@@ -491,7 +574,7 @@ static unsigned char hud_field(unsigned char k, unsigned char st)
     return 0;
 }
 
-static unsigned char hud_next;                      /* the field that the next frame looks at first (round robin, so that no field starves) */
+HUD_VAR unsigned char hud_next;                     /* the field that the next frame looks at first (round robin, so that no field starves) */
 
 /* Update the status line and queue what changed. At most two fields are queued in a frame (a queued entry of three Tiles costs about 1,000 cycles in
  * ppu_queue, and a hit changes all five fields at once); the others follow in the next frames. Not static: the harness times it by its label. */
@@ -523,6 +606,25 @@ void pt_draw_hud(void)
     }
 }
 
+#else
+unsigned char hud_next;                             /* the field that the next frame looks at first (round robin, so that no field starves); arena_draw_a.s pt_draw_hud */
+/* The first full line of the arena (hud_all above 0; called by pt_draw_hud of arena_draw_a.s with the state shown): the first frame builds the whole line, the pieces are sent in the three frames. */
+void __fastcall__ hud_first(unsigned char st)
+{
+    if (hud_all == HUD_PIECES) {
+        hud_state(st);
+        put3(hud_line + HUD_HP_AT, ph_health);
+        hud_velocity(ph_vy);
+        hud_weapon_text();
+        hud_sent_state = st;
+        hud_sent_hp = ph_health;
+        hud_sent_vy = ph_vy;
+    }
+    if (hud_send((unsigned char)((HUD_PIECES - hud_all) * HUD_PIECE_LEN), HUD_PIECE_LEN)) {
+        --hud_all;
+    }
+}
+#endif
 #ifdef TOUR
 /* The tour (task 9.6, part 2) has its own loop in tour.c (code bank 4 too, so the calls below are plain jsr). What it needs from this file is here, because the box, the
  * hazard test and the first-frame set-up are static: the set-up of the 8.7 main up to the loop (tour_init), the hazard test with the damage call (pt_hazard_damage), and the
@@ -537,22 +639,23 @@ void tour_init(void)
     room_load(PLAYTEST_ROOM);
     load_entry();
     reset_player();
-    playtest_resets = 0;
+    PT_DIAG(playtest_resets = 0;)
     playtest_state = 1;
 }
 
 /* The hazard test and the damage of 8.7, before the Physics_Step (R19.2 counts the frames from this one). */
 void pt_hazard_damage(void)
 {
-    playtest_hazard = 0;
+    PT_DIAG(playtest_hazard = 0;)
     if (!ph_paused && ph_inv == 0 && pt_touching_hazard()) {
-        playtest_hazard = 1;
-        playtest_result = damage_player(PHYS_HAZARD_DAMAGE, PH_DMG_HAZARD, (int)haz_x);
+        PT_DIAG(playtest_hazard = 1;)
+        PT_RESULT(damage_player(PHYS_HAZARD_DAMAGE, PH_DMG_HAZARD, (int)haz_x));
     }
 }
 
 /* The stand-in box with the Player_Position at screen position (px, py) in Playfield pixels (Room pixel minus the Camera; during a Transition_Scroll tx_px, tx_py).
  * `hidden` hides it (a fade). Same drawing as pt_draw_box, which stays as it was for the 8.7 ROM. */
+#ifndef ARENA                                       /* the arena's pt_draw_box_at is in arena_draw_a.s (task 10.7 part D3) */
 void pt_draw_box_at(int px, int py, unsigned char hidden)
 {
     int sx = px + ph_hbx;
@@ -577,6 +680,7 @@ void pt_draw_box_at(int px, int py, unsigned char hidden)
         i += 4;
     }
 }
+#endif
 #else
 void main(void)
 {
@@ -592,21 +696,21 @@ void main(void)
     room_load(PLAYTEST_ROOM);
     load_entry();
     reset_player();
-    playtest_resets = 0;
+    PT_DIAG(playtest_resets = 0;)
     playtest_state = 1;
     for (;;) {
         pad = pad_read_stable();
         playtest_pad = pad;
         pressed = pad & (unsigned char)~last;           /* buttons that went down this frame */
         last = pad;
-        playtest_hazard = 0;
+        PT_DIAG(playtest_hazard = 0;)
         if (ph_state == PH_ST_DEAD) {
             if (pressed & PH_PAD_SELECT) {
                 reset_player();
             }
         } else if (!ph_paused && ph_inv == 0 && pt_touching_hazard()) {
-            playtest_hazard = 1;
-            playtest_result = damage_player(PHYS_HAZARD_DAMAGE, PH_DMG_HAZARD, (int)haz_x);     /* before the step: R19.2 counts the frames from this one */
+            PT_DIAG(playtest_hazard = 1;)
+            PT_RESULT(damage_player(PHYS_HAZARD_DAMAGE, PH_DMG_HAZARD, (int)haz_x));     /* before the step: R19.2 counts the frames from this one */
         }
         physics_step(pad);
         pt_draw_box();

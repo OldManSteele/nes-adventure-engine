@@ -12,7 +12,7 @@ import test_combat as tc
 from test_combat import Step, emulator, KIND, SPARK, HERO, PX, PY, SOLID_MT, ROOM_W, ROOM_H, ROOM_ROWS
 from test_enemy import DEF, ENEMIES, row as enemy_row
 OP_ROOM, OP_POOL_INIT, OP_ESPAWN, OP_EFRAME, OP_PUPDATE, OP_ESHOT, OP_EDRAW = 18, 26, 27, 28, 16, 33, 34
-FIRST, SLOTS = 4, 12
+FIRST, SLOTS = 4, 8
 GUN = DEF["gunner"]                                              # a Shooter with the Enemy_Weapon bullet, damage 2
 WALKER = DEF["walker"]                                           # no Enemy_Weapon
 GUN_DAMAGE = ENEMIES["gunner"]["weapon"]["damage"]
@@ -26,7 +26,7 @@ W, H = SPARK["width"], SPARK["height"]
 BEFORE_X, AFTER_X = W >> 1, W - 1 - (W >> 1)                      # the hitbox in pixels before and after the center (R23.25)
 BEFORE_Y, AFTER_Y = H >> 1, H - 1 - (H >> 1)
 ARRAYS = ["proj_kind", "proj_age", "proj_xlo", "proj_xhi", "proj_ylo", "proj_yhi", "proj_vx", "proj_vy"]
-READS = [(a, 0, SLOTS) for a in ARRAYS] + [("cp_r", 0, 1), ("ph_health", 0, 1), ("ph_inv", 0, 1), ("ph_vx", 0, 2), ("ph_kb", 0, 1), ("enemy_state", 0, 5), ("oam_buf", 0, 256)]
+READS = [(a, 0, SLOTS) for a in ARRAYS] + [("cp_r", 0, 1), ("ph_health", 0, 1), ("ph_inv", 0, 1), ("ph_vx", 0, 2), ("ph_kb", 0, 1), ("enemy_state", 0, 5), ("enemy_flags", 0, 5), ("enemy_atimer", 0, 5), ("oam_buf", 0, 256)]
 def lua_steps(steps, table_prg):
     def lw(w):
         return "{" + ",".join((f'"{x}"' if isinstance(x, str) else str(x)) for x in w) + "}"
@@ -72,7 +72,7 @@ class S(tc.DScript):
     def eframe(self, n=1):
         return [self.add(OP_EFRAME) for _ in range(n)]
     def eslot(self, i, kind, cx, cy, vx=0, vy=0, age=0, fx=0, fy=0):
-        """Enemy projectile slot i (4 to 11) live with its center at the pixel (cx, cy) plus fx, fy sixteenths."""
+        """Enemy projectile slot i (4 to 7) live with its center at the pixel (cx, cy) plus fx, fy sixteenths."""
         x16, y16 = cx * 16 + fx, cy * 16 + fy
         return self.add(0, w=[("proj_kind", i, kind, 1), ("proj_age", i, age, 1), ("proj_xlo", i, x16 & 255, 1), ("proj_xhi", i, x16 >> 8, 1), ("proj_ylo", i, y16 & 255, 1),
                               ("proj_yhi", i, y16 >> 8, 1), ("proj_vx", i, vx & 255, 1), ("proj_vy", i, vy & 255, 1)])
@@ -85,7 +85,7 @@ class S(tc.DScript):
         return self.add(0, w=[("ph_health", 0, health, 1), ("ph_inv", 0, 0, 1)])
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
-    b = tc.Built(tmp_path_factory.mktemp("eproj"))
+    b = tc.built_with_pool(tmp_path_factory.mktemp("eproj"), 5)      # Max_Active_Enemies 5 explicitly (the default is 4 since decision 40): the Shooter tests use 5 Enemies
     tc.Script.sym = b.sym
     return b
 def slot_gone(sl):
@@ -99,7 +99,7 @@ def gunner_center(x, y, left):
 @pytest.mark.parametrize("left", [False, True])
 def test_a_shot_starts_at_the_center_of_the_enemy_hitbox_with_the_velocity_of_the_projectile_table_facing_either_way(built, left):
     """R27.1: the projectile is created at the Enemy's position (the center of its hitbox, mirrored when it faces left) with the motion of the projectile: the speed 48 along the Aim_Direction
-    (within 1/16 px/frame, R23.24); the first free slot of 4 to 11 is used and the Player slots stay free."""
+    (within 1/16 px/frame, R23.24); the first free slot of 4 to 7 is used and the Player slots stay free."""
     s = S()
     s.start(built)
     s.enemy(GUN, 100, 60, left=left)
@@ -115,6 +115,117 @@ def test_a_shot_starts_at_the_center_of_the_enemy_hitbox_with_the_velocity_of_th
         want_x = -want_x if left else want_x
         assert abs(sl["vx"] - want_x) <= 1 and abs(sl["vy"] - want_y) <= 1, (aim, sl["vx"], sl["vy"], want_x, want_y)
         assert all(slot_gone(rec["slots"][i]) for i in range(FIRST)), aim
+def prg_offset(b, name):
+    """The PRG offset of a table of the fixed bank ($C000 to $DFFF is the second last 8 KB bank): the same arithmetic as Built.table_prg."""
+    return b.table_prg - (b.sym["enemy_table"] - 0xC000) + (b.sym[name] - 0xC000)
+def lua_patched(b, steps):
+    """lua_steps with the writes to ("projectile_table", offset, ...) and ("enemy_param_table", offset, ...) going to the ROM image, as the writes to enemy_table do (test_combat.py)."""
+    lua = lua_steps(steps, b.table_prg)
+    patch = "".join('  if s[1] == "%s" then\n    for i = 0, n - 1 do emu.write(%d + s[2] + i, v %% 256, emu.memType.nesPrgRom); v = v // 256 end\n    return\n  end\n' % (n, prg_offset(b, n))
+                    for n in ("projectile_table", "enemy_param_table"))
+    out = lua.replace('  if s[1] == "enemy_table" then', patch + '  if s[1] == "enemy_table" then', 1)
+    assert out != lua
+    return out
+def s8(v):
+    return ((v + 128) & 255) - 128
+def model_shot(x, y, left, box, motion, lift, vels, aim):
+    """The result of eproj_spawn (task 10.8 part 3b, enemy_a.s; the C function it replaced had the same steps): the center of the Enemy hitbox (x origin, mirrored when facing left), negative values 0, in 1/16 pixel
+    (the low 16 bits), vx negated when facing left, an arc entry (motion 1) subtracts the lift from vy, at least -128."""
+    ox, oy, w, h = box
+    cx = (x - ox - w if left else x + ox) + (w >> 1)
+    cy = y + oy + (h >> 1)
+    cx, cy = max(cx, 0), max(cy, 0)
+    vx, vy = vels[2 * aim], vels[2 * aim + 1]
+    if left:
+        vx = s8(-vx)
+    if motion == 1:
+        v = vy - lift
+        vy = -128 if v < -128 else s8(v)
+    return (cx * 16) & 0xFFFF, (cy * 16) & 0xFFFF, vx, vy
+@emulator
+def test_a_shot_matches_the_model_for_patched_hitboxes_lifts_and_velocities_facing_either_way(built):
+    """The arc branch (the lift), the clamp of a negative center to 0, the 16 bit shift of a large center, vx = -128 mirrored and every aim, with the Enemy row and the bullet's projectile_table entry
+    patched in the ROM image by the script (the probe's Enemies fire only the bullet, a straight projectile, so these branches have no other test)."""
+    import random
+    rng = random.Random(1083)
+    rom = built.rom.read_bytes()
+    ptab = prg_offset(built, "projectile_table")
+    off = rom[16 + ptab + 1 + 2 * (BULLET - 1)] | rom[16 + ptab + 2 + 2 * (BULLET - 1)] << 8
+    s = S()
+    s.start(built)
+    cases = []
+    for n in range(48):
+        box = (rng.choice([-120, -30, -1, 0, 3, 9, 100, 127]), rng.choice([-128, -40, -3, 0, 5, 33, 127]), rng.choice([0, 1, 2, 15, 16, 33, 255]), rng.choice([0, 1, 7, 16, 41, 255]))
+        x, y = rng.choice([0, 1, 5, 100, 255, 700, 4095]), rng.choice([0, 2, 60, 200, 1000, 4000])
+        left = bool(n & 1)
+        motion = rng.choice([0, 1, 1])
+        lift = rng.choice([0, 1, 20, 100, 128, 200, 255])
+        vels = [rng.choice([-128, -127, -48, -1, 0, 1, 48, 126, 127]) for _ in range(8)]
+        aim = rng.randrange(4)
+        w = [("projectile_table", off + 0, motion, 1), ("projectile_table", off + 5, lift, 1)]
+        w += [("projectile_table", off + 11 + k, vels[k], 1) for k in range(8)]
+        w += [("enemy_table", 1 + 24 * GUN + 4, box[2], 1), ("enemy_table", 1 + 24 * GUN + 5, box[3], 1), ("enemy_table", 1 + 24 * GUN + 6, box[0], 1), ("enemy_table", 1 + 24 * GUN + 7, box[1], 1)]
+        s.proj_init()
+        s.pool_init()
+        s.add(0, w=w)
+        s.enemy(GUN, x, y, left=left)
+        cases.append((s.add(OP_ESHOT, 0, aim), x, y, left, box, motion, lift, vels, aim))
+    lua = lua_patched(built, s.steps)
+    result = run_rom(built.rom, built.sym, lua, timeout_s=200, allow_lag=True)
+    assert result.ok, (result.failed, result.output[-800:])
+    r = parse(result.info["records"])
+    for k, x, y, left, box, motion, lift, vels, aim in cases:
+        want = model_shot(x, y, left, box, motion, lift, vels, aim)
+        sl = r[k]["slots"][FIRST]
+        assert r[k]["cp_r"] == 1
+        assert (sl["kind"], sl["age"], sl["x"], sl["y"], sl["vx"], sl["vy"]) == (BULLET, 0, *want), (x, y, left, box, motion, lift, vels, aim)
+@emulator
+def test_a_standing_shooters_decision_matches_the_model_for_patched_hitboxes_ranges_and_players(built):
+    """enemy_arch_update and shooter_update in assembler (task 10.8 part 3b; they were C functions with the same steps): the standing Shooter (zapper) faces the Player (the center x of the
+    Player_Hitbox against the center x of the Enemy hitbox, mirrored when it faces left), the timer counts down, and the shot is made when the timer is 0, the distance is at most range * 16 and the
+    Player_Hitbox overlaps the Enemy hitbox's rows. The Enemy row (box), the range (enemy_param_table) and the Player (position, hitbox) are random; the model is the text of the C function."""
+    import random
+    rng = random.Random(2077)
+    Z = DEF["zapper"]
+    s = S()
+    s.start(built)
+    cases = []
+    for n in range(60):
+        box = (rng.choice([-20, -8, -1, 0, 2, 6, 15]), rng.choice([-16, -8, -2, 0, 3, 10]), rng.choice([0, 1, 7, 8, 16, 21]), rng.choice([0, 1, 8, 16, 24, 33]))
+        ex, ey = rng.randrange(20, 200), rng.randrange(20, 70)
+        left0 = rng.random() < 0.5
+        tiles = rng.choice([0, 1, 3, 6, 10, 15, 16, 17, 30])
+        a0 = rng.choice([0, 0, 0, 1, 2])
+        pbox = (rng.randrange(0, 9), rng.randrange(0, 9), rng.randrange(1, 25), rng.randrange(1, 33))
+        px, py = ex + rng.randrange(-60, 61) + rng.choice([0, 0, 100, -100]), ey + rng.randrange(-45, 46)
+        px, py = max(px, 0), max(py, 0)
+        g0 = rng.choice([0, 0, 1, 2, 5])                                  # the Spawn_Grace counter left after the spawn (task 10.8a item 15, R29.32): the spawning frame counts 1 (the Enemy is on screen), so the shot needs g0 <= 1
+        w = [("enemy_table", 1 + 24 * Z + 4, box[2], 1), ("enemy_table", 1 + 24 * Z + 5, box[3], 1), ("enemy_table", 1 + 24 * Z + 6, box[0], 1), ("enemy_table", 1 + 24 * Z + 7, box[1], 1),
+             ("enemy_param_table", 1 + 8 * Z, tiles, 1)]
+        s.proj_init()
+        s.pool_init()
+        s.add(0, w=w)
+        s.enemy(Z, ex, ey, left=left0)
+        s.add(0, w=[("enemy_atimer", 0, a0, 1), ("enemy_grace", 0, g0, 1), ("ph_x", 1, px, 2), ("ph_y", 1, py, 2), ("ph_hbx", 0, pbox[0], 1), ("ph_hby", 0, pbox[1], 1), ("ph_hbw", 0, pbox[2], 1), ("ph_hbh", 0, pbox[3], 1)])
+        k = s.eframe(2)[-1]
+        cases.append((k, box, ex, ey, left0, tiles, a0, pbox, px, py, g0))
+    result = run_rom(built.rom, built.sym, lua_patched(built, s.steps), timeout_s=200, allow_lag=True)
+    assert result.ok, (result.failed, result.output[-800:])
+    r = parse(result.info["records"])
+    fired = 0
+    for k, box, ex, ey, left0, tiles, a0, pbox, px, py, g0 in cases:
+        ox, oy, w, h = box
+        x0 = ex - ox - w if left0 else ex + ox
+        d = px + pbox[0] + (pbox[2] >> 1) - (x0 + (w >> 1))
+        left = d < 0
+        a = max(a0 - 1, 0)
+        y0, pt = ey + oy, py + pbox[1]
+        fire = a == 0 and max(g0 - 1, 0) == 0 and abs(d) <= tiles * 16 and y0 < pt + pbox[3] and pt < y0 + h
+        fired += fire
+        assert (r[k]["slots"][FIRST]["kind"] != 0) == fire, (box, ex, ey, left0, tiles, a0, pbox, px, py, d, g0)
+        assert r[k]["enemy_flags"][0] & 1 == left, (box, ex, ey, left0, pbox, px, d)
+        assert r[k]["enemy_atimer"][0] == (30 if fire else a), (box, ex, ey, left0, tiles, a0, pbox, px, py)
+    assert 5 <= fired <= 55                                       # the random cases exercise both outcomes
 @emulator
 def test_an_enemy_without_a_ranged_weapon_makes_no_projectile_and_a_bad_aim_makes_none(built):
     s = S()
@@ -128,26 +239,26 @@ def test_an_enemy_without_a_ranged_weapon_makes_no_projectile_and_a_bad_aim_make
     assert r[a]["cp_r"] == 0 and r[b]["cp_r"] == 0
     assert all(slot_gone(sl) for sl in r[b]["slots"])
 @emulator
-def test_free_slots_are_reused_in_order_and_8_live_projectiles_refuse_a_ninth(built):
-    """The 8 slots 4 to 11 are the whole Enemy share (R27.2: a full share skips the shot, no queue)."""
+def test_free_slots_are_reused_in_order_and_4_live_projectiles_refuse_a_fifth(built):
+    """The 4 slots 4 to 7 (task 10.8 decision 37; 8 before) are the whole Enemy share (R27.2: a full share skips the shot, no queue)."""
     s = S()
     s.start(built)
     s.enemy(GUN, 100, 60)
     ks = [s.shot(0) for _ in range(3)]
     s.eslot(5, 0, 0, 0)                                          # slot 5 becomes free
     again = s.shot(0)
-    fill = [s.shot(0) for _ in range(5)]                          # slots 5 (taken just now) is live again: 4, 5, 6 live, then 7 to 11 are made
+    fill = [s.shot(0)]                                            # slot 5 (taken just now) is live again: 4, 5, 6 live, then 7 is made
     full = s.shot(0)
-    s.eslot(9, 0, 0, 0)
+    s.eslot(6, 0, 0, 0)
     last = s.shot(0)
     r = play(built, s.steps)
     assert [r[k]["cp_r"] for k in ks] == [1, 1, 1]
     assert [slot_gone(sl) for sl in r[ks[-1]]["slots"][FIRST:FIRST + 4]] == [False, False, False, True]
     assert r[again]["cp_r"] == 1 and r[again]["slots"][5]["kind"] == BULLET and r[again]["slots"][5]["age"] == 0
-    assert [r[k]["cp_r"] for k in fill] == [1, 1, 1, 1, 1]
+    assert [r[k]["cp_r"] for k in fill] == [1]
     assert all(r[fill[-1]]["slots"][i]["kind"] == BULLET for i in range(FIRST, SLOTS))
     assert r[full]["cp_r"] == 0 and r[full]["slots"] == r[fill[-1]]["slots"]            # nothing changes
-    assert r[last]["cp_r"] == 1 and r[last]["slots"][9]["age"] == 0 and r[last]["slots"][9]["kind"] == BULLET
+    assert r[last]["cp_r"] == 1 and r[last]["slots"][6]["age"] == 0 and r[last]["slots"][6]["kind"] == BULLET
 # ------------------------------------------------------------------------------------------------ motion, lifetime, Room edge
 @emulator
 def test_a_straight_projectile_moves_by_its_velocity_each_frame_and_ages(built):
@@ -276,11 +387,32 @@ def test_a_projectile_passes_a_non_solid_metatile_and_a_player_slot_is_not_touch
     for k in ks:
         assert r[k]["slots"][0] == r[before]["slots"][0] and r[k]["slots"][3] == r[before]["slots"][3] and r[k]["slots"][0]["age"] == 7
 @emulator
+def test_a_fifth_shot_with_4_live_enemy_projectiles_is_skipped_creates_none_and_succeeds_the_frame_after_a_slot_frees(built):
+    """R27.2, task 10.8 decision 37: at most 4 Enemy projectiles are live. The fifth shot returns 0 and changes no slot, and nothing is queued (the shot after the skipped one makes
+    exactly one projectile, in the freed slot, not two)."""
+    s = S()
+    s.start(built)
+    s.enemy(GUN, 100, 60)
+    fill = [s.shot(0) for _ in range(4)]
+    fifth = s.shot(0)
+    sixth = s.shot(0)                                             # still full, still skipped
+    s.eslot(6, 0, 0, 0)                                           # one slot frees
+    next_frame = s.shot(0)
+    after = s.shot(0)                                             # full again: skipped, so no queued shot appeared
+    r = play(built, s.steps)
+    assert [r[k]["cp_r"] for k in fill] == [1, 1, 1, 1]
+    assert all(r[fill[-1]]["slots"][i]["kind"] == BULLET for i in range(FIRST, SLOTS))
+    assert r[fifth]["cp_r"] == 0 and r[fifth]["slots"] == r[fill[-1]]["slots"]
+    assert r[sixth]["cp_r"] == 0 and r[sixth]["slots"] == r[fill[-1]]["slots"]
+    assert r[next_frame]["cp_r"] == 1 and r[next_frame]["slots"][6]["kind"] == BULLET and r[next_frame]["slots"][6]["age"] == 0
+    assert sum(sl["kind"] != 0 for sl in r[next_frame]["slots"][FIRST:]) == 4
+    assert r[after]["cp_r"] == 0 and sum(sl["kind"] != 0 for sl in r[after]["slots"][FIRST:]) == 4
+@emulator
 def test_the_player_projectile_update_does_not_touch_the_enemy_slots(built):
     s = S()
     s.start(built)
     s.eslot(4, BULLET, 100, 40, vx=BULLET_SPEED, age=3)
-    s.eslot(11, GRENADE, 100, 40, vx=2, vy=-5, age=9)
+    s.eslot(7, GRENADE, 100, 40, vx=2, vy=-5, age=9)
     before = s.add(0)
     after = [s.add(OP_PUPDATE) for _ in range(5)]
     r = play(built, s.steps)
@@ -373,7 +505,7 @@ def test_the_draw_hook_writes_the_enemy_projectiles_into_the_8_oam_entries_16_to
     s.add(0, w=[("cam_x", 0, 0, 2), ("vcam_y", 0, 0, 2), ("bank_r7", 0, 3, 1)])
     s.slot(1, BULLET, 30 * 16, 30 * 16, owner=tc.PISTOL)
     centers = [(80, 50), (120, 60), (90, 70)]
-    for i, (cx, cy) in zip((4, 7, 11), centers):
+    for i, (cx, cy) in zip((4, 6, 7), centers):
         s.eslot(i, BULLET, cx, cy)
     d = s.add(OP_EDRAW)
     r = play(built, s.steps)
@@ -386,7 +518,7 @@ def test_the_draw_hook_writes_the_enemy_projectiles_into_the_8_oam_entries_16_to
         assert oam[64 + 4 * k] == 0xFF, k
 # ------------------------------------------------------------------------------------------------ cycles
 @emulator
-def test_cycles_of_enemy_frame_with_0_1_and_8_enemy_projectiles_are_measured(built):
+def test_cycles_of_enemy_frame_with_0_1_and_4_enemy_projectiles_are_measured(built):
     """Largest of 12 timed calls (an NMI inside a call is not timed: 0), including the probe's banked call to enemy_frame. No Enemy is in the pool, so the figures are the cost of the
     projectile update alone on top of the call (the loop of an empty pool). The numbers go to docs/maintainer-notes/task-10/10.2-tables.md, "10.3 cycles"."""
     s = S()
@@ -398,18 +530,18 @@ def test_cycles_of_enemy_frame_with_0_1_and_8_enemy_projectiles_are_measured(bui
         s.eslot(4, BULLET, 20, 30, vx=BULLET_SPEED, age=0 if rep % 2 == 0 else 5)
         one.append(s.eframe()[0])
     groups["1 live, a new one every frame (age 0: tests the Metatiles)"] = one
-    eight = []
+    four = []
     for rep in range(12):
         for i in range(FIRST, SLOTS):
-            s.eslot(i, BULLET, 20 + 10 * i, 20 + 4 * (i - FIRST), vx=BULLET_SPEED if i % 2 else -BULLET_SPEED, vy=0 if i < 8 else 16, age=0)
-        eight.append(s.eframe()[0])
-    groups["8 live, all new (age 0: every one tests the Metatiles)"] = eight
+            s.eslot(i, BULLET, 20 + 10 * i, 20 + 4 * (i - FIRST), vx=BULLET_SPEED if i % 2 else -BULLET_SPEED, vy=0, age=0)
+        four.append(s.eframe()[0])
+    groups["4 live, all new (age 0: every one tests the Metatiles)"] = four
     steady = []
     for rep in range(12):
         for i in range(FIRST, SLOTS):
             s.eslot(i, BULLET, 20 + 10 * i, 20 + 4 * (i - FIRST), vx=BULLET_SPEED if i % 2 else -BULLET_SPEED, vy=0, age=9)
         steady.append(s.eframe()[0])
-    groups["8 live, aged (the Metatile test only when an edge enters another one)"] = steady
+    groups["4 live, aged (the Metatile test only when an edge enters another one)"] = steady
     hit = []
     x0, y0, x1, y1 = pbox()
     for rep in range(12):
@@ -424,11 +556,32 @@ def test_cycles_of_enemy_frame_with_0_1_and_8_enemy_projectiles_are_measured(bui
     assert r[hit[0]]["ph_health"] == HEALTH0 - GUN_DAMAGE
 # ------------------------------------------------------------------------------------------------ the RAM and the bank
 @emulator
-def test_the_enemy_projectile_code_is_in_bank_4_and_the_pool_has_12_slots_in_the_112_byte_row(built):
+def test_the_enemy_projectile_code_is_in_bank_4_and_the_pool_has_8_slots_in_the_80_byte_row(built):
     from test_enemy import map_segments
     mods = map_segments(built.out / "combat_probe-combat.map")
     assert set(mods["eproj.o"]) == {"BANK4"}
-    assert mods["proj.o"]["BSS"] == 112                                     # 12 slots x 8 bytes + owner 4 + head 8 + target 4: the 8 Enemy slots are inside the row of ram-budget.md
+    assert mods["proj.o"]["BSS"] == 80                                      # 8 slots x 8 bytes + owner 4 + head 8 + target 4 (task 10.8 decision 37: 4 Enemy slots; 112 with 8)
     from test_enemy import enemy_bss
-    assert mods["enemy.o"]["BSS"] == enemy_bss(built) and mods["enemy.o"]["BANK4"] + mods["eproj.o"]["BANK4"] + mods["enemy_a.o"]["BANK4"] <= 8192      # the spawn state of task 10.4 part C1
+    assert mods["enemy.o"]["BSS"] == enemy_bss(built, 5) and mods["enemy.o"]["BANK4"] + mods["eproj.o"]["BANK4"] + mods["enemy_a.o"]["BANK4"] <= 8192      # the spawn state of task 10.4 part C1
     assert set(mods["spawn.o"]) == {"BANK2"} and mods["spawn.o"]["BANK2"] <= 8192      # spawn.s is in code bank 2 (part C2)
+OP_LOAD = 38                                                     # the probe's room_load (cp_b = 1): the real load path, which calls spawn_room_enter
+@emulator
+def test_an_enemy_shot_in_flight_when_the_room_loads_is_gone_after_the_load_and_cannot_hit_the_player(built):
+    """Task 10.8a item 14, decision 43 (R29.31): the Room load clears the Enemy projectiles (slots 4 to 7); the Player's own projectile stays. The shot is one frame from the Player (the geometry of
+    hit_case, side left): without the load the next Enemy frame hurts the Player (test_one_pixel_of_overlap_with_the_player_hitbox...)."""
+    x0, y0, x1, y1 = pbox()
+    cy = (y0 + y1) // 2
+    s = S()
+    s.start(built, px=PX, py=PY)
+    s.eslot(4, BULLET, x0 - 1 + 1 - AFTER_X - 3, cy, vx=BULLET_SPEED)           # one pixel short of the hit: the next update touches the Player
+    s.eslot(6, GRENADE, 40, 20)                                                 # a second Enemy shot, far from the Player
+    s.add(0, w=[("proj_kind", 0, BULLET, 1)])                                   # a Player projectile in slot 0 (not an Enemy shot)
+    before = s.add(0)
+    load = s.add(OP_LOAD, 0, 1)
+    after = s.eframe(3)
+    r = play(built, s.steps)
+    assert r[before]["slots"][4]["kind"] == BULLET and r[before]["slots"][6]["kind"] == GRENADE
+    assert all(r[load]["slots"][i]["kind"] == 0 for i in range(4, 8)), "the Enemy shots are gone after the Room load"
+    assert r[load]["slots"][0]["kind"] == BULLET, "a Player projectile is not an Enemy shot"
+    assert all(r[k]["ph_health"] == HEALTH0 and r[k]["ph_inv"] == 0 and r[k]["ph_kb"] == 0 for k in [before, load] + after), "no hit on the Player"
+    assert all(all(r[k]["slots"][i]["kind"] == 0 for i in range(4, 8)) for k in after)

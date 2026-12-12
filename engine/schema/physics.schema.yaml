@@ -92,11 +92,16 @@ root:
     max_active_enemies:
       type: int
       min: 1
-      default: 5
+      default: 4
     max_spawns_per_frame:
       type: int
       min: 1
       default: 1
+    spawn_grace:
+      type: int
+      min: 0
+      max: 255
+      default: 25
     drop_lifetime:
       type: int
       min: 1

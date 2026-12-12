@@ -120,11 +120,12 @@ def test_a_rebuild_gives_the_same_bytes(project):
 
 def test_the_combat_tables_are_not_in_the_tables_of_an_existing_build(project):
     sb, _e, _ = build(project)
-    assert not {"weapon_table", "temp_weapon_table", "projectile_box_table", "enemy_table", "enemy_param_table", "sine_table"} & {t.name for t in sb.tables()}
+    assert not {"weapon_table", "temp_weapon_table", "projectile_box_table", "enemy_table", "enemy_param_table", "sine_table", "enemy_grace_table"} & {t.name for t in sb.tables()}
     assert [(t.name, t.data) for t in sb.combat_tables()] == [("weapon_table", sb.weapon_table), ("temp_weapon_table", sb.temp_weapon_table),
                                                               ("projectile_box_table", sb.projectile_box_table),       # part C added the hitbox table of the projectiles
                                                               ("enemy_table", sb.enemy_table),            # task 10.2 part A
-                                                                  ("enemy_param_table", sb.enemy_param_table), ("sine_table", sb.sine_table)]     # task 10.3 part A
+                                                                  ("enemy_param_table", sb.enemy_param_table), ("sine_table", sb.sine_table),     # task 10.3 part A
+                                                              ("enemy_grace_table", sb.enemy_grace_table)]     # task 10.8a item 15
 
 
 # ------------------------------------------------------------------------------------------------ round trip over generated Weapons

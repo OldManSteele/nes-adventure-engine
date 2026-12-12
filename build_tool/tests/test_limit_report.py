@@ -43,7 +43,7 @@ def test_the_report_is_the_same_every_time():
 def test_the_plan_of_ram_budget_md_gives_its_reserve_of_207_bytes():
     items = ram_items(5, 32)                    # the Reference_Game plan: 5 Enemies, 32 placements in the largest Room
     total = sum(i.bytes for i in items)
-    assert total == 1650 and ram_reserve(total) == 204      # 1649 and 205 before task 10.6 added the Grapple_Point index byte (the R9.26 warning is printed); 1647 and 207 before task 10.4 added the 2-byte scan window; 1630 and 224 before task 10.1 added 17 bytes (ram-budget.md)
+    assert total == 1623 and ram_reserve(total) == 231      # 1618 and 236 before task 10.8a item 15 added the Spawn_Grace byte of each Enemy_Pool entry (5 bytes for 5 Enemies); 1650 and 204 before task 10.8 decision 37 cut the Enemy projectiles from 8 to 4 slots (32 bytes); 1649 and 205 before task 10.6 added the Grapple_Point index byte (the R9.26 warning is printed); 1647 and 207 before task 10.4 added the 2-byte scan window; 1630 and 224 before task 10.1 added 17 bytes (ram-budget.md)
 
 
 def test_ram_over_2048_is_a_config_error_naming_the_largest_contributors():
@@ -54,16 +54,16 @@ def test_ram_over_2048_is_a_config_error_naming_the_largest_contributors():
     text = errors.errors[0].format()
     assert f"{total} bytes, {total - RAM_TOTAL} over" in text and "2048" in text
     assert text.index("Sound_Engine 891") < text.index("OAM_Shadow_Buffer 256") < text.index("PPU update buffer 128")
-    assert "Enemy_Pool RAM 120" in text and "Boss_Slot RAM 64" in text
+    assert "Enemy_Pool RAM 125" in text and "Boss_Slot RAM 64" in text
 
 
 def test_a_game_that_raises_max_active_enemies_gets_a_warning_for_the_reserve_not_an_error():
     models = {"physics.yaml": {"max_active_enemies": 12}}
     rep = compute_report(models, {})
     assert not rep.errors.errors
-    assert rep.ram_total == 1646 - 120 + 12 * 24 and rep.ram_reserve < 205
+    assert rep.ram_total == 1619 - 125 + 12 * 25 and rep.ram_reserve < 205
     assert "unallocated RAM reserve of at least 205 bytes" in rep.errors.warnings[0].format()
-    assert any(i.name.startswith("Enemy_Pool (12 x 24") for i in rep.ram)
+    assert any(i.name.startswith("Enemy_Pool (12 x 25") for i in rep.ram)
 
 
 @given(st.integers(0, 256))

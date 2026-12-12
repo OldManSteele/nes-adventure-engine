@@ -29,8 +29,8 @@ SRAM_BYTES = 8192                   # R6.31
 SONG_UPDATE_LIMIT = 3700            # cycles of the worst famistudio_update tick (DR9, design 3.4); the harness has the same number
 STACK_PAGE_UNUSED = 192             # ram-budget.md: the unused part of the stack page, not counted as reserve
 ZERO_PAGE_UNUSABLE = 2              # $00 and $01: 256 bytes of zero page, the budget region is $02 to $FF (254 bytes)
-DEFAULT_MAX_ACTIVE_ENEMIES = 5      # R29.1
-ENEMY_ENTRY_SHARED = 16             # ram-budget.md, Enemy_Pool row: 16 shared bytes ...
+DEFAULT_MAX_ACTIVE_ENEMIES = 4      # R29.1
+ENEMY_ENTRY_SHARED = 17             # ram-budget.md, Enemy_Pool row: 16 shared bytes, plus the Spawn_Grace counter of task 10.8a item 15 (R29.32) ...
 ENEMY_ARCHETYPE_STATE = 8           # ... plus 8 of Archetype_State. A planning value until task 10.2 gives each Archetype its size (R6.20)
 SPAWN_QUEUE_BYTES = 8               # R6.12
 SPAWN_FLAG_BITS = 8                 # one spawn-state bit per Enemy_Placement (R6.35; ram-budget.md: 4 bytes for 32, 32 for 256)
@@ -52,7 +52,7 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Flag_Bitfield", 36, "ram-budget.md, R6.15"),
     ("Explored-Room bitmask", 32, "ram-budget.md"),
     ("Combat state", 10, "ram-budget.md, task 10.1"),
-    ("Player and Enemy projectiles", 112, "ram-budget.md, task 10.1"),
+    ("Player and Enemy projectiles", 80, "ram-budget.md, task 10.1, task 10.8 decision 37"),
     ("Boss_Slot", 64, "ram-budget.md, R6.25 (planning value: 24 shared, 32 Boss_State, 8 building-block state)"),
     ("Spawn_Queue", SPAWN_QUEUE_BYTES, "ram-budget.md, R6.12"),
     ("Spawn scan window", 2, "ram-budget.md, task 10.4 (sp_lo, sp_hi)"),

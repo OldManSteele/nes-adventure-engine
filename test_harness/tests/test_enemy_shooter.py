@@ -1,7 +1,7 @@
 """Task 10.3 part F: the Shooter Archetype (engine/src/enemy.c `shooter_update`; R25.5 to R25.9, R27.1, R27.2, R31.7, R31.12; plan docs/maintainer-notes/task-10/10.3-plan.md part F).
 The ROM is the combat test ROM of games/combat_probe. Two Shooters of its enemies.yaml: `zapper` (range 6 Tiles, fire interval 30, patrol false) and `gunner` (range 10, interval 45, patrol true,
 speed 8/16 px a frame); both fire the probe's bullet for damage 2. Scripted Player positions; the Room is the probe's 16 x 6 map with a floor on Metatile row 4. Expected values come from the
-requirements. A shot is seen as the reload of enemy_atimer to the fire interval and as a new slot of the Enemy projectiles (4 to 11). Long tests: none (a few hundred probe steps each)."""
+requirements. A shot is seen as the reload of enemy_atimer to the fire interval and as a new slot of the Enemy projectiles (4 to 7). Long tests: none (a few hundred probe steps each)."""
 from __future__ import annotations
 import pytest
 import test_combat as tc
@@ -34,6 +34,7 @@ GY = FLOOR_ROW * 16 - R["h"] - R["oy"]                               # origin y 
 HERO = tc.HERO
 PLY = FLOOR_ROW * 16 - HERO["height"] - HERO["offset_y"]             # Player origin y standing on the floor row
 GX = 128
+GRACE = 25                                                          # physics.yaml spawn_grace of the probe project (the default, R29.1)
 
 
 def setup(built, d, px, py=None, cells=None, x=GX):
@@ -115,8 +116,8 @@ def test_a_player_exactly_range_tiles_away_is_in_range_and_one_pixel_further_is_
 
 
 @emulator
-def test_a_full_pool_of_8_enemy_projectiles_refuses_the_shot_leaves_the_timer_at_0_and_the_shot_follows_when_a_slot_frees(built):
-    """R27.2: no queue; the next frame tries again while the interval stays elapsed."""
+def test_a_full_pool_of_4_enemy_projectiles_refuses_the_shot_leaves_the_timer_at_0_and_the_shot_follows_when_a_slot_frees(built):
+    """R27.2 (task 10.8 decision 37): with 4 live Enemy projectiles the shot is skipped, none is created, there is no queue; the next frame tries again while the interval stays elapsed."""
     interval = SPEC[STAND]["fire_interval"]
     s = setup(built, STAND, px_at(40))
     for i in range(FIRST, SLOTS):
@@ -126,7 +127,7 @@ def test_a_full_pool_of_8_enemy_projectiles_refuses_the_shot_leaves_the_timer_at
     after = frames(s, 2)
     r = play(built, s.steps)
     assert all(r[k]["enemy_atimer"][0] == 0 for k in wait[interval:])
-    assert all(sum(sl["kind"] != 0 for sl in r[k]["slots"][FIRST:]) == 8 and r[k]["slots"][FIRST + 3]["kind"] == BULLET for k in wait)
+    assert all(sum(sl["kind"] != 0 for sl in r[k]["slots"][FIRST:]) == 4 and r[k]["slots"][FIRST + 3]["kind"] == BULLET for k in wait)
     assert r[after[0]]["enemy_atimer"][0] == interval and r[after[0]]["slots"][FIRST + 3]["age"] <= 1
 
 
@@ -231,9 +232,11 @@ def test_cycles_of_enemy_frame_with_5_shooters_are_measured(built):
             s.add(27, STAND, 0, w=[("cp_x", 0, GX, 2), ("cp_y", 0, GY, 2)])
         s.eframe()
         ks = []
-        for _ in range(40):
+        for n in range(GRACE + 40):                                  # the Spawn_Grace of the default (25 frames, R29.1, R29.32) runs out first: the timed frames are the ones in which a Shooter can fire
             s.add(0, w=[("enemy_atimer", i, 0 if i < firing else 200, 1) for i in range(5)] + [("proj_kind", j, 0, 1) for j in range(FIRST, SLOTS)] + [("ph_inv", 0, 99, 1)])
-            ks.append(s.eframe()[0])
+            k = s.eframe()[0]
+            if n >= GRACE:
+                ks.append(k)
         r = play(built, s.steps)
         res[name] = (max(r[k]["cycles"] for k in ks), sum(bool(live(r[k])) for k in ks))
     print("Shooter enemy_frame cycles (largest, frames with a live projectile):", res)
@@ -249,7 +252,10 @@ def test_five_shooters_spawned_together_fire_staggered_by_pool_index_and_the_wor
         s.add(27, STAND, 0, w=[("cp_x", 0, GX, 2), ("cp_y", 0, GY, 2)])
     s.eframe()
     n = 3 * interval + 40
-    ks = frames(s, n)
+    ks = []
+    for _ in range(n):                                               # the Enemy slots are freed before each frame: the cap of 4 (R27.2) would skip the fifth Shooter's shot while 4 are flying
+        s.add(0, w=[("ph_inv", 0, 99, 1)] + [("proj_kind", j, 0, 1) for j in range(FIRST, SLOTS)])
+        ks.append(s.eframe()[0])
     r = play(built, s.steps)
     fired = [[f for f, k in enumerate(ks) if f and r[k]["enemy_atimer"][i] == interval and r[ks[f - 1]]["enemy_atimer"][i] != interval + 1] for i in range(5)]   # a reload, not the countdown passing the interval
     per_frame = [sum(f in t for t in fired) for f in range(n)]

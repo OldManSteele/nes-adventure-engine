@@ -1,9 +1,12 @@
 """Task 10.5 part D2: Enemy loads across Transition_Scroll, Fade_Transition and Direct_Load on the combined ROM (`nesbuild build games/combat_world --combat-world`).
 The Room change takes effect in `arrive` (engine/src/rules.c), after the last transition frame (part D1, docs/maintainer-notes/task-10/10.5-plan.md section 12): Enemy_Random is reseeded from
-the Room index (R27.9; Random_Seed stub 1), the pool is cleared and the placements are armed (R29.13). The probe operations of engine/src/world_probe.c: 2 triggers_test, 3 room_load, 12 one
+the Room index (R27.9; Random_Seed stub 1), the pool is cleared and the placements are armed (R29.13). Task 10.8a (decision 41, R29.24, R29.31): the entry wave then spawns in the same
+call, in one pass: in a Fade_Transition and a Direct_Load (rload.c, fade.c) while the playfield is black, in a Transition_Scroll (no Room load) in `arrive` itself; so the first visible
+gameplay frame already has every Enemy of the entry wave. The probe operations of engine/src/world_probe.c: 2 triggers_test, 3 room_load, 12 one
 frame of transition_frame (plus enemy_frame, spawn_frame and combat_frame on a gameplay frame), 13 transition_respawn, 8 wait_frame.
-Checks: after the arrival Enemy_Random is the model's state for the destination Room and the pool holds nothing of the old Room and every placement is armed (R27.9, R29.13); the pool is frozen on
-every transition frame and no Enemy spawns until the first gameplay frame after the arrival, then one a frame, nearest first (R14.3, R29.24, combat-10-4 decision 4); defeat in start, scroll to hub
+Checks: after the arrival Enemy_Random is the model's state for the destination Room, the pool holds the entry wave of the destination, nearest first, and nothing of the old Room, the placements
+within the margin are disarmed and the others armed (R27.9, R29.13, R29.31); the pool is frozen on every transition frame until the Room load (a fade: the load frames, while the playfield is black;
+a scroll: the arrival frame) and has the entry wave on the first gameplay frame (R14.3, R29.24); defeat in start, scroll to hub
 and back gives one Enemy at the original position (R29.30, P19); the same Room entered twice starts with the same Enemy_Random state (P18); a refused Transition_Scroll that falls back to a fade
 keeps the old Room's Enemies until the fade completes. Long tests: none."""
 from __future__ import annotations
@@ -13,15 +16,16 @@ from test_combat_world_probe import PROJECT, built, emulator, hitbox   # noqa: F
 from test_world import Step, play
 START, HUB, CLIMB = 0, 1, 2
 NAMES = {START: "start", HUB: "hub", CLIMB: "climb"}
-POOL = 5                                                         # Max_Active_Enemies default
+POOL = 4                                                         # Max_Active_Enemies default (4 since decision 40, R29.1)
 RIGHT, LEFT, UP = 0x01, 0x02, 0x08
 TF_GAMEPLAY, TF_RUNNING, TF_COMPLETED, TF_STARTED = 0, 1, 2, 1
 TF_FALLBACK = 2
 HORIZ, VERT = 1, 2
+FP_LOAD = 4                                                      # fade.h fd_phase
 MARGIN, MAXSP = 8, 1
 SEED_STUB = 1                                                    # ENEMY_SEED_STUB of enemy.c
 FIELDS = ("enemy_state", "enemy_def", "enemy_xl", "enemy_xyhi", "enemy_yl", "enemy_place")
-READS = ([("wp_result", 0, 1), ("ph_state", 0, 1), ("tr_kind", 0, 1), ("ph_y", 1, 2), ("tf_mode", 0, 1), ("tf_flags", 0, 1), ("wp_gameplay", 0, 1), ("rl_index", 0, 1), ("rl_type", 0, 1), ("rl_cam", 0, 2), ("enemy_rand_state", 0, 2), ("sp_armed", 0, 1)]
+READS = ([("wp_result", 0, 1), ("ph_state", 0, 1), ("tr_kind", 0, 1), ("ph_y", 1, 2), ("tf_mode", 0, 1), ("tf_flags", 0, 1), ("wp_gameplay", 0, 1), ("rl_index", 0, 1), ("rl_type", 0, 1), ("rl_cam", 0, 2), ("enemy_rand_state", 0, 2), ("sp_armed", 0, 1), ("fd_phase", 0, 1)]
          + [("sp_queue", i, 1) for i in range(8)] + [(n, 0, POOL) for n in FIELDS])
 def room_seed(seed, room):
     """R27.9 as in test_enemy_random.py: the state that enemy_random_room(seed, room) sets (the xorshift of that file starts there)."""
@@ -46,6 +50,16 @@ def places(r):
 def position(r, e):
     xl, hi, yl = (r[n].to_bytes(POOL, "little")[e] for n in ("enemy_xl", "enemy_xyhi", "enemy_yl"))
     return xl | (hi & 15) << 8, yl | (hi >> 4) << 8
+def wave_places(s, r, dest):
+    """The entry wave of the destination Room at the camera of record r (Spawn_Margin 8): the placements within the margin, nearest first, ties by index, at most POOL."""
+    pl = s.placements(dest)
+    cam, rtype = r["rl_cam"], r["rl_type"]
+    return [k for _d, k in sorted((distance(p, rtype, cam), k) for k, p in enumerate(pl) if distance(p, rtype, cam) <= MARGIN * 16)][:POOL]
+def armed_after_wave(s, r, dest):
+    """sp_armed (one byte, at most 8 placements): the placements within the margin are disarmed, the others and the bits above the count stay armed."""
+    pl = s.placements(dest)
+    cam, rtype = r["rl_cam"], r["rl_type"]
+    return sum(1 << k for k in range(8) if k >= len(pl) or distance(pl[k], rtype, cam) > MARGIN * 16)
 class Seq:
     """Steps of one scenario and the indices that the checks use."""
     def __init__(self, b, room, x, y, speed=0):
@@ -130,7 +144,8 @@ KINDS = ["scroll", "fade", "direct", "respawn"]
 @emulator
 @pytest.mark.parametrize("kind", KINDS)
 def test_the_arrival_reseeds_clears_the_pool_and_arms_the_placements(runs, kind):
-    """R27.9, R29.13: after the Room change Enemy_Random is the state for the destination Room, no entry of the old Room is live, every armed bit is set and the queue is empty."""
+    """R27.9, R29.13, R29.31: after the Room change Enemy_Random is the state for the destination Room, the pool holds the entry wave of the destination and no entry of the old Room, the placements
+    within the margin are disarmed, the others armed, and the queue is empty."""
     s, cr, dest, old = runs(kind)
     if kind == "direct":
         i = next(j for j, st in enumerate(s.steps) if st.op == 3 and j > 1)       # the second room_load, Direct_Load into hub
@@ -140,38 +155,40 @@ def test_the_arrival_reseeds_clears_the_pool_and_arms_the_placements(runs, kind)
     assert before["rl_index"] == old and len(live(before)) >= 3, "the old Room has Enemies in the pool"
     assert at["rl_index"] == dest
     assert at["enemy_rand_state"] == room_seed(SEED_STUB, dest)
-    assert live(at) == [] and not any(any(f) for f in pool(at)[:1]), "the pool holds nothing of the old Room"
-    assert at["sp_armed"] == 0xFF, "every placement is armed (bits above the count stay 1)"
+    want = wave_places(s, at, dest)
+    assert len(want) >= 2 and places(at) == want, "the pool holds the entry wave of the destination, nearest first, and nothing of the old Room"
+    pl = s.placements(dest)
+    assert all(position(at, e) == tuple(pl[places(at)[n]][1:]) for n, e in enumerate(live(at))), "every Enemy is at its placement"
+    assert at["sp_armed"] == armed_after_wave(s, at, dest), "the placements within the margin are disarmed, the rest is armed (bits above the count stay 1)"
     assert [at[("sp_queue", k) if k else "sp_queue"] for k in range(8)] == [0xFF] * 8
 @emulator
 @pytest.mark.parametrize("kind", ["scroll", "fade", "respawn"])
-def test_no_enemy_spawns_during_a_transition_and_the_first_spawn_is_on_a_gameplay_frame_nearest_first(runs, kind):
-    """R14.3, R29.24, combat-10-4 decision 4: the pool bytes stay equal to those before the trigger on every running frame, the arrival frame has an empty pool, then one Enemy a frame, nearest first."""
+def test_the_pool_is_frozen_until_the_room_load_and_has_the_whole_entry_wave_on_the_first_gameplay_frame_nearest_first(runs, kind):
+    """R14.3, R29.24, R29.31: the pool bytes stay equal to those before the trigger on every running frame until the Room load: in a Fade_Transition and a respawn the load frames (fd_phase is FP_LOAD
+    on the frame that fills the pool, the playfield is black), in a Transition_Scroll the arrival frame (the Room has no load). From then on the pool holds every Enemy of the entry wave, nearest
+    first, and the first gameplay frame has all of them at once (not one a frame)."""
     s, cr, dest, old = runs(kind)
     frozen = pool(s.recs[cr.before])
     assert any(frozen[0])
-    for i in cr.run:
-        assert pool(s.recs[i]) == frozen, f"step {i}: the pool changed in a transition frame"
-    assert [s.recs[i]["wp_gameplay"] for i in cr.run + [cr.done]] == [s.recs[cr.before]["wp_gameplay"]] * (len(cr.run) + 1), "no gameplay frame ran in the transition"
-    assert live(s.recs[cr.done]) == [] and s.recs[cr.done]["wp_result"] == TF_COMPLETED
+    frames = cr.run + [cr.done]
+    assert [s.recs[i]["wp_gameplay"] for i in frames] == [s.recs[cr.before]["wp_gameplay"]] * len(frames), "no gameplay frame ran in the transition"
+    switch = next(k for k, i in enumerate(frames) if pool(s.recs[i]) != frozen)
+    assert all(pool(s.recs[i]) == frozen for i in frames[:switch]), "the pool changed in a transition frame before the Room load"
+    if kind == "scroll":
+        assert frames[switch] == cr.done, "a Transition_Scroll has no Room load: the entry wave spawns on the arrival frame"
+    else:
+        assert s.recs[frames[switch]]["fd_phase"] == FP_LOAD and frames[switch] != cr.done, "the entry wave spawns in the load, while the playfield is black"
+    new = pool(s.recs[frames[switch]])
+    assert all(pool(s.recs[i]) == new for i in frames[switch:]), "the pool does not change after the load until a gameplay frame"
     first = s.recs[cr.after[0]]
-    cam, rtype = first["rl_cam"], first["rl_type"]
-    pl = s.placements(dest)
-    want = [k for _d, k in sorted((distance(p, rtype, cam), k) for k, p in enumerate(pl) if distance(p, rtype, cam) <= MARGIN * 16)][:POOL]
+    want = wave_places(s, first, dest)
     assert len(want) >= 2, "the destination has several placements in range"
-    seen = []
+    assert places(s.recs[frames[switch]]) == want and s.recs[cr.done]["wp_result"] == TF_COMPLETED
+    pl = s.placements(dest)
     for n, i in enumerate(cr.after[:len(want) + 2]):
         r = s.recs[i]
-        if n < len(want):
-            assert len(live(r)) == n + 1, f"gameplay frame {n}: one Enemy a frame"
-            new = [p for p in places(r) if p not in seen]
-            assert len(new) == 1, (n, places(r))
-            seen += new
-            e = [j for j in live(r) if r["enemy_place"].to_bytes(POOL, "little")[j] == new[0]][0]
-            assert r["enemy_def"].to_bytes(POOL, "little")[e] == pl[new[0]][0]
-        else:
-            assert len(live(r)) == len(want), "nothing more to spawn"
-    assert seen == want, (seen, want)
+        assert places(r) == want, f"gameplay frame {n}: every Enemy of the entry wave exists on the first frame and nothing more spawns"
+        assert [r["enemy_def"].to_bytes(POOL, "little")[e] for e in live(r)] == [pl[k][0] for k in want]
 @emulator
 def test_a_refused_transition_scroll_that_falls_back_to_a_fade_keeps_the_old_enemies_until_the_fade_completes(built):
     """tf_speed 3 is not a Transition_Speed: transition_begin refuses and the frame loop runs a Fade_Transition (TF_FALLBACK). The old Room's pool is frozen to the last fade frame, then cleared and reseeded."""
@@ -184,10 +201,12 @@ def test_a_refused_transition_scroll_that_falls_back_to_a_fade_keeps_the_old_ene
     cr = Crossing(s, first, 6)
     frozen = pool(s.recs[cr.before])
     assert any(frozen[0]) and s.recs[cr.run[0]]["tf_flags"] & TF_FALLBACK, "the Transition_Scroll was refused: a fade"
-    assert all(pool(s.recs[i]) == frozen for i in cr.run), "the old Room's Enemies stay while the fade runs"
+    load = next(i for i in cr.run if pool(s.recs[i]) != frozen)                  # the load frame: the pool is replaced while the playfield is black
+    assert s.recs[load]["fd_phase"] == FP_LOAD and all(pool(s.recs[i]) == frozen for i in cr.run if i < load), "the old Room's Enemies stay while the fade runs, until the load"
     at = s.recs[cr.done]
-    assert at["rl_index"] == HUB and live(at) == [] and at["enemy_rand_state"] == room_seed(SEED_STUB, HUB) and at["sp_armed"] == 0xFF
-    assert [len(live(s.recs[i])) for i in cr.after[:3]] == [1, 2, 3]
+    want = wave_places(s, s.recs[cr.after[0]], HUB)
+    assert at["rl_index"] == HUB and places(at) == want and at["enemy_rand_state"] == room_seed(SEED_STUB, HUB) and at["sp_armed"] == armed_after_wave(s, at, HUB)
+    assert [len(live(s.recs[i])) for i in cr.after[:3]] == [len(want)] * 3
 @emulator
 def test_defeat_in_start_scroll_to_hub_and_back_gives_one_enemy_at_the_original_position(built):
     """R29.30, P19 through two Transition_Scrolls. The Player enters start at its east end: grunt, plated, gunner and ghost spawn. The gunner is defeated (its entry freed); in range it does not
@@ -218,7 +237,7 @@ def test_defeat_in_start_scroll_to_hub_and_back_gives_one_enemy_at_the_original_
     assert s.recs[out.done]["rl_index"] == HUB
     assert all(s.recs[i]["rl_index"] == HUB for i in there)
     back = Crossing(s, back_first, 12)
-    assert s.recs[back.done]["rl_index"] == START and live(s.recs[back.done]) == [] and s.recs[back.done]["sp_armed"] == 0xFF
+    assert s.recs[back.done]["rl_index"] == START and places(s.recs[back.done]).count(gunner) == 1 and s.recs[back.done]["sp_armed"] == armed_after_wave(s, s.recs[back.done], START)
     count = [places(s.recs[i]).count(gunner) for i in back.after]
     assert max(count) == 1 and count[-1] == 1, count
     first_seen = next(i for i in back.after if gunner in places(s.recs[i]))

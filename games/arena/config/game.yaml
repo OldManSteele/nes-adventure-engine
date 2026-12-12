@@ -1,0 +1,5 @@
+# The arena's identity. `id` names the ROM file (build/arena-arena/arena-arena.nes, `nesbuild build games/arena --arena`).
+id: arena
+config_version: 1
+title: Arena
+player_sprite: hero

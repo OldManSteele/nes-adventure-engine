@@ -1,7 +1,8 @@
 """Task 10.6 part F: the grapple (R23.39, R39.14; decisions 5, 7 and 8 of docs/spec-proposals/combat-10-6.md) on the combined ROM (`nesbuild build games/combat_world --combat-world`).
 The ROM runs probe operation 21 (physics_step, then combat_frame with the B press) in the Room `grapple` (index 3; maps/grapple.json), with the Lasso selected (range 64, pull speed 4.0,
-miss_sfx 0). Grapple_Points of the Room, in blob order: in_range, behind, out_of_range, pickaxe, tie_a, tie_b (test_combat_world_probe.GP). The Player stands at y 152 on the floor; the
-hitbox centre is (x + 8, y + 13). Part E's smoke test stays in test_combat_world_probe.py; this file has the Verify items and the rules around them. The eligibility rule, entry only from
+miss_sfx 0). Grapple_Points of the Room, in blob order: doorway, in_range, behind, out_of_range, pickaxe, tie_a, tie_b (test_combat_world_probe.GP). The Player stands at y 152 on the
+floor; the hitbox centre is (x + 8, y + 13). Engine fix list item 7: a point is the top corner of a ledge end, it is reached only when the hitbox centre is within 16 px of it in x
+(REACH_X) and within the range (64) in y, and the Player lands centred on it, standing on the ledge half over the drop. Part E's smoke test stays in test_combat_world_probe.py; this file has the Verify items and the rules around them. The eligibility rule, entry only from
 GROUNDED and AIRBORNE and the Doorway skip are tested here; damage while grappling is in test_player_damage.py; the freeze check of the Grapple_Point index byte is in
 test_transition_freeze.py. Long tests: none."""
 from __future__ import annotations
@@ -10,7 +11,7 @@ import pytest
 import yaml
 from harness import load_symbols
 from test_combat_world_probe import (FLOOR_Y, GP, GP_READS, GRAPPLE_ROOM, GRAPPLING, LASSO, LASSO_SEL, OP_GRAPPLE, PAD_B, PICKAXE_SEL, PROJECT, AIRBORNE, GROUNDED, STANDING, FACING_LEFT, built,  # noqa: F401
-                                     emulator, fx, grapple_steps, px, vel)
+                                     REACH_X, emulator, fx, grapple_steps, px, vel)
 from test_transition_freeze import region, regions
 from test_world import Step, play, TR_DOORWAY, TR_NONE
 
@@ -27,7 +28,7 @@ SENTINEL = 0xEE
 
 
 def reads(built):
-    """GP_READS and the combat region (the 285 bytes the freeze check uses), plus the Ammo array."""
+    """GP_READS and the combat region (the 233 bytes the freeze check uses with the default pool of 4; 258 with 5), plus the Ammo array."""
     return GP_READS + [AMMO] + regions(built)
 
 
@@ -47,20 +48,17 @@ def travel(dx, dy):
     return math.ceil(max(abs(dx), abs(dy)) * 16 / SPEED16)
 
 
-# ------------------------------------------------------------------------------------------------ a point in range
+# ------------------------------------------------------------------------------------------------ a point in reach
 IN_RANGE = GPV["in_range"]
 CX = IN_RANGE["x"] - 8                                          # the Player x at which the hitbox centre is level with the point in x
-RANGE_CASES = {                                                  # name: (x, y, airborne, left); dx is the distance of the hitbox centre to the point in x (dy is 45 from the floor)
-    "40_px": (56, FLOOR_Y, False, False),
-    "1_px_short_of_the_limit": (CX - (RANGE - 1), FLOOR_Y, False, False),
-    "exact_range": (CX - RANGE, FLOOR_Y, False, False),
-    "right_of_the_point_facing_left_1_short": (CX + RANGE - 1, FLOOR_Y, False, True),
-    "right_of_the_point_facing_left_exact": (CX + RANGE, FLOOR_Y, False, True),
-    "airborne_40_px": (56, 112, True, False),
-    "airborne_exact_range": (CX - RANGE, 112, True, False),
+RANGE_CASES = {                                                  # name: (x, y, airborne, left); from the floor the point is 37 px above the hitbox centre and above the hitbox top
+    "centred_under_the_point": (CX, FLOOR_Y, False, False),
+    "16_px_left_of_the_point": (CX - REACH_X, FLOOR_Y, False, False),
+    "16_px_right_of_the_point_facing_left": (CX + REACH_X, FLOOR_Y, False, True),
+    "16_px_right_of_the_point_facing_right": (CX + REACH_X, FLOOR_Y, False, False),
+    "airborne_below_the_ledge": (CX, 140, True, False),
+    "airborne_feet_8_px_below_the_point": (CX - REACH_X, IN_RANGE["y"] + 8 - 24, True, False),       # the feet (y + 24) are exactly 8 px below the point, the nearest height that counts; 16 px left of it, clear of the ledge
 }
-
-
 @emulator
 def test_a_grapple_point_in_range_pulls_the_player_to_the_landing_and_leaves_it_standing(built):
     names = list(RANGE_CASES)
@@ -84,13 +82,16 @@ def test_a_grapple_point_in_range_pulls_the_player_to_the_landing_and_leaves_it_
         assert all(r["audio_sfx_req"] == 0 for r in after), name
 
 
-# ------------------------------------------------------------------------------------------------ no point in range
+# ------------------------------------------------------------------------------------------------ no point in reach
+OUT = GPV["out_of_range"]
 MISS_CASES = {
-    "range_plus_1": (CX - (RANGE + 1), FLOOR_Y, False),
-    "range_plus_1_from_the_right_facing_left": (CX + RANGE + 1, FLOOR_Y, True),
-    "a_point_behind_the_player": (320, FLOOR_Y, False),                 # `behind` is level with the hitbox at x 296; facing right it is behind
-    "a_point_of_another_ability": (616, FLOOR_Y, False),                # `pickaxe` (Pickaxe_Skill) is 56 px away in x and above; tie_a (Lasso) is 66 px away
-    "no_point_at_all": (400, FLOOR_Y, False),                           # the nearest points are 80 and 112 px away
+    "17_px_left_of_the_point": (CX - REACH_X - 1, FLOOR_Y, False),         # engine fix list item 7: one pixel past the reach in x (37 px below the point: in the range)
+    "17_px_right_of_the_point_facing_left": (CX + REACH_X + 1, FLOOR_Y, True),
+    "a_point_on_the_players_own_platform": (704, 136, False),                                        # standing on the plank of row 10 (top y 160): `tie_a` (704, 160) is at the feet, 8 px from the centre (engine fix list item 10)
+    "a_point_above_the_range": (OUT["x"] - 8, FLOOR_Y, False),           # centred under `out_of_range`, 69 px below it
+    "a_point_behind_the_player": (290, FLOOR_Y, True),                   # `behind` (304, 160) is level with the hitbox, 6 px right of its centre; facing left it is behind
+    "a_point_of_another_ability": (GPV["pickaxe"]["x"] - 8, FLOOR_Y, False),   # centred under `pickaxe` (Pickaxe_Skill); tie_a (Lasso) is 32 px away in x
+    "no_point_at_all": (400, FLOOR_Y, False),                            # the nearest points are 72 and more px away in x
 }
 
 
@@ -114,7 +115,7 @@ def scratch_indices(regs):
 @emulator
 def test_no_point_in_range_does_nothing_but_the_miss_sound(built):
     """Each case runs twice from the same writes: with the B press and with no press (`first_pad=0`). The press frame must equal the no-press frame in every byte read, except the miss sound
-    (audio_sfx_req); the region read is the 285 bytes of the freeze check. The only region bytes that tick on every frame (wpn_since_shot) tick in both runs; the 13 zero-page temporaries of
+    (audio_sfx_req); the region read is the 233 bytes (258 with a pool of 5; 229 and 253 before the Spawn_Grace byte of task 10.8a item 15) of the freeze check (285 before the Enemy projectile cap of 4, task 10.8). The only region bytes that tick on every frame (wpn_since_shot) tick in both runs; the 13 zero-page temporaries of
     proj.o (pj_ptr to pj_g) are scratch that the press uses and are left out. The press frame is also compared with the record before it: position, velocity, Health, Ammo and wpn_sel."""
     steps, firsts = [], {}
     for name, (x, y, left) in MISS_CASES.items():
@@ -125,7 +126,7 @@ def test_no_point_in_range_does_nothing_but_the_miss_sound(built):
     recs, _ = play(built, steps, reads(built), timeout_s=250)
     regs = regions(built)
     skip = scratch_indices(regs)
-    assert len(skip) == 13 and sum(c for _, _, c in regs) == 285
+    assert len(skip) == 13 and sum(c for _, _, c in regs) == 233
     keep = lambda r: bytes(v for i, v in enumerate(region(r, regs)) if i not in skip)           # noqa: E731
     for name in MISS_CASES:
         first = firsts[name, "press"]
@@ -144,8 +145,8 @@ def test_no_point_in_range_does_nothing_but_the_miss_sound(built):
 
 
 # ------------------------------------------------------------------------------------------------ input and gravity are ignored while grappling
-def pull_start(x=56, y=112):
-    """(prefix steps, the writes of the press frame): an airborne Player at (x, y), 40 px above the floor of the Room."""
+def pull_start(x=CX, y=140):
+    """(prefix steps, the writes of the press frame): an airborne Player at (x, y), 12 px above the floor of the Room, centred under the ledge end `in_range`."""
     steps, first = grapple_steps(x, y, 1, airborne=True, extra=[("ph_paused", 0, 0, 1)])
     return steps[:first], steps[first].w
 
@@ -181,15 +182,15 @@ def test_input_and_gravity_are_ignored_while_grappling(built):
     full = pad_runs(built, [d | b for d in range(16) for b in (0, PAD_A | PAD_B | PAD_SELECT)], 24)
     base = full[0]
     done = next(i for i, r in enumerate(base) if r["ph_state"] != GRAPPLING)
-    assert 15 <= done <= 24
+    assert 6 <= done <= 12, done                                             # 36 px up at 4 px a frame
     for p, rs in full.items():
         assert [pos(r) for r in rs[:done + 1]] == [pos(r) for r in base[:done + 1]], f"pad {p:#04x}"
         assert rs[done]["ph_state"] == GROUNDED and (px(rs[done]), px(rs[done], "ph_y")) == IN_RANGE["landing"], f"pad {p:#04x}"
-    # no gravity: the pull velocity is the same on every frame and the Player never moves toward the floor 40 px below
+    # no gravity: the pull velocity is the same on every frame and the Player never moves toward the floor 12 px below
     pull = base[:done]
     assert len({r["ph_vy"] for r in pull[1:]}) == 1 and vel(pull[1], "ph_vy") < 0 and len({r["ph_vx"] for r in pull[1:]}) == 1
     ys = [px(r, "ph_y") for r in pull]
-    assert max(ys) <= 113 and ys == sorted(ys, reverse=True), ys             # the airborne start y 112 (the press frame is the one physics step that has gravity)
+    assert max(ys) <= 141 and ys == sorted(ys, reverse=True), ys             # the airborne start y 140 (the press frame is the one physics step that has gravity)
     # no button passes in GRAPPLING (the mask byte of the state in the ROM)
     rom = built.rom.read_bytes()
     at = 16 + built.sym["ph_mask"] - 0x8000                                  # code bank 0 is the first 8 KB bank of the ROM, mapped at $8000
@@ -198,13 +199,17 @@ def test_input_and_gravity_are_ignored_while_grappling(built):
 
 # ------------------------------------------------------------------------------------------------ which point is eligible (decision 8)
 HB_OFFSET_Y = 2                                                   # Player_Hitbox offset_y of the hero (hitbox top = y + 2)
+ABOVE_FEET = 8                                                    # engine fix list item 10: a point less than 8 px above the feet (a point on the Player's own platform or below) is never reached
 ABOVE = 8                                                         # a point at least 8 px above the hitbox top counts on either side
 
 
 def eligible(px_, py_, left, point):
-    """Decision 8 as a model: within RANGE (Chebyshev) of the hitbox centre (x + 8, y + 13), and not behind (x test), unless it is at least 8 px above the hitbox top."""
+    """Decision 8 and engine fix list item 7 as a model: the hitbox centre (x + 8, y + 13) within REACH_X of the point in x and within RANGE (Chebyshev), and not behind (x test), unless
+    the point is at least 8 px above the hitbox top."""
     cx, cy = px_ + 8, py_ + 13
-    if max(abs(cx - point["x"]), abs(cy - point["y"])) > RANGE:
+    if point["y"] > py_ + 24 - ABOVE_FEET:                                            # the point must be at least 8 px above the feet (y + 24)
+        return False
+    if abs(cx - point["x"]) > REACH_X or max(abs(cx - point["x"]), abs(cy - point["y"])) > RANGE:
         return False
     if py_ + HB_OFFSET_Y - point["y"] >= ABOVE:
         return True
@@ -222,26 +227,26 @@ def expected_index(px_, py_, left):
     return None if best is None else best[1]
 
 
-# name: (x, y, facing left, airborne, expected index or None). `behind` is at (296, 160), level with the hitbox; in_range (104, 120), tie_a (690, 140) and tie_b (750, 140) are above it.
+# name: (x, y, facing left, airborne, expected index or None). `behind` (304, 160) is level with the hitbox (index 2); in_range (128, 128) is above it (index 1); tie_a (704, 160) and
+# tie_b (720, 160) are level (indexes 5 and 6). Facing right, "not behind" (point x >= x - 8 = centre - 16) is the reach limit itself; facing left it is point x <= x + 8 (the centre).
+B, IR, TA, TB = GPV["behind"]["index"], GPV["in_range"]["index"], GPV["tie_a"]["index"], GPV["tie_b"]["index"]
 ELIGIBLE = {
-    "facing_right_a_level_point_ahead": (270, FLOOR_Y, False, False, 1),
-    "facing_left_refuses_a_level_point_ahead": (270, FLOOR_Y, True, False, None),
-    "facing_left_accepts_a_level_point_behind_it_in_x": (320, FLOOR_Y, True, False, 1),
-    "facing_right_edge_point_x_equals_player_x_minus_8": (304, FLOOR_Y, False, False, 1),
-    "facing_right_edge_one_pixel_behind": (305, FLOOR_Y, False, False, None),
-    "facing_left_edge_point_x_equals_player_x_plus_8": (288, FLOOR_Y, True, False, 1),
-    "facing_left_edge_one_pixel_ahead": (287, FLOOR_Y, True, False, None),
-    "above_counts_facing_right_with_the_point_behind": (150, FLOOR_Y, False, False, 0),
-    "above_counts_facing_left_with_the_point_ahead": (33, FLOOR_Y, True, False, 0),
-    "airborne_8_px_above_the_hitbox_top_counts": (150, 126, False, True, 0),      # the y of the press frame is read back below
-    "airborne_7_px_above_the_hitbox_top_is_behind": (150, 125, False, True, None),
-    "nearest_wins_over_the_lower_index": (722, FLOOR_Y, False, False, 5),        # tie_b is 25 away (the rows dominate), tie_a 40
-    "nearest_is_the_lower_index": (692, FLOOR_Y, False, False, 4),               # tie_a 25, tie_b 50
-    "a_tie_goes_to_the_lowest_index": (712, FLOOR_Y, False, False, 4),           # both 30 away
-    "a_tie_goes_to_the_lowest_index_facing_left": (712, FLOOR_Y, True, False, 4),
+    "facing_right_a_level_point_ahead": (290, FLOOR_Y, False, False, B),
+    "facing_left_refuses_a_level_point_ahead_of_the_centre": (290, FLOOR_Y, True, False, None),
+    "facing_left_accepts_a_level_point_left_of_the_centre": (300, FLOOR_Y, True, False, B),
+    "facing_right_edge_point_x_equals_player_x_minus_8": (312, FLOOR_Y, False, False, B),
+    "facing_right_one_pixel_past_it_is_past_the_reach": (313, FLOOR_Y, False, False, None),
+    "facing_left_edge_point_x_equals_player_x_plus_8": (296, FLOOR_Y, True, False, B),
+    "facing_left_edge_one_pixel_ahead": (295, FLOOR_Y, True, False, None),
+    "above_counts_facing_left_with_the_point_behind": (112, FLOOR_Y, True, False, IR),
+    "above_counts_facing_right": (128, FLOOR_Y, False, False, IR),
+    "airborne_8_px_above_the_hitbox_top_counts_behind": (112, 134, True, True, IR),      # the y of the press frame is read back below
+    "airborne_7_px_above_the_hitbox_top_is_behind": (112, 133, True, True, None),
+    "nearest_wins_over_the_lower_index": (708, FLOOR_Y, False, False, TB),             # centre 716: tie_a 12 away, tie_b 5 (the rows: 5 px)
+    "nearest_is_the_lower_index": (700, FLOOR_Y, False, False, TA),                    # centre 708: tie_a 5, tie_b 12
+    "a_tie_goes_to_the_lowest_index": (704, FLOOR_Y, False, False, TA),               # centre 712: both 8 away
+    "facing_left_only_the_point_left_of_the_centre": (704, FLOOR_Y, True, False, TA),  # tie_b is right of the centre: behind
 }
-
-
 @emulator
 def test_the_eligibility_rule_facing_mirror_above_nearest_and_ties(built):
     names = list(ELIGIBLE)
@@ -272,35 +277,39 @@ def test_a_press_in_any_other_state_does_nothing(built, state, flags, kb):
         assert all(a[k] == b[k] for k in GP_READS_NAMES if k != "wp_result"), (state, i, {k: (a[k], b[k]) for k in GP_READS_NAMES if a[k] != b[k]})
 
 
-# ------------------------------------------------------------------------------------------------ a Doorway reached during the pull (decision 7)
-WEST_DOORWAY_W = 8                                                # grapple.west: x 0 to 7, y 144 to 175 (maps/grapple.json), direction left
+# ------------------------------------------------------------------------------------------------ a Doorway overlapped during the pull (decision 7)
+WEST_DOORWAY_W, WEST_DOORWAY_Y = 8, (144, 175)                  # grapple.west: x 0 to 7, y 144 to 175 (maps/grapple.json), direction left
 IN_TRANSITION_STATE = 8
-
-
+DOOR_X, DOOR_Y = 2, 146                                         # airborne inside the west Doorway, low in the opening, the feet 8 or more px below the point: hitbox x 5 to 14, y 148 to 169; `doorway` (16, 160) is 6 px right of the centre, 1 above it (the Lasso reaches only points above the feet)
+def in_doorway(r):
+    x, y = px(r), px(r, "ph_y")
+    return x + 3 < WEST_DOORWAY_W and y + 2 <= WEST_DOORWAY_Y[1] and y + 2 + 22 - 1 >= WEST_DOORWAY_Y[0]
 @emulator
-def test_a_doorway_reached_during_the_pull_is_ignored_until_it_ends(built):
-    """The pull from tie_b ends at (0, 152), inside the west Doorway of the Room. Each frame of the pull is followed by triggers_test (operation 2) with LEFT held, the pad that opens a left
-    Doorway (and the Player moves left, vx < 0). While GRAPPLING no call fires, though the hitbox overlaps the Doorway for the last frames of the pull; the first call after the arrival
-    does (TR_DOORWAY, IN_TRANSITION), so the overlap and the direction were enough to fire it."""
-    x0 = 730                                                           # centre 738: tie_b is 12 away in x and 25 in y; tie_a is 48 away: tie_b is nearest
-    steps, first = grapple_steps(x0, FLOOR_Y, 1)
+def test_a_doorway_overlapped_during_the_pull_is_ignored_until_it_ends(built):
+    """Engine fix list item 7: a landing is always inside the Room clear of the edge Doorways, so the pull that overlaps a Doorway is one that starts in it (a jump in the Doorway's opening).
+    The Player is airborne in the west Doorway facing right and presses B: the pull to `doorway` runs right and up onto the plank. Every later frame holds LEFT, the pad that fires a left
+    Doorway (the pull ignores input), and is followed by triggers_test (operation 2) with LEFT held. While GRAPPLING no call fires, though the hitbox overlaps the Doorway on the first frames. The control run, the same
+    start without the B press, fires on its first call: the overlap and LEFT were enough."""
+    steps, first = grapple_steps(DOOR_X, DOOR_Y, 1, airborne=True)                 # the press frame holds B only: LEFT would turn the Player to face left, and the point would be behind it
     steps = steps[:first + 1]
-    for _ in range(200):
-        steps += [Step(2, [], pad=PAD_LEFT), Step(OP_GRAPPLE, [], pad=0)]
+    for _ in range(20):
+        steps += [Step(2, [], pad=PAD_LEFT), Step(OP_GRAPPLE, [], pad=PAD_LEFT)]
+    ctl, cfirst = grapple_steps(DOOR_X, DOOR_Y, 1, airborne=True, pad=PAD_LEFT, first_pad=PAD_LEFT)
+    cstart = len(steps)
+    steps += ctl[:cfirst + 1] + [Step(2, [], pad=PAD_LEFT)]
     recs, _ = play(built, steps, GP_READS + [("tr_kind", 0, 1)], timeout_s=280)
     press = recs[first]
-    assert press["ph_state"] == GRAPPLING and press["ph_gp_index"] == GP["tie_b"]["index"]
+    assert press["ph_state"] == GRAPPLING and press["ph_gp_index"] == GP["doorway"]["index"] and in_doorway(press)
     n = press["ph_kb"]
-    assert n == travel(0 - px(press), 0) and n > 150, n
-    trig = [recs[first + 1 + 2 * k] for k in range(200)]                  # the record after the triggers_test call that follows frame k (frame 0 is the press frame)
-    frames = [recs[first]] + [recs[first + 2 * k] for k in range(1, 200)]  # the record after frame k
+    lx, ly = GP["doorway"]["landing"]
+    assert n == travel(lx - px(press), ly - px(press, "ph_y")) and n >= 2, n
+    trig = [recs[first + 1 + 2 * k] for k in range(20)]                   # the record after the triggers_test call that follows frame k (frame 0 is the press frame)
+    frames = [recs[first]] + [recs[first + 2 * k] for k in range(1, 20)]   # the record after frame k
     arrived = next(k for k, r in enumerate(frames) if r["ph_state"] != GRAPPLING)
-    assert arrived == n and frames[arrived]["ph_state"] == GROUNDED and (px(frames[arrived]), px(frames[arrived], "ph_y")) == (0, FLOOR_Y)
-    # during the pull: every call returns TR_NONE and the state stays GRAPPLING, while the hitbox overlaps the Doorway on the last frames
-    inside = [k for k in range(arrived) if px(trig[k]) + 3 < WEST_DOORWAY_W]
-    assert len(inside) >= 1 and inside[-1] == arrived - 1, inside
+    assert arrived == n and frames[arrived]["ph_state"] == GROUNDED and (px(frames[arrived]), px(frames[arrived], "ph_y")) == (lx, ly)
+    inside = [k for k in range(arrived) if in_doorway(trig[k])]
+    assert inside and inside[0] == 0, inside                                # the hitbox overlaps the Doorway on the first frames of the pull
     assert all(r["wp_result"] == TR_NONE and r["ph_state"] == GRAPPLING and r["tr_kind"] == TR_NONE for r in trig[:arrived]), "no Doorway fires during the pull"
-    assert all(vel(r) < 0 for r in trig[:arrived])                         # moving left: the same Player on foot would fire
-    # the first call after the arrival fires
-    after = trig[arrived]
-    assert after["wp_result"] == TR_DOORWAY and after["ph_state"] == IN_TRANSITION_STATE and after["tr_kind"] == TR_DOORWAY
+    assert not in_doorway(frames[arrived])                                  # the landing is clear of the Doorway
+    control = recs[cstart + cfirst + 1]
+    assert in_doorway(recs[cstart + cfirst]) and control["wp_result"] == TR_DOORWAY and control["ph_state"] == IN_TRANSITION_STATE and control["tr_kind"] == TR_DOORWAY

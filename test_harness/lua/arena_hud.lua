@@ -1,0 +1,78 @@
+-- Task 10.7 parts D2 and E1: the weapon field of the arena status line (engine/src/playtest.c hud_weapon_text). A sequence of steps over frames: collect a time-limited (rapid_fire, Room `armory`), a
+-- use-limited (spear, Room `tower`) and Item_Ammo weapons (dynamite_blast, Room `range`; pickaxe, Room `tower`) by the pickup path (the Player is put on the pickup, and walks from Room to Room through
+-- the Doorways, or jumps from plank D of the yard into the tower's hole), fire down to zero, SELECT through the cycle. The Ability_Mask bits of
+-- Dynamite (3) and Pickaxe_Skill (5) are set by a RAM write (the Ability pickup is task 11.4). After each step `s_<name>` = sel,tmp_type,tmp_val,ammo0,ammo1,warn,room | the 27 Tiles of the status
+-- line as read from the nametable at $2042 (what the PPU shows). Used by test_arena_hud.py.
+local pad_now = 0
+emu.addEventCallback(function()
+  local m = pad_now
+  emu.setInput({ a = m & 0x80 ~= 0, b = m & 0x40 ~= 0, select = m & 0x20 ~= 0, start = m & 0x10 ~= 0,
+                 up = m & 0x08 ~= 0, down = m & 0x04 ~= 0, left = m & 0x02 ~= 0, right = m & 0x01 ~= 0 }, 0)
+end, emu.eventType.inputPolled)
+local function poke(x, y)
+  wr8('ph_x', 0); wr16(sym('ph_x') + 1, x); wr8('ph_y', 0); wr16(sym('ph_y') + 1, y)
+  wr16('ph_vx', 0); wr16('ph_vy', 0)
+end
+local function snap(name)
+  local t = {}
+  for i = 0, 26 do t[#t + 1] = ppu_read(0x2042 + i) end
+  info('s_' .. name, table.concat({ rd8('wpn_sel'), rd8('wpn_tmp_type'), rd16('wpn_tmp_val'), rd8(sym('wpn_ammo')), rd8(sym('wpn_ammo') + 1), rd8('wpn_warn'), rd8('rl_index') }, ',')
+    .. '|' .. table.concat(t, ','))
+end
+local steps = {}
+local function add(wait, fn, cond) steps[#steps + 1] = { wait = wait, fn = fn, cond = cond } end
+local function loaded(room) return function() return rd8('rl_index') == room and rd8('tf_mode') == 0 end end
+local function go(room, x, y, pad)                      -- through a Doorway into the Room `room`
+  add(0, function() poke(x, y); pad_now = pad end, loaded(room))
+  add(6, function() pad_now = 0 end)
+end
+local function press(mask) add(0, function() pad_now = mask end); add(2, function() pad_now = 0 end) end
+add(40, function() snap('init') end)
+go(3, 232, 152, 0x01)                                                        -- yard east -> armory
+add(0, function() poke(56 - 6, 152) end)                                    -- rapid_fire, 20 seconds
+add(8, function() snap('rapid') end)
+add(400, function() snap('rapid_later') end)
+go(0, 24, 152, 0x02)                                                         -- armory west -> yard
+go(2, 112, 24, 0x80)                                                         -- a Full_Jump from plank D into the hole at column 7 -> tower
+add(0, function() poke(40 - 6, 232 - 16) end)                               -- spear, 5 uses
+add(8, function() snap('spear5') end)
+for k = 4, 0, -1 do
+  press(0x40)                                                                -- B: a Swing, one use
+  add(14, function() snap('spear' .. k) end)
+end
+press(0x40)                                                                  -- the Main_Weapon fires: no count, no warning
+add(20, function() snap('pistol') end)
+go(0, 112, 470, 0x00)                                                        -- tower down -> yard up
+go(1, 24, 152, 0x02)                                                         -- yard west -> range east
+add(0, function() wr8('ability_mask', 0x28); poke(296 - 6, 104 - 16) end)                                    -- dynamite_blast (its Item_Ammo is at its start value from the New Game)
+add(8, function() snap('dyn_held') end)
+press(0x20)                                                                  -- SELECT
+add(6, function() snap('dyn_sel') end)
+for k = 2, 0, -1 do
+  press(0x40)
+  add(100, function() snap('dyn' .. k) end)                                  -- the grenade is gone by then
+end
+press(0x40)                                                                  -- no Item_Ammo: Ammo_Warning
+add(8, function() snap('warn') end)
+add(45, function() snap('warn_over') end)
+go(0, 736, 152, 0x01)                                                        -- range east -> yard west
+go(2, 112, 24, 0x80)                                                         -- yard -> tower
+add(0, function() poke(40 - 6, 40 - 16) end)                                -- pickaxe
+add(8, function() snap('pick_held') end)
+press(0x20); add(6, function() snap('cycle1') end)                           -- dynamite (0 left), still in the cycle
+press(0x20); add(6, function() snap('cycle2') end)                           -- pickaxe
+press(0x20); add(6, function() snap('cycle0') end)                           -- back to the Main_Weapon
+add(0, function() finish() end)
+-- a step waits `wait` frames, runs fn, and (when it has a cond) then waits until cond() is true
+local idx, left, began = 1, nil, false
+on_frame(function(f)
+  for i = 0, 3 do wr8(sym('enemy_state') + i, 0) end                    -- part E2: the Rooms hold Enemies now; this test is about the HUD field, so the pool stays empty (no hits, no lag from the Enemies)
+  if f > 6000 then expect_true('route finished in time', false, tostring(idx)); finish(); return true end
+  local s = steps[idx]
+  if not s then return true end
+  if not began then left = s.wait; began = true end
+  if left > 0 then left = left - 1; return end
+  if left == 0 then left = -1; s.fn() end
+  if s.cond and not s.cond() then return end
+  idx = idx + 1; began = false
+end)

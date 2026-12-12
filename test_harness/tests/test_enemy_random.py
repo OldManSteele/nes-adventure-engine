@@ -144,5 +144,5 @@ def test_the_state_is_two_bytes_in_the_bss_and_the_code_is_in_bank_4(built):
     mods = map_segments(built.out / "combat_probe-combat.map")
     assert mods["enemy_a.o"]["BSS"] == 2
     from test_enemy import enemy_bss
-    assert mods["enemy.o"]["BSS"] == enemy_bss(built)    # + the spawn state of task 10.4 part C1: queue 8, armed bits, window 2
+    assert mods["enemy.o"]["BSS"] == enemy_bss(built, 5)    # + the spawn state of task 10.4 part C1: queue 8, armed bits, window 2
     assert mods["enemy.o"]["BANK4"] + mods["eproj.o"]["BANK4"] + mods["enemy_a.o"]["BANK4"] <= 8192

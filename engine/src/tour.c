@@ -46,6 +46,12 @@
 #include "fade.h"
 #include "audio.h"
 #include "tour_music.h"        /* generated: TOUR_SONG_INTRO and tour_area_song() (audio.yaml and areas.yaml) */
+#ifdef ARENA
+#include "enemy.h"
+#include "combat.h"
+#include "proj.h"              /* proj_draw, proj_draw_enemy (arena, fix pass H1) */
+#include "weapon.h"
+#endif
 
 #ifndef CFG_TRANSITION_SPEED
 #error "the tour needs CFG_TRANSITION_SPEED in config_generated.h (physics.yaml transition_speed)"
@@ -58,6 +64,13 @@
 #pragma wrapped-call(push, call_bank, 2)
 const unsigned char *area_name(unsigned char area);
 #pragma wrapped-call(pop)
+#ifdef ARENA
+#include "explode.h"
+#pragma wrapped-call(push, call_bank, 2)
+unsigned char pool_has_free(void);              /* explode.c (bank 2, to keep bank 6 under its part F size): 1 when an Enemy_Pool entry is free */
+void __fastcall__ explode_frame(blast_t *b);   /* explode.c: follow a detonating projectile and draw its explosion, OAM entries 56 to 63 (engine fix list item 13) */
+#pragma wrapped-call(pop)
+#endif
 
 /* playtest.c, compiled with -D TOUR (code bank 4, plain jsr from here). */
 void tour_init(void);
@@ -95,9 +108,29 @@ unsigned char ready_screen_step(void)
     return 0;
 }
 
+#ifdef ARENA
+/* The arena build (task 10.7 part B1, decision 6): the loop and playtest.c are in code bank 6 next to spawn.s, because bank 4 is full of the combat code. */
+#pragma wrapped-call(push, call_bank, 6)
+void tour_run(void);                /* the loop below, code bank 6 */
+#pragma wrapped-call(pop)
+/* Stand-ins that weapon.s, combat.s and proj.s import and that the probes define in the other combat ROMs (world_probe.c): the Camera_View, the Main_Weapon row, the
+ * Boss_Vulnerable_Flag. wpn_main is a constant of the Starting_State in weapon.s and proj_active is proj_count in proj.s (task 10.7 part B2). */
+unsigned int cam_x;
+unsigned int vcam_y;
+unsigned char tgt_boss_vuln;
+#define ARENA_SPAWN_MARGIN  2       /* Spawn_Margin in Metatiles (the physics.yaml default) */
+#define ARENA_MAX_SPAWNS    2       /* Max_Spawns_Per_Frame, at most this many Enemies appear in a scan */
+#define ARENA_SPAWN_MASK    3       /* the scan runs when playtest_frames & ARENA_SPAWN_MASK == ARENA_SPAWN_PHASE: every 4th frame */
+#define ARENA_SPAWN_PHASE   2
+void enemy_draw(void);              /* arena_draw_a.s (assembler since part D3; code bank 6, plain jsr): the Enemy stand-ins, OAM entries 24 to 39 (task 10.7 part D1) */
+unsigned char __fastcall__ swing_draw(unsigned char after);            /* arena_draw_a.s (assembler since task 10.8 part 4): the Swing rectangle in the pickup entries that are not used, after pickup_frame */
+void grapple_draw(void);            /* arena_draw_a.s (code bank 6, plain jsr): the Grapple_Point rings of the Room, OAM entries 48 to 55 (engine fix list item 6) */
+void pickup_frame(void);            /* pickup_a.s (code bank 6, plain jsr; pickup.c until part D3): collect and draw the pickups of the Room, OAM entries 40 to 47 (task 10.7 part C) */
+#else
 #pragma wrapped-call(push, call_bank, 4)
 void tour_run(void);                /* the loop below, code bank 4 */
 #pragma wrapped-call(pop)
+#endif
 
 void main(void)
 {
@@ -106,7 +139,12 @@ void main(void)
     tour_run();                         /* loads Room 0 and runs the loop; never returns */
 }
 
+#ifdef ARENA
+#pragma code-name(push, "BANK6")
+#else
 #pragma code-name(push, "BANK4")
+#endif
+#ifndef ARENA   /* the diagnostic row 3 is not in the arena: its 42 bytes of RAM are needed (task 10.7 part B1, RAM over by 38 bytes without this) */
 static unsigned char row3[ROW3_LEN];
 static unsigned char row3_all;              /* pieces of the first full row still to queue (3 at the start, 0 when done) */
 static unsigned char row3_next;             /* the field that the next frame looks at first (round robin) */
@@ -131,12 +169,12 @@ static void put3w(unsigned char *p, unsigned int v)
     p[2] = FONT_0 + (unsigned char)v;
 }
 
-static unsigned int cam_x(void)
+static unsigned int tour_cam_x(void)
 {
     return (rl_type == RL_VERTICAL) ? 0 : rl_cam;
 }
 
-static unsigned int cam_y(void)
+static unsigned int tour_cam_y(void)
 {
     return (rl_type == RL_VERTICAL) ? rl_cam : 0;
 }
@@ -190,7 +228,7 @@ static unsigned char row3_field(unsigned char k)
         }
         break;
     case 1:
-        v = cam_x();
+        v = tour_cam_x();
         if (v != sent_cx) {
             put3w(row3 + ROW3_CX, v);
             if (ppu_queue(ROW3_ADDR + ROW3_CX, row3 + ROW3_CX, 3)) {
@@ -200,7 +238,7 @@ static unsigned char row3_field(unsigned char k)
         }
         break;
     case 2:
-        v = cam_y();
+        v = tour_cam_y();
         if (v != sent_cy) {
             put3w(row3 + ROW3_CY, v);
             if (ppu_queue(ROW3_ADDR + ROW3_CY, row3 + ROW3_CY, 3)) {
@@ -229,12 +267,12 @@ void tour_draw_row3(void)
     if (row3_all) {
         if (row3_all == 3) {
             row3[ROW3_ROOM] = FONT_0 + rl_index;
-            put3w(row3 + ROW3_CX, cam_x());
-            put3w(row3 + ROW3_CY, cam_y());
+            put3w(row3 + ROW3_CX, tour_cam_x());
+            put3w(row3 + ROW3_CY, tour_cam_y());
             area_text(rl_area);
             sent_room = rl_index;
-            sent_cx = cam_x();
-            sent_cy = cam_y();
+            sent_cx = tour_cam_x();
+            sent_cy = tour_cam_y();
             sent_area = rl_area;
         }
         if (ppu_queue(ROW3_ADDR + (unsigned char)((3 - row3_all) * 9), row3 + (unsigned char)((3 - row3_all) * 9), 9)) {
@@ -251,6 +289,7 @@ void tour_draw_row3(void)
     }
 }
 
+#endif /* !ARENA */
 /* The box at the Player_Position minus the Camera (the Camera is along the Scroll_Axis of the loaded Room). */
 static void draw_player(void)
 {
@@ -307,14 +346,30 @@ void tour_run(void)
     unsigned char last = 0;
     unsigned char pressed;
     unsigned char r;
-
+#ifdef ARENA
+    unsigned char ar_health = 0;        /* ph_health of the last pass: a drop plays the hurt sound. Locals of tour_run (which never returns) live on the C stack: no RAM byte (the arena keeps 8 free) */
+    unsigned char ar_after = 0;         /* swing_draw: frames the Swing is still drawn after its active phase */
+    blast_t ar_blast;                   /* explode_frame: the followed projectile and the explosion */
+#endif
     tour_init();
     rs_room = PLAYTEST_ROOM;            /* the Starting_State is the Respawn_Location until an Area change (R13.8) */
     rs_x = playtest_entry_x;
     rs_y = playtest_entry_y;
+#ifdef ARENA
+    tx_oam_first = 8;                   /* the outgoing Room's Sprites: the Player projectiles (8 to 15), the Enemy projectiles (16 to 23), the Enemies (24 to 39, arena_draw_a.s), the Swing and the pickups
+                                           (40 to 47, pickup.c); the Player's box (0 to 5) is not carried (fix pass H1: the shots move with the outgoing Room) */
+    tx_oam_count = 56;                  /* and the Grapple_Point rings (48 to 55, engine fix list item 6) and the explosion (56 to 63, item 13) */
+#else
     tx_oam_first = BOX_OAM_FIRST;       /* the outgoing Room's Sprites: none (see the top of this file) */
     tx_oam_count = 0;
+#endif
+#ifndef ARENA
     row3_init();
+#else
+    ar_blast.t = 0;
+    ar_blast.slot = EX_NONE;
+    wpn_new_game(0);                    /* a New Game: no Temporary_Weapon, the Item_Ammo at its start (R23.31); the Main_Weapon is a constant of weapon.s, so the argument is ignored */
+#endif
     for (;;) {
         pad = pad_read_stable();
         playtest_pad = pad;
@@ -335,6 +390,59 @@ void tour_run(void)
             if (ph_state != PH_ST_DEAD) {
                 (void)triggers_test(pad);               /* a hit leaves IN_TRANSITION; the next frame's transition_frame begins the transition */
             }
+#ifdef ARENA
+            if (rl_type == RL_VERTICAL) {               /* design 5.6, as the probe of world_probe.c: the Camera_View, then the Enemies, the spawn scan and the combat frame */
+                vcam_y = rl_cam;
+                cam_x = 0;
+            } else {
+                cam_x = rl_cam;
+                vcam_y = 0;                             /* fix pass H1: proj_draw reads both; the value of the last Vertical_Scrolling Room stayed here and moved the shots of the other Rooms */
+            }
+            if (ph_state == PH_ST_DEAD && (wpn_tmp_type != WPN_NONE || wpn_swing_phase != SW_IDLE)) {
+                wpn_death();                            /* the frame the Player dies (task 10.7 part G1b, decision 25; no flag byte, RAM has 8 free): the Temporary_Weapon goes, the Special_Items and their Item_Ammo stay, a Swing ends (R23.31);
+                                                           the test is false after the call, so it runs once per death */
+            }
+            if (!ph_paused) {                           /* the pause holds the Enemies, the spawns, the weapon timers and the shots too (R22.13); the draws below repeat the frozen picture */
+                enemy_frame();
+                if ((playtest_frames & ARENA_SPAWN_MASK) == ARENA_SPAWN_PHASE && pool_has_free()) {     /* the spawn scan every 4th frame and only while an Enemy_Pool entry is free (task 10.7 part D3,
+                                                                                                           decision 15: it costs 2,800 cycles and cannot spawn into a full pool); not the frame of the weapon field look (frames & 3 = 0) */
+                    (void)spawn_frame(ARENA_SPAWN_MARGIN, ARENA_MAX_SPAWNS, rl_blob);
+                }
+                if ((pressed & PH_PAD_SELECT) && ph_state != PH_ST_DEAD) {
+                    (void)wpn_select();                     /* the SELECT cycle (R23.9, R23.16); in the DEAD state SELECT is the respawn button (task 10.7 part D2) */
+                }
+                r = (unsigned char)combat_frame(pad, pressed & PH_PAD_B);     /* r (TF_GAMEPLAY) is not read again in this pass: from here it is the sound effect (index + 1, 0 none; engine fix list items 11 and 12) */
+                if (r == WF_SHOT) {
+                    r = TOUR_SFX_SHOT + 1;
+                } else if (r == WF_SWING) {
+                    r = TOUR_SFX_SWING + 1;             /* the melee Swing (R46.1 melee swing) */
+                } else if (r == WF_UTILITY && ph_state == PH_ST_GRAPPLING) {
+                    r = TOUR_SFX_LASSO_HIT + 1;         /* the miss sound is requested by grapple.s (miss_sfx of the Lasso) */
+                } else {
+                    r = 0;
+                }
+            } else {
+                r = 0;
+            }
+            ar_blast.shot = (r == TOUR_SFX_SHOT + 1);
+            if (ar_blast.shot || ar_blast.t || ar_blast.slot != EX_NONE) {
+                explode_frame(&ar_blast);              /* only on a shot, while a detonating projectile is followed, or during an explosion */
+            }
+            if (ph_health < ar_health) {
+                r = TOUR_SFX_HURT + 1;                  /* the Player lost Health this pass (contact, a shot or a hazard): it outranks a shot or a Swing */
+            }
+            ar_health = ph_health;
+            if (r) {
+                audio_sfx_stream = 0;
+                audio_sfx_req = r;
+            }
+            proj_draw();                                /* the Player projectiles, OAM entries 8 to 15, and the Enemy projectiles, 16 to 23 (fix pass H1: they were never drawn) */
+            proj_draw_enemy();
+            enemy_draw();                               /* the Enemy stand-ins, after the spawns and hits of this frame (task 10.7 part D1) */
+            pickup_frame();                             /* after the combat frame: collect and draw the pickups (task 10.7 part C) */
+            grapple_draw();                             /* the Grapple_Point rings (engine fix list item 6) */
+            ar_after = swing_draw(ar_after);                    /* the Swing takes the pickup entries that pickup_frame left hidden (part D1) */
+#endif
             draw_player();
         } else if (r == TF_RUNNING) {
             if (tf_mode == TF_M_SCROLL) {
@@ -349,7 +457,9 @@ void tour_run(void)
             draw_player();
         }
         pt_draw_hud();
+#ifndef ARENA
         tour_draw_row3();
+#endif
         wait_frame();
         ++playtest_frames;
     }

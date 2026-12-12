@@ -106,7 +106,7 @@ The checklist in `test_harness/hardware/checklist.md` follows R49.13 to R49.15. 
 | Rooms (R48.10, R48.16) | At least 60, with all three Room_Types and dead-ends that hold Items |
 | Starting_State and economy (R48.12 to R48.14) | 100 Health, 30 Ammo, 600 breath frames, pistol with Ammo cost 0, pickups and upgrades as listed |
 | Physics (R48.17, R48.31, R48.32) | Values from R48.31. Sanity check: a Full_Jump with `Initial_Jump_Velocity` 5.5 and Gravity 0.25 rises 0.25 × (21 × 22 / 2) = 57.75 pixels (3.6 Metatiles), above the 48-pixel minimum |
-| Limits (R48.19 to R48.23, R48.30, R48.35, R48.37) | `Max_Active_Enemies` 5, Drop_Lifetime 480, Drop_Blink_Period 120, Boss rotation exemption true, flag counts within 256 and 32, one Save_Record per slot, at least 205 bytes of RAM reserve |
+| Limits (R48.19 to R48.23, R48.30, R48.35, R48.37) | `Max_Active_Enemies` 4, Drop_Lifetime 480, Drop_Blink_Period 120, Boss rotation exemption true, flag counts within 256 and 32, one Save_Record per slot, at least 205 bytes of RAM reserve |
 
 - **Rebuild test (R48.18).** The harness changes the Ability, Enemy and Area definitions of a copy of the Reference_Game and checks that the rebuilt ROM reflects them with no Engine source change.
 - **Build_Tool-only checks.** `validate/` implements the R4, R6, R7.7, R7.8, R11.12 to R11.19, R11.21, R11.27 to R11.30, R12.2, R12.3, R13.5, R15, R18.11, R24, R26.15 to R26.18, R28.5 to R28.9, R29.2, R29.3, R30.2 to R30.5, R33.5 to R33.9, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R37, R39.7, R39.11 to R39.13, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R45.18, R46.7, R46.12 and R47.3 checks, each with a host test that asserts the exact Config_Error text.

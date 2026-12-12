@@ -223,6 +223,18 @@ class Built:
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     return Built(tmp_path_factory.mktemp("combat"))
+@pytest.fixture(scope="module")
+def built5(tmp_path_factory):
+    """The probe with Max_Active_Enemies 5 explicitly: the tests that use five targets on purpose (the default pool is 4 since decision 40, R29.1; the combat loops run over the pool)."""
+    return built_with_pool(tmp_path_factory.mktemp("combat5"), 5)
+def built_with_pool(root: Path, n: int) -> Built:
+    """The combat probe built with an explicit Max_Active_Enemies = n (a copy of games/combat_probe whose physics.yaml sets it): for a test that needs a pool of more
+    (or other) entries than the default, 4 since decision 40 (R29.1)."""
+    project = root / "combat_probe"
+    shutil.copytree(PROJECT, project)
+    with (project / "config" / "physics.yaml").open("a") as f:
+        f.write(f"\nmax_active_enemies: {n}\n")
+    return Built(root, project)
 
 
 def play(b, steps, timeout_s=200):
@@ -1382,6 +1394,27 @@ def test_a_pattern_that_does_not_fit_creates_fewer_and_the_maximum_stops_a_new_s
     assert recs[cnt]["cp_r"] == 3 and recs[f[-1]]["slots"][3]["kind"] == 0
     assert [recs[i]["cp_n"] for i in (g, h)] == [1, 0]
 @emulator
+def test_a_press_whose_whole_pattern_does_not_fit_the_free_slots_is_refused(built):
+    """Engine fix list item 12: the attack gate refuses a ranged press when the projectiles of one shot would not all fit the 4 Player slots (no spread is clipped): nothing is spent and
+    no projectile is created. With 2 live pistol bullets the 3-shot buckshot spread (count 3) is refused; with 1 it fits. The pistol alone is still limited by its own maximum."""
+    s = PScript()
+    s.room(built)
+    new_game(s)
+    s.proj_init()
+    s.temp("buckshot", 10)
+    s.slot(0, KIND["bullet"], 40 * 16, 40 * 16, owner=PISTOL)
+    s.slot(1, KIND["bullet"], 40 * 16, 44 * 16, owner=PISTOL)
+    refused = s.pframe(0, True)
+    s.proj_init()
+    s.slot(0, KIND["bullet"], 40 * 16, 40 * 16, owner=PISTOL)
+    fits = s.pframe(0, True, w=[("wpn_since_shot", 0, 255, 1)])
+    recs = play(built, s.steps)
+    r = recs[refused]
+    assert r["cp_r"] == NONE and len([sl for sl in r["slots"] if sl["kind"]]) == 2, r["cp_r"]      # refused: the two pistol bullets only
+    assert r["wpn_tmp_val"] == 10                                                                 # no use spent
+    f = recs[fits]
+    assert f["cp_r"] == SHOT and len([sl for sl in f["slots"] if sl["kind"]]) == 4                 # 1 + 3: the whole spread
+@emulator
 def test_weapons_without_a_projectile_create_none(built):
     s = PScript(grants=[AB_LASSO, AB_PICKAXE])
     s.room(built)
@@ -1947,10 +1980,10 @@ class SwingModel:
                         t["health"] = max(0, t["health"] - c["damage"])
         return [t["health"] for t in self.t]
 @emulator
-def test_each_target_loses_health_at_most_once_per_swing_and_armor_blocks_whole_hits_random_sequences(built):
+def test_each_target_loses_health_at_most_once_per_swing_and_armor_blocks_whole_hits_random_sequences(built5):
     rng = random.Random(14)
     s = DScript()
-    s.room(built)
+    s.room(built5)
     runs = []
     for n in range(24):
         name = rng.choice(["sword", "spear"])
@@ -1970,7 +2003,7 @@ def test_each_target_loses_health_at_most_once_per_swing_and_armor_blocks_whole_
             w = [x for i, (mx, my) in moves.get(f, {}).items() for x in s.move(i, mx, my)]
             idx.append(s.dframe(0, True, w=w))
         runs.append((name, c, left, targets, moves, idx))
-    recs = play(built, s.steps)
+    recs = play(built5, s.steps)
     for name, c, left, targets, moves, idx in runs:
         model = SwingModel(c, left, targets)
         prev = [t["health"] for t in targets]
@@ -1993,9 +2026,9 @@ def test_each_target_loses_health_at_most_once_per_swing_and_armor_blocks_whole_
 # Task 10.2 part F: the targets are pool Enemies (box built once a pass and cached). Ceilings reset to the measurement plus about 5 percent; before: 3700, 2700, 1000, 2100, 4000, 3500 (part E figures 2,027 / 3,863 / 3,403).
 CEILING_D = {"swing_first": 6040, "swing_later": 5020, "swing_idle": 1990, "hits_none": 3350, "hits_x_only": 6530, "hits_four": 5530}
 @emulator
-def test_cycles_of_the_swing_and_the_hit_pass_are_measured_and_tracked(built):
+def test_cycles_of_the_swing_and_the_hit_pass_are_measured_and_tracked(built5):
     s = DScript(grants=[AB_DYNAMITE])
-    s.room(built)
+    s.room(built5)
     c = wcfg("pickaxe")
     x0, y0, x1, y1 = melee_box(c, False)
     new_game(s)
@@ -2029,7 +2062,7 @@ def test_cycles_of_the_swing_and_the_hit_pass_are_measured_and_tracked(built):
         for i in range(NT):
             s.target(i, 30 * i + 25, 16, w=10, h=10, health=250)
         fours.append(s.hits())
-    recs = play(built, s.steps)
+    recs = play(built5, s.steps)
     good = lambda idx: [recs[i]["cycles"] for i in idx if recs[i]["cycles"]]
     tramp = max(good(base)) - ABILITY_HAS_BODY
     worst = {k: max(good(v)) - tramp for k, v in (("swing_first", first), ("swing_later", later), ("swing_idle", idle), ("hits_none", nones), ("hits_x_only", xonly), ("hits_four", fours))}
@@ -2320,7 +2353,7 @@ def det_run(built_, targets, slot, cells=None, view=(0, 0), updates=1, boss_vuln
     return play(built_, s.steps), idx
 GRENADE_AT = dict(i=0, kind=GRENADE_K, cx=100, cy=40, owner=DYNAMITE, age=GRENADE_FUSE - 1)
 @emulator
-def test_a_detonation_after_the_fuse_hurts_exactly_the_targets_that_overlap_the_square(built):
+def test_a_detonation_after_the_fuse_hurts_exactly_the_targets_that_overlap_the_square(built5):
     x0, y0, x1, y1 = square(100, 40, GRENADE_RADIUS)
     assert (x0, x1, y0, y1) == (68, 131, 8, 71)
     # five 1 x 1 targets on and just outside the edges of the square, on each axis; then a wide target that overlaps the square by one pixel
@@ -2330,7 +2363,7 @@ def test_a_detonation_after_the_fuse_hurts_exactly_the_targets_that_overlap_the_
                  [(131, 71, 5, 5), (132, 72, 5, 5), (64, 4, 5, 5), (63, 3, 5, 5), (140, 90, 1, 1)]]
     for sc in scenarios:
         targets = [dict(x=x, y=y, w=w, h=h, health=100) for x, y, w, h in sc]
-        recs, idx = det_run(built, targets, GRENADE_AT)
+        recs, idx = det_run(built5, targets, GRENADE_AT)
         r = recs[idx[0]]
         assert r["slots"][0]["kind"] == 0, sc                                           # the projectile is gone
         for t, (x, y, w, h) in enumerate(sc):
@@ -2341,10 +2374,10 @@ def test_a_detonation_after_the_fuse_hurts_exactly_the_targets_that_overlap_the_
                 assert (r["tgt_srclo"][t], r["tgt_srchi"][t]) == (100, 0), (sc, t)      # R23.25: the center of the projectile is the Hit_Source
     assert sum(boxes_overlap((x, y, x + w - 1, y + h - 1), (x0, y0, x1, y1)) for sc in scenarios for x, y, w, h in sc) >= 10
 @emulator
-def test_a_detonation_tests_the_armor_of_each_target_with_the_weapons_piercing_level(built):
+def test_a_detonation_tests_the_armor_of_each_target_with_the_weapons_piercing_level(built5):
     sc = [dict(x=90, y=30, health=100, armor=0), dict(x=95, y=30, health=100, armor=1), dict(x=100, y=30, health=100, armor=2),
           dict(x=105, y=30, health=100, armor=3), dict(x=110, y=30, health=100, armor=0, flags=TF_ACTIVE | TF_INVULN)]
-    recs, idx = det_run(built, sc, GRENADE_AT)
+    recs, idx = det_run(built5, sc, GRENADE_AT)
     r = recs[idx[0]]
     for t, spec_ in enumerate(sc):
         hurt = spec_.get("armor", 0) <= DYN_W["pierce"] and not spec_.get("flags", 0) & TF_INVULN
@@ -2354,13 +2387,13 @@ def test_a_detonation_tests_the_armor_of_each_target_with_the_weapons_piercing_l
     # a Boss with the Boss_Vulnerable_Flag clear is deflected, with it set it is hurt; a non-Boss ignores the flag (R32.8)
     for vuln in (0, 1):
         sc = [dict(x=95, y=30, health=100, flags=TF_ACTIVE | TF_BOSS), dict(x=105, y=30, health=100)]
-        recs, idx = det_run(built, sc, GRENADE_AT, boss_vuln=vuln)
+        recs, idx = det_run(built5, sc, GRENADE_AT, boss_vuln=vuln)
         r = recs[idx[0]]
         assert r["tgt_health"][:2] == [100 - (DYN_W["damage"] if vuln else 0), 100 - DYN_W["damage"]], vuln
         assert r["tgt_deflect"][0] == (0 if vuln else 1)
     # inactive targets are never hurt, and a target killed by the blast is defeated once
     sc = [dict(x=95, y=30, health=100, flags=0), dict(x=105, y=30, health=DYN_W["damage"]), dict(x=100, y=30, health=DYN_W["damage"] + 1)]
-    recs, idx = det_run(built, sc, GRENADE_AT)
+    recs, idx = det_run(built5, sc, GRENADE_AT)
     r = recs[idx[0]]
     assert r["tgt_health"][:3] == [100, 0, 1] and r["tgt_flags"][1] & TF_DEAD and not r["tgt_flags"][1] & TF_ACTIVE
     assert r["tgt_react"][:3] == [0, 0, 1]                                              # a killing hit has no Hit_Reaction (R26.10)
@@ -2405,17 +2438,17 @@ def test_a_detonating_projectile_detonates_on_a_target_and_the_area_damage_repla
     r = recs[idx[0]]
     assert r["tgt_health"][:4] == [100 - wcfg("pistol")["damage"], 100, 100, 100] and r["slots"][0]["kind"] == 0
 @emulator
-def test_a_detonating_projectile_detonates_on_a_solid_metatile_and_a_plain_one_is_just_destroyed(built):
+def test_a_detonating_projectile_detonates_on_a_solid_metatile_and_a_plain_one_is_just_destroyed(built5):
     cx, cy = 136, 40                                                                     # the middle of the solid cell (8, 2)
     x0, y0, x1, y1 = square(cx, cy, GRENADE_RADIUS)
     sc = [dict(x=x1, y=cy, w=1, h=1, health=100), dict(x=x1 + 1, y=cy, w=1, h=1, health=100), dict(x=cx, y=y0, w=1, h=1, health=100), dict(x=cx, y=y0 - 1, w=1, h=1, health=100),
           dict(x=x0, y=y1, w=1, h=1, health=100)]
     cells = {SOLID_CELL: SOLID_MT[0]}
-    recs, idx = det_run(built, sc, dict(GRENADE_AT, cx=cx, cy=cy, age=0), cells=cells)
+    recs, idx = det_run(built5, sc, dict(GRENADE_AT, cx=cx, cy=cy, age=0), cells=cells)
     r = recs[idx[0]]
     assert r["slots"][0]["kind"] == 0
     assert r["tgt_health"][:5] == [100 - DYN_W["damage"], 100, 100 - DYN_W["damage"], 100, 100 - DYN_W["damage"]]
-    recs, idx = det_run(built, sc, dict(i=0, kind=BULLET_K, cx=cx, cy=cy, owner=PISTOL, age=0), cells=cells)
+    recs, idx = det_run(built5, sc, dict(i=0, kind=BULLET_K, cx=cx, cy=cy, owner=PISTOL, age=0), cells=cells)
     assert recs[idx[0]]["slots"][0]["kind"] == 0 and recs[idx[0]]["tgt_health"][:5] == [100] * 5
 @emulator
 def test_a_projectile_that_overlaps_a_target_and_a_solid_metatile_in_the_same_frame_hits_the_target(built):
@@ -2431,7 +2464,7 @@ def test_a_projectile_that_overlaps_a_target_and_a_solid_metatile_in_the_same_fr
     recs, idx = det_run(built, [dict(x=136, y=40, w=3, h=3, health=100)], dict(GRENADE_AT, cx=136, cy=40, age=0), cells=cells)
     assert recs[idx[0]]["tgt_health"][0] == 100 - DYN_W["damage"] and recs[idx[0]]["slots"][0]["kind"] == 0
 @emulator
-def test_the_screen_radius_hurts_every_target_that_overlaps_the_camera_view_each_with_its_own_armor_test(built):
+def test_the_screen_radius_hurts_every_target_that_overlaps_the_camera_view_each_with_its_own_armor_test(built5):
     cam_x, cam_y = 100, 20                                                               # the view: x 100 to 355, y 20 to 227
     seeker = dict(i=0, kind=SEEKER, cx=60, cy=60, owner=FLARE, age=SEEKER_FUSE - 1, head=0)
     far = dict(seeker, cx=250)
@@ -2439,20 +2472,20 @@ def test_the_screen_radius_hurts_every_target_that_overlaps_the_camera_view_each
     edges = [(100, 40), (355, 40), (150, 20), (150, 227), (99, 40)]
     for sc, outside in ((edges, {4}), ([(356, 40), (150, 19), (150, 228), (255, 60), (100, 20)], {0, 1, 2}), ([(10, 10), (400, 100), (150, 100), (355, 227), (100, 20)], {0, 1})):
         targets = [dict(x=x, y=y, w=1, h=1, health=100) for x, y in sc]
-        recs, idx = det_run(built, targets, seeker, view=(cam_x, cam_y))
+        recs, idx = det_run(built5, targets, seeker, view=(cam_x, cam_y))
         r = recs[idx[0]]
         assert r["slots"][0]["kind"] == 0, sc
         for t, (x, y) in enumerate(sc):
             assert r["tgt_health"][t] == (100 if t in outside else 100 - d), (sc, t)
     # a wide target that starts outside and overlaps the view by one pixel is hurt, however far it is from the projectile
-    recs, idx = det_run(built, [dict(x=50, y=100, w=51, h=2, health=100), dict(x=50, y=100, w=50, h=2, health=100)], far, view=(cam_x, cam_y))
+    recs, idx = det_run(built5, [dict(x=50, y=100, w=51, h=2, health=100), dict(x=50, y=100, w=50, h=2, health=100)], far, view=(cam_x, cam_y))
     assert recs[idx[0]]["tgt_health"][:2] == [100 - d, 100]
     # the armor tests (the flare's Armor_Piercing_Level is 0), the Invulnerable_Flag and the Boss_Vulnerable_Flag of each target
     assert SEEKER_W["pierce"] == 0
     for vuln in (0, 1):
         sc = [dict(x=150, y=100, health=100, armor=0), dict(x=160, y=100, health=100, armor=1), dict(x=170, y=100, health=100, flags=TF_ACTIVE | TF_INVULN),
               dict(x=180, y=100, health=100, flags=TF_ACTIVE | TF_BOSS), dict(x=190, y=100, health=100, armor=3)]
-        recs, idx = det_run(built, sc, seeker, view=(cam_x, cam_y), boss_vuln=vuln)
+        recs, idx = det_run(built5, sc, seeker, view=(cam_x, cam_y), boss_vuln=vuln)
         r = recs[idx[0]]
         assert r["tgt_health"][:5] == [100 - d, 100, 100, 100 - (d if vuln else 0), 100], vuln
         assert r["tgt_deflect"][:5] == [0, 1, 1, 0 if vuln else 1, 1], vuln

@@ -17,7 +17,7 @@
  * (256 x 208 pixels); a game build keeps the one that its Room does not scroll on at 0. */
 #include "mmc3.h"
 #include "enemy.h"
-#define TGT_COUNT   ENEMY_COUNT /* combat.s has the value 5 of the Reference_Game and the probe */
+#define TGT_COUNT   ENEMY_COUNT /* combat.s reads enemy_pool_size at run time */
 #define TGT_BOSS    ENEMY_COUNT /* reserved for the Boss_Slot (task 11.1) */
 #define HIT_NONE    0       /* the target is not active */
 #define HIT_DAMAGE  1       /* Health reduced, Hit_Reaction applied */

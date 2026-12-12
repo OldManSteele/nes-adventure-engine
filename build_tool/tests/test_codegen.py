@@ -67,7 +67,7 @@ def test_a_game_without_physics_has_no_physics_constants_and_says_why(tmp_path):
     ctx = load(bare_game(tmp_path))
     text = generate(ctx.models, ctx.rooms)[HEADER_NAME]
     assert "PHYS_GRAVITY" not in text and "gives no walking_speed, terminal_fall_velocity" in text
-    assert defines(text)["MAX_ACTIVE_ENEMIES"] == 5            # the default of the Schema
+    assert defines(text)["MAX_ACTIVE_ENEMIES"] == 4            # the default of the Schema
 
 
 def test_max_placements_is_the_enemy_count_of_the_largest_room(fixture_game):
@@ -245,3 +245,14 @@ def test_the_hud_palette_constants_come_from_hud_yaml_or_the_default():
         return [(k.name, k.value) for k in config_constants(models, {})[0] if k.name.startswith("HUD_PALETTE_")]
     assert pal({"hud.yaml": {"palette": [22, 15, 48]}}) == [("HUD_PALETTE_1", 22), ("HUD_PALETTE_2", 15), ("HUD_PALETTE_3", 48)]
     assert pal({"hud.yaml": {"graphics": "graphics/hud.png"}}) == pal({}) == [("HUD_PALETTE_1", 0x16), ("HUD_PALETTE_2", 0x2A), ("HUD_PALETTE_3", 0x30)]
+
+def test_start_main_weapon_is_the_weapon_table_row_of_the_starting_state(tmp_path):
+    """Task 10.7 part B2: the Main_Weapons are the first rows of weapon_table in sorted name order; the constant is in the header and in config_generated.inc."""
+    models = {"starting_state.yaml": {"main_weapon": "pistol"},
+              "weapons.yaml": {"main_weapons": [{"name": "zapper"}, {"name": "pistol"}, {"name": "axe"}]}}
+    files = generate(models, {})
+    assert defines(files[HEADER_NAME])["START_MAIN_WEAPON"] == 1       # axe, pistol, zapper
+    assert files["config_generated.inc"].splitlines()[1:] == ["START_MAIN_WEAPON = 1"]
+    models["starting_state.yaml"]["main_weapon"] = "nothing"
+    files = generate(models, {})
+    assert "START_MAIN_WEAPON" not in files[HEADER_NAME] and files["config_generated.inc"].splitlines()[1:] == []

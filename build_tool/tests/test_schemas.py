@@ -114,6 +114,9 @@ case("physics-seed-zero", [("physics.yaml", "random_seed: 44257", "random_seed: 
 case("physics-idle-low", [("physics.yaml", None, "title_idle_frames: 299\n")], ("physics.yaml", "title_idle", "title_idle_frames", "an integer from 300 to 3600", "299"))
 case("physics-budget-high", [("physics.yaml", "bosses: 12", "bosses: 65")], ("physics.yaml", "bosses", "sprite_budget.bosses", "an integer from 0 to 64", "65"))
 case("physics-ready-high", [("physics.yaml", None, "ready_frames: 601\n")], ("physics.yaml", "ready_frames", "ready_frames", "an integer from 60 to 600", "601"))
+case("physics-spawn-grace-high", [("physics.yaml", None, "spawn_grace: 256\n")], ("physics.yaml", "spawn_grace", "spawn_grace", "an integer from 0 to 255", "256"))      # R29.3 (task 10.8a item 15)
+case("physics-spawn-grace-negative", [("physics.yaml", None, "spawn_grace: -1\n")], ("physics.yaml", "spawn_grace", "spawn_grace", "an integer from 0 to 255", "-1"))
+case("physics-spawn-grace-not-a-number", [("physics.yaml", None, "spawn_grace: long\n")], ("physics.yaml", "spawn_grace", "spawn_grace", "an integer from 0 to 255", '"long"'))
 
 # ---- abilities.yaml
 case("ability-id-high", [("abilities.yaml", "    id: 4\n", "    id: 16\n")], ("abilities.yaml", "id: 16", "abilities[Lasso].id", "an integer from 0 to 15", "16"))
@@ -338,6 +341,8 @@ case("enemy-archetype-unknown", [("enemies.yaml", "archetype: Patrol", "archetyp
      ("enemies.yaml", "archetype: Walker", "enemies[rattlesnake].archetype", f"one of {_ARCHETYPES}, or a Custom_Enemy_Archetype registered in archetypes.yaml", '"Walker"'))
 case("enemy-health-zero", [("enemies.yaml", "health: 3", "health: 0")], ("enemies.yaml", "health: 0", "enemies[rattlesnake].health", "an integer from 1 to 255", "0"))
 case("enemy-health-high", [("enemies.yaml", "health: 3", "health: 256")], ("enemies.yaml", "health: 256", "enemies[rattlesnake].health", "an integer from 1 to 255", "256"))
+case("enemy-spawn-grace-high", [("enemies.yaml", "health: 3", "health: 3\n    spawn_grace: 256")], ("enemies.yaml", "spawn_grace: 256", "enemies[rattlesnake].spawn_grace", "an integer from 0 to 255", "256"))
+case("enemy-spawn-grace-negative", [("enemies.yaml", "health: 3", "health: 3\n    spawn_grace: -1")], ("enemies.yaml", "spawn_grace: -1", "enemies[rattlesnake].spawn_grace", "an integer from 0 to 255", "-1"))
 case("enemy-contact-damage-negative", [("enemies.yaml", "contact_damage: 5", "contact_damage: -1")],
      ("enemies.yaml", "contact_damage: -1", "enemies[rattlesnake].contact_damage", "an integer from 0 to 255", "-1"))
 case("enemy-speed-high", [("enemies.yaml", "    health: 3\n", "    health: 3\n    speed: 65\n")], ("enemies.yaml", "speed: 65", "enemies[rattlesnake].speed", "an integer from 0 to 64", "65"))
@@ -595,6 +600,8 @@ BOUNDARY = [
     ("hud.yaml", "tile_current: 3", "tile_current: 127"), ("hud.yaml", "width: 2, height: 2", "width: 1, height: 1"),
     ("audio.yaml", "priority: 3", "priority: 0"), ("audio.yaml", "priority: 3", "priority: 7"), ("audio.yaml", "threshold_percent: 25", "threshold_percent: 99"),
     ("text.yaml", "- ABCDEFGHIJKLM", "- ABCDEFGHIJKLMNOP"),
+    ("physics.yaml", None, "spawn_grace: 0\n"), ("physics.yaml", None, "spawn_grace: 255\n"),                                          # R29.3: the ends of the Spawn_Grace range
+    ("enemies.yaml", "health: 3", "health: 3\n    spawn_grace: 0"), ("enemies.yaml", "health: 3", "health: 3\n    spawn_grace: 255"),
 ]
 
 
@@ -750,6 +757,7 @@ def test_physics_text_start_and_item_defaults(tmp_path):
     physics = m["physics.yaml"]
     assert (physics["transition_speed"], physics["max_transition_frames"], physics["fade_frames"], physics["spawn_margin"], physics["despawn_margin"]) == (4, 64, 16, 2, 4)
     assert (physics["max_spawns_per_frame"], physics["drop_lifetime"], physics["drop_blink_period"], physics["boss_rotation_exemption"]) == (1, 480, 120, True)
+    assert physics["spawn_grace"] == 25 and "spawn_grace" not in m["enemies.yaml"]["enemies"][0]            # R29.1: the default is 25 frames; an Enemy has none of its own unless it sets one (task 10.8a item 15)
     assert (physics["title_idle_frames"], physics["story_scroll_step"], physics["ready_frames"], physics["game_over_frames"]) == (900, 2, 180, 240)
     assert dict(physics["sprite_budget"]) == {"player": 8, "player_projectiles": 8, "bosses": 12, "enemies": 20, "enemy_projectiles": 8, "drops_items": 4, "effects": 4}
     assert "gravity" in physics and "coyote_frames" not in physics            # Player physics defaults are task 7.1

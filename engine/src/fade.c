@@ -233,6 +233,9 @@ static void open_destination(void)
     ph_vx = 0;
     ph_vy = 0;
     camera_start();
+#ifdef COMBAT
+    room_enter_enemies(fd_dest);                        /* R14.12, R29.24, R27.9, R29.13, R29.31: the Room change takes effect here, while the playfield is black (R14.3 froze the pool until now): reseed, clear the pool and the Enemy shots, spawn the entry wave */
+#endif
 }
 
 unsigned char fade_step(void)

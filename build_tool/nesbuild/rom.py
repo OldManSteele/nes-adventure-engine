@@ -54,6 +54,7 @@ COMBAT_ASM_LATE = ["physics", "weapon", "proj", "combat", "enemy_a", "eproj", "s
 # is built into code bank 6 ($8000 window, unused by every other ROM) with -D SPAWN_BANK6 (spawn.s segment, the wrapped-call bank of spawn_frame in enemy.h).
 WORLD_COMBAT_C_SOURCES = [*WORLD_C_SOURCES, "enemy"]
 WORLD_COMBAT_ASM_LATE = ["physics", "weapon", "proj", "combat", "enemy_a", "eproj", "spawn", "grapple", "world"]   # grapple.s: the grapple, bank 4 (task 10.6 part C2)
+ARENA_ASM_LATE = [*WORLD_COMBAT_ASM_LATE, "arena_draw_a", "pickup_a", "explode_a"]   # arena_draw_a.s, pickup_a.s: enemy_draw and pickup_frame in assembler, code bank 6, the arena only (task 10.7 part D3); explode_a.s: explode_frame, code bank 2
 GENERATED_C = ["archetype_dispatch", "hook_table", "area_names"]   # compiled to prove they build; the viewer has no Enemies or hooks to link (area_names is linked by the tour only)
 CHR_UNIT = 0x2000
 
@@ -75,10 +76,11 @@ WORLD_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1280      # the test code of 
 
 
 TOUR_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES               # the tour's own code is in bank 4; only its entry point and the stand-ins (tour.c) and playtest.c's data are in the fixed bank
-COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1776     # the test code of the combat ROM (combat_probe.c, TESTCODE) and the lookup probe (+256 in task 10.4 part B: the Enemy_Random probe ops and banked-call stubs; -16 in part C2: the fixed tables of the probe project outgrew the bank, the code had 32 bytes of slack)
+COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1760     # the test code of the combat ROM (combat_probe.c, TESTCODE) and the lookup probe (+256 in task 10.4 part B: the Enemy_Random probe ops and banked-call stubs; -16 in part C2: the fixed tables of the probe project outgrew the bank, the code had 32 bytes of slack; -16 in task 10.8a item 15: the Spawn_Grace table of the probe project)
 WORLD_COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1600   # the VIEWER code plus the world probe code and the combat probe ops of part C2c (about 5,070 of code with the 2,824 of tables fit the 8,192 bytes); +64 in task 10.6 part E (probe operation 21)
-def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False) -> Plan:
-    fixed = WORLD_COMBAT_FIXED_CODE_BYTES if combat_world else COMBAT_FIXED_CODE_BYTES if combat else TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
+ARENA_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES                # task 10.7 part B1: the tour entry point and stand-ins (tour.c), the combat code is in banks 0, 2, 4 and 6; re-set after a link measures it
+def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False) -> Plan:
+    fixed = ARENA_FIXED_CODE_BYTES if arena else WORLD_COMBAT_FIXED_CODE_BYTES if combat_world else COMBAT_FIXED_CODE_BYTES if combat else TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
     return Plan(prg_banks=prg_banks, reserved_banks=VIEWER_RESERVED_BANKS, fixed_code_bytes=fixed, chr_base=VIEWER_CHR_BASE)
 
 
@@ -209,7 +211,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False) -> st
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -223,19 +225,21 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     obj = out_dir / "obj"
     obj.mkdir(parents=True, exist_ok=True)
     playtest = playtest_room is not None
-    c_sources = WORLD_COMBAT_C_SOURCES if combat_world else COMBAT_C_SOURCES if combat else TOUR_C_SOURCES if tour else PLAYTEST_C_SOURCES if playtest else WORLD_C_SOURCES if world else VIEWER_C_SOURCES
-    asm_late = WORLD_COMBAT_ASM_LATE if combat_world else COMBAT_ASM_LATE if combat else TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
+    c_sources = [*TOUR_C_SOURCES, "enemy", "pickup", "arena_draw", "explode"] if arena else WORLD_COMBAT_C_SOURCES if combat_world else COMBAT_C_SOURCES if combat else TOUR_C_SOURCES if tour else PLAYTEST_C_SOURCES if playtest else WORLD_C_SOURCES if world else VIEWER_C_SOURCES
+    asm_late = ARENA_ASM_LATE if arena else WORLD_COMBAT_ASM_LATE if combat_world else COMBAT_ASM_LATE if combat else TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
     cc_flags = ["-t", "nes", "-O", "-W", "error", "-D", "VIEWER", "-I", str(engine / "include"), "-I", str(generated_dir)]
     if playtest:
         cc_flags += ["-D", "PLAYTEST", "-D", f"PLAYTEST_ROOM={playtest_room}"]
     if combat:
         cc_flags += ["-D", "COMBAT"]
-    if combat_world:
+    if combat_world or arena:
         cc_flags += ["-D", "SPAWN_BANK6"]
     if world or tour:
         cc_flags += ["-D", "WORLD"]
     if tour:
         cc_flags += ["-D", "TOUR", "-D", "PLAYTEST", "-D", "PLAYTEST_ROOM=0"]
+    if arena:
+        cc_flags += ["-D", "ARENA"]
     for name in c_sources:
         _compile_c(out_dir, obj, engine / "src" / f"{name}.c", name, cc_flags)
     for name in GENERATED_C:
@@ -246,19 +250,21 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "PLAYTEST"]
     if combat:
         defines += ["-D", "COMBAT"]
-    if combat_world:
+    if combat_world or arena:
         defines += ["-D", "SPAWN_BANK6"]
     if world or tour:
         defines += ["-D", "WORLD"]
     if tour:
         defines += ["-D", "TOUR", "-D", "PLAYTEST"]
+    if arena:
+        defines += ["-D", "ARENA"]
     for name in [*ASM_SOURCES, *VIEWER_ASM_ONLY, *asm_late]:
         src = engine / "src" / f"{name}.s"
         extra: list[str] = []
         if name == "audio_data" and audio_dir is not None:      # the tour: the converted tracks (audio.convert_tracks) instead of the hand-written data
             src, extra = audio_dir / "audio_data.s", ["-I", str(audio_dir), "--bin-include-dir", str(audio_dir)]
         _run(f"assemble {name}.s", ["ca65", "-t", "nes", *defines, "-I", famistudio, "-I", str(engine / "src"), "--bin-include-dir", famistudio,
-                                    "--bin-include-dir", str(data_dir), *extra, "-o", str(obj / f"{name}.o"), str(src)], out_dir)
+                                    "--bin-include-dir", str(data_dir), *(["-I", str(generated_dir)] if arena else []), *extra, "-o", str(obj / f"{name}.o"), str(src)], out_dir)
     _run("assemble game_data.s", ["ca65", "-t", "nes", "--bin-include-dir", str(data_dir), "-o", str(obj / "game_data.o"),
                                   str(out_dir / "game_data.s")], out_dir)
     return ([obj / f"{n}.o" for n in LINK_ORDER_ASM] + [obj / f"{n}.o" for n in VIEWER_ASM_ONLY] + [obj / f"{n}.o" for n in c_sources] + [obj / f"{n}.o" for n in asm_late]

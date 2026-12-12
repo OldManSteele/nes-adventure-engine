@@ -1,0 +1,22 @@
+# The arena's two tracks (task 10.7 part F, decision 3). meadow is Mars (SketchyLogic, CC0 1.0) and is the music of every Area; intro is the Area_Intro jingle, cut from Mars
+# by make_arena.py (cut_intro, see audio/SOURCE.md). Never Theme or Blip of spike_sample.txt. The Build_Tool merges the files into one project, song k = track k.
+tracks:
+  - {name: meadow, file: audio/meadow.txt}
+  - {name: intro, file: audio/intro.txt}
+# The five sound effects (engine fix list items 11 and 12): the effect index is the place in this list (tour_music.h: TOUR_SFX_SHOT, TOUR_SFX_HURT, TOUR_SFX_LASSO_HIT, TOUR_SFX_LASSO_MISS, TOUR_SFX_SWING).
+sounds:
+  - {name: shot, file: audio/shot.txt, priority: 2}
+  - {name: hurt, file: audio/hurt.txt, priority: 5}
+  - {name: lasso_hit, file: audio/lasso_hit.txt, priority: 3}
+  - {name: lasso_miss, file: audio/lasso_miss.txt, priority: 3}
+  - {name: swing, file: audio/swing.txt, priority: 2}
+events:
+  weapon_fire: shot
+  damage: hurt
+  grapple: lasso_hit
+  grapple_miss: lasso_miss
+  melee_swing: swing
+title_music: meadow
+ready_jingle: meadow
+game_over_jingle: meadow
+area_intro_jingle: intro

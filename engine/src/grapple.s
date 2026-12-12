@@ -9,9 +9,12 @@
 ;   Only from GROUNDED or AIRBORNE: any other state returns 0 and nothing changes (decision 7).
 ;   The Room's Grapple_Points are the trailing section of the Room blob (rl_blob, world.s): 9 bytes each, x u16, y u16, landing x u16, landing y u16, Ability u8, counted by header
 ;   byte 19, starting at blob + (map offset, u16 at 36) + width * height (u16 at 2, at 4; both below 256 Metatiles, a Room is below 4,096 pixels). Without -D WORLD there is no Room: a miss.
-;   Eligible (decision 8): the Ability is the row's; the Chebyshev distance from the center of the Player_Hitbox to the point is at most the range; and the point is not behind: facing
+;   Eligible (decision 8, and engine fix list item 7): the Ability is the row's; the center of the Player_Hitbox is at most 16 pixels from the point in x (GP_REACH_X); the Chebyshev
+;   distance from the center of the Player_Hitbox to the point is at most the range (so the range limits the height); the point is at least 8 pixels above the feet of the Player_Hitbox (never on its own platform or below); and the point is not behind: facing
 ;   right its x is at least the Player x - 8, facing left at most the Player x + 8, but a point whose y is at least 8 pixels above the top of the hitbox counts either way.
 ;   The nearest eligible point wins; ties go to the lowest index (strictly nearer replaces).
+;   The landing (bytes 4 to 7 of the point) is computed by the Build_Tool (rooms.py grapple_landing, engine fix list item 7): the standing Player_Hitbox centred on the point's x, its
+;   bottom on the point's y; the point is on the edge of a ledge, so the Player stands half over the drop.
 ;   Hit: ph_gp_index = the index; the pull is a straight line from the Player position to the landing (decision 5, no Metatile test): N = ceil(D * 16 / speed16) steps, at least 1 and
 ;   at most 255, D = the larger of |dx| and |dy| in whole pixels; ph_vx and ph_vy = delta / N (Fixed_Point_8_8, rounded toward zero); ph_kb = N (physics_step counts it down in
 ;   GRAPPLING and does not touch it otherwise); PH_STANDING is cleared; request_state(GRAPPLING). Returns 1.
@@ -41,6 +44,7 @@ ST_GRAPPLING = 9
 PH_STANDING    = $01
 PH_FACING_LEFT = $02
 GP_SIZE      = 9
+GP_REACH_X   = 16                                   ; engine fix list item 7: 1 Metatile (rooms.py GRAPPLE_REACH_X)
 GH_COUNT     = 19                                   ; Room_Header byte offsets (rooms.py)
 GH_WIDTH     = 2
 GH_HEIGHT    = 4
@@ -135,6 +139,8 @@ grapple_start:
     lda tmp4
     bne @skip                                       ; 256 pixels or more: out of range
     lda tmp3
+    cmp #GP_REACH_X + 1                             ; engine fix list item 7: the hitbox centre within 16 pixels of the point in x
+    bcs @skip
     sta ptr4
     ldx #2                                          ; |dy|
     ldy #2
@@ -150,6 +156,8 @@ grapple_start:
     cmp tmp2                                        ; strictly nearer than the best (ties keep the lowest index)
     bcs @skip
     sta ptr4+1
+    jsr gp_above                                    ; the point must be above the Player: its y at least 8 pixels above the feet, so a point on the Player's own platform or below is never reached
+    bmi @skip
     ldy #2                                          ; above: pj_ptr - y >= 0 (signed)
     sec
     lda pj_ptr
@@ -382,6 +390,31 @@ gp_section:
     rts
 
 ; ---- ptr2 = the point pj_i of the Room. Clobbers A, X, Y, ptr3, tmp3, tmp4, pj_n.
+; ---- N set when the point at ptr2 is less than 8 pixels above the feet (the center y pj_g + size / 2). Clobbers A, Y, tmp3, tmp4.
+gp_above:
+    lda _ph_hbh                                     ; the point must be above the Player: its y at least 8 pixels above the feet (the center y + size / 2), so a point on the
+    lsr a                                           ; Player's own platform or below is never reached
+    clc
+    adc pj_g
+    sta tmp3
+    lda pj_g+1
+    adc #0
+    sta tmp4
+    ldy #2
+    sec
+    lda tmp3
+    sbc (ptr2),y
+    sta tmp3
+    iny
+    lda tmp4
+    sbc (ptr2),y
+    sta tmp4
+    lda tmp3
+    sec
+    sbc #8
+    lda tmp4
+    sbc #0
+    rts                                             ; N set: the point is too low
 gp_entry:
     jsr gp_section
     ldx pj_i

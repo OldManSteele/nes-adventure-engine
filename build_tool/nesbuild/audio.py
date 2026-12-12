@@ -334,20 +334,22 @@ def merge_exports(files: list[Path]) -> str:
     return "\n".join(out) + "\n"
 
 
-def convert_tracks(project: Path, tracks: list[dict], out_dir: Path, enabled=_ENGINE_CONFIG) -> AudioConversion:
+def convert_tracks(project: Path, tracks: list[dict], out_dir: Path, enabled=_ENGINE_CONFIG, sounds: list[dict] | None = None) -> AudioConversion:
     """Merge the track files of audio.yaml (`tracks`: name and file, project-relative) and convert the result: song k is track k. Writes `tracks.txt` (the merged export) and
-    the converted data to `out_dir`."""
+    the converted data to `out_dir`. `sounds` (the sound effects of audio.yaml, same fields) are one song each after the tracks; they go to sfx.s, and the effect index of the
+    Sound_Engine is the place in the list (arena build; without sounds nothing changes)."""
+    sounds = sounds or []
     files = []
-    for t in tracks:
+    for t in list(tracks) + list(sounds):
         f = Path(project) / t["file"]
         if not f.is_file():
-            raise AudioError(f"audio.yaml: track '{t['name']}': the file {t['file']} does not exist")
+            raise AudioError(f"audio.yaml: '{t['name']}': the file {t['file']} does not exist")
         files.append(f)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     merged = out_dir / "tracks.txt"
     merged.write_text(merge_exports(files))
-    return convert_export(merged, out_dir, music_songs=range(len(files)), sfx_songs=[], enabled=enabled)
+    return convert_export(merged, out_dir, music_songs=range(len(tracks)), sfx_songs=range(len(tracks), len(files)), enabled=enabled)
 
 
 def empty_sfx_table() -> str:
@@ -365,6 +367,11 @@ def tracks_of(models) -> list[dict]:
     return [{"name": str(t["name"]), "file": str(t["file"])} for t in _config_records(models, "audio", "tracks")]
 
 
+def sounds_of(models) -> list[dict]:
+    """The `sounds` of audio.yaml as plain dicts (name, file), in file order: the effect index of a sound is its place in this list."""
+    return [{"name": str(t["name"]), "file": str(t["file"])} for t in _config_records(models, "audio", "sounds")]
+
+
 def tour_music_header(models) -> str:
     """tour_music.h for tour.c (task 9.6 part 3): the song index of the Area_Intro jingle (`area_intro_jingle` of audio.yaml) and `tour_area_song(area)`, the song of each Area
     (`music` of areas.yaml, a track name), one `case` per Area (R31.18: a switch, no table). An Area without `music` plays song 0."""
@@ -378,6 +385,8 @@ def tour_music_header(models) -> str:
     if jingle is None or jingle not in names:
         raise AudioError(f"audio.yaml: area_intro_jingle '{jingle}' is not one of the tracks ({', '.join(names)})")
     out.append(f"#define TOUR_SONG_INTRO {names.index(jingle)}")
+    for k, snd in enumerate(sounds_of(models)):        # the arena's sound effects: TOUR_SFX_<NAME> is the effect index (the place in `sounds`)
+        out.append(f"#define TOUR_SFX_{re.sub('[^0-9A-Za-z]', '_', snd['name']).upper()} {k}")
     out += ["static unsigned char tour_area_song(unsigned char area)", "{", "    switch (area) {"]
     for k, area in enumerate(_config_records(models, "areas", "areas")):
         music = area.get("music")

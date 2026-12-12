@@ -1,17 +1,19 @@
 """Task 10.5 part E: the freeze check (R14.2 to R14.5) on the real Enemy, projectile and timer RAM of the combined ROM (`nesbuild build games/combat_world --combat-world`).
 The region is the BSS of enemy.o (Enemy_Pool, Spawn_Queue, armed bits, window), weapon.o (Temporary_Weapon, Item_Ammo, fire timer, Swing, SELECT position, Ability_Mask), proj.o (Player and
 Enemy projectile slots), combat.o and enemy_a.o (Enemy_Random), plus the 13 zero-page bytes of proj.o. Addresses are the segment start plus the module offset of the map file, read as
-symbol plus offset (the same sources as test_enemy.py::test_the_pool_is_120_bytes_of_engine_ram_and_the_code_is_in_bank_4_only).
+symbol plus offset (the same sources as test_enemy.py::test_the_pool_is_100_bytes_of_engine_ram_and_the_code_is_in_bank_4_only).
 Scenario: live Enemies (spawned by gameplay frames), two live Player projectiles, a live Enemy projectile, a timed Temporary_Weapon, a Swing in progress, the attack button (B) and SELECT held
 through every transition frame. Checks: every byte of the region on every running transition frame equals the byte before the first transition frame (R14.3, R14.4, and R14.2 for the held
-input); it changes on gameplay frames. Excluded: the arrival call (the TF_COMPLETED one), where `arrive` reseeds Enemy_Random, clears the pool and arms the placements by design
-(docs/maintainer-notes/task-10/10.5-plan.md section 12), and the gameplay frames after it. Nothing else is excluded. damage_player (probe operation 14) on transition frames returns
+input); it changes on gameplay frames. Excluded: the Room load, where the Engine reseeds Enemy_Random, clears the pool and the Enemy projectiles, arms the placements and spawns the
+entry wave by design (docs/maintainer-notes/task-10/10.5-plan.md section 12; task 10.8a, decisions 41 and 43, R29.24, R29.31): in a Transition_Scroll the arrival call (the TF_COMPLETED one),
+in a Fade_Transition the first load frame (fd_phase FP_LOAD, the playfield black), after which the region is frozen again at its new value until the first gameplay frame; and the gameplay
+frames after the arrival. Nothing else is excluded. damage_player (probe operation 14) on transition frames returns
 PH_DAMAGE_NONE and changes neither Health, invincibility nor Knockback (R14.5). Long tests: none."""
 from __future__ import annotations
 import re
 import pytest
 from test_combat_world_probe import built, emulator   # noqa: F401  (built is the module fixture)
-from test_transition_enemies import Crossing, HUB, RIGHT, START, UP, Seq, live
+from test_transition_enemies import Crossing, HUB, POOL, RIGHT, START, UP, Seq, live
 from test_world import Step, play
 B_BTN, SELECT_BTN = 0x40, 0x20
 HELD = B_BTN | SELECT_BTN
@@ -22,7 +24,8 @@ MODULES = ("enemy.o", "weapon.o", "proj.o", "combat.o", "enemy_a.o")
 GP_INDEX = 3                                                     # the Grapple_Point index byte (ph_gp_index, task 10.6 decision 7) joins the region: set before the transition, equal on every running frame
 GAMEPLAY_BEFORE = 2                                              # gameplay frames between the setup and the trigger
 SINGLE = [("wp_result", 0, 1), ("tf_mode", 0, 1), ("ph_state", 0, 1), ("ph_health", 0, 1), ("ph_inv", 0, 1), ("ph_kb", 0, 1), ("ph_gp_index", 0, 1), ("wpn_sel", 0, 1), ("wpn_since_shot", 0, 1),
-          ("wpn_swing_phase", 0, 1), ("wpn_tmp_val", 0, 2), ("proj_kind", 0, 12), ("rl_index", 0, 1), ("enemy_state", 0, 5)]
+          ("wpn_swing_phase", 0, 1), ("wpn_tmp_val", 0, 2), ("proj_kind", 0, 8), ("rl_index", 0, 1), ("enemy_state", 0, POOL), ("fd_phase", 0, 1)]
+FP_LOAD = 4                                                      # fade.h fd_phase
 def regions(built):
     """[(anchor symbol, offset, size)] of the BSS of each module and of the zero page of proj.o, from the map file."""
     text = (built.rom.parent / "combat_world-combatworld.map").read_text()
@@ -40,7 +43,7 @@ def regions(built):
                 out.append(("pj_ptr", addr - built.sym["pj_ptr"], size))
             else:
                 out.append(("enemy_def", addr - built.sym["enemy_def"], size))
-    assert sum(s for _, _, s in out) >= 131 + 17 + 112 + 13 + 10 + 2 - 1, out
+    assert sum(s for _, _, s in out) >= 24 * POOL + 11 + 17 + 80 + 13 + 10 + 2 - 1, out
     return out
 def region(r, regs):
     """The whole region of one record as bytes."""
@@ -86,25 +89,34 @@ def runs(built):
 @emulator
 @pytest.mark.parametrize("kind", ["scroll", "fade"])
 def test_the_enemy_projectile_and_timer_ram_is_unchanged_on_every_transition_frame_and_changes_on_gameplay_frames(runs, kind):
-    """R14.3, R14.4, R14.2: the real region (about 290 bytes) on every running frame of the transition equals the region before the first one, with B and SELECT held; it changes on gameplay frames."""
+    """R14.3, R14.4, R14.2: the real region (about 234 bytes with the default pool of 4, 258 with 5, since task 10.8 decision 37) on every running frame of the transition equals the region before the first one, with B and SELECT held; it changes on gameplay frames."""
     s, cr, regs, dmg, control = runs(kind)
     before = s.recs[cr.before]
     frozen = region(before, regs)
-    assert len(frozen) >= 280
+    assert len(frozen) >= 248 - 24 * (5 - POOL)      # 24 bytes less for each pool entry under the 5 of before decision 40
     # the state the test sets up is live when the transition starts
     assert len(live(before)) >= 3
-    kinds = before["proj_kind"].to_bytes(12, "little")
+    kinds = before["proj_kind"].to_bytes(8, "little")
     assert kinds[0] and kinds[1] and any(kinds[4:]), f"two Player projectiles and an Enemy projectile are live: {kinds.hex()}"
     assert before["wpn_tmp_val"] & 0x8000 and 0 < before["wpn_tmp_val"] & 0x7FFF < 1200 and before["wpn_swing_phase"] == SW_RECOVERY
     # gameplay frames change the region (the Enemies move, the timers count)
     gp = [i for i, st in enumerate(s.steps) if st.op == 12 and i < cr.run[0]][-GAMEPLAY_BEFORE - 2:]
     states = [region(s.recs[i], regs) for i in gp]
     assert all(a != b for a, b in zip(states, states[1:])), "every gameplay frame changes the region"
-    # transition frames do not
+    # transition frames do not, except the Room load of a Fade_Transition (task 10.8a): one frame, after which the new region is frozen in turn
     assert len(cr.run) >= 50
+    load = next((i for i in cr.run if region(s.recs[i], regs) != frozen), None)
+    if kind == "scroll":
+        assert load is None, "a Transition_Scroll has no Room load before the arrival"
+    else:
+        assert load is not None and s.recs[load]["fd_phase"] == FP_LOAD, "the region changes in the fade's Room load and nowhere before it"
+        at = s.recs[load]
+        assert at["proj_kind"].to_bytes(8, "little")[:4] == kinds[:4] and not any(at["proj_kind"].to_bytes(8, "little")[4:]), "the load clears the Enemy projectiles only (decision 43)"
+        assert (at["wpn_tmp_val"], at["wpn_swing_phase"], at["wpn_sel"], at["ph_gp_index"]) == (before["wpn_tmp_val"], before["wpn_swing_phase"], before["wpn_sel"], before["ph_gp_index"])
     for i in cr.run:
+        want = frozen if load is None or i < load else region(s.recs[load], regs)
         r = region(s.recs[i], regs)
-        assert r == frozen, f"step {i}: bytes {[k for k in range(len(r)) if r[k] != frozen[k]]} of the region changed in a transition frame"
+        assert r == want, f"step {i}: bytes {[k for k in range(len(r)) if r[k] != want[k]]} of the region changed in a transition frame"
         assert s.recs[i]["ph_gp_index"] == GP_INDEX, f"step {i}: the Grapple_Point index changed in a transition frame"
     # arrival (excluded): the pool is cleared by design, so the region differs there
     assert region(s.recs[cr.done], regs) != frozen

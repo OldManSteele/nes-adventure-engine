@@ -68,7 +68,7 @@ The requirement changes that resolve these issues are listed in the Resolution c
 | 8 | No Fade_Transition duration check. | R13.5. | Resolved |
 | 9 | FamiStudio text export is not the engine format. | R46.8, R50.2. DR3: the pinned FamiStudio 4.5.4 command line reads the text export and writes ca65 data for the engine; the Build_Tool checks the export first and the result after (R46.12). | Resolved (task 3.2, DR3). |
 | 10 | Gate geometry unknown. | R39.3, R39.12, R39.13, R4.9. | Resolved |
-| 11 | Default `Max_Active_Enemies` 5 versus budget 8. | ram-budget.md sizes the pool for 5. | Resolved |
+| 11 | Default `Max_Active_Enemies` 5 versus budget 8. | ram-budget.md sizes the pool for 5; task 10.8 lowered the default and the Reference_Game value to 4 (decision 40 of docs/spec-proposals/combat-10-7.md). | Resolved |
 | 12 | Milestone order conflict. | R48.38 reworded. | Resolved |
 | 13 | Pause undefined. | R22.12, R22.13. | Resolved |
 | 14 | Health width undefined. | R40.9. | Resolved |

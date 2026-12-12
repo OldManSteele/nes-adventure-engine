@@ -66,6 +66,13 @@ def emit_enemy_table(models: Mapping[str, Any]) -> bytes:
         assert len(row) == ROW
         rows.append(bytes(row))
     return bytes([len(rows)]) + b"".join(rows)
+DEFAULT_SPAWN_GRACE = 25    # R29.1: the physics.yaml default of Spawn_Grace, in frames
+def emit_enemy_grace_table(models: Mapping[str, Any]) -> bytes:
+    """`enemy_grace_table` (task 10.8a item 15; R29.1, R29.3, R29.32): one byte an Enemy definition, in the order of `enemy_table`: the Spawn_Grace in frames, the Enemy's own `spawn_grace`
+    or else the `spawn_grace` of physics.yaml (default 25). The range 0 to 255 is checked by the Schema (a Config_Error naming the file, the field and the range)."""
+    default = (models.get("physics.yaml") or {}).get("spawn_grace", DEFAULT_SPAWN_GRACE)
+    enemies = _by_name(models, "enemies", "enemies")
+    return bytes(int(enemies[n].get("spawn_grace", default)) for n in sorted(enemies))
 def _fixed_bytes(v: int) -> bytes:
     return bytes([v & 0xFF, v >> 8])
 @dataclass(frozen=True)

@@ -33,9 +33,19 @@ def test_p22_enemy_pool_ram_is_max_active_times_shared_plus_the_largest_archetyp
 @EXAMPLES
 @given(st.integers(1, 32))
 def test_p22_planning_values_give_the_documented_pool(max_active):
-    assert (ENEMY_ENTRY_SHARED, ENEMY_ARCHETYPE_STATE) == (16, 8)                      # ram-budget.md: 16 shared + 8 Archetype_State
-    assert pool_of(ram_items(max_active, 0)).bytes == max_active * 24
+    assert (ENEMY_ENTRY_SHARED, ENEMY_ARCHETYPE_STATE) == (17, 8)                      # ram-budget.md: 16 shared + 8 Archetype_State, plus the Spawn_Grace counter byte of each entry (task 10.8a item 15, R29.32)
+    assert pool_of(ram_items(max_active, 0)).bytes == max_active * 25
 
 
-def test_p22_the_default_pool_is_five_entries():
-    assert pool_of(compute_report({}, {}).ram).bytes == DEFAULT_MAX_ACTIVE_ENEMIES * 24 == 120
+def test_p22_the_default_pool_is_four_entries():
+    assert pool_of(compute_report({}, {}).ram).bytes == DEFAULT_MAX_ACTIVE_ENEMIES * 25 == 100
+def test_the_spawn_grace_counter_adds_one_byte_an_entry_to_the_pool_and_to_the_limit_report():
+    """Task 10.8a item 15 (R29.32): each Enemy_Pool entry has a Spawn_Grace counter byte, so the pool and the RAM total of the Limit_Report grow by Max_Active_Enemies bytes
+    over the 24 bytes an entry that the pool had before (16 shared + 8 Archetype_State)."""
+    for n in (1, 4, 5, 16):
+        report = compute_report({"physics.yaml": {"max_active_enemies": n}}, {})
+        assert pool_of(report.ram).bytes == n * 24 + n
+        assert any(r.name == "Per-Enemy entry size (bytes)" and r.used == 25 for r in report.rows)
+        assert any(r.name == "Enemy_Pool (bytes)" and r.used == n * 25 for r in report.rows)
+    base, more = compute_report({"physics.yaml": {"max_active_enemies": 4}}, {}), compute_report({"physics.yaml": {"max_active_enemies": 5}}, {})
+    assert more.ram_total - base.ram_total == 25

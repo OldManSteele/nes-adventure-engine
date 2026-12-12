@@ -355,7 +355,7 @@ void room_load(unsigned char index)
     PPU_CTRL = PPUCTRL_ENGINE;
     ++rl_loads;
 #ifdef COMBAT
-    spawn_room_enter(index);            /* design 5.19, R27.9, R29.13: the Enemies of the old Room are gone, the new Room's placements are armed */
+    room_enter_enemies(index);          /* (enemy.c) design 5.19, R27.9, R29.13: the Enemies of the old Room are gone, the new Room's placements are armed */
 #endif
 }
 

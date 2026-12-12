@@ -8,6 +8,10 @@
 ; 2. Scan: an armed placement of the window whose distance to the view is at most the margin joins the queue and is disarmed (a full queue leaves it armed, R29.22).
 ; 3. Spawns: up to maxsp times the queued placement with the smallest distance (ties: the smaller index) goes to enemy_spawn at its position; a full pool leaves it queued (R29.17), and so does the
 ;    Enemies sprite budget (part C2, R29.18): the sprite counts of the live Enemies (enemy_param_table byte 7) plus that of the new one must not be above ENEMY_SPRITE_BUDGET_STUB (task 13.3 replaces it).
+; 4. Off-screen only (task 10.8a, R29.8, R29.31): outside the entry wave the scan queues only placements outside the view and the spawn pick skips a queued placement whose distance is 0 (on screen: it waits
+;    in the queue). The entry wave is the call with maxsp = 255 (not a game value, R29.3: at most 4), made by the Room load while the Room is not yet visible (rload.c room_enter_enemies, repeated while
+;    it returns more than 0): the scan and the pick accept distance 0 and maxsp does not limit the call (R29.20), only the pool (Max_Active_Enemies), the Sprite_Budget and the 8 queue slots do. A call that
+;    spawns none or fills the pool ends the wave: every placement of the window that is still armed and within the margin is disarmed and the queue is emptied (R29.31); the re-arm is spawn_despawn's (R29.12).
 ; Distance: 0 inside the view, else the gap to the nearest edge on the Scroll_Axis (R29.7), the larger gap of the two axes in a Non_Scrolling Room (view 0,0 to 255,207).
 ; The C stack holds, from the top: spawns done (0), the blob (1..2), maxsp (3), margin (4). Zero page (the cc65 scratch): ptr1 the placements, ptr2 a placement, ptr3 and ptr4 the view's edges
 ; on the axis, regsave+0..1 a coordinate, regsave+2..3 the best distance, tmp1 the index, tmp2 the count, tmp3 the best queue slot, tmp4 the best index, sreg the margin in pixels, sreg+1 the slot.
@@ -17,7 +21,11 @@
 .import pusha, pushax, incsp5
 .importzp sp, ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, sreg, regsave
 SP_NONE = $FF
+.ifdef ARENA
+ENEMY_SPRITE_BUDGET_STUB = 8    ; the arena: its Enemies are 1 by 2 Tiles, 2 Sprites each, so Max_Active_Enemies 4 need 8
+.else
 ENEMY_SPRITE_BUDGET_STUB = 8    ; Sprites of the live Enemies, a stand-in for the Enemies row of the Sprite_Budget until task 13.3 (the configured budget of 20 cannot be exceeded: R30.5 checks the count times Max_Active_Enemies)
+.endif
 .ifdef SPAWN_BANK6
 .segment "BANK6"                ; the combined test ROM (task 10.5 part C2a, rom.py): bank 2 is full next to the task 9 code
 .else
@@ -44,6 +52,20 @@ sp_cnt:
     sta ptr3+1
     ldy #0
     lda (ptr3),y
+    rts
+; C = 0 when the Enemy_Pool has a free entry (state bits 7..5 = 0), C = 1 when it is full (clobbers A, X)
+sp_hasfree:
+    ldx #0
+@f: cpx _enemy_pool_size
+    beq @no
+    lda _enemy_state,x
+    and #$E0
+    beq @y
+    inx
+    bne @f
+@y: clc
+    rts
+@no: sec
     rts
 ; ptr1 and tmp2 from the blob on the C stack
 sp_setup:
@@ -234,6 +256,20 @@ sp_seek:
     dec _sp_win,x
     jmp @dn
 @x: rts
+; Y = the first queue slot to try: sreg+1 = the first free slot at or after Y, C = 0; C = 1 when there is none (clobbers A, Y)
+sp_free:
+@f: cpy #8
+    bcs @no
+    lda _sp_queue,y
+    cmp #SP_NONE
+    beq @y
+    iny
+    bne @f
+@y: sty sreg+1
+    clc
+    rts
+@no: sec
+    rts
 _spawn_frame:
     pha                         ; Max_Spawns_Per_Frame 0 (not a game value, R29.3): the probe's way to the despawn test (the fixed bank has no room for another probe call); the margin is then the Despawn_Margin
     ldy #0
@@ -293,6 +329,9 @@ _spawn_frame:
 @h: ldx #1
     jsr sp_seek
 @scan:
+    ldy #0
+    jsr sp_free                 ; sreg+1 = the first free queue slot; a full queue scans nothing (the placements stay armed, R29.22)
+    bcs @pick
     lda _sp_win
     sta tmp1
 @s: lda tmp1
@@ -315,18 +354,18 @@ _spawn_frame:
     jsr sp_dist
     cpx #0
     bne @nx
-    cmp sreg
+    cmp #0
+    bne @mc
+    ldy #3                      ; on screen: only the entry wave (maxsp 255) queues it
+    lda (sp),y
+    cmp #$FF
+    bne @nx
+    lda #0
+@mc: cmp sreg
     beq @in
     bcs @nx
-@in: ldy #0
-@fq: lda _sp_queue,y
-    cmp #SP_NONE
-    beq @put
-    iny
-    cpy #8
-    bne @fq
-    beq @nx                     ; the queue is full: stays armed
-@put: lda tmp1
+@in: ldy sreg+1
+    lda tmp1
     sta _sp_queue,y
     lsr a
     lsr a
@@ -336,6 +375,10 @@ _spawn_frame:
     eor #$FF
     and _sp_armed,x
     sta _sp_armed,x
+    ldy sreg+1                  ; the slots below were full: look on from the next one; none left ends the scan
+    iny
+    jsr sp_free
+    bcs @pick
 @nx: inc tmp1
     jmp @s
 @pick:
@@ -346,6 +389,10 @@ _spawn_frame:
     bcc @go
     jmp @end
 @go:
+    jsr sp_hasfree              ; no free pool entry: enemy_spawn would refuse, so the pick is skipped
+    bcc @pff
+    jmp @end
+@pff:
     lda #SP_NONE
     sta tmp3
     lda #0
@@ -359,7 +406,13 @@ _spawn_frame:
     jsr sp_dist
     sta regsave
     stx regsave+1
-    ldy tmp3
+    ora regsave+1
+    bne @off
+    ldy #3                      ; on screen: waits, unless this is the entry wave (maxsp 255)
+    lda (sp),y
+    cmp #$FF
+    bne @nq
+@off: ldy tmp3
     cpy #SP_NONE
     beq @take
     lda regsave+1
@@ -462,7 +515,41 @@ _spawn_frame:
     sta (sp),y
     jsr sp_setup
     jmp @pick
-@end: ldy #0
+@end: ldy #3
+    lda (sp),y
+    cmp #$FF
+    bne @fin                    ; not the entry wave
+    ldy #0                      ; the entry wave goes on (the caller calls again) while the call spawned an Enemy and a pool entry is still free
+    lda (sp),y
+    beq @ew
+    jsr sp_hasfree
+    bcc @fin
+@ew: ldx #7                     ; the entry wave is over: disarm what got no pool entry (R29.31), empty the queue. The window holds exactly the placements within the margin
+                                ; (the scroll axis bounds of step 1; a Non_Scrolling Room: every placement, all inside the view)
+    lda #SP_NONE
+@cq: sta _sp_queue,x
+    dex
+    bpl @cq
+    ldx _sp_win
+@d: cpx _sp_win+1
+    bcs @fin
+    txa
+    and #7
+    tay
+    lda sp_bits,y
+    eor #$FF
+    sta tmp3
+    txa
+    lsr a
+    lsr a
+    lsr a
+    tay
+    lda _sp_armed,y
+    and tmp3
+    sta _sp_armed,y
+    inx
+    bne @d
+@fin: ldy #0
     lda (sp),y
     pha
     jsr incsp5
@@ -511,6 +598,72 @@ sp_far:
     rts
 @no: clc
     rts
+; C = 1 when the scroll axis coordinate in regsave is outside ptr3..ptr4 (the view widened by the margin, set up once by spawn_despawn for a scrolling Room)
+sp_farc:
+    lda regsave
+    cmp ptr3
+    lda regsave+1
+    sbc ptr3+1
+    bcc @out                    ; below
+    lda ptr4
+    cmp regsave
+    lda ptr4+1
+    sbc regsave+1
+    bcc @out                    ; above
+    clc
+    rts
+@out: sec
+    rts
+; the same for the placement at ptr2 (a Non_Scrolling Room: the full test of sp_far)
+sp_farh:
+    lda sreg
+    bne @el
+    jsr sp_lim
+@el: ldy #1
+    lda _rl_type
+    cmp #1
+    beq @a
+    ldy #3
+    cmp #2
+    bne @n
+@a: lda (ptr2),y
+    sta regsave
+    iny
+    lda (ptr2),y
+    sta regsave+1
+    jmp sp_farc
+@n: jmp sp_far
+; ptr3..ptr4 = the view widened by the margin on the stack, clamped to 0 and 65535; sreg = 1 (clobbers A, Y)
+sp_lim:
+    jsr sp_view
+    inc sreg
+    ldy #5
+    sec
+    lda ptr3
+    sbc (sp),y
+    sta ptr3
+    iny
+    lda ptr3+1
+    sbc (sp),y
+    sta ptr3+1
+    bcs @m1
+    lda #0
+    sta ptr3
+    sta ptr3+1
+@m1: ldy #5
+    clc
+    lda ptr4
+    adc (sp),y
+    sta ptr4
+    iny
+    lda ptr4+1
+    adc (sp),y
+    sta ptr4+1
+    bcc @m2
+    lda #$FF
+    sta ptr4
+    sta ptr4+1
+@m2: rts
 _spawn_despawn:
     jsr pushax                  ; the blob
     lda #0
@@ -536,11 +689,14 @@ _spawn_despawn:
     jsr pusha
     jsr pusha                   ; the 5-byte buffer
     lda #0
+    sta sreg                    ; the widened view is not set up yet (sp_lim, on the first test that needs it)
+    lda #0
     sta tmp1
 @e: ldx tmp1
     cpx _enemy_pool_size
-    bcs @q
-    lda _enemy_state,x
+    bcc @eb2
+    jmp @q
+@eb2: lda _enemy_state,x
     and #$E0
     beq @en
     cmp #$A0                    ; dying ends by itself
@@ -548,7 +704,31 @@ _spawn_despawn:
     lda _enemy_place,x
     cmp #SP_NONE                ; a Minion
     beq @en
-    ldy #1
+    lda sreg
+    bne @el
+    jsr sp_lim
+    ldx tmp1
+@el: lda _rl_type
+    cmp #1
+    bne @ev
+    lda _enemy_xl,x             ; a scrolling Room: the scroll axis coordinate only
+    sta regsave
+    lda _enemy_xyhi,x
+    and #$0F
+    jmp @ec
+@ev: cmp #2
+    bne @eb
+    lda _enemy_yl,x
+    sta regsave
+    lda _enemy_xyhi,x
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+@ec: sta regsave+1
+    jsr sp_farc
+    jmp @ef
+@eb: ldy #1
     lda _enemy_xl,x
     sta (sp),y
     iny
@@ -570,7 +750,7 @@ _spawn_despawn:
     lda sp+1
     sta ptr2+1
     jsr sp_far
-    bcc @en
+@ef: bcc @en
     ldx tmp1
     lda #0
     sta _enemy_state,x
@@ -607,7 +787,7 @@ _spawn_despawn:
     beq @qn
     sta tmp1
     jsr sp_ptr
-    jsr sp_far
+    jsr sp_farh
     bcc @qn
     ldx sreg+1
     lda #SP_NONE
@@ -651,6 +831,10 @@ _spawn_despawn:
     lda _sp_armed,x
     and tmp3
     bne @rn                     ; armed
+    lda tmp1                    ; the distance first: a placement inside the margin needs no queue or pool test
+    jsr sp_ptr
+    jsr sp_farh
+    bcc @rn
     ldy #0                      ; queued?
 @rq: lda _sp_queue,y
     cmp tmp1
@@ -673,10 +857,6 @@ _spawn_despawn:
 @ron: inx
     bne @ro
 @rf: lda tmp1
-    jsr sp_ptr
-    jsr sp_far
-    bcc @rn
-    lda tmp1
     jsr sp_arm
 @rn: inc tmp1
     jmp @r

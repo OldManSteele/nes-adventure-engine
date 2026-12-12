@@ -11,8 +11,8 @@
  * proj_count(id) is what weapon.s's gate needs (the weapon.h hook proj_active): a game build defines proj_active as proj_count; the combat probe adds its stand-in counts. */
 #include "mmc3.h"
 #define PROJ_PLAYER_SLOTS  4        /* slots 0 to 3 */
-#define PROJ_ENEMY_SLOTS   8        /* slots 4 to 11, driven by task 10.3 */
-#define PROJ_SLOTS         12
+#define PROJ_ENEMY_SLOTS   4        /* slots 4 to 7, driven by task 10.3 */
+#define PROJ_SLOTS         8
 extern unsigned char proj_kind[PROJ_SLOTS];     /* 0 = free, else the projectile_table index plus 1 */
 extern unsigned char proj_age[PROJ_SLOTS];      /* updates run since it was created */
 extern unsigned char proj_xlo[PROJ_SLOTS];      /* x of the center of the hitbox, 12.4 fixed point: 1/16 pixel */
@@ -31,10 +31,16 @@ void proj_init(void);                                                       /* e
 unsigned char __fastcall__ proj_spawn(unsigned char weapon_id, unsigned char aim);   /* creates the projectiles of one shot (aim 0 to 3, weapon.h AIM_*); returns how many */
 unsigned char __fastcall__ proj_spawn_swing(unsigned char weapon_id);                /* the swing projectile of a melee Weapon, forward (R23.36); returns how many */
 void proj_update(void);                                                     /* one frame of the Player projectiles (part E: homing, moves, targets, walls, fuse, detonation; combat.h) */
+#ifndef ARENA
 void proj_draw(void);                                                       /* part E: the OAM entries of the live Player projectiles (stand-in for task 13.3); uses cam_x and vcam_y */
-void proj_draw_enemy(void);                                                 /* task 10.3 part E: the OAM entries 16 to 23 of the live Enemy projectiles (slots 4 to 11), the same way (stand-in for task 13.3) */
+void proj_draw_enemy(void);                                                 /* task 10.3 part E: the OAM entries 16 to 23 of the live Enemy projectiles (slots 4 to 7), the same way (stand-in for task 13.3) */
+#endif
 unsigned char __fastcall__ proj_count(unsigned char id);                    /* active Player projectiles of the Weapon with this id */
 #ifndef IN_BANK0
 #pragma wrapped-call(pop)
+#endif
+#ifdef ARENA                                                                /* the arena's two draws are in code bank 6 (proj.s, task 10.8 part 4): a plain call from tour_run */
+void proj_draw(void);
+void proj_draw_enemy(void);
 #endif
 #endif

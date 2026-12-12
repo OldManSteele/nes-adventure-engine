@@ -1,6 +1,6 @@
 ; The Enemy projectiles (task 10.3 part E; R23.24, R23.25, R27.1, R27.2, R19.1; design 5.5, 5.16). Built only with -D COMBAT (the combat test ROM). Code bank 4 with enemy.c and enemy_a.s.
-; The slots are 4 to 11 of the structure-of-arrays pool of proj.s (proj_kind ... proj_vy, 12 entries each: the 8 Enemy slots are inside the "Player projectiles 4 x 8 and Enemy
-; projectiles 8 x 8" row of ram-budget.md; no RAM is added). Spawn is eproj_spawn in enemy.c (C, once a shot). Update is `eproj_update`: enemy_frame (enemy_a.s) calls it once, after
+; The slots are 4 to 7 of the structure-of-arrays pool of proj.s (proj_kind ... proj_vy, 8 entries each: the 4 Enemy slots, task 10.8 decision 37, are inside the "Player projectiles 4 x 8 and Enemy
+; projectiles" row of ram-budget.md; no RAM is added). Spawn is eproj_spawn in enemy.c (C, once a shot). Update is `eproj_update`: enemy_frame (enemy_a.s) calls it once, after
 ; the Enemy loop, with a plain jsr (no banked call: both are in bank 4). Draw is `proj_draw_enemy` in proj.s (bank 0, the 8 fixed OAM entries 16 to 23 of this test ROM).
 ;
 ; Update of each live slot 4 to 11, in this order (the order of proj_update, proj.s, for the same fields):
@@ -23,7 +23,7 @@
 .importzp pj_ptr, pj_i, pj_a, pj_b, pj_f, pj_g, pj_n
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, sreg, regsave
 FIRST_SLOT   = 4
-ALL_SLOTS    = 12
+ALL_SLOTS    = 8
 COL_SOLID    = 1
 R_BX         = 0
 R_BY         = 2
@@ -132,14 +132,10 @@ bys = regsave + 3
 .segment "BANK4"
 ; ---- void eproj_update(void): one frame of the Enemy projectiles (the order is at the top of the file). Clobbers everything.
 _eproj_update:
-    lda _proj_kind + 4                              ; no live slot (the usual frame): 8 reads and out, about 45 cycles
+    lda _proj_kind + 4                              ; no live slot (the usual frame): 4 reads and out
     ora _proj_kind + 5
     ora _proj_kind + 6
     ora _proj_kind + 7
-    ora _proj_kind + 8
-    ora _proj_kind + 9
-    ora _proj_kind + 10
-    ora _proj_kind + 11
     bne :+
     rts
 :   lda #FIRST_SLOT

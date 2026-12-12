@@ -27,6 +27,12 @@ extern unsigned char rl_loads;      /* Rooms loaded since reset (wraps): lets th
 extern const unsigned char *rl_blob; /* task 9.1 (-D WORLD): the Room blob of the loaded Room in the data window (world.s) */
 extern unsigned int rl_ring;         /* Vertical_Scrolling: the ring pixel of the first Playfield scanline (world.s) */
 #endif
+#ifdef COMBAT
+void call_bank(void);                                   /* mmc3.h */
+#pragma wrapped-call(push, call_bank, 4)                /* enemy.c, code bank 4 */
+void room_enter_enemies(unsigned char index);           /* task 10.8a (R29.31): the Enemy part of a Room load: reseed, clear the pool and the Enemy projectiles, arm the placements and, in a WORLD build, spawn the entry wave in one pass */
+#pragma wrapped-call(pop)
+#endif
 #ifdef WORLD
 void room_open_for_transition(unsigned char index);     /* task 9.2: make Room `index` the loaded Room without drawing it (the Transition_Scroll streams it in) */
 unsigned char room_peek_type(unsigned char index);      /* the Room_Type code of Room `index`, the data window left as it was */

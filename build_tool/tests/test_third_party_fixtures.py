@@ -42,9 +42,10 @@ def test_every_derived_file_is_listed_as_a_modified_work_with_its_script():
             line = next(ln for ln in readme.splitlines() if f"`{pack.name}`" in ln)
             assert not line.rstrip().rstrip("|").rstrip().endswith("none"), f"{pack.name}: README row still says no modifications"
 
-def test_only_mars_is_copied_into_a_game_project_and_only_into_the_tour():
-    """The rule that third-party music is never copied into a Game_Project has one exception (task 9.6): Mars, in games/tour/audio/meadow.txt. The README names it."""
+def test_only_mars_is_copied_into_a_game_project_and_only_into_the_tour_and_the_arena():
+    """The rule that third-party music is never copied into a Game_Project has two exceptions (task 9.6, and decision 3 of task 10.7): Mars, in games/tour/audio/meadow.txt and games/arena/audio/meadow.txt. The README names both."""
     assert "games/tour/audio/meadow.txt" in (THIRD_PARTY / "README.md").read_text()
+    assert "games/arena/audio/meadow.txt" in (THIRD_PARTY / "README.md").read_text()
     third = {}
     for f in THIRD_PARTY.rglob("*"):
         if f.is_file() and f.name not in ("README.md", "SOURCE.md"):
@@ -53,5 +54,7 @@ def test_only_mars_is_copied_into_a_game_project_and_only_into_the_tour():
     for f in (REPO_ROOT / "games").rglob("*"):
         if f.is_file() and f.read_bytes() in third:
             copies.append(f.relative_to(REPO_ROOT).as_posix())
-    assert copies == ["games/tour/audio/meadow.txt"]
+    assert sorted(copies) == ["games/arena/audio/meadow.txt", "games/tour/audio/meadow.txt"]
     assert third[(REPO_ROOT / "games/tour/audio/meadow.txt").read_bytes()][0].name == "mars-2a03-nodpcm.txt"
+    assert third[(REPO_ROOT / "games/arena/audio/meadow.txt").read_bytes()][0].name == "mars-2a03-nodpcm.txt"
+    assert "games/arena/audio/intro.txt" in (THIRD_PARTY / "README.md").read_text()          # the arena's jingle is an excerpt of Mars, named beside the copy

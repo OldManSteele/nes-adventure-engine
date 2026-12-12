@@ -22,7 +22,7 @@ def guard_table(world: World) -> dict[tuple[str, str], list[tuple[int, str]]]:
     """(Room, Doorway or Door name) -> [(Ability id, Grapple_Point name)] for every guarding Grapple_Point."""
     table: dict[tuple[str, str], list[tuple[int, str]]] = {}
     for room_name in sorted(world.rooms):
-        for g in grapple_points_of(world.rooms[room_name], world.special_abilities):
+        for g in grapple_points_of(world.rooms[room_name], world.special_abilities, world.hitbox):
             for name in g.guards:
                 table.setdefault((room_name, name), []).append((g.ability, g.name))
     return table

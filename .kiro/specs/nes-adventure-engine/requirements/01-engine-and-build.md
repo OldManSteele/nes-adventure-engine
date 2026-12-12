@@ -155,7 +155,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 #### Acceptance Criteria
 
-1. THE Engine SHALL provide the Enemy_Archetypes patrol (walks a platform and reverses at edges and walls), shooter (fires a projectile at the Player within a configured range), and sine-wave flyer (flies in a sine-wave pattern toward the Player), named Patrol, Shooter, and Sine_Flyer in Game_Config.
+1. THE Engine SHALL provide the Enemy_Archetypes patrol (walks a platform and reverses at edges and walls), shooter (fires a projectile at the Player within a configured range), and sine-wave flyer (flies in a sine-wave pattern across the Room and turns around at its ends), named Patrol, Shooter, and Sine_Flyer in Game_Config.
 2. THE Engine SHALL provide exactly eight Built_In_Enemy_Archetypes, namely Patrol, Shooter, Sine_Flyer, Hopper, Charger, Dropper, Turret, and Chaser, each defined in Requirement 25, and SHALL support Custom_Enemy_Archetypes in addition as specified in Requirement 28.
 3. THE Engine SHALL provide Projectile_Archetypes whose motions include at least straight, arc, and homing, with an optional timed detonation, and SHALL provide no stun-on-contact Projectile_Archetype in this version.
 4. THE Engine SHALL provide Ability_Effect_Archetypes that include at least extra airborne jumps, wall grab and wall leap, weapon unlock (the Ability that a ranged or melee Weapon names as its requirement), and Crawl, where Crawl is the built-in Ability_Effect_Archetype defined in Requirement 18.

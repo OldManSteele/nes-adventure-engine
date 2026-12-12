@@ -4,7 +4,7 @@
  * Built only with -D COMBAT. Code: engine/src/enemy.c, code bank 4 (DR5); the pool arrays are plain RAM, so code of bank 0 (the damage function, part C) reads and writes them directly.
  * Guide and State_Transition_Table: engine/docs/lifecycle.md. Machine-readable copy of the table: test_harness/harness/lifecycle_states.py.
  *
- * The entry is a structure of arrays, 16 shared bytes plus 8 Archetype_State bytes (design 5.6, ram-budget.md: 5 x 24 = 120). The position is the Sprite_Definition origin: 12 bit pixel
+ * The entry is a structure of arrays, 17 shared bytes plus 8 Archetype_State bytes (design 5.6, ram-budget.md; the 17th is the Spawn_Grace counter of item 15: 5 x 25 = 125). The position is the Sprite_Definition origin: 12 bit pixel
  * (X in enemy_xl and the low nibble of enemy_xyhi, Y in enemy_yl and the high nibble) and an 8 bit fraction. The hitbox is the `enemy_table` row's, facing right at origin + offset, and
  * mirrored about the origin when the Enemy faces left (R3.15): the box starts at origin - offset - width.
  * enemy_table (fixed bank, nesbuild/enemies.py): u8 count, then 24 bytes a row; ER_* are the offsets. */
@@ -28,6 +28,7 @@
 #define EF_KB_RIGHT     0x02    /* the Knockback direction: set = to the right (part C) */
 #define EF_SWUNG        0x04    /* hit_by_swing (R23.12) */
 #define EF_PLACED       0x08    /* armed-placement owner (R29) */
+#define EF_GRACE        0x20    /* Spawn_Grace (R29.32): the counter has started, the Enemy has been inside the Camera_View */
 #define EF_BOSS         0x10    /* a Boss or Miniboss in the pool: the Boss_Vulnerable_Flag guards it (combat.s, R32.8; the Boss_Slot of task 11.1 replaces it) */
 /* enemy_table row offsets */
 #define ER_HEALTH   0
@@ -70,6 +71,8 @@ extern unsigned char enemy_place[ENEMY_COUNT];
 extern unsigned char enemy_hit[ENEMY_COUNT];        /* Stun and Knockback frames left (part C): stunned = stun frames, stunned = the stun frames (also for a Hit_Reaction of both) (the Knockback moves the Enemy in the first ER_KB_FRAMES of them) */
 extern unsigned char enemy_aphase[ENEMY_COUNT];
 extern unsigned char enemy_atimer[ENEMY_COUNT];
+extern unsigned char enemy_grace[ENEMY_COUNT];      /* Spawn_Grace frames left (R29.32, task 10.8a item 15): above 0 the Enemy starts no attack and fires no shot; 0 = the grace is over (the custom API's enemy_grace_over, task 17.7) */
+extern const unsigned char enemy_grace_table[];     /* fixed bank (enemies.py): one byte an Enemy definition, the Spawn_Grace in frames */
 extern unsigned char enemy_astate[ENEMY_COUNT * ASTATE_SIZE];   /* entry i: bytes i * ASTATE_SIZE ... */
 /* bit t of enemy_trans[s] is set when a move from Lifecycle_State s to t is allowed (lifecycle.md). Fixed bank: bank 0 code may read it. */
 extern const unsigned char enemy_trans[LC_COUNT];
@@ -95,7 +98,7 @@ unsigned char __fastcall__ enemy_walk(unsigned char i);
 void __fastcall__ enemy_random_set(unsigned int state);
 unsigned char enemy_random_next(void);
 void enemy_random_room(unsigned int seed, unsigned char room);
-/* Task 10.3 part E (enemy.c, eproj.s): Enemy i fires its ranged Enemy_Weapon in Aim_Direction aim (0 to 3, as proj_spawn); 1 when a projectile was made, 0 with no weapon or all 8 Enemy slots (4 to 11
+/* Task 10.3 part E (enemy.c, eproj.s): Enemy i fires its ranged Enemy_Weapon in Aim_Direction aim (0 to 3, as proj_spawn); 1 when a projectile was made, 0 with no weapon or all 4 Enemy slots (4 to 7
  * of the proj.h pool) in use. enemy_frame updates the live ones once a frame (after the Enemy loop). Engine/docs: the update order is at the top of eproj.s. */
 unsigned char __fastcall__ eproj_spawn(unsigned char i, unsigned char aim);
 void __fastcall__ enemy_on_hit(unsigned char i);            /* the Archetype's on-hit function (a stub until task 10.3) */
@@ -107,7 +110,7 @@ extern unsigned char sp_queue[8];
 extern unsigned char sp_armed[SPAWN_FLAG_BYTES];
 extern unsigned char sp_win[2];
 void spawn_room_load(void);
-void spawn_room_enter(unsigned char room);        /* room_load (task 10.4 part E): reseed Enemy_Random, clear the pool, arm every placement, empty the queue */
+void spawn_room_enter(unsigned char room);        /* room_load (task 10.4 part E): reseed Enemy_Random, clear the pool, arm every placement, empty the queue; task 10.8a (decision 43): clear the Enemy projectiles (slots 4 to 7). room_enter_enemies (rload.h) adds the entry wave */
 #ifndef IN_BANK4
 #pragma wrapped-call(pop)
 #endif

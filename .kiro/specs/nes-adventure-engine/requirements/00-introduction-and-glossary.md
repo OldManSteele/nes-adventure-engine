@@ -46,7 +46,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Passive_Item**: An Ability with no Weapon or action, shown on the HUD as an icon when held.
 - **Item_Ammo**: The count of uses that a Special_Item has left, or infinite when the Special_Item defines no Item_Ammo maximum.
 - **Weapon_Meter**: The HUD element that shows the infinity symbol, the remaining uses, or the remaining seconds of the equipped Weapon.
-- **Grapple_Point**: A Tiled_Map placement that a grapple Special_Item can pull the Player to, with a landing position.
+- **Grapple_Point**: A Tiled_Map placement on the edge of a ledge that a grapple Special_Item can pull the Player to; the Player lands standing on the ledge, centered on the point.
 - **Weapon_Kind**: The value ranged (the weapon fires a projectile) or melee (the weapon swings a Melee_Hitbox and may also launch a swing projectile).
 - **Melee_Hitbox**: The rectangle, defined by width, height, and offset from the attacker's position in the attacker's facing direction, that damages a target it overlaps during the active frames of a melee attack.
 - **Swing**: One execution of a melee Weapon by the Player, consisting of the startup, active, and recovery phases.
@@ -174,6 +174,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Enemy_Pool**: The statically allocated array of Max_Active_Enemies entries holding the active Enemies.
 - **Spawn_Queue**: The statically allocated queue of Enemy_Placements that are eligible to spawn and await a free Enemy_Pool entry, Sprite_Budget capacity, or spawn-rate capacity.
 - **Max_Spawns_Per_Frame**: The Game_Config cap on the number of Enemies the Engine spawns in one frame.
+- **Spawn_Grace**: The number of frames, defined in Game_Config (default 25) and optionally per Enemy, after an Enemy first lies inside the Camera_View during which it fires no projectile and starts no melee attack.
 - **Sprite_Budget**: The allocation, defined in Game_Config, of the 64 OAM entries among the Sprite categories Player, Player projectiles and weapons, Bosses, Enemies, Enemy projectiles, drops and Items, and effects, listed here in descending priority order.
 - **Sprite_Definition**: A named entry of `sprites.yaml` that describes one drawable object (the Player, an Enemy, Miniboss, or Boss, an Item, a projectile, or an effect): its sprite sheet PNG, frame size in Tiles, frame count, origin offset, Sprite_Palette, CHR placement, hitbox (the bounding box of the object, except for the Player), and Animations.
 - **Sprite_Reference**: The name of a Sprite_Definition. Every "sprite reference" field of a Game_Config file holds a Sprite_Reference.

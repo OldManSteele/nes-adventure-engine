@@ -21,7 +21,12 @@
 .export _ability_mask, _wpn_sel, _wpn_tmp_type, _wpn_tmp_val, _wpn_ammo, _wpn_since_shot, _wpn_swing_phase, _wpn_swing_timer, _wpn_warn, _wpn_fire_id
 .export _ability_has, _ability_grant, _wpn_new_game, _wpn_death, _wpn_pickup_temp, _wpn_pickup_special, _wpn_select, _wpn_aim, _wpn_try_fire, _wpn_frame
 .export _wpn_seconds, _wpn_row, _wpn_timed
-.import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _wpn_main, _proj_active, _proj_homing_full
+.import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _proj_active, _proj_homing_full
+.ifdef ARENA
+.include "config_generated.inc"                     ; START_MAIN_WEAPON: the Starting_State's Main_Weapon row, a constant of the Build_Tool (task 10.7 part B2, decision 8); no RAM byte
+.else
+.import _wpn_main
+.endif
 .import popa
 .importzp ptr1, ptr2, ptr3, tmp1, tmp2, tmp3, tmp4
 
@@ -150,9 +155,30 @@ mul20:
     rts
 
 ; ---- ptr1 = the row of Weapon id A (weapon_table or temp_weapon_table). Clobbers A, Y, tmp1, tmp2. Keeps X.
+; Task 10.8 part 3d (the arena build): a row index of 12 or less (20 x 12 = 240, 21 x 12 = 252) is multiplied in 8 bits, without mul20; it leaves A, Y, tmp1 and tmp2 as the 16 bit way does (Y = tmp1 = 0, the
+; high byte of 4 n).
 row_ptr:
     cmp _weapon_table
     bcs @temp
+.ifdef ARENA                                        ; the arena only: code bank 0 of the combat ROMs has no room for it (task 10.8 part 3d)
+    cmp #13
+    bcs @wide
+    asl a
+    asl a                                           ; 4 n (C clear)
+    sta tmp1
+    asl a
+    asl a                                           ; 16 n (C clear)
+    adc tmp1                                        ; 20 n, at most 240 (C clear)
+    adc #<(_weapon_table + 1)
+    sta ptr1
+    lda #>(_weapon_table + 1)
+    adc #0
+    sta ptr1+1
+    ldy #0
+    sty tmp1
+    rts
+@wide:
+.endif
     jsr mul20
     lda ptr1
     clc
@@ -167,6 +193,26 @@ row_ptr:
 ; ---- ptr1 = the row of temp_weapon_table row A. Clobbers A, Y, tmp1, tmp2. Keeps X.
 trow_ptr:
     sta tmp2
+.ifdef ARENA
+    cmp #13
+    bcs @wide
+    asl a
+    asl a                                           ; 4 n (C clear)
+    sta tmp1
+    asl a
+    asl a                                           ; 16 n (C clear)
+    adc tmp1                                        ; 20 n
+    adc tmp2                                        ; 21 n, at most 252 (C clear)
+    adc #<(_temp_weapon_table + 1)
+    sta ptr1
+    lda #>(_temp_weapon_table + 1)
+    adc #0
+    sta ptr1+1
+    ldy #0
+    sty tmp1
+    rts
+@wide:
+.endif
     jsr mul20
     lda ptr1
     clc
@@ -239,7 +285,11 @@ equipped:
     adc _weapon_table
     rts
 @main:
+.ifdef ARENA
+    lda #START_MAIN_WEAPON
+.else
     lda _wpn_main
+.endif
 @done:
     rts
 
@@ -254,7 +304,9 @@ _wpn_timed:
 
 ; ---- void wpn_new_game(unsigned char main_row): R23.22, R23.31. The Main_Weapon, no Temporary_Weapon, every Item_Ammo at its start value, no Swing, no warning.
 _wpn_new_game:
-    sta _wpn_main
+.ifndef ARENA
+    sta _wpn_main                                   ; the arena has the Main_Weapon as a constant and ignores the argument
+.endif
     lda #0
     sta _wpn_sel
     sta _wpn_tmp_val
