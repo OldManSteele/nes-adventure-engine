@@ -1,8 +1,9 @@
--- Task 10.7 parts D2 and E1: the weapon field of the arena status line (engine/src/playtest.c hud_weapon_text). A sequence of steps over frames: collect a time-limited (rapid_fire, Room `armory`), a
+-- Task 10.7 parts D2 and E1, changed in task 13.1 part H: the weapon state of the arena and the Weapon_Meter that shows it (engine/src/hud_a.s, hud.yaml weapon_meter at row 2, columns 19 to 22; before part H the
+-- weapon field of the status line, engine/src/playtest.c). A sequence of steps over frames: collect a time-limited (rapid_fire, Room `armory`), a
 -- use-limited (spear, Room `tower`) and Item_Ammo weapons (dynamite_blast, Room `range`; pickaxe, Room `tower`) by the pickup path (the Player is put on the pickup, and walks from Room to Room through
 -- the Doorways, or jumps from plank D of the yard into the tower's hole), fire down to zero, SELECT through the cycle. The Ability_Mask bits of
 -- Dynamite (3) and Pickaxe_Skill (5) are set by a RAM write (the Ability pickup is task 11.4). After each step `s_<name>` = sel,tmp_type,tmp_val,ammo0,ammo1,warn,room | the 27 Tiles of the status
--- line as read from the nametable at $2042 (what the PPU shows). Used by test_arena_hud.py.
+-- line as read from the nametable at $2042 (what the PPU shows) | palette 3 colour 1 ($3F0D). `f_warn` = palette 3 colour 1 of every frame from the empty press to 60 frames after it. Used by test_arena_hud.py.
 local pad_now = 0
 emu.addEventCallback(function()
   local m = pad_now
@@ -17,8 +18,9 @@ local function snap(name)
   local t = {}
   for i = 0, 26 do t[#t + 1] = ppu_read(0x2042 + i) end
   info('s_' .. name, table.concat({ rd8('wpn_sel'), rd8('wpn_tmp_type'), rd16('wpn_tmp_val'), rd8(sym('wpn_ammo')), rd8(sym('wpn_ammo') + 1), rd8('wpn_warn'), rd8('rl_index') }, ',')
-    .. '|' .. table.concat(t, ','))
+    .. '|' .. table.concat(t, ',') .. '|' .. ppu_read(0x3F0D))
 end
+local rec, series = false, {}
 local steps = {}
 local function add(wait, fn, cond) steps[#steps + 1] = { wait = wait, fn = fn, cond = cond } end
 local function loaded(room) return function() return rd8('rl_index') == room and rd8('tf_mode') == 0 end end
@@ -52,9 +54,11 @@ for k = 2, 0, -1 do
   press(0x40)
   add(100, function() snap('dyn' .. k) end)                                  -- the grenade is gone by then
 end
+add(0, function() rec = true end)
 press(0x40)                                                                  -- no Item_Ammo: Ammo_Warning
 add(8, function() snap('warn') end)
 add(45, function() snap('warn_over') end)
+add(10, function() rec = false; info('f_warn', table.concat(series, ',')) end)
 go(0, 736, 152, 0x01)                                                        -- range east -> yard west
 go(2, 112, 24, 0x80)                                                         -- yard -> tower
 add(0, function() poke(40 - 6, 40 - 16) end)                                -- pickaxe
@@ -66,6 +70,7 @@ add(0, function() finish() end)
 -- a step waits `wait` frames, runs fn, and (when it has a cond) then waits until cond() is true
 local idx, left, began = 1, nil, false
 on_frame(function(f)
+  if rec then series[#series + 1] = ppu_read(0x3F0D) end
   for i = 0, 3 do wr8(sym('enemy_state') + i, 0) end                    -- part E2: the Rooms hold Enemies now; this test is about the HUD field, so the pool stays empty (no hits, no lag from the Enemies)
   if f > 6000 then expect_true('route finished in time', false, tostring(idx)); finish(); return true end
   local s = steps[idx]

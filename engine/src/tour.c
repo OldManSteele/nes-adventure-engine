@@ -52,6 +52,13 @@
 #include "proj.h"              /* proj_draw, proj_draw_enemy (arena, fix pass H1) */
 #include "weapon.h"
 #endif
+#ifdef ARENA
+void hud_update(void);        /* hud_a.s: the Weapon_Meter of the arena (task 13.1 part H) */
+#endif
+#ifdef HUD
+#include "hud.h"              /* hud_update, ph_max_health (task 13.1 part C2) */
+#include "weapon.h"           /* the weapon state of the Weapon_Meter test controls (part D; weapon.s is linked into the --hud ROM) */
+#endif
 
 #ifndef CFG_TRANSITION_SPEED
 #error "the tour needs CFG_TRANSITION_SPEED in config_generated.h (physics.yaml transition_speed)"
@@ -83,6 +90,27 @@ extern unsigned int  playtest_entry_x;
 extern unsigned int  playtest_entry_y;
 extern unsigned char playtest_pad;
 
+#ifdef HUD
+#define HUD_TEST_STEP   5           /* the test controls of the --hud ROM: Health taken or given by one press */
+/* The test controls of the --hud ROM (task 13.1 parts C2 and D; no new hardware): START steps hud_act through the test actions below (it is not the pause here: the pad that the loop reads has no START),
+ * B does the selected action once, SELECT is wpn_select, A is jump. The action is not shown anywhere but in hud_act (the harness reads it). Rows of the demo's weapons.yaml:
+ * temporary_weapons (rows by name) 0 = buckshot (uses), 1 = rapid_fire (seconds); special_items rows 1 = dynamite_blast (Item_Ammo, Ability Dynamite 3), 2 = flare (no Item_Ammo, Ability Torch 6). */
+#define HUD_ACT_DAMAGE  0           /* 5 damage */
+#define HUD_ACT_HEAL    1           /* heal 5 */
+#define HUD_ACT_TIMED   2           /* pick up the timed Temporary_Weapon: 20 seconds */
+#define HUD_ACT_USES    3           /* pick up the use-limited Temporary_Weapon: 10 uses */
+#define HUD_ACT_AMMO    4           /* pick up the Special_Item with Item_Ammo (its Ability, Item_Ammo at its start) */
+#define HUD_ACT_NOAMMO  5           /* pick up the Special_Item without Item_Ammo */
+#define HUD_ACT_FIRE    6           /* the attack gate, wpn_try_fire: spends a use or an Item_Ammo (no projectile is made in this ROM) */
+#define HUD_ACT_GRANT   7           /* part E: grant the three Abilities that have an icon (Dynamite 3, Torch 6, Boots 9, a Passive_Item's) without a Special_Item; the icons appear (R45.22) */
+#define HUD_ACT_REVOKE  8           /* part E: take those three Abilities out of the Ability_Mask (the stand-in has no revoke: this clears the bits and marks the icons dirty); the icons go */
+#define HUD_ACT_MESSAGE 9           /* part F: send a message to the HUD_Message_Line: message 0, 1, 0, 1, ... of text.yaml hud_messages (hud_msgn counts the sends) */
+#define HUD_ACT_COUNT   10
+unsigned char hud_msgn;             /* the sends of the "send message" action (a global so that the harness can set the next message) */
+unsigned char hud_act;              /* the selected test action (a global so that the harness can read it) */
+/* hud_test_action is in code bank 4 (below, part F: the fixed code area of the --hud ROM was full); the loop calls it with a plain jsr. */
+static void hud_test_action(unsigned char pad);
+#endif
 #define BOX_OAM_FIRST   16          /* after the 16 Sprites that the box can use (playtest.c BOX_MAX_SPRITES) */
 #define ROW3_ADDR       0x2062      /* tile row 3, column 2 */
 #define ROW3_LEN        27
@@ -144,7 +172,55 @@ void main(void)
 #else
 #pragma code-name(push, "BANK4")
 #endif
-#ifndef ARENA   /* the diagnostic row 3 is not in the arena: its 42 bytes of RAM are needed (task 10.7 part B1, RAM over by 38 bytes without this) */
+#ifdef HUD
+static void hud_test_action(unsigned char pad)
+{
+    switch (hud_act) {
+    case HUD_ACT_DAMAGE:
+        (void)damage_player(HUD_TEST_STEP, PH_DMG_HIT, (int)(ph_x[1] | ((unsigned int)ph_x[2] << 8)));
+        break;
+    case HUD_ACT_HEAL:
+        if ((unsigned int)ph_health + HUD_TEST_STEP > ph_max_health) {
+            ph_health = ph_max_health;
+        } else {
+            ph_health += HUD_TEST_STEP;
+        }
+        break;
+    case HUD_ACT_TIMED:
+        wpn_pickup_temp(1, 20);
+        break;
+    case HUD_ACT_USES:
+        wpn_pickup_temp(0, 10);
+        break;
+    case HUD_ACT_AMMO:
+        ability_grant(3);
+        wpn_pickup_special(1);
+        break;
+    case HUD_ACT_NOAMMO:
+        ability_grant(6);
+        wpn_pickup_special(2);
+        break;
+    case HUD_ACT_GRANT:
+        ability_grant(3);
+        ability_grant(6);
+        ability_grant(9);
+        break;
+    case HUD_ACT_REVOKE:
+        ability_mask[0] &= (unsigned char)~((1 << 3) | (1 << 6));
+        ability_mask[1] &= (unsigned char)~(1 << (9 - 8));
+        hud_dirty |= HUD_D_ICONS;
+        break;
+    case HUD_ACT_MESSAGE:
+        hud_message(hud_msgn & 1);              /* part F: the messages 0 and 1 of text.yaml hud_messages in turn (the short one, the one that fills the line) */
+        ++hud_msgn;
+        break;
+    default:
+        (void)wpn_try_fire(pad);
+        break;
+    }
+}
+#endif
+#if !defined(ARENA) && !defined(HUD)   /* the diagnostic row 3 (also not in the --hud ROM: rows 2 and 3 are the HUD's, task 13.1 part C1) is not in the arena: its 42 bytes of RAM are needed (task 10.7 part B1, RAM over by 38 bytes without this) */
 static unsigned char row3[ROW3_LEN];
 static unsigned char row3_all;              /* pieces of the first full row still to queue (3 at the start, 0 when done) */
 static unsigned char row3_next;             /* the field that the next frame looks at first (round robin) */
@@ -289,7 +365,7 @@ void tour_draw_row3(void)
     }
 }
 
-#endif /* !ARENA */
+#endif /* !ARENA && !HUD */
 /* The box at the Player_Position minus the Camera (the Camera is along the Scroll_Axis of the loaded Room). */
 static void draw_player(void)
 {
@@ -306,7 +382,13 @@ static void draw_player(void)
 /* After a respawn (R51.11): full Health and no leftovers of the death. The state, the position and the timers are the Direct_Load's. */
 static void revive(void)
 {
+#ifdef HUD
+    ph_health = ph_max_health;
+    wpn_death();                                /* task 13.1 part G2 (decision 31, R23.31), as the arena does: at the respawn the Temporary_Weapon goes (the Weapon_Meter returns to the infinity symbol);
+                                                   the Special_Items and their Item_Ammo stay. While the Player is dead the meter still shows the Temporary_Weapon */
+#else
     ph_health = START_MAX_HEALTH;
+#endif
     ph_inv = 0;
     ph_kb = 0;
     ph_ev = 0;
@@ -363,18 +445,29 @@ void tour_run(void)
     tx_oam_first = BOX_OAM_FIRST;       /* the outgoing Room's Sprites: none (see the top of this file) */
     tx_oam_count = 0;
 #endif
-#ifndef ARENA
-    row3_init();
-#else
+#ifdef ARENA
     ar_blast.t = 0;
     ar_blast.slot = EX_NONE;
     wpn_new_game(0);                    /* a New Game: no Temporary_Weapon, the Item_Ammo at its start (R23.31); the Main_Weapon is a constant of weapon.s, so the argument is ignored */
+#elif !defined(HUD)
+    row3_init();
 #endif
     for (;;) {
         pad = pad_read_stable();
         playtest_pad = pad;
         pressed = pad & (unsigned char)~last;           /* buttons that went down this frame */
         last = pad;
+#ifdef HUD
+        if (pressed & PH_PAD_START) {                   /* the test controls of the --hud ROM (parts C2 and D, see hud_test_action): START steps the action, B does it, SELECT is wpn_select; START is not the pause here */
+            if (++hud_act >= HUD_ACT_COUNT) {
+                hud_act = 0;
+            }
+        }
+        pad &= (unsigned char)~PH_PAD_START;
+        if ((pressed & PH_PAD_B) && ph_state != PH_ST_DEAD && ph_state != PH_ST_IN_TRANSITION) {
+            hud_test_action(pad);
+        }
+#endif
         r = transition_frame(pad);
         tour_music();
         if (r == TF_GAMEPLAY) {
@@ -387,6 +480,14 @@ void tour_run(void)
             }
             physics_step(pad);
             camera_update();
+#ifdef HUD
+            if (ph_state != PH_ST_DEAD) {               /* the weapon timers and the SELECT cycle (R23.9, R23.30; no combat code in this ROM, so the loop calls them); in the DEAD state SELECT is the respawn button */
+                wpn_frame();
+                if (pressed & PH_PAD_SELECT) {
+                    (void)wpn_select();
+                }
+            }
+#endif
             if (ph_state != PH_ST_DEAD) {
                 (void)triggers_test(pad);               /* a hit leaves IN_TRANSITION; the next frame's transition_frame begins the transition */
             }
@@ -456,8 +557,15 @@ void tour_run(void)
             }
             draw_player();
         }
+#ifndef HUD                                     /* the diagnostic status line (row 2) is not in the --hud ROM: row 2 is the HUD's */
         pt_draw_hud();
-#ifndef ARENA
+#ifdef ARENA
+        hud_update();                                   /* the Weapon_Meter at the right of the status line (task 13.1 part H) */
+#endif
+#else
+        hud_update();                                   /* the dirty-flag redraw of the HUD (task 13.1 part C2) */
+#endif
+#if !defined(ARENA) && !defined(HUD)
         tour_draw_row3();
 #endif
         wait_frame();

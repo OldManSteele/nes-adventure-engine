@@ -78,7 +78,7 @@ R9.5 names five items that must be in the fixed banks: reset, NMI and IRQ, bank 
 | Called from banked code | cc65 runtime and library routines; Collision_System (R9.5); Engine API functions that hooks and Archetypes may call (R28.15: damage, flags, RNG, sound request, Sprite helpers, hit resolution); generated dispatch and trampoline call sites (D3, D4); Hook_Table | Code in the `$8000` window may call only fixed-bank functions and its own bank. | Must be fixed |
 | Read by the interrupts or by every bank | Metatile_Table (collision props), `room_dir`, `physics_table`, `enemy_table`, `weapon_table`, `ability_table`, `area_table`, `hud_table` | Design 3.1 and 6.1 put them in the fixed bank. A table that only one banked subsystem reads can move into that subsystem's bank. | Fixed by design; `boss_table`, `miniboss_table`, `item_table` can go to the bank of the code that reads them |
 | Main-loop code, one entry per frame | OAM builder; Enemy_Pool and projectile loops with spawning; Player physics and state machine; Streaming builders | Nothing calls them from an interrupt. Design 3.1 puts them in `$C000`. | Bankable at one trampoline call per frame each |
-| Main-loop code, rare or large | Boss framework and the six built-in Boss_Archetypes; the 24 built-in Enemy_Archetypes; Room load, Doorways, Transition_Scroll and Fade_Transition; Save write and read; HUD and Minimap build; text, Message_Screen, title and pause screens; Game_Hook and custom Archetype code (already banked, R9.5) | Called once per event or per frame from the main loop. | Banked |
+| Main-loop code, rare or large | Boss framework and the six built-in Boss_Archetypes; the 24 built-in Enemy_Archetypes; Room load, Doorways, Transition_Scroll and Fade_Transition; Save write and read; HUD build; text, Message_Screen, title and pause screens; Game_Hook and custom Archetype code (already banked, R9.5) | Called once per event or per frame from the main loop. | Banked |
 
 ### 2.3 Cost of the trampoline (M, task 1.2 mechanism)
 
@@ -113,7 +113,7 @@ Basis for the **E** rows: cc65 produced about 1 KB for 200 lines of C in `room.c
 | 19 | Boss framework and 6 Boss_Archetypes | 4,000 | E | banked (Boss bank) |
 | 20 | Save write and read | 800 | E (R44.25 to R44.28: two slots, checksum, sequence counter, one retry) | banked |
 | 21 | Room load, Doorways, transitions | 3,500 | E: `room.c` is 1,059 for the Camera and the spike fill alone | banked (World bank) |
-| 22 | HUD, Minimap, text, Message_Screen, title and pause | 2,400 | E | banked (UI bank) |
+| 22 | HUD, text, Message_Screen, title and pause | 2,400 | E | banked (UI bank) |
 
 If everything of rows 1 to 17 stays fixed, as design 3.1 has it, the fixed space needed is **22.8 KB** (rows 1 to 8: 5,485; rows 9 to 13: 6,756; rows 14 to 17: 10,562; together 22,803 bytes, with the optional audio features), against 16,378 available: **6.4 KB over, 39 percent**. The design's own fallback (Boss and Save behind trampolines) does not close this, because both are already counted as banked above. The overflow comes from Player physics, the Streaming builders, the Enemy loops and the OAM builder, which the design places in `$C000`.
 
@@ -163,7 +163,6 @@ Plan: 936 bytes outside the 128-byte software stack (1,064 with it). Built: 425 
 | Camera, scroll, Room state | 32 | 8 (`cam_x`, `vcam_y`, `vring_c`, `vring_origin`, `room_ready`) | 32 (plan) |
 | Ability_Mask, Health, Ammo | 24 | 0 | 24 |
 | Flag_Bitfield | 36 | 0 | 36 |
-| Explored-Room bitmask | 32 | 0 | 32 |
 | Enemy_Pool (5 x 24) | 120 | 0 | 120 |
 | Projectiles | 96 | 0 | 96 |
 | Boss_Slot | 64 | 0 | 64 |
@@ -172,7 +171,7 @@ Plan: 936 bytes outside the 128-byte software stack (1,064 with it). Built: 425 
 | Drops and Items | 44 | 0 | 44 |
 | **PPU update buffer** | 128 | **128** (`ppu_buf`) | 128 |
 | Palette buffer | 32 | 0 (the palette goes through the queue) | 32 |
-| HUD and Minimap shadow | 24 | 0 | 24 |
+| HUD shadow state | 24 | 0 | 24 |
 | **Sound_Engine state** | 160 | **174** (168 engine state + 6 glue: mailbox, enable flag, tick counter) | 174 (spike audio) or 196 (optional features of ordinary music, M, ram-budget.md options table) |
 | Save work area | 16 | 0 | 16 |
 | Enemy_Random and misc | 24 | 0 | 24 |

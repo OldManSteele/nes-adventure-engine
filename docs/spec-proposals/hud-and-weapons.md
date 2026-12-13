@@ -53,14 +53,14 @@ Requirements that mention a Player melee Swing (R26.11 to R26.13, R32.8, R33.15,
 
 ## 5. HUD (Requirement 45)
 
-* R45.1 elements: player name, Health bar, Weapon_Meter, weapon icon for the active Temporary_Weapon (optional), item icon strip, lives counter, Minimap, Boss Health bar, breath meter (optional).
+* R45.1 elements: player name, Health bar, Weapon_Meter, weapon icon for the active Temporary_Weapon (optional), item icon strip, lives counter, Boss Health bar, breath meter (optional).
 * R45.4 replaced: "THE HUD SHALL show the Weapon_Meter as the infinity symbol WHILE the Main_Weapon is equipped, or WHILE a Special_Item without Item_Ammo is equipped; as the remaining uses WHILE a Temporary_Weapon with a use limit is active; as the remaining seconds WHILE a timed Temporary_Weapon is active; and as the Item_Ammo WHILE a Special_Item with Item_Ammo is equipped."
 * New R45.21 (name): the HUD shows the Player's name at the configured position, left aligned, up to the configured length.
 * New R45.22 (icons): "THE HUD file SHALL define for each Ability that has an icon a fixed position, a size of 1×1 to 2×2 Tiles, a normal graphic, and for each Special_Item a highlighted graphic; THE HUD SHALL draw the icon of an Ability only WHILE the Ability_Mask holds it, and the highlighted graphic for the equipped Special_Item (Passive_Items never highlight); the Build_Tool SHALL emit a Config_Error naming the Ability and the HUD element WHEN two icons overlap or extend outside the HUD_Band, and a Config_Error naming the Tile count WHEN the HUD graphics, the font, the icons and their highlighted graphics exceed the 128 Tiles of the HUD bank (design DR2)."
 * New R45.23 (expiry flash): "WHEN the remaining seconds or the remaining uses of a Temporary_Weapon fall to the HUD file's flash threshold (1 to 15, default 3), THE HUD SHALL flash the Weapon_Meter as in criterion 15 until the Temporary_Weapon is removed."
 * R45.15 unchanged (the Ammo_Warning flash). R45.16 replaced by R45.22. R45.13: icons and the meter update only on change, through the PPU update buffer.
 * One palette: the HUD uses background palette 3 only, so "highlighted" is a second graphic (different Tiles), not a different palette.
-* Space: the HUD_Band is 32×4 Tiles; the name (up to 8 Tiles), Health bar, Weapon_Meter, lives, Minimap window and the icon strip must fit; the Build_Tool rejects overlaps (R45.7).
+* Space: the HUD_Band is 32×4 Tiles; the name (up to 8 Tiles), Health bar, Weapon_Meter, lives and the icon strip must fit; the Build_Tool rejects overlaps (R45.7).
 
 ## 6. Reference_Game (Requirement 48) and the design
 

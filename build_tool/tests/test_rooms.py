@@ -32,7 +32,6 @@ def room(name="r", room_type="Horizontal_Scrolling", width=32, height=13, cells=
     cells = cells if cells is not None else (0,) * (width * height)
     kw.setdefault("entry_x", 16)
     kw.setdefault("entry_y", 16)
-    kw.setdefault("minimap", None)
     return TiledRoom(f"maps/{name}.json", name, room_type, width, height, 1, tuple(cells), **kw)
 
 
@@ -671,15 +670,13 @@ from nesbuild.build import config_stem  # noqa: E402
 VALID = Path(__file__).parent / "fixtures" / "schema" / "valid_game"
 
 
-def tiled(room_type, width, height, objects, floor=True, entry=(16, 160), minimap=None):
+def tiled(room_type, width, height, objects, floor=True, entry=(16, 160)):
     cells = [1] * (width * height)                      # cell 1 is Metatile 0 (sky), cell 2 is Metatile 1 (brick)
     if floor:
         for c in range(width):
             cells[(height - 1) * width + c] = 2
     props = [{"name": "room_type", "type": "string", "value": room_type},
              {"name": "entry_x", "type": "int", "value": entry[0]}, {"name": "entry_y", "type": "int", "value": entry[1]}]
-    if minimap:
-        props += [{"name": "minimap_x", "type": "int", "value": minimap[0]}, {"name": "minimap_y", "type": "int", "value": minimap[1]}]
     return {"type": "map", "orientation": "orthogonal", "infinite": False, "width": width, "height": height, "tilewidth": 16, "tileheight": 16,
             "properties": props, "tilesets": [{"firstgid": 1, "source": "metatiles.tsx"}],
             "layers": [{"type": "tilelayer", "name": "metatiles", "width": width, "height": height, "data": cells},
@@ -703,7 +700,7 @@ def make_project(tmp_path, swap=False, name=None):
     if swap:
         start_objects.reverse()
         hall_objects.reverse()
-    (project / "maps" / "start.json").write_text(json.dumps(tiled("Horizontal_Scrolling", 32, 13, start_objects, minimap=(3, 5)), indent=1))
+    (project / "maps" / "start.json").write_text(json.dumps(tiled("Horizontal_Scrolling", 32, 13, start_objects), indent=1))
     (project / "maps" / "hall.json").write_text(json.dumps(tiled("Non_Scrolling", 16, 13, hall_objects), indent=1))
     (project / "config" / "connections.yaml").write_text(
         "connections:\n  - {room: start, doorway: east, to_room: hall, to_doorway: west}\n"
@@ -727,7 +724,7 @@ def test_a_project_builds_its_room_blobs_and_they_decode(tmp_path):
     assert len(data.metatile_table) == 1280 and decode_metatile_table(data.metatile_table)[1][1] == COLLISION_TYPES["solid"]
     start = decode_room_blob(data.blobs["start"])
     h = start["header"]
-    assert (h["type"], h["area"], h["width"], h["height"], h["minimap"], h["doorways"], h["doors"]) == (1, 0, 32, 13, (3, 5), 1, 1)
+    assert (h["type"], h["area"], h["width"], h["height"], h["doorways"], h["doors"]) == (1, 0, 32, 13, 1, 1)
     assert (h["entry_x"], h["entry_y"]) == (16, 160)
     assert start["offsets"]["doors"] == HEADER_SIZE
     assert start["offsets"]["doorways"] == HEADER_SIZE + DOOR_SIZE
@@ -738,10 +735,17 @@ def test_a_project_builds_its_room_blobs_and_they_decode(tmp_path):
     assert start["doors"] == [{"index": 0, "region": (96, 160, 16, 32), "dest_room": 1, "dest_door": 0, "entry": (128, 160), "flags": 0, "gate": 255}]
     assert start["map"] == bytes([0] * (12 * 32) + [1] * 32)             # sky above, a brick floor in the bottom row
     hall = decode_room_blob(data.blobs["hall"])
-    assert hall["header"]["minimap"] == (255, 255) and hall["header"]["type"] == 0
+    assert hall["header"]["type"] == 0
     assert hall["doorways"][0]["direction"] == "left" and hall["doorways"][0]["dest_room"] == 0
 
 
+def test_room_header_bytes_10_and_11_are_reserved_and_255(tmp_path):
+    data, errors = load_and_build(make_project(tmp_path))
+    assert not errors.items, msgs(errors)
+    for name, blob in data.blobs.items():
+        assert blob[10:12] == bytes([255, 255]), name
+        head = decode_room_blob(blob)["header"]
+        assert (head["reserved_x"], head["reserved_y"]) == (255, 255), name
 def test_room_index_follows_the_declaration_order_in_areas_yaml_not_the_name(tmp_path):
     project = make_project(tmp_path)
     areas = project / "config" / "areas.yaml"

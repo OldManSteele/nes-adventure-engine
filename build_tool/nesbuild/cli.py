@@ -31,7 +31,7 @@ def cmd_build_spike(args: argparse.Namespace) -> int:
 
 def cmd_build(args: argparse.Namespace) -> int:
     from .build import build_project
-    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour, combat=args.combat_probe, combat_world=args.combat_world, arena=args.arena)
+    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour, combat=args.combat_probe, combat_world=args.combat_world, arena=args.arena, hud=args.hud)
 
 
 def cmd_build_demo(args: argparse.Namespace) -> int:
@@ -104,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="build the task 10.5 combined test ROM (the task 9 code and the combat code in one ROM, spawn.s in code bank 6) instead of the view-only ROM; output goes to build/<project>-combatworld/")
     b.add_argument("--arena", action="store_true",
                    help="build the task 10.7 arena demo (the tour loop with the combat code, tour_run and playtest.c and spawn.s in code bank 6, `games/arena`) instead of the view-only ROM; output goes to build/<project>-arena/")
+    b.add_argument("--hud", action="store_true",
+                   help="build the task 13.1 HUD demo (the tour code base with -D HUD and the `hud` table, `games/hud_demo`) instead of the view-only ROM; output goes to build/<project>-hud/")
     b.set_defaults(func=cmd_build)
     bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
     bs.add_argument("--out", default="build/spike", help="output directory")

@@ -65,8 +65,7 @@ def room_pair(draw):
         ways = tuple(Doorway(i, *draw(regions), draw(st.sampled_from(DIRECTIONS)), *draw(entries), 1) for i in way_ids)
         doors = tuple(Door(i, *draw(regions), *draw(entries), 1) for i in door_ids)
         cells = tuple(draw(st.lists(st.integers(0, 255), min_size=width * height, max_size=width * height)))
-        minimap = draw(st.none() | st.tuples(st.integers(0, 254), st.integers(0, 254)))
-        rooms[name] = TiledRoom(f"maps/{name}.json", name, room_type, width, height, 1, cells, *draw(entries), minimap, doorways=ways, doors=doors)
+        rooms[name] = TiledRoom(f"maps/{name}.json", name, room_type, width, height, 1, cells, *draw(entries), doorways=ways, doors=doors)
     links, modes, target = [], {}, {}
     for n, name in enumerate(names):
         other = rooms[names[1 - n]]
@@ -97,7 +96,7 @@ def test_p3_room_blob_decodes_to_the_room(case):
         assert (h["type"], h["area"], h["width"], h["height"]) == (ROOM_TYPE_CODE[room.room_type], world.area_index[world.area_of[name]],
                                                                   room.width, room.height)
         assert (h["entry_x"], h["entry_y"]) == (room.entry_x, room.entry_y)
-        assert h["minimap"] == (room.minimap or (255, 255))
+        assert (h["reserved_x"], h["reserved_y"]) == (255, 255)
         assert (h["doorways"], h["doors"], h["placements"]) == (len(room.doorways), len(room.doors), 0)
         assert d["offsets"]["doors"] == HEADER_SIZE and d["offsets"]["doorways"] == HEADER_SIZE + DOOR_SIZE * len(room.doors)
         assert d["offsets"]["map"] == d["offsets"]["doorways"] + DOORWAY_SIZE * len(room.doorways)
@@ -152,7 +151,7 @@ def test_p3_flag_tables_decode_from_the_map_file(specs, rewards):
                     continue
                 seen_boss = True
             placements.append(placement(kind, name))
-        rooms[f"r{i}"] = TiledRoom(f"maps/r{i}.json", f"r{i}", "Non_Scrolling", 16, 13, 1, (0,) * 208, 8, 8, None, placements=tuple(placements))
+        rooms[f"r{i}"] = TiledRoom(f"maps/r{i}.json", f"r{i}", "Non_Scrolling", 16, 13, 1, (0,) * 208, 8, 8, placements=tuple(placements))
     errors = ErrorList()
     table = assign_flags(rooms, list(rooms), errors, frozenset(rewards))
     assert table is not None and not errors.items

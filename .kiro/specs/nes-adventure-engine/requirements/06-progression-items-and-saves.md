@@ -122,7 +122,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 #### Acceptance Criteria
 
-1. WHEN the Player interacts with a Save_Point, THE Engine SHALL write a Save_Record to the Save_Slot that does not hold the newest Valid_Save_Record, with a Sequence_Counter one greater than the newest Valid_Save_Record's, containing the Player's name (up to 8 characters), current position, maximum Health, Maximum_Breath, Ability_Mask, explored-Room bitmask, and the Flag_Bitfield (every Collected_Flag and every Defeated_Flag).
+1. WHEN the Player interacts with a Save_Point, THE Engine SHALL write a Save_Record to the Save_Slot that does not hold the newest Valid_Save_Record, with a Sequence_Counter one greater than the newest Valid_Save_Record's, containing the Player's name (up to 8 characters), current position, maximum Health, Maximum_Breath, Ability_Mask, and the Flag_Bitfield (every Collected_Flag and every Defeated_Flag).
 2. WHEN the NES is powered on, THE Engine SHALL read both Save_Slots and present the Player with a "Continue" option if at least one Save_Slot holds a Valid_Save_Record.
 3. WHEN the Player selects "Continue", THE Engine SHALL restore all saved state, including the Player's name and the Flag_Bitfield, from the Valid_Save_Record with the highest Sequence_Counter, and place the Player in the saved Room.
 4. WHEN the Player accepts a name after selecting "New Game" (Requirement 51, criterion 17), THE Engine SHALL erase both Save_Slots, clear every Collected_Flag and Defeated_Flag in RAM, and begin a fresh game session from the Starting_State.
@@ -138,7 +138,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 14. WHEN a Save_Point or Auto_Save write completes, THE Engine SHALL have written the Flag_Bitfield together with the Ability_Mask and the other saved progress as one Save_Record with one checksum into one Save_Slot.
 15. WHEN the Player collects a Protected_Item that is a Placed_Item, a Boss reward, or a Miniboss reward, THE Engine SHALL set the Collected_Flag in RAM immediately and SHALL write nothing to SRAM until the next Save_Point or Auto_Save.
 16. WHEN the Player defeats a Boss or a Miniboss, THE Engine SHALL set the Defeated_Flag of that Boss or Miniboss in RAM immediately and SHALL write nothing to SRAM until the next Save_Point or Auto_Save.
-17. WHEN the Player dies, THE Engine SHALL leave the Flag_Bitfield, the Ability_Mask, maximum Health, Maximum_Breath, and the explored-Room bitmask in RAM unchanged, and SHALL restore them from the newest Valid_Save_Record only on Continue (criterion 3) and from the Starting_State only on New Game (criterion 4).
+17. WHEN the Player dies, THE Engine SHALL leave the Flag_Bitfield, the Ability_Mask, maximum Health, and Maximum_Breath in RAM unchanged, and SHALL restore them from the newest Valid_Save_Record only on Continue (criterion 3) and from the Starting_State only on New Game (criterion 4).
 18. IF a Save_Record checksum does not match the Save_Record content including the Flag_Bitfield, THEN THE Engine SHALL treat that Save_Record as invalid and apply criterion 5.
 19. IF the Game_Config version number in a Save_Record equals the ROM's version number but the Save_Record size differs from the ROM's Save_Record size, THEN THE Engine SHALL treat the save as invalid.
 20. THE Engine SHALL keep the game identifier and Game_Config version number checks of criteria 7 and 8 for every Save_Record that includes the Flag_Bitfield.

@@ -36,12 +36,10 @@ OVERLAY = ("maps/start.json", "maps/hall.json", "config/connections.yaml", "conf
 
 # ------------------------------------------------------------------------------------------------ the logical project
 
-def tiled_json(room_type, width, cells, unordered, placements, entry=(16, 160), minimap=None):
+def tiled_json(room_type, width, cells, unordered, placements, entry=(16, 160)):
     """A Tiled map as a dict. `unordered` are the Doorway and Door objects, `placements` the objects whose order is meaningful."""
     props = [{"name": "room_type", "type": "string", "value": room_type},
              {"name": "entry_x", "type": "int", "value": entry[0]}, {"name": "entry_y", "type": "int", "value": entry[1]}]
-    if minimap:
-        props += [{"name": "minimap_x", "type": "int", "value": minimap[0]}, {"name": "minimap_y", "type": "int", "value": minimap[1]}]
     return {"type": "map", "orientation": "orthogonal", "infinite": False, "width": width, "height": 13, "tilewidth": 16, "tileheight": 16,
             "properties": props, "tilesets": [{"firstgid": 1, "source": "metatiles.tsx"}],
             "layers": [{"type": "tilelayer", "name": "metatiles", "width": width, "height": 13, "data": cells},
@@ -72,7 +70,6 @@ def logical_project(draw):
     return {"width": width, "start_cells": start_cells, "hall_cells": hall_cells,
             "start_items": draw(st.lists(st.sampled_from(["heart", "gem"]), max_size=3)), "enemies": draw(st.integers(0, 2)),
             "hall_items": draw(st.lists(st.sampled_from(["heart", "gem"]), max_size=2)), "boss": draw(st.booleans()),
-            "minimap": draw(st.none() | st.tuples(st.integers(0, 20), st.integers(0, 20))),
             "tiles": draw(st.binary(min_size=64, max_size=64 * 6).map(lambda b: b[:len(b) // 64 * 64])),
             "backdrop": draw(st.integers(0, 63)), "color": draw(st.integers(0, 63))}
 
@@ -110,7 +107,7 @@ def project_files(spec) -> dict[str, object]:
         png = png_path.read_bytes()
     finally:
         png_path.unlink()
-    return {"maps/start.json": tiled_json("Horizontal_Scrolling", w, floor(spec["start_cells"], w), doors_start, start_place, minimap=spec["minimap"]),
+    return {"maps/start.json": tiled_json("Horizontal_Scrolling", w, floor(spec["start_cells"], w), doors_start, start_place),
             "maps/hall.json": tiled_json("Non_Scrolling", 16, floor(spec["hall_cells"], 16), doors_hall, hall_place),
             "config/connections.yaml": {"connections": [{"room": "start", "doorway": "east", "to_room": "hall", "to_doorway": "west"},
                                                         {"room": "hall", "doorway": "west", "to_room": "start", "to_doorway": "east"}],
@@ -198,7 +195,7 @@ def test_p5_two_builds_of_unchanged_inputs_are_byte_identical(spec, seed_a, seed
 # ------------------------------------------------------------------------------------------------ other processes and environments
 
 FIXED = {"width": 34, "start_cells": [1 + (i * 7) % 4 for i in range(34 * 6)], "hall_cells": [1 + (i * 5) % 4 for i in range(16 * 6)],
-         "start_items": ["heart", "gem"], "enemies": 2, "hall_items": ["gem"], "boss": True, "minimap": (3, 5),
+         "start_items": ["heart", "gem"], "enemies": 2, "hall_items": ["gem"], "boss": True,
          "tiles": bytes((i * 11) & 3 for i in range(64 * 3)), "backdrop": 15, "color": 1}
 ENVIRONMENTS = [
     {"TZ": "UTC", "PYTHONHASHSEED": "0", "LC_ALL": "C", "SOURCE_DATE_EPOCH": "0"},

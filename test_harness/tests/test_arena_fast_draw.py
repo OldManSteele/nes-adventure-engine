@@ -4,14 +4,13 @@ assembler for the cycle budget; what they draw must not change. One emulator run
 queue entries) at its return. Forced cases set the inputs of one call and put the game's values back after it: the Swing of every Weapon row in both facings at screen edges, scrolled, in a
 Vertical_Scrolling Camera and with 8 to 0 free OAM entries; 0 to 4 live projectiles of every kind at the screen edges, with Sprite_Definitions of 0 to 3 Sprites written into the PRG ROM for one
 call (signed offsets at the 8 bit wrap, a full share); the Health, the vertical velocity (at the 16 bit wrap of the tenths), every Player_State and the pause. The natural calls (real Swings of
-the spear and the pickaxe with a pause, pistol shots, the weapon field) are checked by the same model. The model is the rule of the routines' comments, written from the C code they replaced.
+the spear and the pickaxe with a pause, pistol shots) are checked by the same model. The model is the rule of the routines' comments, written from the C code they replaced.
 Needs cc65 and Mesen like the other harness tests. Long tests: none (one run, about half a minute)."""
 from pathlib import Path
 import pytest
 import yaml
 from harness import load_symbols, run_rom
 from nesbuild.build import build_project
-from nesbuild.weapons import hud_name
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 ARENA = HARNESS_DIR.parent / "games" / "arena"
 emulator = pytest.mark.emulator
@@ -219,24 +218,9 @@ def test_every_projectile_draw_writes_the_model(run, name):
     assert any(len(proj_model(r[2], r[3], r[4])) == 8 and sum(1 for k in range(4) if r[2][2 + 3 * k]) * r[3][0] > 8 for r in forced)    # a full share stops the draw
 # ---- the status line model (playtest.c before task 10.8 part 4)
 STATES = ["GROUND", "AIR", "CRAWL", "CLIMB", "SWIM", "HURT", "DEAD", "FROZEN", "TRANS", "GRAPPL", "PAUSE"]
-NAMES = [hud_name(w["name"]) for w in MAINS + SPECIALS + TEMPS]
 def weapon_field(warn, sel, typ, val, ammo):
-    if warn:
-        return "NO AMMO  "
-    n_table = len(MAINS) + len(SPECIALS)
-    if sel and len(MAINS) + sel - 1 < n_table:
-        wid = len(MAINS) + sel - 1
-        cnt = ammo[sel - 1] if SPECIALS[sel - 1].get("item_ammo_max") else 255
-        unit = " "
-    elif typ != 0xFF:
-        wid = n_table + typ
-        if val & 0x8000:
-            cnt, unit = ((val & 0x7FFF) + 59) // 60, "S"
-        else:
-            cnt, unit = min(val, 254), " "
-    else:
-        wid, cnt, unit = 0, 255, " "
-    return NAMES[wid] + " " + ("--" .rjust(3) + " " if cnt == 255 else f"{cnt:03d}" + unit)
+    """Task 13.1 part H: the status line no longer has a weapon field (the Weapon_Meter of hud_a.s is drawn by hud_update, test_arena_hud.py); its 9 Tiles stay spaces."""
+    return " " * 9
 def line_model(hp, vy, st, paused, warn, sel, typ, val, ammo):
     a = (-vy if vy < 0 else vy) & 0xFFFF
     t = min(((a * 10) & 0xFFFF) >> 8, 99)
@@ -266,7 +250,8 @@ def test_every_status_line_entry_is_the_model_text(run):
                 continue                                                                        # the first full line: built in its first frame, sent over three
             assert "".join(chr(t + 32) for t in tiles) == line[off:off + len(tiles)], (kind, off, line)
             fields.add((off, len(tiles), kind))
-    assert {(0, 6, "F"), (8, 3, "F"), (13, 3, "F"), (0, 6, "N"), (8, 3, "N"), (13, 3, "N"), (17, 5, "N"), (22, 4, "N")} <= fields
+    assert {(0, 6, "F"), (8, 3, "F"), (13, 3, "F"), (0, 6, "N"), (8, 3, "N"), (13, 3, "N")} <= fields
+    assert all(off + n <= 17 for off, n, _ in fields)                                           # nothing is queued for the Tiles of the old weapon field (offset 17 on)
 @emulator
 def test_every_forced_status_value_was_queued(run):
     recs = [parse_hd(r) for r in records(run, "hd") if r.startswith("F")]

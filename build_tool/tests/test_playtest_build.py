@@ -29,7 +29,7 @@ TEMPLATE = REPO / "games" / "template"
 # data of its own that task 8.7 changes. A later task that changes the Engine on purpose changes the view-only hash, and this value with it (task 8.5 rule for a Knockback of 0: ec96b36b... to ef909b51...; task 9.1 NMI fix in every build, +6 bytes in the $E000 bank: spike c6d7b9c0... to f726ceb1..., demo 1856687f... to 9931acd9..., view-only fixture ef909b51... to b805d6f1...; task 9 clean-up, IN_TRANSITION to AIRBORNE allowed in ph_trans of physics.s, one table word: view-only fixture b805d6f1... to b1d61ab1...).
 SPIKE_SHA256 = "f726ceb12da4f0a20585927df3ce4f53f66df3376071571c9a449c4551ce8377"
 DEMO_SHA256 = "9931acd9749fb8c7208561bc93700eaeadc078b6787a6f65bb8b814a97228490"
-VIEWER_FIXTURE_SHA256 = "3adf3414be6c96f823456cc8f9a905bf23a66c85b0791ab8526d24af1b2fc78e"      # task 10.6 part C1 (GRAPPLING in physics.s) changed it on purpose; was b1d61ab1...; the spike and demo have no physics.s and stay
+VIEWER_FIXTURE_SHA256 = "4e120f31bc3caef78b87145e5e3e2d24187052eb3b8bf9b0bab1feda49d16563"      # the Minimap element left the valid_game hud.yaml (the HUD table lost a row); was 3adf3414...; task 10.6 part C1 (GRAPPLING in physics.s) changed it on purpose; was b1d61ab1...; the spike and demo have no physics.s and stay
 
 
 def sha(path: Path) -> str:

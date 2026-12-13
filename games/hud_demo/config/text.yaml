@@ -1,0 +1,18 @@
+title: HUD DEMO
+ready: GET READY
+game_over: GAME OVER
+name_entry:
+  grid:
+    - ABCDEFGHIJKLM
+    - NOPQRSTUVWXYZ
+    - "0123456789"
+areas:
+  Meadow: MEADOW
+  Canyon: CANYON
+strings:
+  msg.dynamite: DYNAMITE
+  msg.torch: TORCH
+  msg.boots: BOOTS
+hud_messages:
+  hud.door_locked: DOOR LOCKED
+  hud.full_line: THE DOOR IS LOCKED USE A KEY

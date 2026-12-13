@@ -1,24 +1,30 @@
-"""Task 10.7 part D2: the weapon field of the arena status line (`nesbuild build games/arena --arena`, engine/src/playtest.c hud_weapon_text; decision 10 of docs/spec-proposals/combat-10-7.md).
+"""Task 10.7 part D2, changed in task 13.1 part H: the Weapon_Meter of the arena (`nesbuild build games/arena --arena`; engine/src/hud_a.s, the same code as the --hud ROM; hud.yaml weapon_meter at tile row 2,
+columns 19 to 22, at the right end of the status line of playtest.c). Before part H this was the weapon field of the status line (a 4 letter name, three digits, NO AMMO).
 One emulator run (test_harness/lua/arena_hud.lua) collects a time-limited, a use-limited and Item_Ammo weapons through the pickup path, fires them down to zero and cycles with SELECT; after each step
-it records the weapon state and the 27 Tiles of the status line as the PPU shows them (nametable $2042). The field is a pure function of the weapon state, so the expected text is computed here
-from the recorded state and weapons.yaml (names by the Build_Tool rule: one word = first 4 letters, two words = 2 letters of each), and the literal texts of the main steps are also checked.
-Needs cc65 and Mesen like the other harness tests."""
+it records the weapon state, the 27 Tiles of the status line as the PPU shows them (nametable $2042) and palette 3 colour 1 ($3F0D); around the empty press it records that colour every frame. The meter
+is a pure function of the weapon state, so the expected Tiles come from the shared model of the --hud tests (harness/hud_model.py: shows, meter_tiles) given the arena's own weapons.yaml and hud.yaml.
+The Ammo_Warning (R45.15) flashes palette 3 colour 1 between normal_color and highlight_color. Needs cc65 and Mesen like the other harness tests."""
 from pathlib import Path
 import pytest
 import yaml
 from harness import load_symbols, run_rom
+from harness.hud_model import meter_tiles, shows
 from nesbuild.build import build_project
-from nesbuild.weapons import hud_name
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 ARENA = HARNESS_DIR.parent / "games" / "arena"
 LUA = (HARNESS_DIR / "lua" / "arena_hud.lua").read_text()
 emulator = pytest.mark.emulator
 WEAPONS = yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())
-MAINS = sorted(WEAPONS["main_weapons"], key=lambda w: w["name"])
+HUD = yaml.safe_load((ARENA / "config" / "hud.yaml").read_text())
 TEMPS = sorted(WEAPONS["temporary_weapons"], key=lambda w: w["name"])
 SPECIALS = WEAPONS["special_items"]
-NONE, TIME_BIT = 0xFF, 0x8000
-FIELD, FIELD_LEN = 17, 9
+METER = HUD["elements"]["weapon_meter"]
+NORMAL, HIGHLIGHT = METER["normal_color"], METER["highlight_color"]
+INTERVAL = METER.get("flash_interval_frames", 4)
+FLASH_FRAMES = METER.get("flash_frames", 30)
+NONE = 0xFF
+LINE_X = 2                                                      # the status line starts at tile column 2 of row 2 (nametable $2042)
+FIELD, FIELD_LEN = METER["x"] - LINE_X, METER["width"]          # the meter's offset in the 27 Tiles of the line
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     root = tmp_path_factory.mktemp("arena_hud")
@@ -28,60 +34,75 @@ def run(tmp_path_factory):
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     return result
 def step(run, name):
-    state, tiles = run.info["s_" + name].split("|")
+    state, tiles, colour = run.info["s_" + name].split("|")
     sel, typ, val, a0, a1, warn, room = (int(v) for v in state.split(","))
-    line = "".join(chr(int(t) + 32) for t in tiles.split(","))
-    return {"sel": sel, "type": typ, "val": val, "ammo": [a0, a1], "warn": warn, "room": room, "line": line, "field": line[FIELD:FIELD + FIELD_LEN]}
+    line = [int(t) for t in tiles.split(",")]
+    return {"sel": sel, "type": typ, "val": val, "ammo": [a0, a1], "warn": warn, "room": room, "line": line, "colour": int(colour), "field": line[FIELD:FIELD + FIELD_LEN]}
 def model(s):
-    """The weapon field from the weapon state alone (R23.2: the selected Special_Item, else the Temporary_Weapon, else the Main_Weapon)."""
-    if s["warn"]:
-        return "NO AMMO  "
-    if s["sel"]:
-        w = SPECIALS[s["sel"] - 1]
-        return hud_name(w["name"]) + (f" {s['ammo'][s['sel'] - 1]:03d} " if w.get("item_ammo_max") else "  -- ")
-    if s["type"] != NONE:
-        w = TEMPS[s["type"]]
-        if s["val"] & TIME_BIT:
-            return hud_name(w["name"]) + f" {-(-(s['val'] & ~TIME_BIT) // 60):03d}S"
-        return hud_name(w["name"]) + f" {s['val']:03d} "
-    return hud_name(MAINS[0]["name"]) + "  -- "
+    """The meter's Tiles from the weapon state alone (R23.2: the selected Special_Item, else the Temporary_Weapon, else the Main_Weapon; R45.4)."""
+    kind, value = shows(s, SPECIALS, TEMPS)
+    return meter_tiles(kind, value, HUD)
+def digits(*values):
+    return [METER["tile"] + v for v in values]
+def padded(tiles):
+    return (tiles + [0] * FIELD_LEN)[:FIELD_LEN]
+INFINITY = padded([METER["tile"] + 10])
 ALL = ("init rapid rapid_later spear5 spear4 spear3 spear2 spear1 spear0 pistol dyn_held dyn_sel dyn2 dyn1 dyn0 warn warn_over pick_held cycle1 cycle2 cycle0").split()
 @emulator
 @pytest.mark.parametrize("name", ALL)
-def test_the_field_is_the_function_of_the_weapon_state_at_every_step(run, name):
+def test_the_meter_is_the_function_of_the_weapon_state_at_every_step(run, name):
     s = step(run, name)
     assert s["field"] == model(s), (name, s)
 @emulator
-def test_the_main_weapon_shows_its_name_and_no_count(run):
-    assert step(run, "init")["field"] == "PIST  --  "[:FIELD_LEN]
+def test_the_main_weapon_shows_the_infinity_symbol(run):
+    assert step(run, "init")["field"] == INFINITY
     s = step(run, "pistol")
-    assert s["type"] == NONE and s["field"] == "PIST  --  "[:FIELD_LEN] and s["warn"] == 0          # fired the Main_Weapon: nothing counted, no warning
+    assert s["type"] == NONE and s["field"] == INFINITY and s["warn"] == 0          # fired the Main_Weapon: nothing counted, no warning
 @emulator
 def test_the_rest_of_the_status_line_is_unchanged_and_inside_the_hud_safe_area(run):
     s = step(run, "init")
-    assert s["line"][:6] == "GROUND"                                                                # the state name is the first field
-    assert s["line"][7] == "H" and s["line"][8:11].isdigit() and s["line"][12] == "V" and s["line"][16] == " "
-    assert len(s["line"]) == 27 and s["line"][26] == " " and FIELD + FIELD_LEN <= 28               # the HUD_Safe_Area line is 28 Tiles wide
+    text = "".join(chr(t + 32) for t in s["line"])
+    assert text[:6] == "GROUND"                                                        # the state name is the first field
+    assert text[7] == "H" and text[8:11].isdigit() and text[12] == "V" and text[16] == " "
+    assert len(text) == 27 and FIELD + FIELD_LEN <= 28                                  # the HUD_Safe_Area line is 28 Tiles wide
+    assert s["line"][FIELD + FIELD_LEN:] == [0] * (27 - FIELD - FIELD_LEN)              # the Tiles after the meter stay spaces
 @emulator
 def test_a_time_limited_weapon_shows_its_seconds_and_counts_down(run):
     a, b = step(run, "rapid"), step(run, "rapid_later")
-    assert a["field"] == "RAFI 020S" and b["field"].startswith("RAFI 0") and b["field"].endswith("S")
-    assert int(b["field"][6:8]) <= 18 and int(b["field"][6:8]) < int(a["field"][6:8])
+    assert a["field"] == padded(digits(2, 0)) and b["field"][0] == METER["tile"] + 1 and b["field"][2] == 0
+    assert b["field"][1] - METER["tile"] <= 8 and b["field"] != a["field"]                # at most 18 seconds (the tens digit is 1) and fewer than at the start
 @emulator
 def test_a_use_limited_weapon_counts_its_uses_down_to_the_main_weapon(run):
-    assert [step(run, f"spear{k}")["field"] for k in (4, 3, 2, 1)] == [f"SPEA 00{k} " for k in (4, 3, 2, 1)]
-    assert step(run, "spear5")["field"] == "SPEA 005 "
+    assert [step(run, f"spear{k}")["field"] for k in (4, 3, 2, 1)] == [padded(digits(k)) for k in (4, 3, 2, 1)]
+    assert step(run, "spear5")["field"] == padded(digits(5))
     last = step(run, "spear0")
-    assert last["type"] == NONE and last["field"] == "PIST  --  "[:FIELD_LEN]              # the last use removes the Temporary_Weapon
+    assert last["type"] == NONE and last["field"] == INFINITY                           # the last use removes the Temporary_Weapon
 @emulator
-def test_item_ammo_counts_down_and_the_empty_press_flashes_no_ammo(run):
-    assert step(run, "dyn_held")["field"] == "PIST  --  "[:FIELD_LEN] and step(run, "dyn_sel")["field"] == "DYBL 003 "
-    assert [step(run, f"dyn{k}")["field"] for k in (2, 1, 0)] == ["DYBL 002 ", "DYBL 001 ", "DYBL 000 "]
+def test_item_ammo_counts_down_and_the_empty_press_flashes_the_meter(run):
+    assert step(run, "dyn_held")["field"] == INFINITY and step(run, "dyn_sel")["field"] == padded(digits(3))
+    assert [step(run, f"dyn{k}")["field"] for k in (2, 1, 0)] == [padded(digits(k)) for k in (2, 1, 0)]
     w = step(run, "warn")
-    assert w["warn"] > 0 and w["sel"] == 0 and w["field"] == "NO AMMO  "                        # Ammo_Warning: the cycle falls back to position 0 and the field flashes
+    assert w["warn"] > 0 and w["sel"] == 0 and w["field"] == INFINITY                   # Ammo_Warning: the cycle falls back to position 0, the meter shows the Main_Weapon and flashes
     o = step(run, "warn_over")
-    assert o["warn"] == 0 and o["field"] == "PIST  --  "[:FIELD_LEN]
+    assert o["warn"] == 0 and o["field"] == INFINITY and o["colour"] == NORMAL
+@emulator
+def test_the_ammo_warning_flashes_palette_3_colour_1_between_the_two_colours_and_ends_normal(run):
+    series = [int(v) for v in run.info["f_warn"].split(",")]
+    assert set(series) == {NORMAL, HIGHLIGHT} and series[-1] == NORMAL
+    first = next(i for i, v in enumerate(series) if v == HIGHLIGHT)
+    assert all(v == NORMAL for v in series[:first])
+    runs, k = [], first
+    while k < len(series):                                                              # the runs of equal colours from the first highlight
+        n = 1
+        while k + n < len(series) and series[k + n] == series[k]:
+            n += 1
+        runs.append((series[k], n))
+        k += n
+    assert runs[0][0] == HIGHLIGHT and runs[-1][0] == NORMAL
+    assert all(n == INTERVAL for _, n in runs[:-1][:4]), runs                           # a phase lasts flash_interval_frames frames (the first ones, before the flash ends)
+    flashing = sum(n for _, n in runs[:-1])
+    assert FLASH_FRAMES - 2 * INTERVAL <= flashing <= FLASH_FRAMES + 2 * INTERVAL, runs        # about flash_frames frames in all
 @emulator
 def test_select_cycles_through_the_special_items_and_back(run):
-    assert step(run, "pick_held")["field"] == "PIST  --  "[:FIELD_LEN]
-    assert [step(run, n)["field"] for n in ("cycle1", "cycle2", "cycle0")] == ["DYBL 000 ", "PICK 002 ", "PIST  --  "[:FIELD_LEN]]
+    assert step(run, "pick_held")["field"] == INFINITY
+    assert [step(run, n)["field"] for n in ("cycle1", "cycle2", "cycle0")] == [padded(digits(0)), padded(digits(2)), INFINITY]       # dynamite with 0 left, the pickaxe with 2, the Main_Weapon

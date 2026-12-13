@@ -1,0 +1,5 @@
+# The HUD demo's identity. `id` names the ROM file (build/hud_demo-hud/hud_demo-hud.nes, `nesbuild build games/hud_demo --hud`).
+id: hud_demo
+config_version: 1
+title: HUD Demo
+player_sprite: hero

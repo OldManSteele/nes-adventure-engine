@@ -21,6 +21,7 @@ from .schema import Collected, SchemaSet, Validator, load_schemas
 from .tiledload import TiledRoom
 from .enemies import check_enemy_archetypes
 from .weapons import check_weapons
+from .hud import check_hud
 
 # Game_Config files that exist in the spec but have no Schema yet (their tasks come later). They are not reported.
 FILES_WITHOUT_SCHEMA = ("minibosses", "archetypes", "charmap", "hooks")
@@ -79,6 +80,7 @@ def validate_config(config: dict[str, LDict], rooms: dict[str, TiledRoom], error
         check_weapons(models, errors)
         check_enemy_archetypes(models, errors)
         check_physics(models, stems, errors)
+        check_hud(models, errors)
         _check_area_names(models, stems, errors)
     return models
 

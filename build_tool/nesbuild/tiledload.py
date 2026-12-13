@@ -7,7 +7,7 @@ Metatile_Table, dimensions for a Room_Type, Doorway edges and reciprocity, trigg
 stages (task 7.2) and are not checked here.
 
 The Tiled conventions the reader expects (the "Tiled map conventions" table in docs/engineering-notes/task-06/6.2-yaml-and-tiled-loaders.md):
-- Map properties: `room_type`, `entry_x`, `entry_y`, and optionally `minimap_x` and `minimap_y`.
+- Map properties: `room_type`, `entry_x`, `entry_y`.
 - One tile layer named `metatiles`, 16 by 16 pixel tiles, written as a JSON array (Tiled "CSV" layer format). Every cell holds a
   Metatile, so a cell of 0 (empty) is an error. The Metatile index is the cell value minus the first tileset's `firstgid`.
 - Object layers hold the placements. Each object's class (Tiled 1.9 and later) or type (older Tiled) names what it is."""
@@ -86,7 +86,6 @@ class TiledRoom:
     metatiles: tuple[int, ...]      # row-major, width * height Metatile indices
     entry_x: int                    # the Room_Header default Entry_Position, in pixels
     entry_y: int
-    minimap: tuple[int, int] | None
     doorways: tuple[Doorway, ...] = ()
     placements: tuple[Placement, ...] = ()
     doors: tuple[Door, ...] = ()
@@ -189,14 +188,6 @@ def read_tiled_map(data: LDict, shown: str, name: str, errors: ErrorList) -> Til
     room_type = reader.field(props, "room_type", "str", props_base, choices=ROOM_TYPES)
     entry_x = reader.field(props, "entry_x", "int", props_base, integral_float=True)
     entry_y = reader.field(props, "entry_y", "int", props_base, integral_float=True)
-    minimap = None
-    mx = reader.field(props, "minimap_x", "int", props_base, required=False, integral_float=True)
-    my = reader.field(props, "minimap_y", "int", props_base, required=False, integral_float=True)
-    if (("minimap_x" in props) != ("minimap_y" in props)):
-        missing = "minimap_y" if "minimap_x" in props else "minimap_x"
-        reader.error(props.line, f"{props_base}.{missing}", "an integer (a Minimap position needs both minimap_x and minimap_y)")
-    elif mx is not None and my is not None:
-        minimap = (mx, my)
 
     first_gid = 1
     if "tilesets" in data:
@@ -244,7 +235,7 @@ def read_tiled_map(data: LDict, shown: str, name: str, errors: ErrorList) -> Til
 
     if len(errors.errors) != before:
         return None
-    return TiledRoom(shown, name, room_type, width, height, first_gid, metatiles, entry_x, entry_y, minimap,
+    return TiledRoom(shown, name, room_type, width, height, first_gid, metatiles, entry_x, entry_y,
                      tuple(doorways), tuple(placements), tuple(doors), tuple(cell_lines), layer_path,
                      {"width": data.key_lines.get("width", 1), "height": data.key_lines.get("height", 1),
                       "room_type": props.key_lines.get("room_type", 1), "entry_x": props.key_lines.get("entry_x", 1),
@@ -301,9 +292,6 @@ def write_tiled_map(room: TiledRoom) -> str:
     props = [{"name": "room_type", "type": "string", "value": room.room_type},
              {"name": "entry_x", "type": "int", "value": room.entry_x},
              {"name": "entry_y", "type": "int", "value": room.entry_y}]
-    if room.minimap is not None:
-        props.append({"name": "minimap_x", "type": "int", "value": room.minimap[0]})
-        props.append({"name": "minimap_y", "type": "int", "value": room.minimap[1]})
     doc = {
         "type": "map", "orientation": "orthogonal", "infinite": False,
         "width": room.width, "height": room.height, "tilewidth": METATILE_PIXELS, "tileheight": METATILE_PIXELS,

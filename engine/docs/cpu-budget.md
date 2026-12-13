@@ -321,3 +321,18 @@ Measured over the recorded session `test_harness/recordings/tour.txt` (5,065 fra
 | respawn frame | 16,957 | 19,095 | 23,980 |
 | refusal frame (`transition_begin` refused the scroll, the fade begins in its place) | 20,456 | 23,470 | 23,980 |
 No frame lags after a Room load. The whole NMI (first instruction to `rti`) is at most **6,271** cycles (6,279 in the 9.6 measurement), against the 5,800 that design 3.4 sets aside for the NMI, the Sound_Engine and the IRQs together (1,900 + 3,700 + 200 is 5,800); task 15 re-measures it with the full frame. The worst main-loop frame plus the worst NMI is 22,742 + 6,271 = 29,013 of 29,780 (767 cycles left; 79 before task 9.7). Every row is inside the main-loop line of 23,980: the refusal frame, 24,044 in 9.6, is 20,456 since the hazard test no longer runs a `props_at` call per cell.
+
+## The HUD (task 13.1)
+Measured in Mesen by `test_harness/tests/test_hud_name_health.py`, `test_hud_meter.py`, `test_hud_flash_icons.py`, `test_hud_message.py` and `test_hud_session.py` on the `--hud` ROM (`games/hud_demo`); `hud_update` with its `jsr` and `rts`, worst clean sample (samples where the NMI or the scroll IRQ ran inside it are dropped). Row of design 3.4: HUD build 800.
+| Part | Cycles (max) | Notes |
+|---|---|---|
+| `ppu_queue` (C, task 4.2 and 13.1 audit) | about 190 per byte, 400 to 500 per entry | a name, Health bar and Weapon_Meter redraw through it is about 5,500: the HUD does not use it (decision 8 of `docs/spec-proposals/hud-13-1.md`) |
+| `hud_update`, steady frame | 76 to 107 | 107 counts the 12-cycle units calculation |
+| Health inside a segment, Health delta, whole bar | 337, 485, 785 (807 by the full count) | one element per frame |
+| Name | 378 | |
+| Weapon_Meter redraw from uses, seconds, Item_Ammo | 756, 794 (821 by the full count), 746 | |
+| Flash palette write, icon row | 353, 697 | |
+| Message: set-up, entry, clear entry, cover step | 413, 724, 662, 742 | entries of at most 10 Tiles, one per frame |
+| Arena: `hud_update` idle, shooting (mean, worst), weapon change | 49, 113 and 675, 859 | cellar with 4 Enemies; the meter looks every 4th frame |
+| Worst whole frame in the recorded `--hud` session, loop plus NMI | 14,925 (18,919 in a Transition_Scroll, 17,694 in a Fade_Transition) | limit 29,780; one lag frame, the boot Room load |
+Three frames are over the 800 row (the whole Health bar 807, a seconds redraw 821, the arena weapon change 859): carried to task 15 (decisions 24 and 35 of `docs/spec-proposals/hud-13-1.md`).

@@ -4530,6 +4530,7 @@ Right
 Right+B
 Right
 Right
+Right+B
 # mark: kill_flyer
 Left
 Left

@@ -8,12 +8,12 @@
 ; of 256 or more, also a negative one wrapped) is off the screen and the entry is hidden (OAM Y $FF), as is a free entry and the entries behind the pool (up to entry 39).
 ; Scratch (the cc65 zero page, free between two C statements): ptr1 the row, ptr2 Camera x, ptr3 Camera y, ptr4+0 the OAM y of the entry being drawn, ptr4+1 its OAM offset;
 ; tmp1 the row byte, tmp2 and tmp3 the 16 bit coordinate (hi, lo), sreg the 16 bit x offset of a left-facing Enemy.
-.export _hud_send, _hud_state, _hud_hp, _hud_velocity, _hud_digits3, _hud_weapon_name, _hud_weapon_count, _pt_draw_hud, _enemy_draw, _swing_draw, _box_oam, _box_style_oam, _pt_draw_box_at, _grapple_draw
+.export _hud_send, _hud_state, _hud_hp, _hud_velocity, _hud_digits3, _pt_draw_hud, _enemy_draw, _swing_draw, _box_oam, _box_style_oam, _pt_draw_box_at, _grapple_draw
 .import _box_n, _box_dx, _box_dy, _box_style, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _ph_flags, _ph_state, _ph_inv, _playtest_frames, incsp4
 .importzp sp
 .import popax, popa
-.import _hud_line, _state_names, _hud_cfg, _hw_no_ammo, _weapon_names, _hud_first, _hud_all, _hud_next, _hud_sent_state, _hud_sent_hp, _hud_sent_vy
-.import _ph_paused, _ph_state, _ph_health, _ph_vy, _wpn_warn, _wpn_sel, _wpn_tmp_type, _wpn_tmp_val, _wpn_ammo, _weapon_table, _wpn_seconds, _call_bank
+.import _hud_line, _state_names, _hud_cfg, _hud_first, _hud_all, _hud_next, _hud_sent_state, _hud_sent_hp, _hud_sent_vy
+.import _ph_paused, _ph_state, _ph_health, _ph_vy, _weapon_table
 .import _temp_weapon_table, _wpn_swing_phase, _wpn_fire_id, _ph_x, _ph_y
 .importzp _ppu_head, _ppu_tail
 .import _ppu_buf
@@ -1042,20 +1042,14 @@ _hud_velocity:
     rts
 ; The status line's look of every frame (playtest.c, ARENA): pt_draw_hud, the fields and the weapon field, in assembler (task 10.8 part 4). The rules are the C ones that they replace:
 ; the first full line (hud_all above 0) is hud_first in C (three frames after a start); then, when playtest_frames & 3 is not 0 and the state, the Health and the velocity are the ones that were
-; sent, nothing; else up to 5 fields from hud_next round robin (0 the state name, 1 the Health, 2 the weapon field on every 4th frame, 3 nothing, 4 the velocity) until one is queued.
-; hud_cfg (playtest.c): START_MAIN_WEAPON, WPN_MAIN_COUNT, PH_ST_COUNT.
-HUD_W_AT   = 17
-HUD_SPACE  = 0
-HUD_M      = 'M' - 32
-HUD_O      = 'O' - 32
-HUD_S      = 'S' - 32
-HUD_DASH   = '-' - 32
-WPN_ROW_AMMO_MAX = 1 + 18                           ; weapon_table: the count byte, then 20 bytes a row; byte 18 of a row is the Item_Ammo maximum (weapon.h)
+; sent, nothing; else up to 5 fields from hud_next round robin (0 the state name, 1 the Health, 2 and 3 nothing, 4 the velocity) until one is queued. The weapon field is gone since task 13.1 part H:
+; the Weapon_Meter of hud_a.s (hud_update, called by tour.c after this routine) draws the weapon state at the right of the line.
+; hud_cfg (playtest.c): PH_ST_COUNT.
 ; hud_st: A = the state shown (PH_ST_COUNT, the PAUSE name, while paused).
 hud_st:
     lda _ph_paused
     beq :+
-    lda _hud_cfg+2
+    lda _hud_cfg
     rts
 :   lda _ph_state
     rts
@@ -1147,10 +1141,7 @@ hud_field:
 @f2:
     dex
     bne @f3
-    lda _playtest_frames
-    and #3
-    bne @zero
-    jmp hud_weapon
+    beq @zero                                       ; field 2 was the weapon field (task 13.1 part H: the Weapon_Meter replaced it)
 @f3:
     dex
     beq @zero
@@ -1173,230 +1164,4 @@ hud_field:
     sta _hud_sent_vy+1
     lda #1
     rts
-; hud_weapon: the name (Tiles 0 to 4) in a look with playtest_frames & 4 clear, the count (Tiles 5 to 8) in the other; queued when it changed. A full buffer spoils the part's first Tile ($FF is no font
-; Tile), so the next look queues it again. A = 1 when queued.
-hud_weapon:
-    lda _playtest_frames
-    and #4
-    beq @name
-    jsr _hud_weapon_count
-    beq @no
-    lda #4
-    sta tmp1
-    lda #HUD_W_AT + 5
-    sta tmp2
-    jsr hud_sendt
-    bne @yes
-    lda #$FF
-    sta _hud_line + HUD_W_AT + 5
-@no:
-    lda #0
-@yes:
-    rts
-@name:
-    jsr _hud_weapon_name
-    beq @no
-    lda #5
-    sta tmp1
-    lda #HUD_W_AT
-    sta tmp2
-    jsr hud_sendt
-    bne @yes
-    lda #$FF
-    sta _hud_line + HUD_W_AT
-    lda #0
-    rts
-; hud_wid: the Weapon shown (weapon.s `equipped`): Y = 1 and A = WPN_MAIN_COUNT + wpn_sel - 1 for a selected Special_Item that weapon_table has, else Y = 2 and A = weapon_table[0] + wpn_tmp_type for a
-; Temporary_Weapon, else Y = 0 and A = START_MAIN_WEAPON (all 8 bit).
-hud_wid:
-    lda _wpn_sel
-    beq @tmp
-    clc
-    adc _hud_cfg+1
-    sec
-    sbc #1
-    cmp _weapon_table
-    bcs @tmp
-    ldy #1
-    rts
-@tmp:
-    lda _wpn_tmp_type
-    cmp #$FF                                        ; WPN_NONE
-    beq @main
-    clc
-    adc _weapon_table
-    ldy #2
-    rts
-@main:
-    lda _hud_cfg
-    ldy #0
-    rts
-; unsigned char hud_weapon_name(void): Tiles 0 to 4 of the weapon field (the 4 letters of the name and a space, or NO AM while wpn_warn runs); 1 when one changed.
-_hud_weapon_name:
-    lda _wpn_warn
-    beq @w
-    lda #<_hw_no_ammo
-    sta ptr1
-    lda #>_hw_no_ammo
-    sta ptr1+1
-    lda #HUD_M
-    bne @put
-@w:
-    jsr hud_wid
-    ldx #0
-    stx ptr1+1
-    asl
-    rol ptr1+1
-    asl
-    rol ptr1+1
-    clc
-    adc #<_weapon_names
-    sta ptr1
-    lda ptr1+1
-    adc #>_weapon_names
-    sta ptr1+1
-    lda #HUD_SPACE
-@put:
-    sta tmp3                                        ; Tile 4
-    lda #0
-    sta tmp1
-    ldy #0
-@lp:
-    lda (ptr1),y
-    cmp _hud_line + HUD_W_AT,y
-    beq :+
-    sta _hud_line + HUD_W_AT,y
-    inc tmp1
-:   iny
-    cpy #4
-    bne @lp
-    lda tmp3
-    cmp _hud_line + HUD_W_AT + 4
-    beq @end
-    sta _hud_line + HUD_W_AT + 4
-    inc tmp1
-@end:
-    ldx #0
-    lda tmp1
-    beq :+
-    lda #1
-:   rts
-; unsigned char hud_weapon_count(void): Tiles 5 to 8 (three digits of the uses, the seconds with unit S or the Item_Ammo; a space and -- for none; MO and two spaces while wpn_warn runs); 1 when one changed.
-; ptr1 and ptr1+1, tmp2 and tmp3 hold the 4 Tiles.
-_hud_weapon_count:
-    lda _wpn_warn
-    beq @nw
-    lda #HUD_M
-    sta ptr1
-    lda #HUD_O
-    sta ptr1+1
-    lda #HUD_SPACE
-    sta tmp2
-    sta tmp3
-    jmp @put
-@nw:
-    jsr hud_wid
-    cpy #1
-    bne @t
-    sta tmp1                                        ; the Special_Item: weapon_table[1 + 18 + 20 id] above 0 means it has Item_Ammo
-    lda #0
-    sta ptr1+1
-    lda tmp1
-    asl
-    rol ptr1+1
-    asl
-    rol ptr1+1
-    sta tmp2                                        ; tmp2:tmp3 = 4 id
-    ldx ptr1+1
-    stx tmp3
-    asl
-    rol ptr1+1
-    asl
-    rol ptr1+1                                      ; A:ptr1+1 = 16 id
-    clc
-    adc tmp2
-    sta tmp1
-    lda ptr1+1
-    adc tmp3
-    sta ptr1+1                                      ; tmp1:ptr1+1 = 20 id
-    lda tmp1
-    clc
-    adc #<(_weapon_table + WPN_ROW_AMMO_MAX)
-    sta ptr1
-    lda ptr1+1
-    adc #>(_weapon_table + WPN_ROW_AMMO_MAX)
-    sta ptr1+1
-    ldy #0
-    lda (ptr1),y
-    beq @none
-    ldx _wpn_sel
-    lda _wpn_ammo-1,x
-    ldy #HUD_SPACE
-    jmp @cnt
-@t:
-    cpy #2
-    bne @none
-    lda _wpn_tmp_val+1
-    bpl @uses                                       ; bit 15 clear: a use limit
-    lda #0
-    sta tmp4
-    lda #<_wpn_seconds
-    sta ptr4
-    lda #>_wpn_seconds
-    sta ptr4+1
-    jsr _call_bank                                  ; bank 0, at most 99
-    ldy #HUD_S
-    jmp @cnt
-@uses:
-    ldy #HUD_SPACE
-    lda _wpn_tmp_val+1
-    bne @cap
-    lda _wpn_tmp_val
-    cmp #$FF
-    bne @cnt
-@cap:
-    lda #254                                        ; Temporary_Weapon maxima are below 255
-@cnt:
-    sty tmp3                                        ; Tile 8
-    cmp #$FF                                        ; 255: no count (as the C version)
-    beq @none
-    jsr _hud_digits3
-    stx ptr1
-    sty ptr1+1
-    sta tmp2
-    jmp @put
-@none:
-    lda #HUD_SPACE
-    sta ptr1
-    sta tmp3
-    lda #HUD_DASH
-    sta ptr1+1
-    sta tmp2
-@put:
-    lda #0
-    sta tmp1
-    ldx #0
-@lp:
-    lda ptr1,x
-    cmp _hud_line + HUD_W_AT + 5,x
-    beq :+
-    sta _hud_line + HUD_W_AT + 5,x
-    inc tmp1
-:   inx
-    cpx #2
-    bne @lp
-    ldx #0
-:   lda tmp2,x
-    cmp _hud_line + HUD_W_AT + 7,x
-    beq :+
-    sta _hud_line + HUD_W_AT + 7,x
-    inc tmp1
-:   inx
-    cpx #2
-    bne :--
-    ldx #0
-    lda tmp1
-    beq :+
-    lda #1
-:   rts
 .endif

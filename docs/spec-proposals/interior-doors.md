@@ -1,6 +1,6 @@
 # Proposal: interior Doors (not applied)
 
-Status: APPLIED on 2026-12-04 with the user's answers: (1) a new press of up, grounded only; (2) a locked Door plays the blocked sound and shows a message (the `locked_door` text key). Changed later the same day: the message is a one-line HUD_Message_Line in the HUD_Band (R45.27), not a full-screen display, so gameplay is not interrupted; (3) a Door may lead to another Area; (4) interior Rooms get their own Minimap positions, drawn as small separate cells (R45.26). Door size is 16 to 64 pixels per side (R11.22).
+Status: APPLIED on 2026-12-04 with the user's answers: (1) a new press of up, grounded only; (2) a locked Door plays the blocked sound and shows a message (the `locked_door` text key). Changed later the same day: the message is a one-line HUD_Message_Line in the HUD_Band (R45.27), not a full-screen display, so gameplay is not interrupted; (3) a Door may lead to another Area; (4) (Removed: the Minimap was dropped from the project.) Door size is 16 to 64 pixels per side (R11.22).
 
 ## 1. What the user asked for
 
@@ -58,7 +58,6 @@ A door in the middle of a Room, for example a house in a field. The Player walks
 
 * Requirement 48 (Reference_Game), new criterion: at least one Room has a Door to a house interior that is a Non_Scrolling Room, and one Door is locked by an Ability.
 * Requirement 29 and others need no change: Enemies spawn on arrival by the existing Room load.
-* Minimap: an interior Room needs the optional minimap position of its Room_Header, so that the Minimap can mark it explored (R10.4). Rooms without a position are not drawn. This is an assumption stated for review.
 
 ### 4.6 Design and task changes
 
@@ -72,4 +71,4 @@ A door in the middle of a Room, for example a house in a field. The Player walks
 1. A Door that is entered while the Player holds up from a ladder top or while walking: the proposal requires a new press of up (not a held button) and the grounded state, so the Player cannot enter a Door while climbing or jumping. Is that right?
 2. Locked Door feedback: only a blocked sound (criterion 25). Should a message string appear?
 3. Should a Door be allowed to lead to a Room of another Area? The proposal says yes, and then the Area_Intro and the music change apply as for any Area change.
-4. Minimap for interior Rooms (section 4.5): hide them, or draw them as small separate cells?
+4. (Removed: the Minimap was dropped from the project.)

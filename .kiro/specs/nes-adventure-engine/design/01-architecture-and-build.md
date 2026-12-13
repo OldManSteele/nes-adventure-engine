@@ -120,7 +120,6 @@ The Physics_Report (R15.11) is printed with it (R6.30).
 | `hud_table` | fixed | Element positions, regions, flash settings. |
 | `sprite_table` | graphics bank | One entry per Sprite_Definition (§6.6): Sprite count, per frame the Tile index and x and y offset of each Sprite, Sprite_Palette index, hitbox (width, height, signed x and y offset from the origin), Animation steps and loop flags. Every sprite reference in the other tables is an index into it. |
 | `text_table` | text bank | Length-prefixed tile strings. |
-| `minimap_grid` | graphics bank | At most 32×32 Room indices. |
 | `hook_table` | fixed | Registered event to function indices (consumed by the generated switch). |
 
 The Build_Tool writes each table's name, bank, address and size to the map file (R5.9), along with every Flag_Index and Defeated_Flag index (R6.18, R6.24).
@@ -128,7 +127,7 @@ The Build_Tool writes each table's name, bank, address and size to the map file 
 ### 6.2 Room blob (R10, R11, R5.4)
 
 ```
-Room_Header:  type, width, height, area, entry_x, entry_y, minimap_x, minimap_y,
+Room_Header:  type, width, height, area, entry_x, entry_y, reserved_x, reserved_y,
               counts (doorways, doors, placements, items, gates, hazard markers, grapple points, save points, checkpoints),
               offsets of each section
 Doors:        id, region (x, y, w, h), dest_room, dest_door, entry_x, entry_y, flags (one-way, gate index)
@@ -141,6 +140,7 @@ Markers:      index, region
 Boss/Mini:    kind, index, x, y, defeated_flag_index, reward flag_index, reward position
 Metatile_Map: width × height bytes, row-major
 ```
+`reserved_x` and `reserved_y` (the two bytes that held the Minimap position before the Minimap was dropped) stay in the layout as reserved: the Build_Tool writes `$FF` and the Engine does not read them, so the Room blob offsets do not change.
 
 ### 6.3 Doorway mode assignment (R11.6 to R11.9)
 
@@ -165,7 +165,7 @@ The Build_Tool rejects a Doorway whose Transition_Axis differs from the Scroll_A
 | `sprites.yaml` | One Sprite_Definition per drawable object (R3.9 to R3.13, R3.15) |
 | `connections.yaml` | Doorway destinations and one-way flags (R11.2) |
 | `hud.yaml`, `audio.yaml`, `text.yaml`, `charmap.yaml`, `hooks.yaml` | HUD layout, audio assignments with priorities, strings, character map, hook registration |
-| `maps/*.json` | One Tiled_Map per Room: Room_Type, dimensions, Metatile layer, placements, Doorways, entry positions, Ability_Gates with `guards`, Hazard_Markers, Grapple_Points, Save_Points, Checkpoints, reward markers, Minimap position |
+| `maps/*.json` | One Tiled_Map per Room: Room_Type, dimensions, Metatile layer, placements, Doorways, entry positions, Ability_Gates with `guards`, Hazard_Markers, Grapple_Points, Save_Points, Checkpoints, reward markers |
 | `graphics/*.png` | Indexed-color Tile graphics and sprite sheets |
 | `audio/*.txt` | FamiStudio text exports |
 | `hooks/*.c` | Game_Hook and custom Archetype source |

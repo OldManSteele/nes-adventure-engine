@@ -27,8 +27,14 @@
     ; View-only ROM (task 7.9, part C): the HUD bank is the game's own, 128 Tiles that the Build_Tool converted from hud.png (data/hud_chr.bin).
     ; The last two Tiles ($7E, $7F: ASCII 126 and 127, which no font draws) are overwritten by the two stripe Tiles of the HUD_Band.
     .incbin "hud_chr.bin", 0, $7E * 16
+.if .defined(HUD) .or .defined(ARENA)
+    ; The --hud ROM and the arena (task 13.1 parts E and H, decision 7): palette 3 colour 1 is the flashing Weapon_Meter entry, so the stripes use colours 2 and 3 only.
+    .res 8, $00                                ; Tile $7E: colour 2
+    .res 8, $FF
+.else
     .res 8, $FF                                ; Tile $7E: colour 1
     .res 8, $00
+.endif
     .res 8, $FF                                ; Tile $7F: colour 3
     .res 8, $FF
 .elseif .defined(DEMO)

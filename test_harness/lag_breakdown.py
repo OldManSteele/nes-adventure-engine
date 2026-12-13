@@ -163,7 +163,7 @@ def table(tag, allp):
     print(f"== {tag}: {len(over)} of {len(rows)} passes over {LIMIT}")
     print(f"{'part':18}{'mean all':>10}{'worst all':>10}{'mean over':>10}{'worst over':>11}")
     for k in ["frame", "alone", "logic", "nmi", "audio", "enemy_frame", "combat_frame", "proj_update", "hit_slot", "wpn_try_fire", "proj_spawn", "explode_frame", "proj_draw", "proj_draw_enemy", "enemy_draw", "pickup_frame",
-              "pt_draw_hud", "physics_step", "pt_hazard_damage", "swing_step", "grapple_entry"]:
+              "pt_draw_hud", "hud_update", "physics_step", "pt_hazard_damage", "swing_step", "grapple_entry"]:
         va = [p.get(k, 0) for p in rows]
         vo = [p.get(k, 0) for p in over] or [0]
         print(f"{k:18}{sum(va) // max(len(va), 1):>10}{max(va or [0]):>10}{sum(vo) // len(vo):>10}{max(vo):>11}")
@@ -230,7 +230,7 @@ def main():
             if int(r[3]) <= LIMIT and not a.all:
                 continue
             parts = {k: int(v) for k, v in (p.split("=") for p in r[4].split(","))}
-            known = ("enemy_frame", "combat_frame", "proj_draw", "proj_draw_enemy", "enemy_draw", "pickup_frame", "pt_draw_hud", "physics_step", "pt_hazard_damage", "swing_draw")
+            known = ("enemy_frame", "combat_frame", "proj_draw", "proj_draw_enemy", "enemy_draw", "pickup_frame", "pt_draw_hud", "hud_update", "physics_step", "pt_hazard_damage", "swing_draw")
             sub = tuple(x[0] for x in [("wpn_frame",), ("wpn_try_fire",), ("proj_spawn",), ("swing_step",), ("proj_update",), ("hit_slot",), ("homing_turn",), ("ppu_queue",), ("grapple_entry",), ("explode_frame",)])
             print(f"  frame {r[3]} (without the 2nd NMI {r[1]}) logic {r[2]} " + " ".join(f"{k}={parts[k]}" for k in known if parts[k]) + f" other={int(r[2]) - sum(parts[k] for k in known)} | in combat: " + " ".join(f"{k}={parts[k]}" for k in sub if parts[k]))
 if __name__ == "__main__":

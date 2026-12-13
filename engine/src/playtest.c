@@ -43,7 +43,9 @@
 #include "collide.h"
 #ifdef ARENA
 #include "weapon.h"
-#include "weapon_names.h"       /* generated: WPN_MAIN_COUNT and weapon_names[] (nesbuild/weapons.py) */
+#endif
+#ifdef HUD
+#include "hud.h"                /* ph_max_health, hud_new_game (task 13.1 part C2) */
 #endif
 
 #ifndef PLAYER_SPRITE
@@ -58,12 +60,9 @@
 
 #define HUD_LINE_ADDR       0x2042  /* tile row 2, column 2 (rload.c HUD_TEXT_ADDR) */
 #ifdef ARENA
-/* The arena (task 10.7 parts B2 and D2, decision 10): no X and Y fields, their space is the weapon field. STATE (6)  space  H nnn  space  V s nn  space  WEAP nnn u
- * (26 characters, 27 with the pad: for example GROUND H050 VD00 PIST --). The weapon field (hud_weapon_text, offsets 17 to 25): a 4 letter name, a space, then three digits of the
- * uses, the seconds (unit S) or the Item_Ammo, or -- for the Main_Weapon (and a Special_Item without Item_Ammo); NO AMMO while wpn_warn runs. */
+/* The arena (task 10.7 parts B2 and D2, decision 10; task 13.1 part H): no X and Y fields. STATE (6)  space  H nnn  space  V s nn, then (offsets 17 to 25, columns 19 to 27 of tile row 2) the
+ * Weapon_Meter of hud_a.s (hud.yaml weapon_meter: x 19, y 2, width 4); before part H these offsets held the weapon field (a 4 letter name, three digits, NO AMMO). They stay spaces in this line. */
 #define HUD_LINE_LEN        27
-#define HUD_W_AT            17
-#define HUD_W_LEN           9
 #define HUD_HP_AT           8
 #define HUD_V_LETTER        12
 #define HUD_V_AT            13
@@ -203,7 +202,11 @@ static void reset_player(void)
     ph_xleft = 0;
     ph_xmax = 0;                                    /* no extra airborne jumps: no Ability exists yet */
     ph_xvel = 0;
+#ifdef HUD
+    ph_health = ph_max_health;                      /* the --hud ROM has a maximum Health byte (task 13.1 part C2, decision 9) */
+#else
     ph_health = START_MAX_HEALTH;
+#endif
     ph_inv = 0;
     ph_kb = 0;
     PT_DIAG(++playtest_resets;)
@@ -441,6 +444,9 @@ static hud_pos hud_sent_x, hud_sent_y;
 HUD_VAR int hud_sent_vy;
 HUD_VAR unsigned char hud_all;                       /* pieces of the first full line still to queue (HUD_PIECES at the start, 0 when done) */
 
+#ifdef ARENA
+void hud_arena_init(void);              /* hud_a.s */
+#endif
 static void hud_init(void)
 {
     unsigned char i;
@@ -457,6 +463,9 @@ static void hud_init(void)
 #endif
     hud_line[HUD_V_LETTER] = T('V');
     hud_all = HUD_PIECES;
+#ifdef ARENA
+    hud_arena_init();                   /* the Weapon_Meter of hud_a.s: its state clear, nothing drawn (task 13.1 part H) */
+#endif
 }
 
 #ifdef ARENA
@@ -496,23 +505,9 @@ static void hud_state(unsigned char st)
 #endif
 
 #ifdef ARENA
-/* The weapon field (task 10.7 part D2): HUD_W_LEN Tiles at hud_line + HUD_W_AT, a function of the weapon state alone. The weapon shown is the one that wpn_try_fire uses (weapon.s
- * `equipped`): the selected Special_Item, else the Temporary_Weapon, else the Main_Weapon. While wpn_warn runs (WARN_FRAMES after a WF_WARNING) the field reads NO AMMO.
- * The text is written in place, and the return value says which part changed (bit 0 the name and the space, Tiles 0 to 4; bit 1 the count, Tiles 5 to 8), so no second copy of the
- * field is needed (no RAM). The first version (memset, memcmp, memcpy and a pointer argument) cost about 3,200 cycles a look; this one is measured in the part D2 notes. */
-const unsigned char hw_no_ammo[4] = { T('N'), T('O'), FONT_SPACE, T('A') };            /* NO A, then MMO from the count Tiles (arena_draw_a.s hud_weapon_name reads it) */
-const unsigned char hud_cfg[3] = { START_MAIN_WEAPON, WPN_MAIN_COUNT, PH_ST_COUNT };   /* the constants that arena_draw_a.s needs from the C headers */
-/* The weapon field is two parts that are looked at in different frames (task 10.7 part D3, decision 17): the name (Tiles 0 to 4: the 4 letters and the space, or NO AMMO's first five Tiles) and the
- * count (Tiles 5 to 8). Each returns 1 when it changed a Tile of its part. A weapon change then costs one part in each of two looks, not the whole field in one. In assembler since task 10.8
- * part 4 (arena_draw_a.s; the C versions cost about 500 and 600 to 960 cycles a look): the Weapon shown is the selected Special_Item, else the Temporary_Weapon, else the Main_Weapon; the count is
- * the Item_Ammo of a Special_Item that has some, the seconds of a timed Temporary_Weapon (unit S) or its uses (at most 254), three digits, or a space and -- for none (and for a count of 255). */
-unsigned char __fastcall__ hud_weapon_name(void);
-unsigned char __fastcall__ hud_weapon_count(void);
-static void hud_weapon_text(void)                   /* the whole field, for the first full line (no queue) */
-{
-    (void)hud_weapon_name();
-    (void)hud_weapon_count();
-}
+/* The weapon field of the status line (task 10.7 parts D2 and D3: the weapon name, the count, NO AMMO, assembler since 10.8 part 4) is gone since task 13.1 part H: the real Weapon_Meter of hud_a.s
+ * (hud_update, called by tour.c after pt_draw_hud; hud.yaml weapon_meter at tile column 19 of row 2) shows the weapon state, with the flash of the Ammo_Warning. The status line keeps the state, the Health and the velocity. */
+const unsigned char hud_cfg[1] = { PH_ST_COUNT };                                      /* the constant that arena_draw_a.s needs from the C headers */
 #endif
 #ifndef ARENA                                       /* the arena's look of every frame is in arena_draw_a.s (pt_draw_hud, task 10.8 part 4) */
 /* Field k of the status line (0 state name, 1 Health, 2 X, 3 Y, 4 velocity): when its value differs from the one that was sent, rebuild its Tiles and queue them.
@@ -615,7 +610,6 @@ void __fastcall__ hud_first(unsigned char st)
         hud_state(st);
         put3(hud_line + HUD_HP_AT, ph_health);
         hud_velocity(ph_vy);
-        hud_weapon_text();
         hud_sent_state = st;
         hud_sent_hp = ph_health;
         hud_sent_vy = ph_vy;
@@ -636,6 +630,9 @@ void tour_init(void)
     load_hitbox();
     box_layout();
     hud_init();
+#ifdef HUD
+    hud_new_game();                     /* New Game: the maximum Health and the player name, before the first Room draws the HUD (task 13.1 part C2) */
+#endif
     room_load(PLAYTEST_ROOM);
     load_entry();
     reset_player();

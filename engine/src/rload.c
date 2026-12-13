@@ -27,6 +27,9 @@
 #pragma code-name(push, "TESTCODE")
 #pragma rodata-name(push, "TESTRODATA")
 #include "config_generated.h"     /* HUD_PALETTE_1 to _3 (hud.yaml, R45.28) */
+#ifdef HUD
+#include "hud.h"                  /* hud_draw_all (task 13.1 part C2) */
+#endif
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir (_room_count) */
 #include "rload.h"
 #include "collide.h"
@@ -159,18 +162,23 @@ static void write_palettes(void)
     }
 }
 
+#ifndef HUD
 static void put_digit(unsigned char d)
 {
     PPU_DATA = FONT_TILE('0' + d);
 }
+#endif
 
 /* Clear the two nametables or pages the Room uses (`second` is the high byte of the second one), then draw the HUD_Band: stripes in tile rows 0, 1
- * and 3, the text "ROOM n" (n = the Room index) in tile row 2, and the attribute row for palette 3. */
+ * and 3, the text "ROOM n" (n = the Room index) in tile row 2, and the attribute row for palette 3. Under -D HUD (the --hud ROM of task 13.1) the stripes are the same and
+ * there is no "ROOM n": the HUD elements are drawn by hud_draw_all (hud_a.s, part C2). */
 static void draw_nametables(unsigned char second)
 {
     unsigned int i;
     unsigned char nt;
+#ifndef HUD
     unsigned char n = rl_index;
+#endif
     for (nt = 0x20; ; nt = second) {
         PPU_ADDR = nt;
         PPU_ADDR = 0;
@@ -191,6 +199,10 @@ static void draw_nametables(unsigned char second)
     for (i = 0; i < 8; ++i) {
         PPU_DATA = 0xFF;
     }
+#ifdef HUD
+    hud_draw_all();                     /* task 13.1 part C2: the name and the Health bar, rows 2 and 3 only, straight to the PPU (rendering is off) */
+#endif
+#ifndef HUD
     PPU_ADDR = HUD_TEXT_ADDR >> 8;
     PPU_ADDR = (unsigned char)HUD_TEXT_ADDR;
     PPU_DATA = FONT_TILE('R');
@@ -205,6 +217,7 @@ static void draw_nametables(unsigned char second)
         put_digit(n / 10);
     }
     put_digit(n % 10);
+#endif
 }
 
 /* The Camera for the next NMI (stream.s copies it together with the column or row, so the picture never shows one without the other). */

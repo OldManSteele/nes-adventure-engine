@@ -2,7 +2,8 @@ schema: hud
 description: >
   The HUD layout (R45.1, R45.15, R45.19, R45.21 to R45.24). Positions and sizes are in Tiles of the HUD_Band, which is
   32 Tiles wide and 4 Tiles high. Every element is essential unless it is marked decorative. The extent rules of R45.7
-  and R45.22 (an element outside the band, two icons that overlap, the Tile count of the HUD bank) are not checked here.
+  and R45.22 (an element outside the band, two icons that overlap, the Tile count of the HUD bank), the safe-area warning of
+  R45.24 and the colour rule of R45.28 are checked by the Build_Tool across the file (hud.py), not here.
 defs:
   element:
     type: mapping
@@ -41,12 +42,14 @@ root:
             flash_interval_frames: {type: int, min: 1, max: 15, default: 4}
             flash_frames: {type: int, min: 1, max: 255, default: 30}
             flash_threshold: {type: int, min: 1, max: 15, default: 3}
-        minimap:
-          use: element
+        message_line:
+          type: mapping
           fields:
-            tile_unexplored: {type: int, required: true, min: 0, max: 127}
-            tile_explored: {type: int, required: true, min: 0, max: 127}
-            tile_current: {type: int, required: true, min: 0, max: 127}
+            x: {type: int, min: 0, max: 31, default: 2}
+            y: {type: int, min: 0, max: 3, default: 3}
+            width: {type: int, min: 8, max: 28, default: 28}
+            message_frames: {type: int, min: 30, max: 600, default: 120}
+            decorative: {type: bool, default: false}
         boss_health_bar: {use: element}
         miniboss_health_bar: {use: element}
         lives_counter: {use: element}
@@ -67,3 +70,4 @@ root:
           height: {type: int, min: 1, max: 2, default: 1}
           tile: {type: int, required: true, min: 0, max: 127}
           highlight_tile: {type: int, min: 0, max: 127}
+          decorative: {type: bool, default: false}

@@ -654,7 +654,7 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
     """The Room blob of one Room (design 6.2): Room_Header, Doors, Doorways, then the Metatile_Map, then the Grapple_Points.
 
     Room_Header (38 bytes, little endian): type u8, area u8, width u16, height u16 (Metatiles), entry_x u16, entry_y u16 (pixels),
-    minimap_x u8, minimap_y u8 (255, 255 when the Room is not on the Minimap), counts: doorways u8, doors u8, placements u16,
+    reserved_x u8, reserved_y u8 (always 255; the Engine does not read them), counts: doorways u8, doors u8, placements u16,
     items u8, gates u8, hazard markers u8, grapple points u8, save points u8, checkpoints u8; then the offsets from the blob
     start of the eight sections doors, doorways, placements, items, gates, markers, boss, map (u16 each).
     Door (17 bytes): index u8, x, y, w, h u16, dest Room u8, dest Door u8, entry_x, entry_y u16, flags u8 (bit 0 one-way), gate u8.
@@ -691,7 +691,6 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
         doorway_bytes += bytes([i]) + _u16(d.x, d.y, d.width, d.height) + bytes([DIRECTION_CODE[d.direction], dest_room, dest_index])
         doorway_bytes += _u16(d.entry_x, d.entry_y) + bytes([MODE_CODE[mode], FLAG_ONE_WAY if one_way else 0, NO_GATE])
     grapple_bytes = emit_grapple_points(room, world.special_abilities, world.hitbox)     # a trailing section after the map: no offset, the header count says how many (task 10.6)
-    mm = room.minimap if room.minimap is not None else (255, 255)
     start = HEADER_SIZE
     doors_at = start
     doorways_at = doors_at + len(door_bytes)
@@ -701,7 +700,7 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
     rest_at = placements_at + len(placement_bytes)      # items, gates, markers and Boss sections are empty here
     offsets = [doors_at, doorways_at, placements_at, rest_at, rest_at, rest_at, rest_at, rest_at]
     header = bytes([ROOM_TYPE_CODE[room.room_type], world.area_index[world.area_of[name]]]) + _u16(room.width, room.height, room.entry_x, room.entry_y)
-    header += bytes(mm) + bytes([len(doorways), len(doors)]) + _u16(len(placement_bytes) // 5) + bytes([0, 0, 0, len(grapple_bytes) // GRAPPLE_SIZE, 0, 0]) + _u16(*offsets)
+    header += bytes([255, 255]) + bytes([len(doorways), len(doors)]) + _u16(len(placement_bytes) // 5) + bytes([0, 0, 0, len(grapple_bytes) // GRAPPLE_SIZE, 0, 0]) + _u16(*offsets)
     assert len(header) == HEADER_SIZE, len(header)
     return header + bytes(door_bytes) + bytes(doorway_bytes) + placement_bytes + bytes(room.metatiles) + grapple_bytes
 
@@ -743,7 +742,7 @@ def decode_room_blob(data: bytes) -> dict:
     """Read a Room blob back (the round trip of R5.10): the header fields, the Doors, the Doorways and the Metatile_Map."""
     u16 = lambda at: struct.unpack_from("<H", data, at)[0]
     head = {"type": data[0], "area": data[1], "width": u16(2), "height": u16(4), "entry_x": u16(6), "entry_y": u16(8),
-            "minimap": (data[10], data[11]), "doorways": data[12], "doors": data[13], "placements": u16(14), "grapple_points": data[19]}
+            "reserved_x": data[10], "reserved_y": data[11], "doorways": data[12], "doors": data[13], "placements": u16(14), "grapple_points": data[19]}
     offsets = dict(zip(SECTIONS, (u16(22 + 2 * i) for i in range(len(SECTIONS)))))
     doors = []
     for i in range(head["doors"]):

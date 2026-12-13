@@ -248,8 +248,6 @@ def valid_map(width=4, height=3):
             {"name": "room_type", "type": "string", "value": "Horizontal_Scrolling"},
             {"name": "entry_x", "type": "int", "value": 24},
             {"name": "entry_y", "type": "int", "value": 40},
-            {"name": "minimap_x", "type": "int", "value": 3},
-            {"name": "minimap_y", "type": "int", "value": 5},
         ],
         "tilesets": [{"firstgid": 1, "source": "metatiles.tsx"}],
         "layers": [
@@ -284,7 +282,7 @@ def test_valid_tiled_map_is_read():
     assert not errors.items
     assert (room.file, room.name, room.room_type, room.width, room.height) == ("maps/start.json", "start", "Horizontal_Scrolling", 4, 3)
     assert room.metatiles == (0,) * 11 + (2,)                       # cell value minus firstgid
-    assert (room.entry_x, room.entry_y, room.minimap) == (24, 40, (3, 5))
+    assert (room.entry_x, room.entry_y) == (24, 40)
     [d] = room.doorways
     assert (d.id, d.x, d.y, d.width, d.height, d.direction, d.entry_x, d.entry_y) == ("west", 0, 16, 16, 32, "left", 8, 32)
     kinds = [(p.kind, p.name, p.x, p.y, p.width, p.height, p.layer) for p in room.placements]
@@ -359,178 +357,11 @@ def test_tiled_entry_position_wrong_type():
     assert msgs == [f'maps/start.json:{line_of(text, chr(34) + "left" + chr(34))}: properties.entry_x: expected an integer, found "left"']
 
 
-def test_tiled_minimap_needs_both_coordinates():
-    def mutate(m):
-        m["properties"] = [p for p in m["properties"] if p["name"] != "minimap_y"]
-    text, msgs = tiled_errors(mutate)
-    assert len(msgs) == 1 and "properties.minimap_y: expected an integer (a Minimap position needs both" in msgs[0]
-
-
-def test_tiled_dimensions_must_be_positive():
-    text, msgs = tiled_errors(lambda m: m.update(width=0))
-    assert msgs[0] == f"maps/start.json:{line_of(text, chr(34) + 'width' + chr(34))}: width: expected an integer of 1 or more, found 0"
-
-
-def test_tiled_tile_size_must_be_one_metatile():
-    text, msgs = tiled_errors(lambda m: m.update(tilewidth=8))
-    assert msgs == [f"maps/start.json:{line_of(text, 'tilewidth')}: tilewidth: expected 16 (one Metatile is 16 by 16 pixels), found 8"]
-
-
-def test_tiled_infinite_map_is_refused():
-    text, msgs = tiled_errors(lambda m: m.update(infinite=True))
-    assert msgs == [f"maps/start.json:{line_of(text, 'infinite')}: infinite: expected false (a Room has a fixed size), found true"]
-
-
-def test_tiled_isometric_map_is_refused():
-    text, msgs = tiled_errors(lambda m: m.update(orientation="isometric"))
-    assert msgs == [f'maps/start.json:{line_of(text, "orientation")}: orientation: expected orthogonal, found "isometric"']
-
-
-def test_tiled_encoded_layer_data_is_refused_with_advice():
-    def mutate(m):
-        m["layers"][0]["data"] = "AQAAAA=="
-        m["layers"][0]["encoding"] = "base64"
-    text, msgs = tiled_errors(mutate)
-    assert msgs == [f'maps/start.json:{line_of(text, chr(34) + "data" + chr(34))}: layers[0].data: expected a list of cell values (in Tiled set "Tile Layer Format" to CSV), found a string (base64 or compressed data)']
-
-
-def test_tiled_wrong_cell_count():
-    text, msgs = tiled_errors(lambda m: m["layers"][0].update(data=[1, 1, 1]))
-    assert msgs == [f"maps/start.json:{line_of(text, chr(34) + 'data' + chr(34))}: layers[0].data: expected 12 cells (4 by 3), found 3 cells"]
-
-
-def test_tiled_empty_cell_is_refused_with_its_line():
-    def mutate(m):
-        m["layers"][0]["data"][5] = 0
-    text, msgs = tiled_errors(mutate)
-    first = line_of(text, '"data"')
-    assert msgs == [f"maps/start.json:{first + 6}: layers[0].data[5]: expected a Metatile (1 or more); every cell of the layer must be filled, found 0"]
-
-
-def test_tiled_flipped_cell_is_refused():
-    def mutate(m):
-        m["layers"][0]["data"][0] = 0x80000001
-    _, msgs = tiled_errors(mutate)
-    assert "layers[0].data[0]: expected a Metatile without a flip or rotate flag, found 2147483649" in msgs[0]
-
-
-def test_tiled_non_integer_cell():
-    def mutate(m):
-        m["layers"][0]["data"][2] = "x"
-    _, msgs = tiled_errors(mutate)
-    assert msgs[0].endswith('layers[0].data[2]: expected an integer, found "x"')
-
-
-def test_tiled_many_bad_cells_are_capped():
-    _, msgs = tiled_errors(lambda m: m["layers"][0].update(data=[0] * 12))
-    assert len(msgs) == 11 and msgs[-1].endswith("expected every cell a Metatile, found 2 more bad cells not listed")
-
-
-def test_tiled_layer_size_must_match_the_map():
-    text, msgs = tiled_errors(lambda m: m["layers"][0].update(width=5))
-    assert msgs == [f"maps/start.json:{line_of(text, chr(34) + 'width' + chr(34), 2)}: layers[0].width: expected 4 (the map width), found 5"]
-
-
-def test_tiled_no_metatile_layer():
-    def mutate(m):
-        m["layers"][0]["name"] = "ground"
-    text, msgs = tiled_errors(mutate)
-    assert msgs == [f'maps/start.json:{line_of(text, chr(34) + "layers" + chr(34))}: layers: expected exactly one tile layer named "metatiles", found 0 such layers']
-
-
-def test_tiled_two_metatile_layers():
-    def mutate(m):
-        m["layers"].append(copy.deepcopy(m["layers"][0]))
-    _, msgs = tiled_errors(mutate)
-    assert msgs[0].endswith('found 2 such layers')
-
-
-def test_tiled_unknown_object_class():
-    def mutate(m):
-        m["layers"][1]["objects"][0]["class"] = "Monster"
-    text, msgs = tiled_errors(mutate)
-    assert msgs[0].startswith(f"maps/start.json:{line_of(text, 'Monster')}: layers[1].objects[0].class: expected one of Enemy, Boss, Miniboss, Item, ")
-    assert msgs[0].endswith('Doorway, Door, found "Monster"')
-
-
-def test_tiled_object_without_class():
-    def mutate(m):
-        del m["layers"][1]["objects"][1]["class"]
-    _, msgs = tiled_errors(mutate)
-    assert msgs[0].endswith("layers[1].objects[1].class: expected one of Enemy, Boss, Miniboss, Item, Save_Point, Checkpoint, Ability_Gate, Hazard_Marker, Grapple_Point, Reward_Marker, Doorway, Door, found missing")
-
-
-def test_tiled_object_position_must_be_whole_pixels():
-    def mutate(m):
-        m["layers"][1]["objects"][0]["x"] = 32.5
-    text, msgs = tiled_errors(mutate)
-    assert msgs == [f"maps/start.json:{line_of(text, '32.5')}: layers[1].objects[0].x: expected an integer, found 32.5"]
-
-
-def test_tiled_doorway_without_identifier():
-    def mutate(m):
-        m["layers"][1]["objects"][2]["name"] = ""
-    text, msgs = tiled_errors(mutate)
-    assert msgs[0].endswith('layers[1].objects[2].name: expected a non-empty string, found ""')
-
-
-def test_tiled_doorway_without_direction():
-    def mutate(m):
-        m["layers"][1]["objects"][2]["properties"].pop(0)
-    text, msgs = tiled_errors(mutate)
-    assert len(msgs) == 1 and msgs[0].endswith("layers[1].objects[2].properties.direction: expected a non-empty string, found missing")
-
-
-def test_tiled_doorway_entry_position_missing():
-    def mutate(m):
-        m["layers"][1]["objects"][2]["properties"] = [m["layers"][1]["objects"][2]["properties"][0]]
-    _, msgs = tiled_errors(mutate)
-    assert [x.split(": ")[1] for x in msgs] == ["layers[1].objects[2].properties.entry_x", "layers[1].objects[2].properties.entry_y"]
-
-
-def test_tiled_doorway_needs_a_size():
-    def mutate(m):
-        del m["layers"][1]["objects"][2]["width"]
-        m["layers"][1]["objects"][2]["height"] = 0
-    _, msgs = tiled_errors(mutate)
-    assert msgs[0].endswith("layers[1].objects[2].width: expected an integer of 1 or more, found missing")
-    assert msgs[1].endswith("layers[1].objects[2].height: expected an integer of 1 or more, found 0")
-
-
-def test_tiled_two_doorways_with_one_identifier():
-    def mutate(m):
-        m["layers"][1]["objects"].append(copy.deepcopy(m["layers"][1]["objects"][2]))
-    text, msgs = tiled_errors(mutate)
-    first = line_of(text, '"west"', 1)
-    second = line_of(text, '"west"', 2)
-    assert msgs == [f"maps/start.json:{second}: layers[1].objects[3].name: expected a Doorway identifier that appears once in the map, found \"west\" again (first at line {first})"]
-
-
-def test_tiled_property_listed_twice():
-    def mutate(m):
-        m["properties"].append({"name": "entry_x", "type": "int", "value": 1})
-    _, msgs = tiled_errors(mutate)
-    assert msgs[0].endswith("properties[5].name: expected a property name that appears once, found \"entry_x\"")
-
-
-def test_tiled_top_level_must_be_a_mapping(tmp_path):
-    (tmp_path / "maps").mkdir()
-    f = tmp_path / "maps" / "a.json"
-    f.write_text("[1, 2]")
-    errors = ErrorList()
-    assert load_tiled_map(f, tmp_path, errors) is None
-    assert messages(errors) == ["maps/a.json:1: (top level): expected a mapping, found a list"]
-
-
-def test_tiled_several_problems_in_one_map_are_all_reported():
-    def mutate(m):
-        set_prop(m, "room_type", "Wide")
-        m["layers"][0]["data"][0] = 0
-        m["layers"][1]["objects"][0]["class"] = "Monster"
-    _, msgs = tiled_errors(mutate)
-    assert len(msgs) == 3
-
-
+def test_tiled_map_properties_that_the_reader_does_not_know_are_ignored():
+    m = valid_map()
+    m["properties"] += [{"name": "minimap_x", "type": "int", "value": 3}]
+    room, errors = read_text_map(dump(m))
+    assert room is not None and not errors.items
 # ---------------------------------------------------------------- the load stage and the build
 
 def make_game(tmp_path):

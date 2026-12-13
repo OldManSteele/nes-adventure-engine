@@ -482,8 +482,8 @@ case("connection-doorway-listed-twice-in-two-files", [],
 case("connection-field-missing", [("connections.yaml", "    to_doorway: west\n", "")], ("connections.yaml", "- room: start", "connections[0].to_doorway", "a non-empty string", "missing"))
 
 # ---- hud.yaml
-case("hud-x-high", [("hud.yaml", "x: 24", "x: 32")], ("hud.yaml", "minimap", "elements.minimap.x", "an integer from 0 to 31", "32"))
-case("hud-y-high", [("hud.yaml", "y: 0, width: 6", "y: 4, width: 6")], ("hud.yaml", "minimap", "elements.minimap.y", "an integer from 0 to 3", "4"))
+case("hud-x-high", [("hud.yaml", "x: 20", "x: 32")], ("hud.yaml", "lives_counter", "elements.lives_counter.x", "an integer from 0 to 31", "32"))
+case("hud-y-high", [("hud.yaml", "y: 2, width: 2", "y: 4, width: 2")], ("hud.yaml", "lives_counter", "elements.lives_counter.y", "an integer from 0 to 3", "4"))
 case("hud-width-high", [("hud.yaml", "width: 10, height: 1, segment_size", "width: 33, height: 1, segment_size")],
      ("hud.yaml", "health_bar", "elements.health_bar.width", "an integer from 1 to 32", "33"))
 case("hud-segment-size-missing", [("hud.yaml", ", segment_size: 5", "")], ("hud.yaml", "health_bar", "elements.health_bar.segment_size", "an integer from 1 to 255", "missing"))
@@ -495,18 +495,22 @@ case("hud-flash-threshold-high", [("hud.yaml", "    flash_frames: 30\n", "    fl
      ("hud.yaml", "flash_threshold", "elements.weapon_meter.flash_threshold", "an integer from 1 to 15", "16"))
 case("hud-meter-color-high", [("hud.yaml", "highlight_color: 22", "highlight_color: 64")],
      ("hud.yaml", "highlight_color: 64", "elements.weapon_meter.highlight_color", "an integer from 0 to 63", "64"))
-case("hud-minimap-tile-high", [("hud.yaml", "tile_current: 3", "tile_current: 128")],
-     ("hud.yaml", "tile_current", "elements.minimap.tile_current", "an integer from 0 to 127", "128"))
+case("hud-element-tile-high", [("hud.yaml", "x: 20, y: 2, width: 2, height: 1", "x: 20, y: 2, width: 2, height: 1, tile: 128")],
+     ("hud.yaml", "tile: 128", "elements.lives_counter.tile", "an integer from 0 to 127", "128"))
+case("hud-minimap-element-removed", [("hud.yaml", "icons:", "  minimap: {x: 24, y: 0, width: 6, height: 3}\nicons:")],
+     ("hud.yaml", "minimap", "elements.minimap", "a field that this record declares (player_name, health_bar, weapon_meter, message_line, boss_health_bar, miniboss_health_bar, lives_counter, temporary_weapon_icon, breath_meter)", 'the key "minimap"'))
 case("hud-decorative-not-bool", [("hud.yaml", "lives_counter: {x: 20", "lives_counter: {decorative: maybe, x: 20")],
-     ("hud.yaml", "decorative", "elements.lives_counter.decorative", "true or false", '"maybe"'))
+     ("hud.yaml", "decorative: maybe", "elements.lives_counter.decorative", "true or false", '"maybe"'))
 case("hud-element-unknown", [("hud.yaml", "icons:", "  clock: {x: 1, y: 1, width: 1, height: 1}\nicons:")],
-     ("hud.yaml", "clock", "elements.clock", "a field that this record declares (player_name, health_bar, weapon_meter, minimap, boss_health_bar, miniboss_health_bar, lives_counter, temporary_weapon_icon, breath_meter)", 'the key "clock"'))
+     ("hud.yaml", "clock", "elements.clock", "a field that this record declares (player_name, health_bar, weapon_meter, message_line, boss_health_bar, miniboss_health_bar, lives_counter, temporary_weapon_icon, breath_meter)", 'the key "clock"'))
 case("hud-icon-ability-unknown", [("hud.yaml", "ability: Lasso", "ability: Rope")],
      ("hud.yaml", "ability: Rope", "icons[Rope].ability", "the name of an Ability defined in abilities.yaml", '"Rope"'))
 case("hud-icon-twice", [("hud.yaml", "ability: Lasso", "ability: Double_Jump")],
      ("hud.yaml", ("ability: Double_Jump", 2), "icons[Double_Jump].ability", "an ability that appears once in this list", '"Double_Jump" again (first at line {L:ability: Double_Jump})'))
 case("hud-icon-too-wide", [("hud.yaml", "width: 2, height: 2", "width: 3, height: 2")], ("hud.yaml", "width: 3, height: 2", "icons[Lasso].width", "an integer from 1 to 2", "3"))
 case("hud-icon-tile-missing", [("hud.yaml", "x: 12, y: 2, tile: 10", "x: 12, y: 2")], ("hud.yaml", "x: 12, y: 2", "icons[Double_Jump].tile", "an integer from 0 to 127", "missing"))
+case("hud-icon-decorative-not-bool", [("hud.yaml", "x: 12, y: 2, tile: 10", "x: 12, y: 2, tile: 10, decorative: maybe")],
+     ("hud.yaml", "decorative: maybe", "icons[Double_Jump].decorative", "true or false", '"maybe"'))
 case("hud-graphics-missing", [("hud.yaml", "graphics: graphics/hud.png\n", "")], ("hud.yaml", "elements", "graphics", "a non-empty string", "missing"))
 case("hud-elements-missing", [("hud.yaml", "elements:", "elements_x:")],
      ("hud.yaml", "elements_x", "elements_x", "a field that this record declares (graphics, palette, elements, icons)", 'the key "elements_x"'),
@@ -596,8 +600,8 @@ BOUNDARY = [
     ("enemies.yaml", "terminal_fall_velocity: 6.0", "terminal_fall_velocity: 16.0"), ("enemies.yaml", "terminal_fall_velocity: 6.0", "terminal_fall_velocity: 1.0"),
     ("enemies.yaml", "probability: 25", "probability: 100"), ("enemies.yaml", "armor: 1", "armor: 3"), ("enemies.yaml", "jump_height: 24", "jump_height: 96"),
     ("bosses.yaml", "charge_speed: 64", "charge_speed: 96"), ("bosses.yaml", "charge_speed: 64", "charge_speed: 16"), ("bosses.yaml", "speed: 24", "speed: 64"),
-    ("hud.yaml", "x: 24", "x: 31"), ("hud.yaml", "length: 8", "length: 1"), ("hud.yaml", "flash_interval_frames: 4", "flash_interval_frames: 15"),
-    ("hud.yaml", "tile_current: 3", "tile_current: 127"), ("hud.yaml", "width: 2, height: 2", "width: 1, height: 1"),
+    ("hud.yaml", "x: 20, y: 2, width: 2", "x: 31, y: 2, width: 1"), ("hud.yaml", "length: 8", "length: 1"), ("hud.yaml", "flash_interval_frames: 4", "flash_interval_frames: 15"),
+    ("hud.yaml", "x: 20, y: 2, width: 2, height: 1", "x: 20, y: 2, width: 2, height: 1, tile: 125"), ("hud.yaml", "width: 2, height: 2", "width: 1, height: 1"),
     ("audio.yaml", "priority: 3", "priority: 0"), ("audio.yaml", "priority: 3", "priority: 7"), ("audio.yaml", "threshold_percent: 25", "threshold_percent: 99"),
     ("text.yaml", "- ABCDEFGHIJKLM", "- ABCDEFGHIJKLMNOP"),
     ("physics.yaml", None, "spawn_grace: 0\n"), ("physics.yaml", None, "spawn_grace: 255\n"),                                          # R29.3: the ends of the Spawn_Grace range
@@ -607,7 +611,9 @@ BOUNDARY = [
 
 @pytest.mark.parametrize("edit", BOUNDARY, ids=[f"{e[0]}:{(e[2] or '').strip()[:40]}" for e in BOUNDARY])
 def test_value_on_a_range_boundary_is_accepted(tmp_path, edit):
-    project, _texts = make_project(tmp_path, [edit])
+    # max_health 255 needs 51 segments of 5 (decision 10 of hud-13-1: at most the bar width, 10): the same test makes a segment 26
+    extra = [("hud.yaml", "width: 10, height: 1, segment_size: 5", "width: 10, height: 1, segment_size: 26")] if edit[2] == "max_health: 255" else []
+    project, _texts = make_project(tmp_path, [edit, *extra])
     _ctx, errors = run_load(project)
     assert errors == []
 
@@ -782,13 +788,13 @@ def test_starting_state_defaults(tmp_path):
 # ------------------------------------------------------------------------------------------------ whole-build behaviour
 
 def test_every_error_of_every_file_is_reported_together(tmp_path):
-    edits = [("game.yaml", "title: Sample Game\n", ""), ("enemies.yaml", "health: 3", "health: 0"), ("hud.yaml", "x: 24", "x: 32"),
+    edits = [("game.yaml", "title: Sample Game\n", ""), ("enemies.yaml", "health: 3", "health: 0"), ("hud.yaml", "x: 20", "x: 32"),
              ("projectiles.yaml", "sprite: spark", "sprite: sparkle")]
     project, texts = make_project(tmp_path, edits)
     _ctx, errors = run_load(project)
     assert errors == [message(texts, "enemies.yaml", "health: 0", "enemies[rattlesnake].health", "an integer from 1 to 255", "0"),
                       message(texts, "game.yaml", "id:", "title", "a non-empty string", "missing"),
-                      message(texts, "hud.yaml", "minimap", "elements.minimap.x", "an integer from 0 to 31", "32"),
+                      message(texts, "hud.yaml", "lives_counter", "elements.lives_counter.x", "an integer from 0 to 31", "32"),
                       message(texts, "projectiles.yaml", "sprite: sparkle", "projectiles[bullet].sprite", SPRITE, '"sparkle"')]
 
 
@@ -817,7 +823,7 @@ def test_an_unknown_file_name_is_a_warning_not_an_error(tmp_path):
 
 
 def test_errors_are_the_same_on_two_runs_and_name_no_host_path(tmp_path):
-    edits = [("enemies.yaml", "health: 3", "health: 0"), ("hud.yaml", "x: 24", "x: 32")]
+    edits = [("enemies.yaml", "health: 3", "health: 0"), ("hud.yaml", "x: 20", "x: 32")]
     first, _ = make_project(tmp_path / "a", edits)
     second, _ = make_project(tmp_path / "b", edits)
     a, b = run_load(first)[1], run_load(second)[1]

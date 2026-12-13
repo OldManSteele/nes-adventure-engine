@@ -485,6 +485,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
   - Docs: docs/task-guides/task-11/README.md (overview, updated when the last sub-task completes)
   - [ ] 11.1 Implement the Boss_Slot, the Boss_Vulnerable_Flag, title card, exit sealing and the defeat sequence
     - Add the Boss call to `room_load` (design 5.19) and the Boss presentation on arrival (R14.12)
+    - Carried from 13.1 (the user chose to build the HUD first): draw the Boss Health bar (R45.8, design 5.10: drawn only while the Boss_Slot is active; Segmented: sum of part Health, R36.7) in the HUD_Band with the dirty-flag redraw and the PPU queue of task 13.1, and add its harness check (HUD nametable rows after a Boss start; bar length against Boss Health; no bar when no Boss)
     - Connect the Boss_Slot to the shared damage function: target index `MAX_ACTIVE_ENEMIES` and the `TF_BOSS` and `tgt_boss_vuln` seam are reserved in `combat.h` (10.2 connected the Enemy_Pool only); add the Boss_Vulnerable_Flag test on the real slot
     - Verify: Harness tests: seal on entry, no recreation after defeat (P31), title card only on first entry, hit rejection when not vulnerable; a Boss Room that holds an Enemy_Placement, Placed_Item, Save_Point or Checkpoint is rejected (R32.9).
     - Docs: docs/task-guides/task-11/11.1-.md
@@ -504,6 +505,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Requirements: R40.3 to R40.8, R41.1 to R41.4, R41.7, R42.1 to R42.18, R43.1 to R43.11_
     - _Design: 5.8, 5.18, 5.21_
   - [ ] 11.4 Implement the Ability_Mask, Ability pickup and the Ability_Gate
+    - Carried from 13.1 part E (decision 20 of docs/spec-proposals/hud-13-1.md): the real Ability pickup must mark the HUD icons dirty (`hud_dirty |= HUD_D_ICONS`) or the HUD polls the Ability_Mask bytes (about 96 cycles on a steady frame); a write to `ability_mask` that bypasses `ability_grant` is not seen by the icons; add a harness test (icon appears on collect)
     - Carried from 10.7: the arena grants the Ability when a Special_Item is collected (`pickup_collect`, arena only); the real Ability pickup and the Ability_Mask replace it
     - Verify: Harness tests: gate is solid without the Ability and passable with it; Ability pickup sets the bit and the Collected_Flag on the same frame.
     - Docs: docs/task-guides/task-11/11.4-.md
@@ -544,7 +546,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Title with New Game and Continue, the erase confirmation, a 900 frame idle time to the Story_Scroll with the title music playing on, any button back to the title
     - Name entry screen after New Game (character grid, ERASE, START, 8 characters; the name is stored in the Save_Record and shown on the HUD)
     - Ready_Screen with ready jingle and lives, lives byte, extra life Item, death animation, one life lost, Health full, the Temporary_Weapon removed and Item_Ammo unchanged on respawn, Game Over after the last life and return to the title
-    - Verify: Harness tests: boot to the title, idle 900 frames and see the scroll, a button returns to the title and the music did not restart; New Game goes Ready then PLAY; "Erase saved game?" defaults to No; three deaths give Game Over and the title; after a death Health is full, the Temporary_Weapon is gone, Item_Ammo, flags and the explored bitmask are unchanged; Continue after Game Over restores the older flags (P33); lives decrease by one per death and Game Over happens only at zero (R51.14); the name entry accepts 1 to 8 characters, B deletes, ERASE clears, START with an empty name does nothing, the Save_Slots are erased only when START accepts the name, and Continue returns the name (R44.1).
+    - Verify: Harness tests: boot to the title, idle 900 frames and see the scroll, a button returns to the title and the music did not restart; New Game goes Ready then PLAY; "Erase saved game?" defaults to No; three deaths give Game Over and the title; after a death Health is full, the Temporary_Weapon is gone, Item_Ammo and flags are unchanged; Continue after Game Over restores the older flags (P33); lives decrease by one per death and Game Over happens only at zero (R51.14); the name entry accepts 1 to 8 characters, B deletes, ERASE clears, START with an empty name does nothing, the Save_Slots are erased only when START accepts the name, and Continue returns the name (R44.1).
     - Docs: docs/task-guides/task-12/12.4-.md
     - _Requirements: R51.1 to R51.18, R40.1, R40.2, R41.3, R44.17_
     - _Design: 5.21, 3.4_
@@ -555,8 +557,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
 
 - [ ] 13. Presentation for the slice
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
-  - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, name, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight, Boss bar and the meter flash
-    - Carried from 10.7: replace the arena status-line weapon field (`playtest.c`, arena only: name, count, seconds, NO AMMO) with the real Weapon_Meter
+  - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, name, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight and the meter flash (the Boss bar moved to 11.1)
+    - Decisions: docs/spec-proposals/hud-13-1.md (approved); plan: docs/maintainer-notes/task-13/13.1-plan.md; the real HUD is shown in a new ROM `games/hud_demo` (`--hud`) and the tour, playtest and arena keep their diagnostic lines until the next bullet
+    - Carried from 10.7: after the HUD ROM passes, replace the arena status-line weapon field (`playtest.c`, arena only: name, count, seconds, NO AMMO) with the real Weapon_Meter, as a separate small step (the arena pin changes once)
     - Carried from 10.8: build the Weapon_Meter redraw the way 10.8 made the arena field fast (`pt_draw_hud`, assembler in `arena_draw_a.s`, arena only; a queued field 3,880 to 4,343 cycles before, at most 1,017 after, 80 on a pass that only checks): assembler for the per-frame path, digits from a table with no division or multiply, direct writes to the PPU queue, redraw only on change. Measure it against the HUD row of design 3.4
     - Flash the Weapon_Meter while `wpn_warn` is above 0 (the Ammo_Warning timer of task 10.1, R23.14)
     - Settle with the user where the HUD_Message_Line sits once the real HUD can be seen (row 3 is a diagnostic row in the tour); check the HUD background and text during a Fade_Transition
@@ -564,17 +567,12 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - Draw the player name, the Weapon_Meter (infinity symbol, uses, seconds, flash near expiry) and the item icons with the highlighted graphic for the equipped Special_Item (R45.4, R45.21 to R45.23)
     - Add the HUD_Message_Line (R45.27): draw a message string in the line for the message time, clear it, replace it by a newer message, and reject a string wider than the line
     - Lay the HUD out in tile rows 2 and 3 and columns 1 to 30, mark elements essential or decorative, and warn about essential elements outside the HUD_Safe_Area (R45.24)
-    - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/engineering-notes/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget.
-    - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change, Boss start) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap; a message shows in the HUD_Message_Line for the message time, is replaced by a newer one, and the Player keeps moving while it shows.
-    - Docs: docs/task-guides/task-13/13.1-.md
+    - Measure the main-loop cost of `ppu_queue` per entry and per byte before building on it. Task 4.2 found that the spike's test routine `queue_test_writes` took 43,105 cycles of logic to queue 20 to 40 entries in one frame (see docs/engineering-notes/task-04/4.2-cycle-and-stack-limits.md), which suggests 1,000 or more cycles per entry. Record the figure in engine/docs/cpu-budget.md and speed up `ppu_queue` if a per-frame HUD update would not fit the frame budget. (done: figures in `engine/docs/cpu-budget.md` "The HUD"; decision 8: `ppu_queue` is not sped up, the HUD has its own assembler writer)
+    - Verify: Harness test reads the HUD nametable rows after each event (damage, pickup, weapon change; the Boss start moved to 11.1) and compares them with expected tiles; an update-budget test checks the PPU buffer never exceeds its cap; a message shows in the HUD_Message_Line for the message time, is replaced by a newer one, and the Player keeps moving while it shows.
+    - Docs: docs/task-guides/task-13/13.1-hud.md, docs/engineering-notes/task-13/13.1-hud.md, docs/maintainer-notes/task-13/13.1-plan.md
     - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.28_
     - _Design: 5.10_
-  - [ ] 13.2 Implement the Minimap with Room positions
-    - Add the Minimap position field, the overlap check and the ROM grid
-    - Verify: Harness test: walk through Rooms and compare Minimap tiles with expected states; a host test rejects overlapping Minimap positions.
-    - Docs: docs/task-guides/task-13/13.2-.md
-    - _Requirements: R10.4, R45.5, R45.6, R45.18, R45.19_
-    - _Design: 5.10_
+  - [ ] 13.2 (Removed: the Minimap was dropped from the project)
   - [ ] 13.3 Implement the Sprite_Budget, the OAM builder, Flicker_Policy and the Playfield offset
     - Carried from 10.7: replace the arena stand-ins `enemy_draw`, `swing_draw` and the pickup Sprites (`arena_draw*.c/.s`, `pickup*.c/.s`, OAM entries 24 to 47) and clear the four sprites-per-scanline warnings of the arena Rooms (range 10 of 8, tower 9, cellar 14, lasso 9)
     - Carried from 10.8: build the OAM builder the way 10.8 made the arena draws fast (arena-only versions in `arena_draw_a.s` and bank 6 of `proj.s` under `.ifdef ARENA`; the other ROMs keep the bank-0 `proj_draw`): one Swing 2,756 to 2,948 cycles before, 1,379 after; `proj_draw` with 4 shots 2,550 before, 1,334 after; `proj_draw_enemy` 2,547 before, 1,330 after. Methods: assembler, the Camera subtracted once per call, the Sprite lookup cached per projectile kind, a short path for one-Sprite kinds, no trampoline and no per-Sprite function call, the bank switched only when a shot is live. `enemy_draw` (1,700 cycles for 5 Enemies) was not optimised
@@ -598,6 +596,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 5.12, 5.21_
   - [ ] 13.5 Implement text conversion, the character map and the message screen
     - Keep the text of every full-screen display inside the Title_Safe_Area and reject a string that is wider (R45.25)
+    - Carried from 13.1 (decisions 27 and 28 of docs/spec-proposals/hud-13-1.md): move the `hud_messages` of `text.yaml` (A to Z, 0 to 9 and space, the HUD font) onto the character map of R47.2 and R47.3, and make the locked-Door message (R11.25) and the Ability messages call `hud_message` with an id of `hud_messages`; add a harness test of each
     - Verify: Host test rejects unmapped characters; harness test compares the drawn message tiles with the expected tiles.
     - Docs: docs/task-guides/task-13/13.5-.md
     - _Requirements: R47.1 to R47.3, R39.4_
@@ -640,6 +639,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point, HU
     - _Design: 5.20_
 
 - [ ] 15. Checkpoint: slice gate
+  - Carried from 13.1 (decision 24 of docs/spec-proposals/hud-13-1.md): the `--hud` ROM's whole Health bar redraw measures 807 cycles and a seconds redraw 821 against the 800 HUD row of design 3.4, and in the arena a weapon change in the cellar with 4 Enemies costs one `hud_update` of 859 cycles (decision 35); shorten those paths or set the row to 830, and re-measure the HUD row on the full frame
   - Re-measure the Camera and trigger row of design 3.4 (700 cycles approved; Camera frame 2,275 and triggers 1,819 measured in 9.1) and the Camera frame with the NMI (29,701 of 29,780 in 9.6, 26,581 after the 9.7 hazard scan); confirm that the real frame loop runs gameplay only on `TF_GAMEPLAY` frames (R14.3, R14.4)
   - Every applicable harness test passes, including the save power-loss test
   - The full Hardware_Test_Checklist passes on real hardware and the results file is committed
@@ -807,11 +807,12 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R39.5, R39.6, R35.5 to R35.7, R6.33, R6.34_
     - _Design: 5.3_
   - [ ] 19.2 Implement breath bonus, raise-maximum Items, Checkpoint respawn and Boss death flow
-    - Verify: Harness tests: breath bonus cap, maximum raises, Checkpoint respawn without SRAM writes, Boss death leaves the flags unchanged and the Boss comes back at full Health when the Room next loads; the Player returns to the last Checkpoint through Rooms already crossed and those Rooms stay explored on the Minimap (R51.8, R51.11).
+    - Verify: Harness tests: breath bonus cap, maximum raises, Checkpoint respawn without SRAM writes, Boss death leaves the flags unchanged and the Boss comes back at full Health when the Room next loads; the Player returns to the last Checkpoint through Rooms already crossed (R51.8, R51.11).
     - Docs: docs/task-guides/task-19/19.2-.md
     - _Requirements: R39.9, R39.10, R40.5 to R40.7, R44.6, R32.6, R51.8, R51.11_
     - _Design: 5.18, 5.21_
   - [ ] 19.3 Implement the breath meter, the Miniboss Health bar and the remaining HUD rules
+    - Carried from 13.1 (decision 4 of docs/spec-proposals/hud-13-1.md): draw the optional `temporary_weapon_icon` element of `hud.yaml` while a Temporary_Weapon is active, with the 13.1 dirty-flag redraw
     - Verify: Harness test compares HUD rows with expected tiles for breath and Miniboss bars.
     - Docs: docs/task-guides/task-19/19.3-.md
     - _Requirements: R45.1, R45.8, R45.9, R38.10_

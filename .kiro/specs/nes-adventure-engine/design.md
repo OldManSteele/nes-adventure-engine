@@ -62,7 +62,7 @@ The requirement changes that resolve these issues are listed in the Resolution c
 | 2 | Segmented Boss history exceeds the 32-byte Boss_State. | R36.20 limits `(part_count - 1) x follow_lag` to 24. | Resolved |
 | 3 | Placement flag array sized for 32 but R29.27 allows 256. | R6.36, R29.29. | Resolved |
 | 4 | Saved_Flag_State shadow and override list were not counted, which put the RAM reserve at 188 bytes against 205. | R6.35 removes the shadow (Continue re-reads SRAM; a death does not). R48.19 fixes Max_Active_Enemies at 5. ram-budget.md estimated 336 bytes of reserve; task 5 measured the spike and the estimate is now 224 bytes (DR6). | Resolved. M2 re-measures (R50.5). |
-| 5 | Minimap had no Room coordinates. | R45.18, R45.19. | Resolved |
+| 5 | (Removed: the Minimap was dropped from the project.) | | Removed |
 | 6 | HUD palette and Ammo flash. | R45.12, R45.15 reserve background palette 3. | Resolved |
 | 7 | Dynamic Metatiles needed a limit. | R6.33, R6.34. | Resolved |
 | 8 | No Fade_Transition duration check. | R13.5. | Resolved |
@@ -144,7 +144,7 @@ Every requirement appears in at least one design section. Section numbers refer 
 | 42 | Drops and eviction | 5.8, 5.21 |
 | 43 | Placed_Items and flags | 5.8, 5.19, 5.21 |
 | 44 | Save and Checkpoint | 5.9, 5.21 |
-| 45 | HUD and Minimap | 4.1 to 4.3, 5.10 |
+| 45 | HUD | 4.1 to 4.3, 5.10 |
 | 46 | Audio | 5.12, 5.21 |
 | 47 | Text and Starting_State | 3.5, 5.13, 5.21, 6.5 |
 | 48 | Reference_Game | 5.20 |

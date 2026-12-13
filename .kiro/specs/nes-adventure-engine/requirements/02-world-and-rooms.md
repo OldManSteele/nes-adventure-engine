@@ -11,7 +11,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 1. THE Engine SHALL load the Areas, Rooms, doorways, and Room connections of the World_Map from Game_Config and Tiled_Maps.
 2. THE Engine SHALL assign each Area its own tileset and color palette from Game_Config.
 3. WHEN the Player moves into a Doorway trigger region in the Doorway's Transition_Direction, THE Engine SHALL move the Player to the adjacent Room as specified in Requirements 11 to 14, without returning the Player to a title screen or menu.
-4. WHEN the Player enters a Room for the first time, THE Minimap SHALL permanently mark that Room as explored.
+4. (Removed: the Minimap was dropped from the project.)
 5. WHEN two Areas are connected, THE Engine SHALL load the adjacent Area's tile data without corrupting currently displayed graphics.
 6. THE Game_Config SHALL assign every Room exactly one Room_Type of Non_Scrolling, Horizontal_Scrolling, or Vertical_Scrolling, recorded in the Room_Header.
 7. THE Engine SHALL fix each Room's Scroll_Axis according to its Room_Type: none for Non_Scrolling, horizontal for Horizontal_Scrolling, and vertical for Vertical_Scrolling.

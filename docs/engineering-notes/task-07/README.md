@@ -97,7 +97,7 @@ Other things the later tasks must do:
 * No Player, Enemy, collision, sound or Game_Hook runs in the ROM. The Camera rules, backward scrolling and Doorway triggers belong to task 9.1.
 * The Room blob has no placements, items, gates, markers or Boss section yet.
 * Area CHR banks are Area 0's in the loader. A game with two Areas needs the CHR banks in `area_table`.
-* Music, text and `minimap_grid` are not packed.
+* Music and text are not packed.
 * `cli.py` and `tools.py` are below 90 percent coverage (see `7.10-group-check.md`).
 
 ## Open decisions for the user (from the guides)

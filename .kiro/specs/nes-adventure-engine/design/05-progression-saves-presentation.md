@@ -15,7 +15,7 @@ Part of the NES Adventure Engine design. The overview, key decisions, issues, de
 - **Drops and Items pool**: 6 entries × 6 bytes plus a spawn-order counter and a lifetime timer array, 44 bytes (ram-budget.md). Each entry stores `item`, `flags` (protected, flicker), `x`, `y`, `timer` (16-bit) and `spawn_order`.
 - **Drop_Eviction** (R42.11 to R42.16) runs before OAM building each frame. It computes the free OAM entries in the drops and Items category and removes the evictable entry with the lowest `spawn_order` until the new Item fits. If it cannot fit, a Drop is discarded (R42.13) and a Protected_Item stays pending (R42.15).
 - **Ability pickup** sets the bit, sets the Collected_Flag if one exists, enters FROZEN, shows the Message_Screen with the jingle, then runs the Auto_Save (R44.22).
-- **Death** runs the DEATH mode of design 3.4 and then Direct_Loads the Respawn_Location. It leaves the flags, Abilities, maxima and explored bitmask in RAM unchanged (R44.17, R51.11, R14.18).
+- **Death** runs the DEATH mode of design 3.4 and then Direct_Loads the Respawn_Location. It leaves the flags, Abilities and maxima in RAM unchanged (R44.17, R51.11, R14.18).
 
 ### 5.9 Save system (R44)
 
@@ -36,11 +36,10 @@ Layout of one **Save_Record** in a Save_Slot, for 256 Rooms and 16 Abilities:
 | 16 | 2 | Ability_Mask |
 | 18 | 1 | Equipped Weapon index |
 | 19 | 9 | Player name (8 characters plus a terminator, R44.1) |
-| 28 | 32 | Explored-Room bitmask (sized from the Room count) |
-| 60 | 36 | Flag_Bitfield |
-| 96 | 2 | CRC-16 over bytes 0 to 95 |
+| 28 | 36 | Flag_Bitfield |
+| 64 | 2 | CRC-16 over bytes 0 to 63 |
 
-Total 98 bytes. Two slots use 196 of 8192 bytes. The Build_Tool computes these sizes from the real counts (R44.9, R6.31).
+Total 66 bytes. Two slots use 132 of 8192 bytes. The Build_Tool computes these sizes from the real counts (R44.9, R6.31).
 
 **Write procedure** (R44.25 to R44.28), as one routine in the fixed bank:
 
@@ -54,20 +53,19 @@ A power loss at any byte leaves one of two cases. Either the new CRC does not ma
 
 **Recovery** at power on: read both slots, validate game id, version, size and CRC, choose the higher Sequence_Counter using serial-number arithmetic (R44.27). If neither is valid and a slot holds non-erased data, show the corrupt-save message and treat as New Game (R44.5).
 
-**Saved_Flag_State** has no RAM copy. "Continue" re-reads the newest Valid_Save_Record from SRAM and restores the flags, Ability_Mask, maximums and explored bitmask from it. A death does not read SRAM (R44.17, R51.12).
+**Saved_Flag_State** has no RAM copy. "Continue" re-reads the newest Valid_Save_Record from SRAM and restores the flags, Ability_Mask and maximums from it. A death does not read SRAM (R44.17, R51.12).
 
-### 5.10 HUD and Minimap (R45)
+### 5.10 HUD (R45)
 
 - Every HUD element is background tiles inside rows 0-3. There are no HUD sprites (R30.23).
 - **Safe area (R45.24).** Televisions hide part of the picture (about 12 to 15 lines at the top of common CRTs, 8 to 11 at the bottom, 8 pixels at the sides). Essential elements go in tile rows 2 and 3 and columns 1 to 30; rows 0 and 1 and the outer columns hold decoration only. The Build_Tool warns about essential elements outside that area. The HUD_Band stays 32 pixels tall, so the Playfield and the second split do not change.
 - The HUD file gives each element a position and tile region. The Build_Tool checks it against the 256×32 band (R45.7).
-- **Dirty-flag redraw.** Each element has a dirty bit. The HUD builder emits at most the remaining PPU buffer capacity each frame. Order: Weapon_Meter flash, Health, Weapon_Meter, name, item icons, Boss bar, breath meter, Minimap.
+- **Dirty-flag redraw.** Each element has a dirty bit. The HUD builder emits at most the remaining PPU buffer capacity each frame. Order: Weapon_Meter flash, Health, Weapon_Meter, name, item icons, Boss bar, breath meter.
 - **Health bar** uses `segment_size` Health per segment. **Weapon_Meter** is up to three digits, the infinity tile, or seconds. **Boss bar** is drawn only while the Boss_Slot is active (Segmented: sum of part Health, R36.7).
 - **Ammo flash** (R45.15) alternates the palette 3 color entry reserved for the Ammo digits between a normal and a highlight color.
-- **Minimap.** Each Room has a position (R45.18). The ROM `minimap_grid` has at most 32×32 bytes giving the Room index at each cell. The Minimap window is the HUD file's width and height in cells and follows the current Room. On a Room change the Engine redraws the window (about 24 tiles) in one frame (R45.6).
 
 - **Name and item icons (R45.21, R45.22).** The name is up to 8 font tiles. Each Ability icon has a fixed position and two graphics (normal and highlighted); an icon is drawn when the Ability bit is set and redrawn on a collect or on SELECT. The HUD uses palette 3 only, so the highlight is a different tile design. The font, the infinity tile, the icons and their highlights share the 128-tile HUD bank, which the Build_Tool checks.
-- **HUD_Message_Line (R45.27).** The Playfield banks carry no font (design 3, the Message_Screen note), so a one-line message cannot be drawn in the Playfield. The font is in the 128-tile HUD bank, so the message goes into the HUD_Band, in a reserved element of the HUD file (default tile row 3, columns 2 to 29, up to 28 tiles). Showing a message queues one generic PPU entry of at most 28 bytes in the frame's HUD part, and clearing it queues another after the message time; a newer message replaces the text. Gameplay does not stop. The locked-Door message is the first user (R11.25).
+- **HUD_Message_Line (R45.27).** The Playfield banks carry no font (design 3, the Message_Screen note), so a one-line message cannot be drawn in the Playfield. The font is in the 128-tile HUD bank, so the message goes into the HUD_Band, in a reserved element of the HUD file (default tile row 3, columns 2 to 29, up to 28 tiles). Showing a message queues entries of at most 10 Tiles, one entry per frame (a 28-Tile entry costs about 960 cycles, over the 800-cycle HUD row), so a full-width message is complete about 4 frames after the call, and clearing it queues the same way after the message time; a newer message replaces the text. Gameplay does not stop. The locked-Door message is the first user (R11.25).
 
 ### 5.11 Sprites and OAM (R30)
 

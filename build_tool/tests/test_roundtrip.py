@@ -112,9 +112,8 @@ def rooms(draw):
     height = draw(st.integers(1, 24))
     first_gid = draw(st.integers(1, 8))
     cells = draw(st.lists(st.integers(0, 255), min_size=width * height, max_size=width * height))
-    minimap = draw(st.one_of(st.none(), st.tuples(st.integers(0, 255), st.integers(0, 255))))
     return TiledRoom("maps/r.json", "r", draw(st.sampled_from(ROOM_TYPES)), width, height, first_gid, tuple(cells),
-                     draw(st.integers(0, 4095)), draw(st.integers(0, 4095)), minimap)
+                     draw(st.integers(0, 4095)), draw(st.integers(0, 4095)))
 
 
 def read_room(text):
@@ -143,12 +142,12 @@ def test_p2_every_fixture_map_survives_write_and_read():
         text = write_tiled_map(first)
         second = read_room(text)
         # Doorways and placements are not part of the Room_Header and the Metatile_Map, so they are not compared.
-        for field in ("room_type", "width", "height", "first_gid", "metatiles", "entry_x", "entry_y", "minimap"):
+        for field in ("room_type", "width", "height", "first_gid", "metatiles", "entry_x", "entry_y"):
             assert getattr(second, field) == getattr(first, field), (f.name, field)
 
 
 def test_p2_written_map_is_valid_json_with_a_filled_layer():
-    room = TiledRoom("maps/r.json", "r", "Non_Scrolling", 2, 2, 3, (0, 1, 2, 3), 8, 16, None)
+    room = TiledRoom("maps/r.json", "r", "Non_Scrolling", 2, 2, 3, (0, 1, 2, 3), 8, 16)
     doc = json.loads(write_tiled_map(room))
     assert doc["layers"][0]["data"] == [3, 4, 5, 6] and doc["tilesets"][0]["firstgid"] == 3
     assert [p["name"] for p in doc["properties"]] == ["room_type", "entry_x", "entry_y"]

@@ -50,7 +50,6 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Metatile lookup state", 30, "ram-budget.md, task 8.1, design 5.2, R9.12"),
     ("Player state (Health, Abilities, weapons, name)", 27, "ram-budget.md, task 10.1, task 10.6 (ph_gp_index)"),
     ("Flag_Bitfield", 36, "ram-budget.md, R6.15"),
-    ("Explored-Room bitmask", 32, "ram-budget.md"),
     ("Combat state", 10, "ram-budget.md, task 10.1"),
     ("Player and Enemy projectiles", 80, "ram-budget.md, task 10.1, task 10.8 decision 37"),
     ("Boss_Slot", 64, "ram-budget.md, R6.25 (planning value: 24 shared, 32 Boss_State, 8 building-block state)"),
@@ -60,7 +59,7 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Drops and Items", 44, "ram-budget.md, R6.12"),
     ("PPU update buffer", 128, "ram-budget.md"),
     ("Palette buffer", 0, "ram-budget.md, task 10.1, DR6 option B"),
-    ("HUD and Minimap shadow state", 24, "ram-budget.md"),
+    ("HUD shadow state", 24, "ram-budget.md"),
     ("Sound_Engine", 191, "ram-budget.md, task 3.1 (2 effect streams, optional music features)"),
     ("Save work area", 16, "ram-budget.md"),
     ("Enemy_Random", 2, "ram-budget.md, R6.21"),
@@ -239,18 +238,18 @@ def rom_rows(result: PackResult | None, plan: Plan) -> list[Row]:
     return rows
 
 
-def save_record_fields(abilities: int, rooms: int) -> list[tuple[str, int]]:
-    """The Save_Record of design 5 (R6.31, R44.9), sized from the Ability count and the Room count. With 256 Rooms and 16 Abilities and
+def save_record_fields(abilities: int) -> list[tuple[str, int]]:
+    """The Save_Record of design 5 (R6.31, R44.9), sized from the Ability count. With 16 Abilities and
     no name it is the 89 bytes of the design table; the 9-byte name of R44.1 makes it 98."""
     return [("Game identifier", 2), ("Game_Config version", 2), ("Record size", 1), ("Sequence_Counter", 2), ("Room index", 1),
             ("Player X and Y", 4), ("Maximum Health", 1), ("Maximum Ammo", 1), ("Maximum_Breath", 2),
             ("Ability_Mask", max(2, -(-abilities // 8))), ("Equipped Weapon index", 1), ("Player name", SAVE_NAME_BYTES),
-            ("Explored-Room bitmask", max(1, -(-rooms // 8))), ("Flag_Bitfield", 36), ("CRC-16", 2)]
+            ("Flag_Bitfield", 36), ("CRC-16", 2)]
 
 
-def flag_and_save_rows(flags: FlagTable | None, abilities: int, rooms: int, errors: ErrorList) -> tuple[list[Row], list[tuple[str, int]]]:
+def flag_and_save_rows(flags: FlagTable | None, abilities: int, errors: ErrorList) -> tuple[list[Row], list[tuple[str, int]]]:
     g = "Flags and saves"
-    fields = save_record_fields(abilities, rooms)
+    fields = save_record_fields(abilities)
     size = sum(n for _, n in fields)
     sram = 2 * size
     if sram > SRAM_BYTES:
@@ -264,7 +263,7 @@ def flag_and_save_rows(flags: FlagTable | None, abilities: int, rooms: int, erro
         rows.append(Row(g, "Bosses plus Minibosses placed (Max_Defeated_Flags)", len(flags.defeated), MAX_DEFEATED_FLAGS))
     rows += [Row(g, "Flag_Bitfield RAM (bytes)", 36, 36, "32 Collected_Flags plus 4 Defeated_Flags"),
              Row(g, "Flag_Bitfield SRAM per Save_Record (bytes)", 36, size, f"{36 * 100 // size} percent of the Save_Record"),
-             Row(g, "Save_Record size (bytes)", size, None, "sized from the Ability count and the Room count (R44.9)"),
+             Row(g, "Save_Record size (bytes)", size, None, "sized from the Ability count (R44.9)"),
              Row(g, "SRAM use of two Save_Slots (bytes)", sram, SRAM_BYTES)]
     return rows, fields
 
@@ -389,7 +388,7 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
     rep.rows += count_rows(models, rooms, errors)
     rep.rows += rom_rows(pack, plan)
     abilities = len(_records(models, "abilities", "abilities"))
-    flag_rows, rep.save_record = flag_and_save_rows(flags, abilities, len(rooms), errors)
+    flag_rows, rep.save_record = flag_and_save_rows(flags, abilities, errors)
     rep.rows += flag_rows
 
     rep.ram = ram_items(max_active, placements, ram_fixed)

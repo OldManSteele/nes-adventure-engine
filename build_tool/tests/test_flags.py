@@ -24,7 +24,7 @@ def place(kind: str, name: str, x: int = 0) -> Placement:
 
 
 def room(name: str, *placements: Placement) -> TiledRoom:
-    return TiledRoom(f"maps/{name}.json", name, "Non_Scrolling", 16, 13, 1, (0,) * 208, 8, 8, None, placements=tuple(placements))
+    return TiledRoom(f"maps/{name}.json", name, "Non_Scrolling", 16, 13, 1, (0,) * 208, 8, 8, placements=tuple(placements))
 
 
 def assign(rooms: list[TiledRoom], order: list[str] | None = None, rewards=frozenset()):

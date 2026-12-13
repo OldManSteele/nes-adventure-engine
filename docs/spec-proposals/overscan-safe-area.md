@@ -46,7 +46,7 @@ Add HUD_Safe_Area, Title_Safe_Area, Action_Safe_Margin and Overscan as defined a
 
 ## 4. Design
 
-* design 5.10 (HUD): the HUD file lays essential elements in tile rows 2 and 3 and columns 1 to 30. Rows 0 and 1 and the outer columns hold decoration only (the border and stripe art of the spike demo is an example). The Minimap window, name, Health bar, Weapon_Meter, lives counter and the icon strip must fit 240 by 16 pixels: a layout check is part of the Build_Tool warning.
+* design 5.10 (HUD): the HUD file lays essential elements in tile rows 2 and 3 and columns 1 to 30. Rows 0 and 1 and the outer columns hold decoration only (the border and stripe art of the spike demo is an example). The name, Health bar, Weapon_Meter, lives counter and the icon strip must fit 240 by 16 pixels: a layout check is part of the Build_Tool warning.
 * Nothing in the Scroll_Split changes: the HUD_Band stays 32 pixels tall, so the Playfield stays 208 pixels (13 Metatile rows) and the second split is unchanged.
 * New `docs/overscan.md` in the Engine documentation, with the table of margins, the sources, and the measured numbers of the user's television once the overscan test has run.
 

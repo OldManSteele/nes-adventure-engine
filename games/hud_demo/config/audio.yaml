@@ -1,0 +1,8 @@
+# The two tracks of the HUD demo: Theme (the music of both Areas) and Blip (the stand-in Area_Intro jingle), both from the project's own test_harness/fixtures/audio/spike_sample.txt (CC0).
+tracks:
+  - {name: theme, file: audio/theme.txt}
+  - {name: intro, file: audio/intro.txt}
+title_music: theme
+ready_jingle: theme
+game_over_jingle: theme
+area_intro_jingle: intro

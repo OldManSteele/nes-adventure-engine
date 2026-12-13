@@ -3,7 +3,7 @@ Plain guide: [../../task-guides/task-09/README.md](../../task-guides/task-09/REA
 
 ## What this task is for
 Task 9 makes the world move. Before it, the Engine could load one Room and draw it. After it, the Camera follows the Player through Rooms wider and taller than the screen, the Player walks through Doorways and Doors into other Rooms, the screen scrolls or fades between them, an Area change shows the Area name with a jingle, and a death sends the Player back to the last Area entry. A playable tour of six Rooms in two Areas, and three generated random tours, let you try all of it in an emulator and on the cartridge (R10, R11, R12, R13, R14, R46.1, R51.10, R51.16; design 4.1, 4.5 to 4.7, 5.19).
-What it does not do: no Enemies, Items, saves, Minimap, real HUD, ladders, hooks or Ready_Screen (tasks 10 to 19, 12.4 and 13), and no real jingle (13.4).
+What it does not do: no Enemies, Items, saves, real HUD, ladders, hooks or Ready_Screen (tasks 10 to 19, 12.4 and 13), and no real jingle (13.4).
 Status: task 9 is complete. Full suite `ci-task9c.log`: 2,283 passed, exit 0 (commit 59ae8f4). The guides were cleaned up before the close: each describes what is true now, and a History list at its end keeps the dated decisions.
 ## Glossary
 | Term | Plain meaning |
@@ -79,7 +79,7 @@ Every item has one state: done, decided, deferred to a task whose text in `tasks
 | The arrival-span check | 9.6 | decided: covers only the cells inside the Doorway span |
 | Ladder movement (the climbing arrival is built); Up held at a top Doorway on a ladder | 9.1, 9.2, 9.4 | deferred to task 18.3 |
 | Freeze over real Enemy, projectile and timer RAM; the real loop rule | 9.4, 9.5 | deferred to tasks 10.5 and 15 |
-| Spawn of Enemies (R14.12), Boss presentation, Save_Points (R14.8), Minimap (R10.4) | 9.4, 9.5 | deferred to tasks 10.4, 11.1, 12.2 and 13.2 |
+| Spawn of Enemies (R14.12), Boss presentation, Save_Points (R14.8) | 9.4, 9.5 | deferred to tasks 10.4, 11.1 and 12.2 |
 | Room load items of design 5.19 | 9.1 | deferred to tasks 10.4, 11.1, 11.3 and 17.4 |
 | APU continuity across a transition (R14.6) | 9.5 | done in 9.7: `test_tour_audio.py` |
 | The Camera far outside the central third catches up at 16 pixels a frame | 9.1 | decided: kept as behaviour |

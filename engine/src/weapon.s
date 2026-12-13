@@ -27,6 +27,12 @@
 .else
 .import _wpn_main
 .endif
+.ifdef HUD
+.import _hud_dirty, _hud_warn_hook                  ; the --hud ROM only (task 13.1 part E): the icon redraw and the Weapon_Meter flash hooks of hud_a.s
+.endif
+.ifdef ARENA
+.import _hud_warn_hook                              ; the arena (task 13.1 part H): the Weapon_Meter flash hook of hud_a.s (fixed bank)
+.endif
 .import popa
 .importzp ptr1, ptr2, ptr3, tmp1, tmp2, tmp3, tmp4
 
@@ -128,6 +134,11 @@ _ability_grant:
     lda _ability_mask,x
     ora tmp1
     sta _ability_mask,x
+.ifdef HUD
+    lda _hud_dirty                                  ; the --hud ROM only (task 13.1 part E, R45.22): the item icons are redrawn
+    ora #$10                                        ; HUD_D_ICONS
+    sta _hud_dirty
+.endif
 @done:
     rts
 
@@ -643,6 +654,9 @@ _wpn_try_fire:
     sta _wpn_sel
     lda #WARN_FRAMES
     sta _wpn_warn
+.if .defined(HUD) .or .defined(ARENA)
+    jsr _hud_warn_hook                              ; the --hud ROM and the arena only (task 13.1 parts E and H, R45.15): the Weapon_Meter flash starts or restarts
+.endif
     pla
     lda #WF_WARNING
     ldx #0

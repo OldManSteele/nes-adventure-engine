@@ -60,7 +60,7 @@ A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that c
 | 42 | Enemy Drops, Drop Lifetime, and Drop_Eviction | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
 | 43 | Placed_Items, Rewards, and Flag Persistence | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
 | 44 | Save and Checkpoint System | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
-| 45 | HUD and Minimap | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
+| 45 | HUD | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
 | 46 | Audio | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
 | 47 | Text and Starting State | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
 | 48 | Reference Game Project "Dust & Iron" | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
