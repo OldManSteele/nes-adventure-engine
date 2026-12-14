@@ -5,7 +5,7 @@ The project file `pickups.txt` (in the Game_Project directory, next to config/) 
 <room> is the Room name (the maps/ file stem); x and y are the top left of the 8 by 8 pickup in Room pixels. At most 8 pickups a Room (OAM entries 40 to 47).
 The ROM table (`pickup_table` in engine/src/pickup.c) is a byte array of 8 byte records, ended by 0xFF in the room byte:
     room, x low, x high, y low, y high, kind, value, tile
-tile (engine fix list item 5) is the sprite Tile the pickup is drawn with: the ASCII code of the first letter of the weapon's name, upper case (rapid_fire R, buckshot B, spear S, wisp W,
+tile (engine fix list item 5) is the sprite Tile the pickup is drawn with: the ASCII code of the first letter of the weapon's name, upper case (rapid_fire R, buckshot B, spear S,
 dynamite_blast D, pickaxe P, lasso L, flare F). The arena's stand-in sprite bank holds a letter Tile at every capital's ASCII code (pickup_letters_chr, engine/src/chr.s).
 kind bit 7 = a Special_Item (bits 0 to 6 = row of weapon_table), else a Temporary_Weapon (bits 0 to 6 = row of temp_weapon_table); value = the amount of a Temporary_Weapon; for a Special_Item the Ability id of its weapons.yaml `ability` (abilities.yaml id; pickup_collect grants it, decision 24 of docs/spec-proposals/combat-10-7.md)."""
 from __future__ import annotations

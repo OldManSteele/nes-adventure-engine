@@ -135,25 +135,25 @@ def placement(kind: str, name: str) -> Placement:
     return Placement(kind, name, 0, 0, 16, 16, {}, "things", 1)
 
 
-kind_st = st.sampled_from(["Item", "Enemy", "Save_Point", "Checkpoint", "Boss", "Miniboss"])
+kind_st = st.sampled_from(["Item", "Enemy", "Checkpoint", "Boss"])
 room_spec = st.lists(st.tuples(kind_st, st.from_regex(r"[a-z][a-z0-9_]{0,6}", fullmatch=True)), max_size=8)
 
 
 @EXAMPLES
-@given(st.lists(room_spec, min_size=1, max_size=6), st.sets(st.from_regex(r"[a-z][a-z0-9_]{0,6}", fullmatch=True), max_size=4))
-def test_p3_flag_tables_decode_from_the_map_file(specs, rewards):
+@given(st.lists(room_spec, min_size=1, max_size=6))
+def test_p3_flag_tables_decode_from_the_map_file(specs):
     rooms = {}
     for i, spec in enumerate(specs):
         seen_boss, placements = False, []
         for kind, name in spec:
-            if kind in ("Boss", "Miniboss"):             # at most one per Room (R38.4)
+            if kind == "Boss":                           # at most one per Room
                 if seen_boss:
                     continue
                 seen_boss = True
             placements.append(placement(kind, name))
         rooms[f"r{i}"] = TiledRoom(f"maps/r{i}.json", f"r{i}", "Non_Scrolling", 16, 13, 1, (0,) * 208, 8, 8, placements=tuple(placements))
     errors = ErrorList()
-    table = assign_flags(rooms, list(rooms), errors, frozenset(rewards))
+    table = assign_flags(rooms, list(rooms), errors)
     assert table is not None and not errors.items
     parsed = parse_map(format_map(PackResult(), table))
     assert parsed["flags"] == [(e.flag_index, e.kind.replace(" ", "_"), {"room": e.room, "room_index": str(e.room_index), "name": e.name})

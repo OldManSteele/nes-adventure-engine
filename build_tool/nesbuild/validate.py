@@ -24,7 +24,7 @@ from .weapons import check_weapons
 from .hud import check_hud
 
 # Game_Config files that exist in the spec but have no Schema yet (their tasks come later). They are not reported.
-FILES_WITHOUT_SCHEMA = ("minibosses", "archetypes", "charmap", "hooks")
+FILES_WITHOUT_SCHEMA = ("archetypes", "charmap", "hooks")
 
 PLAYER_HITBOX = {"width": (4, 16), "height": (8, 32), "offset_x": (0, 16), "offset_y": (0, 32)}   # R3.9
 

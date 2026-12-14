@@ -1,18 +1,16 @@
 #ifndef HUD_H
 #define HUD_H
 /* The HUD of the --hud ROM (task 13.1 parts C2 and D, -D HUD only; hud_a.s and hud.c; design 5.10, R45). The elements are read from the `hud` table of config/hud.yaml (hud.py) and drawn as
- * background Tiles in the HUD_Band. This part has the PPU ring writer, the dirty-flag redraw, the player name (R45.21), the Health bar (R45.3), the Weapon_Meter (R45.4, part D), its flash (R45.15, R45.23) and the item icons (R45.22, part E). */
+ * background Tiles in the HUD_Band. This part has the PPU ring writer, the dirty-flag redraw, the Health bar (R45.3), the Weapon_Meter (R45.4, part D), its flash (R45.15, R45.23) and the item icons (R45.22, part E). */
 #define HUD_D_HEALTH    0x01    /* hud_dirty bits, in the order that hud_update draws them (design 5.10); the bits above are the hooks of later parts */
-#define HUD_D_NAME      0x02
+/* 0x02 is reserved (was the player name; saves and naming removed) */
 #define HUD_D_FLASH     0x04
 #define HUD_D_METER     0x08
 #define HUD_D_ICONS     0x10
 #define HUD_D_BOSS      0x20
-#define HUD_D_BREATH    0x40
 #define HUD_FRAME_UNITS 40      /* flush units that hud_update may queue in a frame: PPU_FLUSH_BUDGET 80 minus PPU_STREAM_COST 40 (frame.h, R45.13); an entry costs its bytes + PPU_ENTRY_OVERHEAD */
 extern unsigned char ph_max_health;     /* the Player's maximum Health (decision 9): set to START_MAX_HEALTH by hud_new_game */
 extern unsigned char hud_dirty;
-extern unsigned char hud_name[9];       /* the player name as HUD font Tiles: 8 characters, the space Tile 0 as padding, then 0xFF */
 extern unsigned char hud_msel;          /* the wpn_sel that the Weapon_Meter's Item_Ammo look-up (hud_mam) is for; 0 = none (cleared by hud_new_game) */
 extern unsigned char hud_mk;            /* the Weapon_Meter as drawn: kind (0 infinity, 1 uses, 2 seconds, 3 Item_Ammo) and value; hud_nk and hud_nv are the kind and value now (made each frame by hud_update) */
 extern unsigned char hud_mv;
@@ -38,7 +36,7 @@ extern unsigned char hud_units;         /* the flush units that the latest hud_u
  * that it covered are drawn again. A newer message replaces the one that shows and restarts the time; an id that is not a message is ignored. Gameplay goes on (no freeze, no input lock). The message is queued as
  * entries of at most 10 Tiles, one a frame, in frames in which no element is dirty (a message waits for them), so it is on the screen a few frames after the call. */
 void __fastcall__ hud_message(unsigned char id);
-/* New Game: ph_max_health = START_MAX_HEALTH, hud_name from the Starting_State's player_name (the ROM table hud_name_init), everything dirty. Call before the first room_load. */
+/* New Game: ph_max_health = START_MAX_HEALTH, everything dirty. Call before the first room_load. */
 void hud_new_game(void);
 /* Once a frame, before wait_frame: mark Health dirty when ph_health or ph_max_health differs from what is drawn, then queue the dirty elements in design 5.10 order, as many as the
  * frame's HUD units and the ring allow (an element that does not fit stays dirty). */

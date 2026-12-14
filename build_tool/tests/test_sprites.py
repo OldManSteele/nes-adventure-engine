@@ -56,7 +56,7 @@ def project(tmp_path):
     shutil.copytree(FIXTURE, proj)
     edit(proj, "sprites.yaml", "frame_width: 4\n    frame_height: 4", "frame_width: 3\n    frame_height: 3")     # a Boss of 9 Sprites fits the budget of 12
     add_placements(proj, "start", [("Enemy", "rattlesnake", 64, 16), ("Enemy", "outlaw", 100, 16)])
-    add_placements(proj, "hall", [("Boss", "stone_giant", 64, 16), ("Item", "canteen", 20, 20)])
+    add_placements(proj, "hall", [("Boss", "stone_giant", 64, 16), ("Item", "heart", 20, 20)])
     make_sheets(proj)
     return proj
 
@@ -292,11 +292,11 @@ def test_the_build_is_byte_identical_when_the_entries_of_sprites_yaml_are_listed
 def test_the_projectile_table_decodes_to_the_definitions(project):
     sb, _e, ctx = build(project)
     table = decode_projectile_table(sb.projectile_table)
-    assert len(table) == 3                              # bullet, grenade, seeker in the order of their names
-    bullet, grenade, seeker = table
+    assert len(table) == 3                              # bullet, grenade, zap in the order of their names
+    bullet, grenade, zap = table
     assert (bullet.motion, bullet.speed, bullet.sprite, bullet.lifetime) == (0, 48, sb.sprite_index["spark"], 120)
     assert (grenade.motion, grenade.gravity, grenade.lift, grenade.fuse, grenade.radius) == (1, 4, 20, 60, 2)
-    assert (seeker.motion, seeker.turn_rate, seeker.radius) == (2, 3, 255)
+    assert (zap.motion, zap.turn_rate, zap.radius) == (0, 0, 255)       # Minibosses and homing removed: was the homing seeker (2, 3, 255); the turn rate byte is reserved 0
     assert bullet.patterns[0][0] == 1 and bullet.patterns[0][1][0] == ((48, 0),)          # forward: straight right at the speed
     assert [p[0] for p in bullet.patterns] == [1, 3]       # the buckshot Weapon of the fixture fires 3 shots of bullet
 
@@ -317,12 +317,6 @@ def test_a_shot_pattern_that_heads_straight_down_is_refused(project):
     _sb, errs, _ = build(project)
     assert len(errs.errors) == 1 and errs.errors[0].field == "temporary_weapons[buckshot].shot_pattern"
     assert "straight down" in errs.errors[0].found and "down-forward" in errs.errors[0].found
-
-
-def test_a_homing_projectile_with_more_than_4_simultaneous_shots_is_refused(project):
-    edit(project, "weapons.yaml", "projectile: grenade\n      max_projectiles: 1", "projectile: seeker\n      max_projectiles: 5")
-    _sb, errs, _ = build(project)
-    assert [e.field for e in errs.errors] == ["special_items[dynamite_blast].weapon.max_projectiles"]
 
 
 # ------------------------------------------------------------------------------------------------ Sprite_Budget and scanlines

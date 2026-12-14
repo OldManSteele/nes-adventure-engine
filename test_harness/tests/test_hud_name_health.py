@@ -1,14 +1,14 @@
-"""Task 13.1 part C2: the HUD name and Health bar of the --hud ROM (`nesbuild build games/hud_demo --hud`; engine/src/hud_a.s, hud.c, hud.h; R45.2, R45.3, R45.13, R45.21).
+"""Task 13.1 part C2: the HUD Health bar of the --hud ROM (`nesbuild build games/hud_demo --hud`; engine/src/hud_a.s, hud.c, hud.h; R45.2, R45.3, R45.13). The player name that this part also drew
+was removed with naming the Player (docs/spec-proposals/feature-removals.md decision 12); the file keeps its name because the other HUD tests import from it.
 One emulator run (test_harness/lua/hud_name_health.lua, with scroll_check.lua before it) records the nametable Tiles of rows 2 and 3 after the Room load, after Health pokes, after real
-damage (B) and heal (START, then B), after a change of the maximum Health and of the name string, and after each Fade_Transition (and on every frame of it). The expected Tiles are computed here
+damage (B) and heal (START, then B), after a change of the maximum Health, and after each Fade_Transition (and on every frame of it). The expected Tiles are computed here
 from config/hud.yaml and starting_state.yaml by a model that does not use the Engine's method (it tests every segment against `i * segment_size`; the Engine counts with subtraction): row 2
-is blank (the Weapon_Meter shows infinity since part D), row 3 holds the stripe Tiles $7E/$7F by column parity, the name is left aligned in `length` Tiles padded with the space Tile, the bar is one Tile per segment (full = `tile`,
+is blank (the Weapon_Meter shows infinity since part D), row 3 holds the stripe Tiles $7E/$7F by column parity, the bar is one Tile per segment (full = `tile`,
 empty = `tile + 1`, no segment = the space Tile). Also: the PPU buffer never holds more than its 125 bytes and the HUD never queues more than the 40 units that Streaming leaves, on every
-frame of a 600+ frame session; the cycles of hud_update (design 3.4 HUD row, 800); a nearly full ring leaves both elements dirty; names of 1 and 8 characters from starting_state.yaml
-(two more builds, one short run each). Needs cc65 and Mesen like the other harness tests."""
+frame of a 600+ frame session; the cycles of hud_update (design 3.4 HUD row, 800); a nearly full ring leaves the bar dirty; the writer hud_queue from a RAM and a ROM source.
+Needs cc65 and Mesen like the other harness tests."""
 from pathlib import Path
 import math
-import shutil
 import pytest
 import yaml
 from harness import load_symbols, run_rom
@@ -42,25 +42,16 @@ def build_and_run(root, project, lua, timeout_s):
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     return build_and_run(tmp_path_factory.mktemp("hud_nh"), HUD_DEMO, "local QUICK = false\n" + (HARNESS_DIR / "lua" / "hud_name_health.lua").read_text(), 280)
-def named_run(tmp_path_factory, name):
-    root = tmp_path_factory.mktemp("hud_name")
-    project = root / "hud_demo"
-    shutil.copytree(HUD_DEMO, project)
-    path = project / "config" / "starting_state.yaml"
-    text = path.read_text().replace("player_name: HERO", f"player_name: {name}")
-    assert f"player_name: {name}" in text
-    path.write_text(text)
-    return build_and_run(root, project, "local QUICK = true\n" + (HARNESS_DIR / "lua" / "hud_name_health.lua").read_text(), 120)
-def check(run, key, health=None, max_health=MAX_HEALTH, name="HERO", extra=None):
+def check(run, key, health=None, max_health=MAX_HEALTH, extra=None):
     h, m, tiles = snapshot(run, key)
     if health is not None:
         assert h == health, (key, h)
     assert m == max_health
-    assert tiles == expected(h, m, name, extra=extra), (key, h, m)
+    assert tiles == expected(h, m, extra=extra), (key, h, m)
     assert int(run.info["b_" + key]) == 0, key                  # rows 0 and 1: only the stripes
     return h, tiles
 @emulator
-def test_the_room_load_draws_the_name_and_a_full_bar(run):
+def test_the_room_load_draws_a_full_bar(run):
     h, tiles = check(run, "boot", health=MAX_HEALTH)
     assert full_segments(tiles) == MAX_HEALTH // HUD["elements"]["health_bar"]["segment_size"]
     assert run.info["boot_room"] == "0" and run.info["boot_dirty"] == "0"          # drawn by the Room load itself: nothing left to queue
@@ -87,24 +78,11 @@ def test_a_new_maximum_health_redraws_the_bar_with_fewer_segments(run):
     assert row[6:] == [0] * 4                                                  # no segment: the space Tile
     check(run, "max50", health=50)
 @emulator
-def test_the_name_string_is_redrawn_left_aligned_for_1_and_8_characters(run):
-    check(run, "name8", name="ABCDEFGH")
-    check(run, "name1", name="Z")
-    check(run, "name_hero")
-    n = HUD["elements"]["player_name"]
-    _h, _m, tiles = snapshot(run, "name1")
-    assert tiles[(n["y"] - 2) * 32 + n["x"]:][: n["length"]] == font("Z") + [0] * (n["length"] - 1)
-@emulator
-def test_the_starting_state_name_is_drawn_at_the_room_load(run):
-    _h, _m, tiles = snapshot(run, "boot")
-    n = HUD["elements"]["player_name"]
-    assert tiles[(n["y"] - 2) * 32 + n["x"]:][: n["length"]] == font(START["player_name"]) + [0] * (n["length"] - len(START["player_name"]))
-@emulator
 def test_the_hud_is_complete_on_every_frame_of_a_fade_and_after_it(run):
     assert int(run.info["fade_frames"]) > 30
     assert int(run.info["fade_distinct"]) == 1                                  # rows 2 and 3 never changed during either Fade_Transition (R45.2)
     fade = [int(t) for t in run.info["fade_rows"].split(",")]
-    assert fade == expected(30, MAX_HEALTH, "HERO")
+    assert fade == expected(30, MAX_HEALTH)
     check(run, "cellar", health=30)
     check(run, "yard_back", health=30)
 @emulator
@@ -117,18 +95,18 @@ def test_the_ppu_buffer_and_the_hud_units_stay_inside_their_caps_for_600_frames(
     assert checked + intro >= frames - 31                                        # the unscrolled HUD_Band check of part C1 on every frame
 @emulator
 def test_an_element_that_does_not_fit_the_ring_stays_dirty_for_the_next_frame(run):
-    assert run.info["squeeze_dirty"] == "3" and run.info["squeeze_units"] == "0"   # both bits still set, no units spent, nothing queued
-    check(run, "after_squeeze", health=25)                                      # the next frame drew both
+    assert run.info["squeeze_dirty"] == "1" and run.info["squeeze_units"] == "0"   # the Health bit still set, no units spent, nothing queued
+    check(run, "after_squeeze", health=25)                                      # the next frame drew the bar
 @emulator
 def test_entries_that_wrap_the_end_of_the_ring_are_drawn_whole(run):
-    check(run, "wrap_name")                                 # the ring index 125 at the first data byte: the pointer loop
     check(run, "wrap_delta", health=20)                     # 6 segments from index 127 on: through the ring index step
     check(run, "wrap_whole", health=40, max_health=40)      # the whole bar from index 123 on
     check(run, "wrap_restore", health=50)
 @emulator
 def test_the_writer_queues_from_a_ram_or_a_rom_pointer_and_returns_0_when_the_ring_has_no_room(run):
-    hero = font("HERO")
-    check(run, "writer", extra={20: hero, 25: hero})        # row 2 columns 20 to 23 (RAM) and 25 to 28 (ROM); the third call (ring nearly full) drew nothing at column 28 + 32
+    b = HUD["elements"]["health_bar"]
+    rom = [b["x"], b["y"], b["width"], b["segment_size"]]       # bytes 4 to 7 of the `hud` table (hud.py layout)
+    check(run, "writer", extra={20: font("HERO"), 25: rom})  # row 2 columns 20 to 23 (RAM) and 25 to 28 (ROM); the third call (ring nearly full) drew nothing at column 28 + 32
     assert run.info["q_ram"] == "1" and run.info["q_rom"] == "1" and run.info["q_full"] == "0"
 @emulator
 def test_the_segments_that_change_are_the_only_ones_sent_and_the_bar_stays_exact(run):
@@ -138,14 +116,9 @@ def test_the_segments_that_change_are_the_only_ones_sent_and_the_bar_stays_exact
     check(run, "full", health=40)
 @emulator
 def test_the_redraw_cycles_are_inside_the_design_hud_row(run):
-    cyc = {k: int(run.info["cyc_" + k]) for k in ("steady", "inside", "health", "bar", "name", "full")}
+    cyc = {k: int(run.info["cyc_" + k]) for k in ("steady", "inside", "health", "bar", "full")}
     print("hud_update cycles (jsr and rts included):", cyc)
-    for kind in ("health", "bar", "name", "full"):
-        assert cyc[kind] <= HUD_ROW_CYCLES, kind       # design 3.4 "HUD build": 800 cycles; "full" is the name and the whole bar in one frame
+    for kind in ("health", "bar", "full"):
+        assert cyc[kind] <= HUD_ROW_CYCLES, kind       # design 3.4 "HUD build": 800 cycles; "bar" and "full" are the whole bar after a new maximum
     assert cyc["steady"] <= 100 and cyc["inside"] <= 400
-    assert cyc["steady"] < cyc["health"] < cyc["bar"] < cyc["full"] and cyc["name"] < cyc["full"]
-@emulator
-@pytest.mark.parametrize("name", ["X", "ABCD1234"])
-def test_names_of_1_and_8_characters_from_the_starting_state(tmp_path_factory, name):
-    run = named_run(tmp_path_factory, name)
-    check(run, "boot", health=MAX_HEALTH, name=name)
+    assert cyc["steady"] < cyc["health"] < cyc["bar"] and cyc["health"] < cyc["full"]

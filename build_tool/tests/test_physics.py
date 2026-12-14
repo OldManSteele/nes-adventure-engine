@@ -74,8 +74,7 @@ def test_defaults_make_start_stop_and_air_control_instant():
     assert (v["gravity"], v["initial_jump_velocity"], v["release_gravity_multiplier"]) == (0.25, 5.0, 2.0)
     assert (v["coyote_frames"], v["jump_buffer_frames"], v["drop_through_frames"]) == (4, 4, 8)
     assert (v["knockback_x"], v["knockback_y"], v["knockback_frames"], v["hazard_damage"]) == (1.5, 2.5, 12, 10)
-    assert (v["climb_up_speed"], v["climb_down_speed"], v["water_speed"], v["water_gravity"]) == (1.0, 1.0, 1.0, 0.125)
-    assert (v["water_terminal_velocity"], v["water_jump_velocity"], v["drowning_damage"], v["drowning_interval"]) == (1.0, 2.5, 5, 60)
+    assert (v["climb_up_speed"], v["climb_down_speed"]) == (1.0, 1.0)
 
 
 def test_a_given_value_is_not_replaced_by_a_default():

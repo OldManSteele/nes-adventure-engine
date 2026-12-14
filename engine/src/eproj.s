@@ -11,7 +11,7 @@
 ;      (the requirements name no other case; the Enemy contact does the same).
 ;   7. Any Metatile with Collision_Type solid that the hitbox overlaps (one pixel is enough, R23.25) frees the slot. The test runs in the first update of a slot and in a frame in which
 ;      an edge of the hitbox entered another Metatile (as in proj.s).
-; Motion: straight and arc. A homing Enemy projectile flies straight at its first velocity (R23.34 needs the target search of combat.s in bank 0; see 10.3-plan, part E notes). A
+; Motion: straight and arc. (The homing motion was removed; the motion id 2 is reserved.) A
 ; detonation (fuse, radius) is not used by Enemy projectiles: they are destroyed on a solid Metatile and at the lifetime.
 ; The hitbox is the 16 byte row of projectile_box_table (fixed bank; sprites.py), the same row that the Player projectiles use.
 ; Scratch: ptr1 to ptr4, tmp1 to tmp4, sreg, regsave (the cc65 runtime's) and the zero page pool pj_* of proj.s; no routine of proj.s or combat.s runs inside it. The C call of the hit

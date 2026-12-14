@@ -47,18 +47,6 @@ root:
       type: number
     climb_down_speed:
       type: number
-    water_speed:
-      type: number
-    water_gravity:
-      type: number
-    water_terminal_velocity:
-      type: number
-    water_jump_velocity:
-      type: number
-    drowning_damage:
-      type: int
-    drowning_interval:
-      type: int
     transition_speed:
       type: int
       min: 1

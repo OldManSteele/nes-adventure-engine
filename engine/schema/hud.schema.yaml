@@ -26,10 +26,6 @@ root:
       type: mapping
       required: true
       fields:
-        player_name:
-          use: element
-          fields:
-            length: {type: int, min: 1, max: 8, default: 8}
         health_bar:
           use: element
           fields:
@@ -51,10 +47,8 @@ root:
             message_frames: {type: int, min: 30, max: 600, default: 120}
             decorative: {type: bool, default: false}
         boss_health_bar: {use: element}
-        miniboss_health_bar: {use: element}
         lives_counter: {use: element}
         temporary_weapon_icon: {use: element}
-        breath_meter: {use: element}
     icons:
       type: list
       default: []

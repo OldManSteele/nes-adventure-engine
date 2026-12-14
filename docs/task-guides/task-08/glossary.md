@@ -3,7 +3,7 @@ Cross-task terms are in [../glossary.md](../glossary.md).
 
 | Term | Meaning |
 |---|---|
-| Collision type | The kind of a Metatile: empty, solid, platform, hazard, ladder or water. |
+| Collision type | The kind of a Metatile: empty, solid, platform, hazard or ladder. One more number is reserved. |
 | Solid | A Metatile that blocks the Player from every side. |
 | Platform | A Metatile that blocks only a Player coming down onto it from above. The demo calls it a plank. |
 | Hazard | A Metatile that hurts the Player on touch, such as spikes. |

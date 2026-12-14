@@ -32,7 +32,7 @@ The system has two halves.
 
 1. Controller mapping: A is jump, B is attack, Select cycles Weapons (R23.16), Start pauses. R14.7 implies a pause button but no requirement defines the pause behavior. Pause freezes gameplay, keeps music and HUD running, and shows a configurable text string.
 2. Player Health, maximum Health, the remaining uses of a Temporary_Weapon and Item_Ammo are unsigned 8-bit values. Config_Error above 255. The requirements do not state a width.
-3. NES 2.0 or iNES 1.0 header: mapper 4, battery bit set, 8 KB PRG-RAM.
+3. NES 2.0 or iNES 1.0 header: mapper 4, no battery bit and no PRG-RAM.
 4. Modes without a HUD are the title screen and the boot sequence only. Every other mode keeps the HUD_Band (R45.2).
 
 ---
@@ -44,8 +44,8 @@ The system has two halves.
 | [design/01-architecture-and-build.md](design/01-architecture-and-build.md) | 2, 6, 7 | Repository, build flow, Build_Tool, Limit_Report, ROM tables, Room blob, error handling |
 | [design/02-runtime-and-video.md](design/02-runtime-and-video.md) | 3, 4 | Bank layout, RAM, frame loop, CPU budget, game modes, nametable layout, HUD split, Streaming, transitions |
 | [design/03-player-and-world.md](design/03-player-and-world.md) | 5.1 to 5.4, 5.15, 5.19 | Fixed-point, collision, dynamic Metatiles, Player state machine and movement, Camera, Doorways |
-| [design/04-combat-enemies-bosses.md](design/04-combat-enemies-bosses.md) | 5.5 to 5.7, 5.16 to 5.18 | Combat, Enemy pool and spawning, Boss framework, built-in Archetypes, hit reactions, Items and Minibosses |
-| [design/05-progression-saves-presentation.md](design/05-progression-saves-presentation.md) | 5.8 to 5.14, 5.21 | Flags and drops, Save system, HUD, sprites and OAM, audio, text, hooks, cross-component flows |
+| [design/04-combat-enemies-bosses.md](design/04-combat-enemies-bosses.md) | 5.5 to 5.7, 5.16 to 5.18 | Combat, Enemy pool and spawning, Boss framework, built-in Archetypes, hit reactions and Items |
+| [design/05-progression-saves-presentation.md](design/05-progression-saves-presentation.md) | 5.8 to 5.14, 5.21 | Flags and drops, Checkpoints and title flow, HUD, sprites and OAM, audio, text, hooks, cross-component flows |
 | [design/06-verification.md](design/06-verification.md) | 5.20, 8, 9, 10, 14 | Reference_Game and Build_Tool checks, correctness properties, test strategy, milestones, documentation deliverables |
 
 Section numbers are unique across all parts. Cross-references such as "§5.9" name the section, and this table gives its file.
@@ -120,7 +120,7 @@ Every requirement appears in at least one design section. Section numbers refer 
 | 18 | Ability movement | 5.15 |
 | 19 | Damage, Knockback, hazards, pits | 5.15 |
 | 20 | Ladders | 5.15 |
-| 21 | Swimming and breath | 5.15 |
+| 21 | (Removed: swimming and breath were dropped from the project.) | 5.15 |
 | 22 | Player state machine | 3.5, 5.4 |
 | 23 | Combat | 5.5, 5.21 |
 | 24 | Shared Enemy parameters | 5.6, 5.17 |
@@ -137,13 +137,13 @@ Every requirement appears in at least one design section. Section numbers refer 
 | 35 | Arena_Hazard and Weak_Point | 5.3, 5.7 |
 | 36 | Segmented and Summoner | 5.7 |
 | 37 | Custom Boss_Archetypes | 5.7, 5.14 |
-| 38 | Minibosses | 5.18 |
+| 38 | (Removed: Minibosses were dropped from the project.) | 5.18 |
 | 39 | Abilities and progression | 5.3, 5.8, 5.21 |
-| 40 | Health, Ammo, breath | 5.18 |
+| 40 | Health, Ammo | 5.18 |
 | 41 | Items and classification | 5.18 |
 | 42 | Drops and eviction | 5.8, 5.21 |
 | 43 | Placed_Items and flags | 5.8, 5.19, 5.21 |
-| 44 | Save and Checkpoint | 5.9, 5.21 |
+| 44 | Checkpoints | 5.21 |
 | 45 | HUD | 4.1 to 4.3, 5.10 |
 | 46 | Audio | 5.12, 5.21 |
 | 47 | Text and Starting_State | 3.5, 5.13, 5.21, 6.5 |

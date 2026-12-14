@@ -24,7 +24,10 @@ from .jsonload import load_json
 ROOM_TYPES = ("Non_Scrolling", "Horizontal_Scrolling", "Vertical_Scrolling")
 METATILE_LAYER = "metatiles"
 METATILE_PIXELS = 16
-PLACEMENT_KINDS = ("Enemy", "Boss", "Miniboss", "Item", "Save_Point", "Checkpoint", "Ability_Gate",
+# The kind "Miniboss" (between Boss and Item) is reserved: Minibosses were removed. No kind number is stored in a Room blob
+# (the blob has no placement-kind byte), so no other kind moved. The kind "Save_Point" (between Item and Checkpoint) is reserved too: Save_Points were removed
+# (the Room_Header "save points" byte stays, always 0).
+PLACEMENT_KINDS = ("Enemy", "Boss", "Item", "Checkpoint", "Ability_Gate",
                    "Hazard_Marker", "Grapple_Point", "Reward_Marker")
 DOORWAY_KIND = "Doorway"
 DOOR_KIND = "Door"
@@ -63,7 +66,7 @@ class Door:
 
 @dataclass(frozen=True)
 class Placement:
-    """One entity placement: an Enemy, Boss, Miniboss, Item, Save_Point, Checkpoint, Ability_Gate, Hazard_Marker, Grapple_Point or Reward_Marker."""
+    """One entity placement: an Enemy, Boss, Item, Checkpoint, Ability_Gate, Hazard_Marker, Grapple_Point or Reward_Marker."""
     kind: str
     name: str
     x: int

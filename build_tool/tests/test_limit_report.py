@@ -12,7 +12,7 @@ from nesbuild.banks import PackResult, Plan
 from nesbuild.diagnostics import ErrorList
 from nesbuild.limits import (ENGINE_RAM, RAM_TOTAL, SONG_UPDATE_LIMIT, check_ram, check_songs, compute_report, format_report,
                              limit_report_for_project, load_measurements, percent, ram_items, ram_reserve, rom_rows,
-                             save_record_fields, spawn_flag_bytes)
+                             spawn_flag_bytes)
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / "games" / "template"
@@ -43,7 +43,7 @@ def test_the_report_is_the_same_every_time():
 def test_the_plan_of_ram_budget_md_gives_its_reserve_of_207_bytes():
     items = ram_items(5, 32)                    # the Reference_Game plan: 5 Enemies, 32 placements in the largest Room
     total = sum(i.bytes for i in items)
-    assert total == 1591 and ram_reserve(total) == 263      # 1623 and 231 before the Explored-Room bitmask (32 bytes) was dropped; 1618 and 236 before task 10.8a item 15 added the Spawn_Grace byte of each Enemy_Pool entry (5 bytes for 5 Enemies); 1650 and 204 before task 10.8 decision 37 cut the Enemy projectiles from 8 to 4 slots (32 bytes); 1649 and 205 before task 10.6 added the Grapple_Point index byte (the R9.26 warning is printed); 1647 and 207 before task 10.4 added the 2-byte scan window; 1630 and 224 before task 10.1 added 17 bytes (ram-budget.md)
+    assert total == 1566 and ram_reserve(total) == 288      # 1591 and 263 before game saves and the player name were removed (the 16-byte Save work area and 9 name bytes); 1623 and 231 before the Explored-Room bitmask (32 bytes) was dropped; 1618 and 236 before task 10.8a item 15 added the Spawn_Grace byte of each Enemy_Pool entry (5 bytes for 5 Enemies); 1650 and 204 before task 10.8 decision 37 cut the Enemy projectiles from 8 to 4 slots (32 bytes); 1649 and 205 before task 10.6 added the Grapple_Point index byte (the R9.26 warning is printed); 1647 and 207 before task 10.4 added the 2-byte scan window; 1630 and 224 before task 10.1 added 17 bytes (ram-budget.md)
 
 
 def test_ram_over_2048_is_a_config_error_naming_the_largest_contributors():
@@ -61,7 +61,8 @@ def test_a_game_that_raises_max_active_enemies_gets_a_warning_for_the_reserve_no
     models = {"physics.yaml": {"max_active_enemies": 12}}
     rep = compute_report(models, {})
     assert not rep.errors.errors
-    assert rep.ram_total == 1587 - 125 + 12 * 25 and rep.ram_reserve < 205
+    assert rep.ram_total == 1562 - 125 + 12 * 25        # 1587 before the Save work area (16) and the player name (9) were removed
+    assert rep.ram_total and rep.ram_reserve < 205
     assert "unallocated RAM reserve of at least 205 bytes" in rep.errors.warnings[0].format()
     assert any(i.name.startswith("Enemy_Pool (12 x 25") for i in rep.ram)
 
@@ -72,7 +73,7 @@ def test_spawn_flags_hold_one_bit_per_placement(n):
     assert spawn_flag_bytes(32) == 4 and spawn_flag_bytes(256) == 32      # ram-budget.md
 
 
-# ---------------------------------------------------------------------------------------------- ROM, flags and saves
+# ---------------------------------------------------------------------------------------------- ROM and flags
 
 def test_rom_rows_show_each_bank_and_the_fixed_bank_code():
     rows = rom_rows(PackResult(used={8: 492, 30: 1314}, chr_used=2048), Plan())
@@ -87,16 +88,10 @@ def test_rom_rows_without_a_pack_result_say_not_yet_available():
     assert row.used is None and "task 7.9" in row.pending
 
 
-def test_save_record_is_57_bytes_without_the_name_and_66_with_it():
-    fields = dict(save_record_fields(16))
-    assert sum(fields.values()) - fields["Player name"] == 57 and sum(fields.values()) == 66
-
-
 def test_flag_figures_of_the_fixture_game():
     rep, _ = limit_report_for_project(FIXTURE)
     by = {r.name: r for r in rep.rows}
-    assert by["Placed_Items plus Boss and Miniboss rewards (Max_Flagged_Items)"].used == 0
-    assert by["SRAM use of two Save_Slots (bytes)"].used == 2 * by["Save_Record size (bytes)"].used
+    assert by["Placed_Items plus Boss rewards (Max_Flagged_Items)"].used == 0
 
 
 def test_percent_is_integer_arithmetic():

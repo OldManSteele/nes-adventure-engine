@@ -58,7 +58,7 @@ Before task 10 the Player could move through Rooms but could not fight. Task 10 
 Run `test_harness/tests/test_combat.py` separately, in chunks with `-k`. Run `test_harness/tests/test_player_damage.py -k grappling` for the two damage tests of 10.6.
 
 ## What is still open
-- Task 15: the spawn scan against the 800 row of design 3.4 (wide steady 1,146), the arena-only `weapon.s` `row_ptr` and `proj.s` homing count moved into every combat ROM, and the remaining cellar lag allowance (decision 38).
+- Task 15: the spawn scan against the 800 row of design 3.4 (wide steady 1,146), the arena-only `weapon.s` `row_ptr` moved into every combat ROM, and the remaining cellar lag allowance (decision 38).
 - The engine default Max_Active_Enemies is 4 (decision 40; was 5).
 - 17.1, 17.2, 17.7: the Turret, the melee attack and `enemy_grace_over` in the public header read the Spawn_Grace counter `enemy_grace[i]` (decision 42; the Shooter reads it since 10.8a item 15).
 - 7.4: the general Placed_Item blob section; the arena's `pickups.txt` table is a stand-in.

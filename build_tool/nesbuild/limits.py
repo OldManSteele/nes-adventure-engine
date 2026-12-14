@@ -18,14 +18,13 @@ from typing import Any, Mapping, Sequence
 
 from .banks import BANK_SIZE, PackResult, Plan
 from .diagnostics import ErrorList
-from .flags import MAX_DEFEATED_FLAGS, MAX_FLAGGED_ITEMS, FlagTable, assign_flags, minibosses_with_reward
+from .flags import MAX_DEFEATED_FLAGS, MAX_FLAGGED_ITEMS, FlagTable, assign_flags
 from .tiledload import TiledRoom
 
 # ------------------------------------------------------------------------------------------------ the Engine's constants
 
 RAM_TOTAL = 2048                    # the NES CPU RAM (R6.6)
 RAM_RESERVE_TARGET = 205            # 10 percent of 2048 (R9.26, R6.32)
-SRAM_BYTES = 8192                   # R6.31
 SONG_UPDATE_LIMIT = 3700            # cycles of the worst famistudio_update tick (DR9, design 3.4); the harness has the same number
 STACK_PAGE_UNUSED = 192             # ram-budget.md: the unused part of the stack page, not counted as reserve
 ZERO_PAGE_UNUSABLE = 2              # $00 and $01: 256 bytes of zero page, the budget region is $02 to $FF (254 bytes)
@@ -35,7 +34,6 @@ ENEMY_ARCHETYPE_STATE = 8           # ... plus 8 of Archetype_State. A planning 
 SPAWN_QUEUE_BYTES = 8               # R6.12
 SPAWN_FLAG_BITS = 8                 # one spawn-state bit per Enemy_Placement (R6.35; ram-budget.md: 4 bytes for 32, 32 for 256)
 EFFECT_STREAMS = 2                  # the Sound_Engine's configured sound-effect streams (ram-budget.md, task 3.1)
-SAVE_NAME_BYTES = 9                 # the Player's name, 8 characters and a terminator (R44.1)
 
 # (name, bytes, source). Every row of the "Estimated allocation" table of ram-budget.md that is a fixed size, in the order of
 # that table. The rows that depend on the Game_Project are computed in `ram_items`: Enemy_Pool and the spawn-state flags.
@@ -48,7 +46,7 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Player physics RAM", 33, "ram-budget.md, R6.28, task 8.5"),
     ("Camera, Room and Doorway state", 65, "ram-budget.md, task 9.4"),
     ("Metatile lookup state", 30, "ram-budget.md, task 8.1, design 5.2, R9.12"),
-    ("Player state (Health, Abilities, weapons, name)", 27, "ram-budget.md, task 10.1, task 10.6 (ph_gp_index)"),
+    ("Player state (Health, Abilities, weapons)", 18, "ram-budget.md, task 10.1, task 10.6 (ph_gp_index); 27 before the player name (9) was removed"),
     ("Flag_Bitfield", 36, "ram-budget.md, R6.15"),
     ("Combat state", 10, "ram-budget.md, task 10.1"),
     ("Player and Enemy projectiles", 80, "ram-budget.md, task 10.1, task 10.8 decision 37"),
@@ -61,7 +59,6 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Palette buffer", 0, "ram-budget.md, task 10.1, DR6 option B"),
     ("HUD shadow state", 24, "ram-budget.md"),
     ("Sound_Engine", 191, "ram-budget.md, task 3.1 (2 effect streams, optional music features)"),
-    ("Save work area", 16, "ram-budget.md"),
     ("Enemy_Random", 2, "ram-budget.md, R6.21"),
     ("Miscellaneous Engine variables", 5, "ram-budget.md, task 8.5"),
     ("Game_Hook scratch", 11, "ram-budget.md"),
@@ -76,7 +73,7 @@ ENGINE_CONSTANTS = {      # name -> (value, source)
 
 # Limits of R6.2 and R6.13 (design 2.6). A `None` maximum means that the spec names no number.
 MAX_ROOMS, MAX_AREAS, MAX_ABILITIES = 256, 16, 16
-MAX_ENEMY_DEFS, MAX_BOSS_DEFS, MAX_BOSS_PLUS_MINIBOSS = 32, 16, 32
+MAX_ENEMY_DEFS, MAX_BOSS_DEFS = 32, 16
 MAX_METATILES = 256
 MAX_OVERRIDES_PER_ROOM = 4
 OVERRIDE_KINDS = ("Ability_Gate", "Hazard_Marker")
@@ -106,7 +103,6 @@ class LimitReport:
     ram: list[RamItem] = field(default_factory=list)
     ram_total: int = 0
     ram_reserve: int = 0
-    save_record: list[tuple[str, int]] = field(default_factory=list)
     rooms: list[tuple[str, str]] = field(default_factory=list)        # per Room: name, the scanline figure or why there is none
     songs: list[tuple[str, str]] = field(default_factory=list)        # per music track: name, the measured result or why there is none
     tools: list[tuple[str, str]] = field(default_factory=list)
@@ -194,7 +190,7 @@ def _count_row(errors: ErrorList, group: str, name: str, used: int, maximum: int
 
 def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors: ErrorList) -> list[Row]:
     g = "Counts"
-    bosses, minis = len(_records(models, "bosses", "bosses")), len(_records(models, "minibosses", "minibosses"))
+    bosses = len(_records(models, "bosses", "bosses"))
     hud = models.get("hud.yaml") or {}
     override = max((sum(p.kind in OVERRIDE_KINDS for p in r.placements) for r in rooms.values()), default=0)
     return [
@@ -203,8 +199,6 @@ def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors
         _count_row(errors, g, "Abilities", len(_records(models, "abilities", "abilities")), MAX_ABILITIES, "Abilities"),
         _count_row(errors, g, "Enemy definitions", len(_records(models, "enemies", "enemies")), MAX_ENEMY_DEFS, "Enemy definitions"),
         _count_row(errors, g, "Boss definitions", bosses, MAX_BOSS_DEFS, "Boss definitions"),
-        Row(g, "Miniboss definitions", minis, None, "no limit of its own; counted in the line below"),
-        _count_row(errors, g, "Boss plus Miniboss definitions", bosses + minis, MAX_BOSS_PLUS_MINIBOSS, "Boss plus Miniboss definitions"),
         _count_row(errors, g, "Metatile_Table entries", len(_records(models, "metatiles", "metatiles")), MAX_METATILES, "Metatile_Table entries",
                    "dynamic twins of override-region Metatiles are added by task 8 (R6.34)"),
         Row(g, "HUD elements", len(hud.get("elements", ()) or ()) + len(hud.get("icons", ()) or ()), None,
@@ -238,36 +232,18 @@ def rom_rows(result: PackResult | None, plan: Plan) -> list[Row]:
     return rows
 
 
-def save_record_fields(abilities: int) -> list[tuple[str, int]]:
-    """The Save_Record of design 5 (R6.31, R44.9), sized from the Ability count. With 16 Abilities and
-    no name it is the 89 bytes of the design table; the 9-byte name of R44.1 makes it 98."""
-    return [("Game identifier", 2), ("Game_Config version", 2), ("Record size", 1), ("Sequence_Counter", 2), ("Room index", 1),
-            ("Player X and Y", 4), ("Maximum Health", 1), ("Maximum Ammo", 1), ("Maximum_Breath", 2),
-            ("Ability_Mask", max(2, -(-abilities // 8))), ("Equipped Weapon index", 1), ("Player name", SAVE_NAME_BYTES),
-            ("Flag_Bitfield", 36), ("CRC-16", 2)]
-
-
-def flag_and_save_rows(flags: FlagTable | None, abilities: int, errors: ErrorList) -> tuple[list[Row], list[tuple[str, int]]]:
-    g = "Flags and saves"
-    fields = save_record_fields(abilities)
-    size = sum(n for _, n in fields)
-    sram = 2 * size
-    if sram > SRAM_BYTES:
-        errors.add_text("config", 1, "sram", f"an SRAM use of at most {SRAM_BYTES} bytes (R6.31)", f"{sram} bytes (two Save_Slots of {size})")
+def flag_rows(flags: FlagTable | None) -> list[Row]:
+    """The flag figures (the Flag_Bitfield lives in RAM only: game saves were removed, so there is no Save_Record and no SRAM)."""
+    g = "Flags"
     rows = []
     if flags is None:
         rows.append(Row(g, "Placed_Items plus rewards", None, MAX_FLAGGED_ITEMS, pending="fix the Config_Errors of the Flag_Index assignment"))
-        rows.append(Row(g, "Bosses plus Minibosses placed", None, MAX_DEFEATED_FLAGS, pending="fix the Config_Errors of the Flag_Index assignment"))
+        rows.append(Row(g, "Bosses placed", None, MAX_DEFEATED_FLAGS, pending="fix the Config_Errors of the Flag_Index assignment"))
     else:
-        rows.append(Row(g, "Placed_Items plus Boss and Miniboss rewards (Max_Flagged_Items)", len(flags.flags), MAX_FLAGGED_ITEMS))
-        rows.append(Row(g, "Bosses plus Minibosses placed (Max_Defeated_Flags)", len(flags.defeated), MAX_DEFEATED_FLAGS))
-    rows += [Row(g, "Flag_Bitfield RAM (bytes)", 36, 36, "32 Collected_Flags plus 4 Defeated_Flags"),
-             Row(g, "Flag_Bitfield SRAM per Save_Record (bytes)", 36, size, f"{36 * 100 // size} percent of the Save_Record"),
-             Row(g, "Save_Record size (bytes)", size, None, "sized from the Ability count (R44.9)"),
-             Row(g, "SRAM use of two Save_Slots (bytes)", sram, SRAM_BYTES)]
-    return rows, fields
-
-
+        rows.append(Row(g, "Placed_Items plus Boss rewards (Max_Flagged_Items)", len(flags.flags), MAX_FLAGGED_ITEMS))
+        rows.append(Row(g, "Bosses placed (Max_Defeated_Flags)", len(flags.defeated), MAX_DEFEATED_FLAGS))
+    rows.append(Row(g, "Flag_Bitfield RAM (bytes)", 36, 36, "32 Collected_Flags plus 4 Defeated_Flags"))
+    return rows
 SCANLINE_LIMIT = 8                  # R6.8: the hardware draws 8 Sprites per scanline
 
 
@@ -379,7 +355,7 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
     plan = plan or Plan()
     order = declared_rooms(models, rooms)
     if flags is None and rooms:
-        flags = assign_flags(dict(rooms), order, errors, minibosses_with_reward(dict(models)))
+        flags = assign_flags(dict(rooms), order, errors)
     physics = models.get("physics.yaml") or {}
     max_active = physics.get("max_active_enemies", DEFAULT_MAX_ACTIVE_ENEMIES)
     placements = max((sum(p.kind == "Enemy" for p in r.placements) for r in rooms.values()), default=0)
@@ -387,9 +363,7 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
 
     rep.rows += count_rows(models, rooms, errors)
     rep.rows += rom_rows(pack, plan)
-    abilities = len(_records(models, "abilities", "abilities"))
-    flag_rows, rep.save_record = flag_and_save_rows(flags, abilities, errors)
-    rep.rows += flag_rows
+    rep.rows += flag_rows(flags)
 
     rep.ram = ram_items(max_active, placements, ram_fixed)
     rep.ram_total = check_ram(rep.ram, errors, "config/physics.yaml", line)
@@ -442,13 +416,10 @@ def _row_line(r: Row) -> str:
 def format_report(rep: LimitReport) -> list[str]:
     """The Limit_Report as text lines (R6.9). Groups in the order of design 2.6."""
     out = ["Limit_Report"]
-    groups = ["Counts", "ROM", "Sprites", "Flags and saves", "RAM", "Music", "Doorways"]
+    groups = ["Counts", "ROM", "Sprites", "Flags", "RAM", "Music", "Doorways"]
     for g in groups:
         out.append(f"{g}:")
         out += [_row_line(r) for r in rep.rows if r.group == g]
-        if g == "Flags and saves":
-            out.append("  Save_Record fields:")
-            out += [f"    {n:<60}{b:>8}" for n, b in rep.save_record]
         if g == "RAM":
             out.append("  RAM table (bytes, percent of 2048):")
             out += [f"    {i.name:<60}{i.bytes:>6} {percent(i.bytes, RAM_TOTAL):>7}  {i.source}" for i in rep.ram]

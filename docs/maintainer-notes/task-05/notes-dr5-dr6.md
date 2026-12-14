@@ -76,7 +76,7 @@ R9.5 names five items that must be in the fixed banks: reset, NMI and IRQ, bank 
 |---|---|---|---|
 | Interrupt and switch-time | reset; NMI body; IRQ and `split_nmi`; `mmc3_set_r6/r7`; `_call_bank`; frame handshake and PPU flush; `stream_flush` and `stream_write_now`; palette and HUD entry writers; OAM DMA; Sound_Engine (code; its data is banked at `$A000`) | They run while any bank is mapped. The NMI and IRQ restore `$8000` from the RAM copy, so their code cannot be in a window. | Must be fixed (E) |
 | Called from banked code | cc65 runtime and library routines; Collision_System (R9.5); Engine API functions that hooks and Archetypes may call (R28.15: damage, flags, RNG, sound request, Sprite helpers, hit resolution); generated dispatch and trampoline call sites (D3, D4); Hook_Table | Code in the `$8000` window may call only fixed-bank functions and its own bank. | Must be fixed |
-| Read by the interrupts or by every bank | Metatile_Table (collision props), `room_dir`, `physics_table`, `enemy_table`, `weapon_table`, `ability_table`, `area_table`, `hud_table` | Design 3.1 and 6.1 put them in the fixed bank. A table that only one banked subsystem reads can move into that subsystem's bank. | Fixed by design; `boss_table`, `miniboss_table`, `item_table` can go to the bank of the code that reads them |
+| Read by the interrupts or by every bank | Metatile_Table (collision props), `room_dir`, `physics_table`, `enemy_table`, `weapon_table`, `ability_table`, `area_table`, `hud_table` | Design 3.1 and 6.1 put them in the fixed bank. A table that only one banked subsystem reads can move into that subsystem's bank. | Fixed by design; `boss_table`, `item_table` can go to the bank of the code that reads them |
 | Main-loop code, one entry per frame | OAM builder; Enemy_Pool and projectile loops with spawning; Player physics and state machine; Streaming builders | Nothing calls them from an interrupt. Design 3.1 puts them in `$C000`. | Bankable at one trampoline call per frame each |
 | Main-loop code, rare or large | Boss framework and the six built-in Boss_Archetypes; the 24 built-in Enemy_Archetypes; Room load, Doorways, Transition_Scroll and Fade_Transition; Save write and read; HUD build; text, Message_Screen, title and pause screens; Game_Hook and custom Archetype code (already banked, R9.5) | Called once per event or per frame from the main loop. | Banked |
 
@@ -92,7 +92,7 @@ Basis for the **E** rows: cc65 produced about 1 KB for 200 lines of C in `room.c
 
 | # | Item | Bytes | Basis | Placement proposed |
 |---|---|---|---|---|
-| 1 | Reset and startup | 250 | M 141; E +110 for SRAM check, Game init | E |
+| 1 | Reset and startup | 250 | M 141; E +110 for Game init | E |
 | 2 | NMI body incl. palette, HUD, fade writers | 400 | M 75; E for the writers | E |
 | 3 | Bank switching and `_call_bank` | 73 | M | E |
 | 4 | Frame handshake, PPU flush, input | 320 | M 182; E +138 for HUD and palette entry kinds | E |
@@ -107,7 +107,7 @@ Basis for the **E** rows: cc65 produced about 1 KB for 200 lines of C in `room.c
 | 13 | Fixed tables: `room_dir` 768 (D), `enemy_table` 640, `weapon_table` 256, `area_table` 256, `ability_table` 128, `physics_table` 128, `hud_table` 100 | 2,276 | D and E at the Engine_Limit counts (R6) with the row sizes of design 5.5, 5.6, 6.1 | C |
 | 14 | OAM builder (asm, D6) | 800 | E | E |
 | 15 | Enemy_Pool and projectile loops, spawning, damage resolution | 2,200 | E | banked (Enemy bank) |
-| 16 | Player physics, state machine, Abilities | 4,000 | E: 12 states, Coyote, Jump_Buffer, Knockback, ladders, water | banked (Player bank) |
+| 16 | Player physics, state machine, Abilities | 4,000 | E: 12 states, Coyote, Jump_Buffer, Knockback, ladders | banked (Player bank) |
 | 17 | Streaming builders (column and row) | 3,563 | M | banked (Streaming bank) |
 | 18 | Built-in Enemy_Archetypes (24) | 4,000 | E: 24 at about 170 | banked (Enemy bank, with 15) |
 | 19 | Boss framework and 6 Boss_Archetypes | 4,000 | E | banked (Boss bank) |
@@ -150,7 +150,7 @@ All figures are Engine figures from part 1.
 
 Engine zero page now: **101 bytes**: cc65 runtime 26 (plan 26, M) and 75 of the 110 bytes the plan gives to Engine hot variables. The 75: `crt0` 2, `mmc3` 3, `frame` 16 (handshake, PPU buffer pointers, scroll shadows, flush temporaries, `pad_bits`), Streaming 23, Scroll_Split 19, Sound_Engine 8, `zp_tmp` 4.
 
-The plan still assigns **35 bytes** (110 - 75) to everything unbuilt: input, Player position, velocity, state and timers, collision and loop temporaries, OAM builder, Enemy loop, RNG, game mode. `zeropage_max` is 136, so 35 bytes are left inside the limit. My estimate of what the unbuilt parts want in zero page is about 55 (E, from the variables listed in design 3.3 and 5.x): input 3, Player position, velocity and state 14, Player timers 5, Collision temporaries 8, OAM builder 6, Enemy and projectile loops 12, RNG 2, game mode and misc 5. That is about 20 more than the plan row. Up to 19 of them (Player position, velocity, timers) would replace bytes of the RAM row "Player physics, timers, Breath_Timer" (32), because the plan does not say which of the two regions holds them; so the net excess over the plan is between 1 and 20 bytes. The reserve counts free zero page and free RAM together, so moving a variable from RAM to zero page costs nothing; only the net excess lowers it. It would breach the `zeropage_max` check of 136, which must then follow the real figure at M2. Physical zero page: 254 bytes (`$02` to `$FF`), 153 free today. The plan table adds to 256 (26 + 110 + 120), two more than the real region.
+The plan still assigns **35 bytes** (110 - 75) to everything unbuilt: input, Player position, velocity, state and timers, collision and loop temporaries, OAM builder, Enemy loop, RNG, game mode. `zeropage_max` is 136, so 35 bytes are left inside the limit. My estimate of what the unbuilt parts want in zero page is about 55 (E, from the variables listed in design 3.3 and 5.x): input 3, Player position, velocity and state 14, Player timers 5, Collision temporaries 8, OAM builder 6, Enemy and projectile loops 12, RNG 2, game mode and misc 5. That is about 20 more than the plan row. Up to 19 of them (Player position, velocity, timers) would replace bytes of the RAM row "Player physics, timers" (32), because the plan does not say which of the two regions holds them; so the net excess over the plan is between 1 and 20 bytes. The reserve counts free zero page and free RAM together, so moving a variable from RAM to zero page costs nothing; only the net excess lowers it. It would breach the `zeropage_max` check of 136, which must then follow the real figure at M2. Physical zero page: 254 bytes (`$02` to `$FF`), 153 free today. The plan table adds to 256 (26 + 110 + 120), two more than the real region.
 
 ### 3.2 General RAM, row by row
 
@@ -159,7 +159,7 @@ Plan: 936 bytes outside the 128-byte software stack (1,064 with it). Built: 425 
 | Plan row | Plan | Built (M) | Use in the full-game estimate |
 |---|---|---|---|
 | cc65 software stack | 128 | 128 reserved, outside the region; peak measured 26 (demo), 20 (vertical Room run) | 0 (outside) |
-| Player physics, timers, breath | 32 | 4 (`player_x`, `vplayer_y`) | 32 (plan) |
+| Player physics, timers | 32 | 4 (`player_x`, `vplayer_y`) | 32 (plan) |
 | Camera, scroll, Room state | 32 | 8 (`cam_x`, `vcam_y`, `vring_c`, `vring_origin`, `room_ready`) | 32 (plan) |
 | Ability_Mask, Health, Ammo | 24 | 0 | 24 |
 | Flag_Bitfield | 36 | 0 | 36 |

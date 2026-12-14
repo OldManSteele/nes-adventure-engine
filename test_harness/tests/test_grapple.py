@@ -15,7 +15,7 @@ from test_combat_world_probe import (FLOOR_Y, GP, GP_READS, GRAPPLE_ROOM, GRAPPL
 from test_transition_freeze import region, regions
 from test_world import Step, play, TR_DOORWAY, TR_NONE
 
-CLIMBING, SWIMMING, CRAWLING, KNOCKED_BACK, FROZEN, IN_TRANSITION = 3, 4, 2, 5, 7, 8
+CLIMBING, KNOCKED_BACK, FROZEN, IN_TRANSITION = 3, 5, 7, 8
 PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_A, PAD_START, PAD_SELECT = 8, 4, 2, 1, 0x80, 0x10, 0x20
 UTILITY = 4                                                       # WF_UTILITY: what combat_frame returns on a press with a utility Special_Item (hit or miss)
 _lasso = next(s for s in yaml.safe_load((PROJECT / "config" / "weapons.yaml").read_text())["special_items"] if s["name"] == "lasso")["utility"]
@@ -28,7 +28,7 @@ SENTINEL = 0xEE
 
 
 def reads(built):
-    """GP_READS and the combat region (the 233 bytes the freeze check uses with the default pool of 4; 258 with 5), plus the Ammo array."""
+    """GP_READS and the combat region (the 219 bytes the freeze check uses with the default pool of 4; 244 with 5; 233 and 258 before Minibosses and homing were removed with proj_head, proj_tgt, cb_mask and cb_view), plus the Ammo array."""
     return GP_READS + [AMMO] + regions(built)
 
 
@@ -115,7 +115,7 @@ def scratch_indices(regs):
 @emulator
 def test_no_point_in_range_does_nothing_but_the_miss_sound(built):
     """Each case runs twice from the same writes: with the B press and with no press (`first_pad=0`). The press frame must equal the no-press frame in every byte read, except the miss sound
-    (audio_sfx_req); the region read is the 233 bytes (258 with a pool of 5; 229 and 253 before the Spawn_Grace byte of task 10.8a item 15) of the freeze check (285 before the Enemy projectile cap of 4, task 10.8). The only region bytes that tick on every frame (wpn_since_shot) tick in both runs; the 13 zero-page temporaries of
+    (audio_sfx_req); the region read is the 219 bytes (244 with a pool of 5; 233 and 258 before Minibosses and homing were removed; 229 and 253 before the Spawn_Grace byte of task 10.8a item 15) of the freeze check (285 before the Enemy projectile cap of 4, task 10.8). The only region bytes that tick on every frame (wpn_since_shot) tick in both runs; the 13 zero-page temporaries of
     proj.o (pj_ptr to pj_g) are scratch that the press uses and are left out. The press frame is also compared with the record before it: position, velocity, Health, Ammo and wpn_sel."""
     steps, firsts = [], {}
     for name, (x, y, left) in MISS_CASES.items():
@@ -126,7 +126,7 @@ def test_no_point_in_range_does_nothing_but_the_miss_sound(built):
     recs, _ = play(built, steps, reads(built), timeout_s=250)
     regs = regions(built)
     skip = scratch_indices(regs)
-    assert len(skip) == 13 and sum(c for _, _, c in regs) == 233
+    assert len(skip) == 13 and sum(c for _, _, c in regs) == 219
     keep = lambda r: bytes(v for i, v in enumerate(region(r, regs)) if i not in skip)           # noqa: E731
     for name in MISS_CASES:
         first = firsts[name, "press"]
@@ -265,7 +265,7 @@ def test_the_eligibility_rule_facing_mirror_above_nearest_and_ties(built):
 
 # ------------------------------------------------------------------------------------------------ entry only from GROUNDED and AIRBORNE (decision 7)
 @emulator
-@pytest.mark.parametrize("state, flags, kb", [(CLIMBING, 0, 0), (SWIMMING, 0, 0), (CRAWLING, 0, 0), (KNOCKED_BACK, 0, 30), (FROZEN, 0, 0), (IN_TRANSITION, 0, 0)])
+@pytest.mark.parametrize("state, flags, kb", [(CLIMBING, 0, 0), (KNOCKED_BACK, 0, 30), (FROZEN, 0, 0), (IN_TRANSITION, 0, 0)])
 def test_a_press_in_any_other_state_does_nothing(built, state, flags, kb):
     """The same writes with the B press and with no press give the same records on every frame (state, position, velocity, Health, the point index, the sound); the state is never GRAPPLING,
     the point index keeps its sentinel and no miss sound plays. A press in these states is not even a miss."""

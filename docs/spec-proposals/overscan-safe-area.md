@@ -25,11 +25,11 @@ The HUD_Band is 32 pixels tall (tile rows 0 to 3, pixels 0 to 31). By these figu
 ### Requirement 45 (HUD), new criteria 24 and 25
 
 24. "THE Game_Config HUD file SHALL mark each HUD element as essential or decorative, with every element essential unless the file marks it decorative; THE Build_Tool SHALL emit a warning naming the element and its extent WHEN an essential element lies outside the HUD_Safe_Area, and the build SHALL succeed. THE Engine documentation SHALL state the HUD_Safe_Area and the figures of the Action_Safe_Margin."
-25. "THE Engine SHALL place the text of every full-screen display (the title screen, the Story_Scroll, the name entry screen, the Ready_Screen, the Game Over screen, the Area_Intro, and the Message_Screen) inside the Title_Safe_Area, and THE Build_Tool SHALL emit a Config_Error naming the text key and the screen WHEN a text string is longer than the width of the Title_Safe_Area."
+25. "THE Engine SHALL place the text of every full-screen display (the title screen, the Story_Scroll, the Ready_Screen, the Game Over screen, the Area_Intro, and the Message_Screen) inside the Title_Safe_Area, and THE Build_Tool SHALL emit a Config_Error naming the text key and the screen WHEN a text string is longer than the width of the Title_Safe_Area."
 
 ### Requirement 10 (World and Rooms), new criterion 22
 
-22. "THE Build_Tool SHALL emit a warning naming the Room and the placement WHEN an Item, a Save_Point, a Checkpoint, an Ability_Gate, a Grapple_Point, or an Entry_Position lies inside the Action_Safe_Margin of a Non_Scrolling Room, or inside the bottom 16 pixels of a Horizontal_Scrolling Room; THE Engine documentation SHALL tell designers to keep every walkable surface at or above the top of the bottom Metatile row and to keep essential objects out of the outer 8 pixels at the left and right."
+22. "THE Build_Tool SHALL emit a warning naming the Room and the placement WHEN an Item, a Checkpoint, an Ability_Gate, a Grapple_Point, or an Entry_Position lies inside the Action_Safe_Margin of a Non_Scrolling Room, or inside the bottom 16 pixels of a Horizontal_Scrolling Room; THE Engine documentation SHALL tell designers to keep every walkable surface at or above the top of the bottom Metatile row and to keep essential objects out of the outer 8 pixels at the left and right."
 
 ### Requirement 49 (Hardware test), new criteria 19 and 20
 
@@ -54,7 +54,7 @@ Add HUD_Safe_Area, Title_Safe_Area, Action_Safe_Margin and Overscan as defined a
 
 * 13.1 (HUD): lay out the HUD in rows 2 and 3 and add the safe-area warning (R45.24).
 * 13.5 (text and Message_Screen): keep all full-screen text in the Title_Safe_Area (R45.25).
-* 12.4 (title, Story_Scroll, name entry, Ready, Game Over) and 9.3 (Area_Intro): place their text in the Title_Safe_Area.
+* 12.4 (title, Story_Scroll, Ready, Game Over) and 9.3 (Area_Intro): place their text in the Title_Safe_Area.
 * 16.2 (Limit_Report checks and warnings): add the placement warning of R10.22.
 * New 13.7 "Build the overscan test ROM and the checklist item" (R49.19, R49.20); the group check becomes 13.8.
 * 23.1 (Reference_Game definitions): HUD layout inside the safe area (R48.48).

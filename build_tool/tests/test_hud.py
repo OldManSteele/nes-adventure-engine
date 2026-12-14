@@ -1,4 +1,4 @@
-"""The HUD file across files, the `player_name` of the Starting_State and the ROM `hud` table (task 13.1 part B; R45.7, R45.22, R45.24, R45.27, R45.28,
+"""The HUD file across files and the ROM `hud` table (task 13.1 part B; R45.7, R45.22, R45.24, R45.27, R45.28,
 decisions 6, 10 and 11 of docs/spec-proposals/hud-13-1.md).
 Each invalid case edits `fixtures/schema/valid_game` (as test_schemas.py does) and checks the exact Config_Error text, file and line. The table is checked
 against `golden/hud_table_valid_game.txt`. Nothing here builds a ROM."""
@@ -8,13 +8,13 @@ from PIL import Image
 from nesbuild.build import BuildContext, stage_load
 from nesbuild.diagnostics import ConfigErrors
 from nesbuild import hud as hud_module
-from nesbuild.hud import HEADER_BYTES, ICON_BYTES, format_hud_table, hud_name_table, hud_table
+from nesbuild.hud import HEADER_BYTES, ICON_BYTES, format_hud_table, hud_table
 from nesbuild.tools import REPO_ROOT
 from test_schemas import line_of, make_project, run_load
 
 GOLDEN = Path(__file__).parent / "golden" / "hud_table_valid_game.txt"
 GAMES = ("template", "arena", "tour", "tour_r1", "tour_r2", "tour_r3", "combat_world", "combat_probe")
-DEMOS = {"hud_demo": (2, 2, 3)}      # task 13.1 part G2: the HUD demo is layout 2 (name y, Health bar y, Weapon_Meter y); layout 1 (bar on row 3) is only written by make_hud_demo.py --layout 1 (test_hud_build.py)
+DEMOS = {"hud_demo": (2, 3)}      # task 13.1 part G2: the HUD demo is layout 2 (Health bar y, Weapon_Meter y); layout 1 (bar on row 3) is only written by make_hud_demo.py --layout 1 (test_hud_build.py)
 
 
 def hud_error(texts, marker, path, expected, found, file="hud.yaml"):
@@ -260,10 +260,10 @@ def warnings_of(ctx):
 
 
 def test_an_essential_element_in_row_0_is_a_warning_and_the_build_goes_on(tmp_path):
-    ctx, errors, t = load(tmp_path, [("hud.yaml", "player_name: {x: 1, y: 2,", "player_name: {x: 1, y: 0,")])
+    ctx, errors, t = load(tmp_path, [("hud.yaml", "health_bar: {x: 1, y: 3,", "health_bar: {x: 1, y: 0,")])
     assert errors == []
-    assert warnings_of(ctx) == ["warning: " + hud_error(t, "player_name", "elements.player_name", SAFE, "player_name at columns 1 to 8, rows 0 to 0")]
-    assert ctx.models["hud.yaml"]["elements"]["player_name"]["y"] == 0
+    assert warnings_of(ctx) == ["warning: " + hud_error(t, "health_bar", "elements.health_bar", SAFE, "health_bar at columns 1 to 10, rows 0 to 0")]
+    assert ctx.models["hud.yaml"]["elements"]["health_bar"]["y"] == 0
 
 
 def test_an_element_in_column_0_or_past_column_30_is_a_warning(tmp_path):
@@ -274,7 +274,7 @@ def test_an_element_in_column_0_or_past_column_30_is_a_warning(tmp_path):
 
 
 def test_a_decorative_element_outside_the_safe_area_gives_no_warning(tmp_path):
-    ctx, errors, _ = load(tmp_path, [("hud.yaml", "player_name: {x: 1, y: 2, width: 8, height: 1, length: 8}", "player_name: {x: 0, y: 0, width: 8, height: 1, length: 8, decorative: true}")])
+    ctx, errors, _ = load(tmp_path, [("hud.yaml", "health_bar: {x: 1, y: 3, width: 10, height: 1, segment_size: 5}", "health_bar: {x: 0, y: 0, width: 10, height: 1, segment_size: 5, decorative: true}")])
     assert errors == [] and ctx.warnings == []
 
 
@@ -327,30 +327,6 @@ def test_a_message_line_past_the_band_is_an_error(tmp_path):
                                 "the HUD element message_line at x 10, y 3, width 28, height 1: x + width = 38, y + height = 4")]
 
 
-# ---- decision 6: player_name
-def test_player_name_defaults_to_the_empty_string(tmp_path):
-    ctx, errors, _ = load(tmp_path)
-    assert errors == [] and ctx.models["starting_state.yaml"]["player_name"] == ""
-
-
-@pytest.mark.parametrize("name", ['""', "HERO", "'HERO 1'", "'12345678'", "'        '", "ABCDEFGH"])
-def test_a_valid_player_name_is_accepted(tmp_path, name):
-    ctx, errors, _ = load(tmp_path, [("starting_state.yaml", None, f"player_name: {name}\n")])
-    assert errors == [] and ctx.models["starting_state.yaml"]["player_name"] == name.strip("'\"")
-
-
-@pytest.mark.parametrize("name", ["hero", "'HERO-1'", "'123456789'", "'ABCDEFGHI'", "'HERO!'", "'Ab'"])
-def test_an_invalid_player_name_names_the_file_the_key_and_the_value(tmp_path, name):
-    ctx, errors, t = load(tmp_path, [("starting_state.yaml", None, f"player_name: {name}\n")])
-    shown = '"' + name.strip("'\"") + '"'
-    assert errors == [hud_error(t, "player_name", "player_name", "a string of at most 8 characters, each one of A to Z, 0 to 9 and space", shown, file="starting_state.yaml")]
-
-
-def test_a_player_name_that_is_not_text_is_an_error(tmp_path):
-    ctx, errors, t = load(tmp_path, [("starting_state.yaml", None, "player_name: [1]\n")])
-    assert len(errors) == 1 and errors[0].startswith("config/starting_state.yaml:") and ": player_name: expected a string of at most 8 characters" in errors[0]
-
-
 # ---- the ROM `hud` table
 def table_project(tmp_path):
     edits = [("hud.yaml", "  boss_health_bar:", "  message_line: {x: 3, y: 3, width: 20, message_frames: 300}\n  boss_health_bar:"),
@@ -368,7 +344,8 @@ def test_the_hud_table_is_the_golden_file(tmp_path):
 def test_the_hud_table_layout(tmp_path):
     data = hud_table(table_project(tmp_path).models)
     assert len(data) == HEADER_BYTES + 2 * ICON_BYTES == 38
-    assert data[0] == 0b1111 and data[1:4] == bytes((1, 2, 8)) and data[4:9] == bytes((1, 3, 10, 5, 0xFF))
+    assert data[0] == 0b1110 and data[1:4] == bytes(3)              # bit 0 and bytes 1 to 3 reserved (0): the player name was removed
+    assert data[4:9] == bytes((1, 3, 10, 5, 0xFF))
     assert data[9:17] == bytes((12, 1, 3, 48, 22, 4, 30, 5)) and data[23] == 20
     assert data[17:22] == bytes((3, 3, 20, 300 & 0xFF, 300 >> 8)) and data[22] == 2
     assert data[24:31] == bytes((0, 12, 2, 1, 1, 10, 0xFF))                 # Double_Jump has the Ability id 0 and no highlight
@@ -397,7 +374,7 @@ def test_every_game_config_loads_with_no_hud_warning(tmp_path, game):
         pytest.fail("\n".join(x.format() for x in e.errors))
     assert [w.format() for w in ctx.warnings if "hud.yaml" in w.file or "hud.png" in w.file] == []
     e = ctx.models["hud.yaml"]["elements"]
-    assert (e["player_name"]["y"], e["health_bar"]["y"]) == (2, 3)
+    assert "player_name" not in e and e["health_bar"]["y"] == 3
     assert len(hud_table(ctx.models)) == HEADER_BYTES
 @pytest.mark.parametrize("game", sorted(DEMOS))
 def test_the_hud_demos_load_with_no_hud_warning_and_their_positions_are_the_layouts(tmp_path, game):
@@ -408,18 +385,9 @@ def test_the_hud_demos_load_with_no_hud_warning_and_their_positions_are_the_layo
         pytest.fail("\n".join(x.format() for x in e.errors))
     assert [w.format() for w in ctx.warnings if "hud.yaml" in w.file or "hud.png" in w.file] == []
     e = ctx.models["hud.yaml"]["elements"]
-    assert (e["player_name"]["y"], e["health_bar"]["y"], e["weapon_meter"]["y"]) == DEMOS[game]
+    assert "player_name" not in e and (e["health_bar"]["y"], e["weapon_meter"]["y"]) == DEMOS[game]
     assert len(hud_table(ctx.models)) == HEADER_BYTES + ICON_BYTES * 3
-# ---- task 13.1 part C2: the player name table and the Health bar Tile convention
-@pytest.mark.parametrize("name,want", [("", [0] * 8), ("A", [33] + [0] * 7), ("HERO", [40, 37, 50, 47, 0, 0, 0, 0]), ("AZ09 AZ9", [33, 58, 16, 25, 0, 33, 58, 25])])
-def test_the_name_table_is_9_bytes_of_font_tiles_padded_with_the_space_tile_and_ended_by_ff(name, want):
-    assert list(hud_name_table({"starting_state.yaml": {"player_name": name}})) == want + [0xFF]
-def test_a_game_without_a_player_name_gets_a_blank_name():
-    assert hud_name_table({}) == bytes(8) + b"\xff"
-@pytest.mark.parametrize("name", ["abc", "NINECHARS", "A-B", "A\u00e9"])
-def test_a_name_that_the_font_cannot_draw_is_refused(name):
-    with pytest.raises(ValueError):
-        hud_name_table({"starting_state.yaml": {"player_name": name}})
+# ---- task 13.1 part C2: the Health bar Tile convention
 def test_the_hud_doc_records_the_health_bar_tile_convention():
     doc = " ".join(hud_module.__doc__.split())
     assert "The full segment is the element's `tile`, the empty segment is `tile + 1`" in doc

@@ -22,21 +22,11 @@ root:
       required: true
       min: 1
       max: 255
-    base_breath:
-      type: int
-      min: 60
-      max: 65535
-      default: 600
     lives:
       type: int
       min: 1
       max: 9
       default: 3
-    player_name:
-      type: str
-      default: ""
-      pattern: "[A-Z0-9 ]{0,8}"
-      expect: "a string of at most 8 characters, each one of A to Z, 0 to 9 and space"
     abilities:
       type: list
       default: []

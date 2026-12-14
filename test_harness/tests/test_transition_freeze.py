@@ -43,7 +43,7 @@ def regions(built):
                 out.append(("pj_ptr", addr - built.sym["pj_ptr"], size))
             else:
                 out.append(("enemy_def", addr - built.sym["enemy_def"], size))
-    assert sum(s for _, _, s in out) >= 24 * POOL + 11 + 17 + 80 + 13 + 10 + 2 - 1, out
+    assert sum(s for _, _, s in out) >= 24 * POOL + 11 + 17 + 68 + 13 + 8 + 2 - 1, out
     return out
 def region(r, regs):
     """The whole region of one record as bytes."""
@@ -93,7 +93,7 @@ def test_the_enemy_projectile_and_timer_ram_is_unchanged_on_every_transition_fra
     s, cr, regs, dmg, control = runs(kind)
     before = s.recs[cr.before]
     frozen = region(before, regs)
-    assert len(frozen) >= 248 - 24 * (5 - POOL)      # 24 bytes less for each pool entry under the 5 of before decision 40
+    assert len(frozen) >= 234 - 24 * (5 - POOL)      # 24 bytes less for each pool entry under the 5 of before decision 40
     # the state the test sets up is live when the transition starts
     assert len(live(before)) >= 3
     kinds = before["proj_kind"].to_bytes(8, "little")

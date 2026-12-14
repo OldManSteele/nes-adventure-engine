@@ -11,7 +11,7 @@ import pytest
 from harness import run_rom
 from test_physics_step import (COL_EMPTY, COL_LADDER, COL_PLATFORM, COL_SOLID, EV_JUMP, EV_LANDED, EV_LOST, EV_PRESS, FACING_LEFT, PAD_A, PAD_DOWN,  # noqa: F401
                                PAD_LEFT, PAD_RIGHT, PP_MAP_BYTES, REPO, STANDING, build, constants, hero_hitbox, index_of, normal, rows13, stand_y)  # noqa: F401
-from test_player_state import A, C, D, F, G, GR, K, L, NO_REQUEST, S, SRun, SStep, T  # noqa: F401
+from test_player_state import A, D, F, G, GR, K, L, NO_REQUEST, SRun, SStep, T  # noqa: F401
 
 emulator = pytest.mark.emulator
 
@@ -291,14 +291,14 @@ def cfg_value(built, name):
 
 @emulator
 def test_an_extra_jump_is_made_only_by_a_player_who_is_grounded_or_airborne(normal):
-    """R18.1 with R21.3, R20.7, R19.3: a press in the SWIMMING, CLIMBING or KNOCKED_BACK state (the last one never sees the button) starts no extra
-    jump and uses none; a press in the CRAWLING state sees no button at all (R18.9). The AIRBORNE control jumps."""
-    runs = [sky(state=s, poke={"ph_xmax": 2, "ph_xleft": 2}, pads=[PAD_A, 0, 0, PAD_A]) for s in (A, S, L, K, C)]
+    """R18.1 with R20.7, R19.3: a press in the CLIMBING or KNOCKED_BACK state (the last one never sees the button) starts no extra
+    jump and uses none. The AIRBORNE control jumps."""
+    runs = [sky(state=s, poke={"ph_xmax": 2, "ph_xleft": 2}, pads=[PAD_A, 0, 0, PAD_A]) for s in (A, L, K)]
     play(normal, runs)
     assert xjumps(runs[0]) == [0, 3] and runs[0].steps[-1].xleft == 0
     for r in runs[1:]:
         assert xjumps(r) == [] and all(s.xleft == 2 for s in r.steps), r.state
-    assert all(s.ev & EV_PRESS for s in (runs[1].steps[0], runs[2].steps[0])) and not any(s.ev & EV_PRESS for r in runs[3:] for s in r.steps)
+    assert runs[1].steps[0].ev & EV_PRESS and not any(s.ev & EV_PRESS for s in runs[2].steps)
 
 
 # ------------------------------------------------------------------------------------------------ damage direction (R19.1, R19.6)
@@ -542,11 +542,11 @@ def test_health_at_zero_kills_the_player_with_no_knockback_and_no_invincibility(
 
 @emulator
 def test_damage_kills_from_every_state_that_may_die_and_does_nothing_in_the_held_states(normal):
-    """R19.1, R14.5, R22.9: a lethal hit moves GROUNDED, AIRBORNE, CRAWLING, CLIMBING, SWIMMING and KNOCKED_BACK to DEAD (the table allows it) and a
+    """R19.1, R14.5, R22.9: a lethal hit moves GROUNDED, AIRBORNE, CLIMBING and KNOCKED_BACK to DEAD (the table allows it) and a
     non-lethal one moves all but KNOCKED_BACK itself to KNOCKED_BACK (R20.9: off the ladder). In DEAD, FROZEN and IN_TRANSITION no Physics_Step runs and
     no damage is taken: DAMAGE_NONE, Health unchanged, nothing set. An amount of 0 and a kind that is not one of the two do nothing in any state."""
     hb = hero_hitbox()
-    live = (G, A, C, L, S, K)
+    live = (G, A, L, K)
     held = (D, F, T)
     runs = []
     for state in live:
@@ -600,7 +600,7 @@ RANDOM_SEQUENCES = 24
 RANDOM_STEPS = 2000
 SEED = 85
 KB_FRAMES, INV_FRAMES, KB_X, KB_Y = 7, 15, 2.0, 2.0
-REQUESTABLE = [(G, 12), (F, 1), (T, 1), (D, 1), (S, 1), (L, 1), (C, 1)]
+REQUESTABLE = [(G, 12), (F, 1), (T, 1), (D, 1), (L, 1)]
 
 
 def random_damage_runs(rng, built, count, steps):

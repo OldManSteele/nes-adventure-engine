@@ -8,7 +8,7 @@
  *                    Enemy is active again when it reaches 0, so the update is suspended for exactly that many frames, counted from the frame after the hit (R26.5, R26.19).
  * Gravity and terminal fall velocity are the Enemy's own row values (R24.5, R24.21); a flying Enemy has gravity 0 in its row (R24.6). A solid Metatile stops an Enemy whose
  * Solid_Collision_Flag is set (R24.7): the box lands on it or stops under it. A platform Metatile is one-way (R24.23, engine fix list item 3): a falling box that entered its row from
- * above lands on it, a rising box passes, and it supports a walking Enemy's leading foot (R25.3); it never stops horizontal movement. Water, ladders and the other Collision_Types are
+ * above lands on it, a rising box passes, and it supports a walking Enemy's leading foot (R25.3); it never stops horizontal movement. Ladders and the other Collision_Types are
  * passable and have no effect (R24.22). Movement through vy applies to every Enemy; the Archetypes (task 10.3) move on x by their own code. */
 #ifdef COMBAT
 #define IN_BANK4

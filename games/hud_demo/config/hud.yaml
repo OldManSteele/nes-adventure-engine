@@ -3,7 +3,6 @@
 graphics: graphics/hud.png
 palette: [32, 15, 48]
 elements:
-  player_name: {x: 1, y: 2, width: 8, height: 1, length: 8}
   health_bar: {x: 10, y: 2, width: 10, height: 1, segment_size: 5, tile: 60}
   weapon_meter: {x: 1, y: 3, width: 4, height: 1, normal_color: 32, highlight_color: 22, tile: 62}
   message_line: {x: 2, y: 3, width: 28, message_frames: 120}

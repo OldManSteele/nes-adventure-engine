@@ -308,7 +308,7 @@ def test_firstgid_is_subtracted():
 
 def test_every_placement_kind_is_accepted():
     m = valid_map()
-    kinds = ["Enemy", "Boss", "Miniboss", "Item", "Save_Point", "Checkpoint", "Ability_Gate", "Hazard_Marker", "Grapple_Point", "Reward_Marker"]
+    kinds = ["Enemy", "Boss", "Item", "Checkpoint", "Ability_Gate", "Hazard_Marker", "Grapple_Point", "Reward_Marker"]
     m["layers"][1]["objects"] = [{"id": i, "class": k, "x": 0, "y": 0} for i, k in enumerate(kinds)]
     room, errors = read_text_map(dump(m))
     assert not errors.items and [p.kind for p in room.placements] == kinds

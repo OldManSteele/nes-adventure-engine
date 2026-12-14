@@ -9,12 +9,10 @@ abilities:
     effect: wall_grab_leap
     params: {slide_speed: 1.0, leap_angle: 45}
     message: msg.wall_climb
-    breath_bonus: 60
-  - name: Crawl
+  - name: Torch
     id: 2
-    effect: crawl
-    params: {width: 10, height: 14, speed: 1.0}
-    message: msg.crawl
+    effect: weapon_unlock
+    message: msg.torch
   - name: Dynamite
     id: 3
     effect: weapon_unlock

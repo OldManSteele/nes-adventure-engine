@@ -23,20 +23,20 @@
 ;
 ; Update (one call per frame, after the Physics_Step and after the shot of this frame was spawned; the frame of the spawn runs it too, so a new projectile has moved once by the end
 ; of its first frame; part E: combat_frame calls it). For each live Player slot, in this order:
-;   1. A homing projectile turns toward the nearest target and sets its velocity (combat.s homing_turn). 2. x += vx, y += vy; leaving the 16 bit range (a carry or a borrow) frees the slot.
-;   3. An arc projectile adds its gravity to vy, at most 127 (7.9375 px/frame, R23.24). 4. age += 1. 5. The center outside the Room frees the slot (its Metatile column or row is past the Room's last one, R23.5).
-;   6. A detonating projectile whose age reached the fuse detonates (R23.6). 7. At the lifetime the slot is freed (R23.25): a projectile created with lifetime L has moved L times and is gone after the L-th update.
-;   8. A target that the hitbox overlaps is hit (combat.s hit_slot): the Weapon's damage, or the detonation, and the slot is freed (R23.4, R23.6, R23.37). 9. Any Metatile with Collision_Type solid that the hitbox
-;   overlaps (one pixel is enough, R23.25) frees the slot, or detonates it (R23.6). Step 9 runs in the first update of a slot and in a frame in which an edge of the hitbox entered another Metatile.
+;   1. x += vx, y += vy; leaving the 16 bit range (a carry or a borrow) frees the slot.
+;   2. An arc projectile adds its gravity to vy, at most 127 (7.9375 px/frame, R23.24). 3. age += 1. 4. The center outside the Room frees the slot (its Metatile column or row is past the Room's last one, R23.5).
+;   5. A detonating projectile whose age reached the fuse detonates (R23.6). 6. At the lifetime the slot is freed (R23.25): a projectile created with lifetime L has moved L times and is gone after the L-th update.
+;   7. A target that the hitbox overlaps is hit (combat.s hit_slot): the Weapon's damage, or the detonation, and the slot is freed (R23.4, R23.6, R23.37). 8. Any Metatile with Collision_Type solid that the hitbox
+;   overlaps (one pixel is enough, R23.25) frees the slot, or detonates it (R23.6). Step 8 runs in the first update of a slot and in a frame in which an edge of the hitbox entered another Metatile.
 ;
 ; Scratch: ptr1 to ptr3, tmp1 to tmp4 of the cc65 runtime, and the zero page pool pj_* below (12 bytes of the 13 spare in the hot variable row, ram-budget.md). The routines are never
 ; called from the NMI or the IRQ.
 .export _proj_kind, _proj_age, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _proj_vx, _proj_vy, _proj_owner
-.export _proj_homing_full, _proj_tgt, choose_searcher, _proj_init, _proj_spawn, _proj_spawn_swing, _proj_update, _proj_count, _proj_count_direct, _proj_draw, _proj_draw_enemy, _proj_head, set_row, slot_box, box_x, box_y
+.export _proj_full, _proj_init, _proj_spawn, _proj_spawn_swing, _proj_update, _proj_count, _proj_count_direct, _proj_draw, _proj_draw_enemy, set_row, slot_box, box_x, box_y
 .exportzp pj_i, pj_a, pj_b, pj_f, pj_g, pj_ptr, pj_n  ; the pool is the scratch of combat.s as well (no routine of either runs inside the other)
 .import _projectile_table, _projectile_box_table, _wpn_row, popa, col_find, _mt_props, _col_wlim, _col_ylim
 .import _ph_x, _ph_y, _ph_flags, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
-.import cache_alloc, cache_free, hit_slot, detonate_slot, homing_turn, any_target, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx, cb_view
+.import cache_alloc, cache_free, hit_slot, detonate_slot, any_target, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx
 .import _sprite_table, _oam_buf, _cam_x, _vcam_y, mmc3_set_r7
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, _bank_r7, _sprite_table_bank
 
@@ -49,12 +49,11 @@ AIM_UP       = 2
 FACING_LEFT  = $02                                  ; physics.h
 MOTION_ARC   = 1                                    ; projectile_table
 COL_SOLID    = 1                                    ; collide.h
-E_MOTION     = 0                                    ; projectile_table entry: motion, speed, sprite, lifetime, gravity, lift, turn rate, fuse, radius, pattern count
+E_MOTION     = 0                                    ; projectile_table entry: motion (2 reserved), speed, sprite, lifetime, gravity, lift, reserved 0, fuse, radius, pattern count
 E_LIFETIME   = 3
 E_GRAVITY    = 4
 E_LIFT       = 5
 E_PATTERNS   = 10
-MOTION_HOMING = 2
 PROJ_STANDIN_TILE = $05                              ; the arena only: the 2 by 2 projectile dot of chr.s (engine fix list item 1)
 R_BX         = 0                                    ; projectile_box_table row (16 bytes, sprites.py): the hitbox in pixels before and after the center (x, then y) at 0 to 3, the low
 R_BY         = 2                                    ; bytes of the same four numbers in 1/16 pixel at 4 to 7, then the update fields
@@ -108,11 +107,6 @@ _proj_yhi:   .res ALL_SLOTS
 _proj_vx:    .res ALL_SLOTS
 _proj_vy:    .res ALL_SLOTS
 _proj_owner: .res PLAYER_SLOTS
-_proj_head:  .res 8                                 ; the heading of a homing projectile, 0 to 63 steps of the 64-step circle (0 right, 16 up, 32 left, 48 down): slots 0 to 3 are the Player's,
-                                                    ; 4 to 7 the four Enemy slots (task 10.3; task 10.8 decision 37: all of them). It is set from the velocity on the projectile's first update (age 0).
-_proj_tgt:   .res PLAYER_SLOTS                      ; a Player homing projectile (an Enemy one has one target, the Player, R23.34): bits 0 to 6 the target it found on its last search, $7F none (set on
-                                                    ; the first update, dropped when the target is no longer in the Camera_View); bit 7 marks the slot that searched last (design 5.5: one a frame, in turn)
-
 .segment "BANK0"
 
 .macro ADDW w                                       ; w (16 bit) += A
@@ -141,11 +135,6 @@ _proj_init:
     lda #0
     ldx #ALL_SLOTS - 1
 :   sta _proj_kind,x
-    dex
-    bpl :-
-    lda #$7F
-    ldx #PLAYER_SLOTS - 1
-:   sta _proj_tgt,x                                 ; no homing projectile has a target
     dex
     bpl :-
     rts
@@ -413,7 +402,7 @@ spawn_common:
     ldx #0
     rts
 
-; ---- void proj_update(void): one frame of the Player projectiles (see the top of the file). Per live slot: set_row (the 16 byte row of the projectile), the homing turn, the moves, age, the Room
+; ---- void proj_update(void): one frame of the Player projectiles (see the top of the file). Per live slot: set_row (the 16 byte row of the projectile), the moves, age, the Room
 ; edge, hit_slot (combat.s: the targets, before the wall: R23.37), the solid Metatile test (in the first update of a slot and in a frame in which an edge of the hitbox entered another
 ; Metatile), the fuse and the lifetime.
 ; An edge of the hitbox is a 12.4 coordinate x16 plus or minus an offset; its Metatile is the high byte of the sum. A move by v (signed, below 256 in 1/16 pixel) changes it exactly when the
@@ -426,15 +415,14 @@ _proj_update:
     LSR4
     ora pj_e
     sta pj_e
-    jsr any_target                                  ; pj_n bit 0 = 1 when some target is active: with none, the hit pass of every slot is skipped (bits 6 and 7: box_x and box_y done; bit 5: the
-    sta pj_n                                        ; homing projectile that searches in this update is chosen; bit 4: the hit pass cache is allocated, combat.s cache_alloc)
+    jsr any_target                                  ; pj_n bit 0 = 1 when some target is active: with none, the hit pass of every slot is skipped (bits 6 and 7: box_x and box_y done; bit 5: unused;
+    sta pj_n                                        ; bit 4: the hit pass cache is allocated, combat.s cache_alloc)
     beq :+
     jsr cache_alloc
     lda #$11
     sta pj_n
 :
     lda #0
-    sta cb_view                                     ; the Camera_View mask of homing is computed by the first homing projectile
     sta pj_i
 @slot:
     ldx pj_i
@@ -446,13 +434,6 @@ _proj_update:
     and #$31
     sta pj_n                                        ; no hitbox axis built yet
     jsr set_row
-    ldy #R_MOTION
-    lda (pj_ptr),y
-    cmp #MOTION_HOMING
-    bne @move
-    jsr homing_turn                                 ; combat.s: the heading toward the nearest target in the Camera_View, then the velocity
-    ldx pj_i
-@move:
     lda _proj_vx,x                                  ; x += vx (a signed byte added to a 16 bit value)
     bmi @xneg
     clc
@@ -724,42 +705,27 @@ _proj_update:
     jmp cache_free
 :   rts
 
-; ---- unsigned char proj_homing_full(unsigned char weapon_id) (task 10.2 part F): A = 1 when one shot of the ranged Weapon would leave more than PROJ_HOMING_MAX (2) live homing Player
-; projectiles (its pattern's projectile count plus the live ones), or (engine fix list item 12, any ranged Weapon) more live Player projectiles than the 4 Player slots, else 0. The attack gate (weapon.s) refuses the press then: no Ammo is spent, no shot, no state change (like the
-; projectile maximum). A melee Weapon is never refused; a Weapon whose projectile does not home is refused only when its whole pattern does not fit the free slots. Clobbers ptr1, ptr2, pj_ptr, pj_wid, pj_pidx, tmp1 to tmp3.
-PROJ_HOMING_MAX = 2
-_proj_homing_full:
+; ---- unsigned char proj_full(unsigned char weapon_id) (engine fix list item 12): A = 1 when one shot of the ranged Weapon would leave more live Player projectiles than the 4 Player slots (its
+; pattern's projectile count plus the live ones), else 0. The attack gate (weapon.s) refuses the press then: no Ammo is spent, no shot, no state change (like the projectile maximum). A melee
+; Weapon is never refused. (Minibosses and homing removed: this was proj_homing_full, which also limited the live homing projectiles.) Clobbers ptr1, ptr2, pj_ptr, pj_pidx, tmp1, tmp2.
+_proj_full:
     sta pj_wid
     jsr _wpn_row
     sta ptr1
     stx ptr1+1
     ldy #0
     lda (ptr1),y
-.ifdef ARENA
-    bne @no_far                                     ; melee: the swing projectile has no maximum and no gate
-    ldy #4
-    lda (ptr1),y
-    cmp #NONE
-    bne :+
-@no_far:
-    jmp @no                                         ; (the arena's count loop below puts @no out of branch range)
-:
-.else
     bne @no                                         ; melee: the swing projectile has no maximum and no gate
     ldy #4
     lda (ptr1),y
     cmp #NONE
     beq @no
-.endif
     sta pj_pidx
     ldy #5
     lda (ptr1),y
     sta tmp2                                        ; the pattern index
     lda pj_pidx
     jsr entry_ptr
-    ldy #E_MOTION
-    lda (pj_ptr),y
-    sta pj_wid                                      ; the motion of the Weapon's projectile (pj_wid is free after wpn_row)
     lda pj_ptr                                      ; the pattern: walk to it as spawn_common does (1 + 8 x count bytes each)
     clc
     adc #E_PATTERNS
@@ -787,46 +753,18 @@ _proj_homing_full:
     lda (ptr2),y
     sta tmp2                                        ; the projectiles of one shot
     lda #0
-    sta tmp3                                        ; the live homing Player projectiles
-    sta ptr2                                        ; the live Player projectiles of any kind (ptr2 is free after the walk)
+    sta ptr2                                        ; the live Player projectiles (ptr2 is free after the walk)
     ldx #PLAYER_SLOTS - 1
-.ifdef ARENA
-    lda pj_wid
-    cmp #MOTION_HOMING
-    beq @live
-@count:                                             ; the arena: a Weapon whose projectile does not home counts only the live slots (task 10.8 part 3d: no set_row per slot)
+@count:
     lda _proj_kind,x
     beq :+
     inc ptr2
 :   dex
     bpl @count
-    bmi @counted                                    ; always
-.endif
-@live:
-    lda _proj_kind,x
-    beq @n
-    inc ptr2
-    jsr set_row                                     ; clobbers tmp1 and pj_ptr
-    ldy #R_MOTION
-    lda (pj_ptr),y
-    cmp #MOTION_HOMING
-    bne @n
-    inc tmp3
-@n: dex
-    bpl @live
-@counted:
-    lda ptr2                                        ; engine fix list item 12: a whole shot pattern must fit the free Player slots, or the press is refused (no shot is clipped)
+    lda ptr2                                        ; a whole shot pattern must fit the free Player slots, or the press is refused (no shot is clipped)
     clc
     adc tmp2
     cmp #PLAYER_SLOTS + 1
-    bcs @yes
-    lda pj_wid
-    cmp #MOTION_HOMING
-    bne @no
-    lda tmp3
-    clc
-    adc tmp2
-    cmp #PROJ_HOMING_MAX + 1
     bcs @yes
 @no:
     ldx #0
@@ -836,46 +774,6 @@ _proj_homing_full:
     ldx #0
     lda #1
     rts
-; ---- choose_searcher: called by the first live homing slot of a proj_update (pj_n bit 5 clear; sets it). The searcher is the next live homing Player slot after the one that searched last (bit 7 of
-; _proj_tgt; slot 0 first when no slot has it), round the 4 slots; the caller is one, so there is one. Its bit 7 is set and the old one's cleared. Restores pj_ptr to the row of pj_i.
-; Clobbers A, X, Y, tmp1, tmp2.
-choose_searcher:
-    lda pj_n
-    ora #$20
-    sta pj_n
-    ldx #PLAYER_SLOTS - 1
-@last:
-    lda _proj_tgt,x
-    bmi @clear
-    dex
-    bpl @last
-    ldx #PLAYER_SLOTS - 1                           ; none searched yet: start after slot 3, at slot 0
-    bne @start
-@clear:
-    and #$7F
-    sta _proj_tgt,x
-@start:
-    lda #PLAYER_SLOTS
-    sta tmp2
-@l: inx
-    txa
-    and #PLAYER_SLOTS - 1
-    tax
-    lda _proj_kind,x
-    beq @n
-    jsr set_row
-    ldy #R_MOTION
-    lda (pj_ptr),y
-    cmp #MOTION_HOMING
-    beq @f
-@n: dec tmp2
-    bne @l
-@f: lda _proj_tgt,x
-    ora #$80
-    sta _proj_tgt,x
-    ldx pj_i
-    jmp set_row
-
 ; ---- set_row: X = slot. pj_ptr = the 16 byte row of the slot's projectile in projectile_box_table (1 + 16 x (kind - 1)). Keeps X. Clobbers A, tmp1.
 set_row:
     lda _proj_kind,x

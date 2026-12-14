@@ -5,10 +5,8 @@ Counts:
   Abilities                                                            0 /       16    0.0%
   Enemy definitions                                                    0 /       32    0.0%
   Boss definitions                                                     0 /       16    0.0%
-  Miniboss definitions                                                 0  no limit of its own; counted in the line below
-  Boss plus Miniboss definitions                                       0 /       32    0.0%
   Metatile_Table entries                                               7 /      256    2.7%  dynamic twins of override-region Metatiles are added by task 8 (R6.34)
-  HUD elements                                                         2  elements plus icons; the spec names no maximum (open decision)
+  HUD elements                                                         1  elements plus icons; the spec names no maximum (open decision)
   Enemy_Archetypes                                              not yet available (task 10.3: the Archetype registry, built-in plus custom (R6.23))
   Boss_Archetypes                                               not yet available (task 11.2: the Archetype registry, built-in plus custom (R6.26))
   Custom_Enemy_Archetypes                                       not yet available (task 7.6: the hooks stage)
@@ -22,33 +20,15 @@ Sprites:
   Area Meadow sprite Tiles                                             0 /      192    0.0%
   sprite_table (bytes)                                                81
   projectile_table (bytes)                                            22
-Flags and saves:
-  Placed_Items plus Boss and Miniboss rewards (Max_Flagged_Items)       0 /      256    0.0%
-  Bosses plus Minibosses placed (Max_Defeated_Flags)                   0 /       32    0.0%
+Flags:
+  Placed_Items plus Boss rewards (Max_Flagged_Items)                   0 /      256    0.0%
+  Bosses placed (Max_Defeated_Flags)                                   0 /       32    0.0%
   Flag_Bitfield RAM (bytes)                                           36 /       36  100.0%  32 Collected_Flags plus 4 Defeated_Flags
-  Flag_Bitfield SRAM per Save_Record (bytes)                          36 /       66   54.5%  54 percent of the Save_Record
-  Save_Record size (bytes)                                            66  sized from the Ability count (R44.9)
-  SRAM use of two Save_Slots (bytes)                                 132 /     8192    1.6%
-  Save_Record fields:
-    Game identifier                                                    2
-    Game_Config version                                                2
-    Record size                                                        1
-    Sequence_Counter                                                   2
-    Room index                                                         1
-    Player X and Y                                                     4
-    Maximum Health                                                     1
-    Maximum Ammo                                                       1
-    Maximum_Breath                                                     2
-    Ability_Mask                                                       2
-    Equipped Weapon index                                              1
-    Player name                                                        9
-    Flag_Bitfield                                                     36
-    CRC-16                                                             2
 RAM:
-  RAM total (bytes)                                                 1562 /     2048   76.3%  the rows of the RAM table below
+  RAM total (bytes)                                                 1537 /     2048   75.0%  the rows of the RAM table below
   Per-Enemy entry size (bytes)                                        25  17 shared plus 8 Archetype_State (planning value; the largest Archetype_State comes with task 10.2)
   Enemy_Pool (bytes)                                                 100  Max_Active_Enemies 4
-  Unallocated reserve (bytes)                                        292 /     2048   14.3%  target at least 205
+  Unallocated reserve (bytes)                                        317 /     2048   15.5%  target at least 205
   RAM table (bytes, percent of 2048):
     Zero page: cc65 runtime                                         26    1.3%  ram-budget.md
     Zero page: Engine hot variables                                110    5.4%  ram-budget.md
@@ -58,7 +38,7 @@ RAM:
     Player physics RAM                                              33    1.6%  ram-budget.md, R6.28, task 8.5
     Camera, Room and Doorway state                                  65    3.2%  ram-budget.md, task 9.4
     Metatile lookup state                                           30    1.5%  ram-budget.md, task 8.1, design 5.2, R9.12
-    Player state (Health, Abilities, weapons, name)                 27    1.3%  ram-budget.md, task 10.1, task 10.6 (ph_gp_index)
+    Player state (Health, Abilities, weapons)                       18    0.9%  ram-budget.md, task 10.1, task 10.6 (ph_gp_index); 27 before the player name (9) was removed
     Flag_Bitfield                                                   36    1.8%  ram-budget.md, R6.15
     Combat state                                                    10    0.5%  ram-budget.md, task 10.1
     Player and Enemy projectiles                                    80    3.9%  ram-budget.md, task 10.1, task 10.8 decision 37
@@ -71,7 +51,6 @@ RAM:
     Palette buffer                                                   0    0.0%  ram-budget.md, task 10.1, DR6 option B
     HUD shadow state                                                24    1.2%  ram-budget.md
     Sound_Engine                                                   191    9.3%  ram-budget.md, task 3.1 (2 effect streams, optional music features)
-    Save work area                                                  16    0.8%  ram-budget.md
     Enemy_Random                                                     2    0.1%  ram-budget.md, R6.21
     Miscellaneous Engine variables                                   5    0.2%  ram-budget.md, task 8.5
     Game_Hook scratch                                               11    0.5%  ram-budget.md

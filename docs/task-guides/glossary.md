@@ -80,7 +80,7 @@ This page lists terms used across several tasks; each task folder has its own gl
 | Physics_Step | What the game does to the Player each frame: move sideways, then up or down, checking for solid ground. |
 | Player | The character the person playing controls. |
 | Player_Hitbox | The rectangle used to check the Player's collisions. It can be smaller than the picture. |
-| Player_State | What the Player is doing right now, such as standing, jumping, crawling, swimming, knocked back or dead. |
+| Player_State | What the Player is doing right now, such as standing, jumping, knocked back or dead. |
 
 ## Combat and Enemies
 

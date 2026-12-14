@@ -36,9 +36,9 @@ Approved by the user as recommended (all five answers of section 6 of `docs/main
 24. **Special_Item Abilities.** Nothing in the arena grants the Ability bit that `wpn_select` needs (the Ability pickup is task 11.4). In the arena only, `pickup_collect` (`pickup.c`, bank 6) calls `ability_grant` for a Special_Item pickup, with its Ability id from a new column of `pickups.txt` (or from `weapons.yaml`). No Engine code shared with other ROMs changes. The arena pin changes. Task 11.4 keeps the real Ability pickup (bullet to add there).
 ## Added after G0 and G1
 25. **Death (R23.31).** The arena respawn calls `wpn_death`: the Temporary_Weapon is removed, Special_Items and their Item_Ammo stay. The arena pin changes and the session is re-recorded.
-26. **Recording notes accepted.** A `fire_<weapon>_<archetype>` mark means "fired at", not "hit". The screen-wide detonations (wisp, wisp_pair, flare) mark every Archetype alive on screen at the shot. The pickaxe needs a second tower climb (2 Item_Ammo per pickup, 3 Archetypes). `ammo_warning` is read from the frame before the weapon switch.
+26. **Recording notes accepted.** A `fire_<weapon>_<archetype>` mark means "fired at", not "hit". The screen-wide detonations (flare) mark every Archetype alive on screen at the shot. The pickaxe needs a second tower climb (2 Item_Ammo per pickup, 3 Archetypes). `ammo_warning` is read from the frame before the weapon switch.
 ## Added after part G2 (approved as recommended)
-27. **Fourth lag case.** Frame 5,008 in `range` (a `wisp_pair` shot at the gunner with 2 Enemies, 1 Enemy shot and 2 Player seekers live; frame figure 31,983) joins the three cases carried to 10.8. The allowance in the arena session test covers it by frame and Room, and the 10.8 bullet names it.
+27. (Removed: homing weapons were dropped from the project.)
 28. **Logic row.** The tour's 23,980 logic row stays print-only for the arena (exceeded in 355 non-load passes, 348 of them in the cellar).
 ## Added after the play-test fix H1 (approved as recommended)
 29. **Fifth lag case.** A weapon change in the cellar with 5 Enemies (1 of 79 frames, 33,018: the Enemy update, the HUD weapon field and the new projectile draws on one frame) is carried to 10.8 with the other cellar cases; the arena cycle test allows it narrowly.

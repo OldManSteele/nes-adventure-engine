@@ -185,7 +185,7 @@ def check_icons(run, key, held, sel):
     state, tiles = snapshot(run, key)
     mask = sum(1 << ABILITY_IDS[name] for name in held)
     assert (state["mask"] & sum(1 << ABILITY_IDS[a["ability"]] for a in ICONS)) == mask and state["sel"] == sel, (key, state)
-    want = expected(MAX_HEALTH, MAX_HEALTH, "HERO", extra=icon_extra(mask, sel))
+    want = expected(MAX_HEALTH, MAX_HEALTH, extra=icon_extra(mask, sel))
     skip = meter_cells()
     assert [t for i, t in enumerate(tiles) if i not in skip] == [t for i, t in enumerate(want) if i not in skip], (key, state)
     return state, tiles

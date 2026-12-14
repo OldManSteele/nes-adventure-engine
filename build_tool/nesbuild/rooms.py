@@ -655,7 +655,7 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
 
     Room_Header (38 bytes, little endian): type u8, area u8, width u16, height u16 (Metatiles), entry_x u16, entry_y u16 (pixels),
     reserved_x u8, reserved_y u8 (always 255; the Engine does not read them), counts: doorways u8, doors u8, placements u16,
-    items u8, gates u8, hazard markers u8, grapple points u8, save points u8, checkpoints u8; then the offsets from the blob
+    items u8, gates u8, hazard markers u8, grapple points u8, save points u8 (reserved, always 0: Save_Points were removed), checkpoints u8; then the offsets from the blob
     start of the eight sections doors, doorways, placements, items, gates, markers, boss, map (u16 each).
     Door (17 bytes): index u8, x, y, w, h u16, dest Room u8, dest Door u8, entry_x, entry_y u16, flags u8 (bit 0 one-way), gate u8.
     Doorway (19 bytes): index u8, x, y, w, h u16, direction u8 (left 0, right 1, up 2, down 3), dest Room u8, dest Doorway u8,

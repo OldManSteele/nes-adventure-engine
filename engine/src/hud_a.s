@@ -1,16 +1,16 @@
-; The HUD (task 13.1 part C2; R45.2, R45.3, R45.13, R45.21; design 5.10): the PPU ring writer, the dirty-flag redraw, the player name and the Health bar. Built only with -D HUD (the --hud ROM),
+; The HUD (task 13.1 part C2; R45.2, R45.3, R45.13, R45.21; design 5.10): the PPU ring writer, the dirty-flag redraw, the Health bar. Built only with -D HUD (the --hud ROM),
 ; code in the fixed bank (TESTCODE, like rload.c, so Room load can call it with no bank switch), RAM in TESTBSS. Nothing of the other ROMs changes.
 ;
 ; Writer (decision 8 of docs/spec-proposals/hud-13-1.md: ppu_queue stays as it is): the technique of hud_sendt in arena_draw_a.s. The free bytes of the ring are tested once, then the entry
 ; [len][addr hi][addr lo][data] is stored straight into ppu_buf and published with one store of ppu_tail. About 25 cycles a byte from a pointer, 18 when the byte is made on the way (the bar).
-; A Health bar or name that is made from state is never copied through a buffer.
+; A Health bar that is made from state is never copied through a buffer.
 ;
 ; Interface (hud.h): hud_new_game, hud_update (once a frame, before wait_frame), hud_draw_all (Room load, rendering off: writes PPU_DATA directly), hud_queue (the general writer).
 ;
 ; One element that queues data per frame (design 3.4 gives the whole HUD 800 cycles a frame; the dearest element, the whole Health bar, measures about 770): when two are dirty the later one
 ; is drawn on the next frame. An element whose change shows no Tile (Health inside a segment) queues nothing and does not count.
-; Dirty flags (hud_dirty, bit values HUD_D_*): the order of design 5.10 is Weapon_Meter flash, Health, Weapon_Meter, name, item icons, Boss bar, breath meter. Parts C2 and D build Health,
-; the Weapon_Meter and the name; the others are labelled hooks in hud_update, no code. Health is marked dirty by hud_update itself when ph_health or ph_max_health differs from what is drawn. An element is drawn only when
+; Dirty flags (hud_dirty, bit values HUD_D_*): the order of design 5.10 is Weapon_Meter flash, Health, Weapon_Meter, (name: removed, bit reserved), item icons, Boss bar. Parts C2 and D build Health,
+; the Weapon_Meter; the others are labelled hooks in hud_update, no code. Health is marked dirty by hud_update itself when ph_health or ph_max_health differs from what is drawn. An element is drawn only when
 ; it fits what is left of the frame's budget (HUD_FRAME_UNITS, the 40 units that the NMI flush leaves after a Streaming column, R45.13: an entry costs its data bytes + 6) and the ring has room;
 ; otherwise its bit stays set and the next frame tries again.
 ;
@@ -22,7 +22,7 @@
 ; 1 uses, 2 seconds, 3 Item_Ammo) and a value; HUD_D_METER is set when either differs from what is shown (hud_mk, hud_mv). The infinity symbol is shown for the Main_Weapon and for a Special_Item
 ; without Item_Ammo. Up to three digits, left aligned, the rest of the element's width the space Tile; the digits are the meter's own 11 Tiles (hud table `tile`: digits 0 to 9, then infinity), made by
 ; subtraction (no divide, no multiply). Seconds are ceil(frames / 60) of wpn_tmp_val: the second that is shown has cached bounds (60 (S - 1) < frames <= 60 S), and a frame count outside them is searched in a table (hud_ceil60) in a frame of its own. Whether the selected Special_Item has
-; Item_Ammo is a table look-up that is done again only when wpn_sel changes (hud_msel, hud_mam). weapon.s needs wpn_main, proj_active and proj_homing_full: they are stand-ins at the end of this file (this ROM
+; Item_Ammo is a table look-up that is done again only when wpn_sel changes (hud_msel, hud_mam). weapon.s needs wpn_main, proj_active and proj_full: they are stand-ins at the end of this file (this ROM
 ; has no projectiles; the Main_Weapon is row 0, set by hud_new_game).
 ;
 ; The flash (part E, R45.15, R45.23, decision 7): the Weapon_Meter's digits and infinity Tiles use colour 1 of background palette 3 only (the stripes and everything else use colours 2 and 3), and the flash
@@ -46,24 +46,23 @@
 ; the stripe Tiles of the column in rows 0, 1 and 3, the space Tile in row 2), left aligned at the line's x. 28 Tiles in one entry would take about 960 cycles in a frame (over the 800 of the HUD row), 10 take about 700.
 ; When the last entry is queued hud_mtm = message_frames - 1 starts (the fixed bank counts it down at the end of every frame; it ends in MS_CLEAR, and the clear job's set-up frame is the missing one, so its first
 ; entry is queued message_frames frames after the message's last); a newer message sets MS_NEW again: its job starts after the one that runs and cancels a clear. MS_CLEAR is the same job with no string (background
-; over hud_mon Tiles); it ends in MS_COVER, one frame that marks the elements that the Tiles covered as dirty (a rectangle test against the name, the bar, the meter and the icons; the bar and the meter are forced by
+; over hud_mon Tiles); it ends in MS_COVER, one frame that marks the elements that the Tiles covered as dirty (a rectangle test against the bar, the meter and the icons; the bar and the meter are forced by
 ; changing what they hold as drawn, the icons by making every icon's drawn state differ) so that the HUD draws them again (decision 12). MS_REDRAW (set at the end of a frame in which another element queued
 ; data while a message shows: it may have drawn over it) is the job that writes the string again. A job that finds the ring full waits a frame. hud_draw_all (Room load, rendering off) writes a shown message again
 ; after the elements. hud_mon = the Tiles that the line covers (the string, or more when it replaced a longer message; 0 = no message shows), hud_msid = the id that shows. No state of the line is read by the game:
 ; gameplay goes on (no freeze, no input lock).
-; hud table (hud.py): 0 flags (bit 0 name, bit 1 health bar), 1 name x, 2 name y, 3 name length, 4 bar x, 5 bar y, 6 bar width, 7 segment_size, 8 bar tile. hud_name_init: 9 Tiles (8 characters, the
-; space Tile 0 as padding, then 0xFF), copied to the RAM string hud_name by hud_new_game.
+; hud table (hud.py): 0 flags (bit 0 reserved, was the name; bit 1 health bar), 1 to 3 reserved (0; were the name x, y, length: saves and naming removed), 4 bar x, 5 bar y, 6 bar width, 7 segment_size, 8 bar tile..
 .ifdef ARENA
-; The arena (task 13.1 part H): the Weapon_Meter and its flash only, in place of the weapon field of the status line (playtest.c, arena_draw_a.s). The same code as the --hud ROM; the Health bar, the name, the icons and the message line are not linked.
+; The arena (task 13.1 part H): the Weapon_Meter and its flash only, in place of the weapon field of the status line (playtest.c, arena_draw_a.s). The same code as the --hud ROM; the Health bar, the icons and the message line are not linked.
 .export _hud_update, _hud_update_done, _hud_update_end, _hud_arena_init, _hud_dirty, _hud_units, _hud_warn_hook, _hud_thf, _hud_fl, _hud_fiv, _hud_fph, _hud_fcur
 .export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mt
 .import _hud_all, _playtest_frames                        ; playtest.c: the pieces of the first full status line still to queue (the meter waits for them); tour.c: the frame counter
 .else
 .export _hud_update, _hud_update_done, _hud_update_end, _hud_draw_all, _hud_queue, _hud_ceil
-.export _ph_max_health, _hud_dirty, _hud_name, _hud_units, _hud_hp, _hud_mx
+.export _ph_max_health, _hud_dirty, _hud_units, _hud_hp, _hud_mx
 .export _hud_warn_hook, _hud_ir, _hud_thf, _hud_fl, _hud_fiv, _hud_fph, _hud_fcur, _hud_ia, _hud_isel, _hud_im, _hud_ih, _hud_mab
 .export _hud_mjk, _hud_mps, _hud_mnx, _hud_mln, _hud_msg_frame, _hud_message, _hud_mst, _hud_mid, _hud_msid, _hud_mon, _hud_mtm
-.export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mt, _wpn_main, _proj_active, _proj_homing_full
+.export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mt, _wpn_main, _proj_active, _proj_full
 .endif
 .import _hud_table, _ph_health, _ppu_buf
 .ifndef ARENA
@@ -83,16 +82,13 @@ HUD_ENTRY_OVERHEAD = 6                                  ; PPU_ENTRY_OVERHEAD (fr
 HUD_STRIPE_TILE = $7E                                   ; the red stripe Tile (chr.s; rload.c HUD_STRIPE_TILE), the white one is the next
 HUD_NT_HI = $20                                         ; the HUD_Band is in the first nametable
 HUD_D_HEALTH = $01
-HUD_D_NAME   = $02
+HUD_D_RESV   = $02                                      ; reserved (was the name; the bit does not move the others)
 HUD_D_FLASH  = $04                                      ; the labelled hooks of the elements of later parts (no code yet)
 HUD_D_METER  = $08
 HUD_D_ICONS  = $10
 HUD_D_BOSS   = $20
-HUD_D_BREATH = $40
 T_FLAGS    = 0
-T_NAME_X   = 1
-T_NAME_Y   = 2
-T_NAME_LEN = 3
+                                                        ; 1 to 3 reserved (0)
 T_BAR_X    = 4
 T_BAR_Y    = 5
 T_BAR_W    = 6
@@ -119,7 +115,6 @@ I_TILE     = 5
 I_HI       = 6
 PAL_HI     = $3F                                        ; the palette 3 entry of the flash: $3F0D (colour 1 of background palette 3)
 PAL_LO     = $0D
-FL_NAME    = $01
 FL_BAR     = $02
 FL_METER   = $04
 KIND_INF   = 0                                          ; the Weapon_Meter kinds
@@ -173,12 +168,10 @@ _hud_mx:        .res 1                                  ; the maximum Health tha
 _hud_nseg:      .res 1                                  ; segments that the bar shows (ceil(max / segment_size), at most the bar width), for hud_mx
 _hud_nsegt:     .res 1                                  ; the same for the maximum Health being drawn (it becomes hud_nseg when the entry is queued)
 _hud_nfull:     .res 1                                  ; full segments that the bar shows
-_hud_bar_lo:    .res 1                                  ; low byte of the PPU address of the bar's first Tile and of the name's (hud_pos_cache)
-_hud_name_lo:   .res 1
+_hud_bar_lo:    .res 1                                  ; low byte of the PPU address of the bar's first Tile (hud_pos_cache)
 _hud_budget:    .res 1                                  ; units left in this frame's HUD part
 _hud_cost:      .res 1                                  ; the data bytes to reserve, then the flush units of the entry that was queued
 _hud_units:     .res 1                                  ; units that the latest hud_update queued (the harness reads it)
-_hud_name:      .res 9                                  ; the player name: 8 font Tiles, space padded, then 0xFF (R45.21)
 _hud_nk:        .res 1                                  ; the Weapon_Meter kind and value now (hud_meter_key)
 _hud_nv:        .res 1
 _hud_mk:        .res 1                                  ; the kind and value that the meter shows
@@ -376,7 +369,7 @@ hud_bar_prep:
     sbc _hud_nsegt
     sta ptr2
     rts
-; hud_pos_cache: the low bytes of the addresses of the name and the bar (y * 32 + x; rows 0 to 3 never carry), made at every Room load.
+; hud_pos_cache: the low byte of the address of the bar (y * 32 + x; rows 0 to 3 never carry), made at every Room load.
 hud_pos_cache:
     lda _hud_table + T_BAR_Y
     asl
@@ -387,15 +380,6 @@ hud_pos_cache:
     clc
     adc _hud_table + T_BAR_X
     sta _hud_bar_lo
-    lda _hud_table + T_NAME_Y
-    asl
-    asl
-    asl
-    asl
-    asl
-    clc
-    adc _hud_table + T_NAME_X
-    sta _hud_name_lo
     lda _hud_table + T_MTR_Y
     asl
     asl
@@ -482,37 +466,6 @@ hud_bar_ring:
     sta _hud_cost                                       ; the Health moved inside a segment: nothing to send
     clc
     rts
-; The name into the ring. The 8 byte string is stored unrolled when the entry does not wrap, and the ring is checked for 8 bytes, so the unrolled store can not pass the free space.
-; C set when the ring had no room.
-hud_name_ring:
-    lda _hud_table + T_NAME_LEN
-    sta tmp1
-    lda _hud_name_lo
-    sta tmp2
-    ldy #HUD_NT_HI
-    lda #8
-    jsr hud_open
-    bcs @out
-    cpx #(128 - 8 + 1)
-    bcs @wrap
-    .repeat 8, i
-    lda _hud_name + i
-    sta _ppu_buf + i, x
-    .endrepeat
-    txa
-    clc
-    adc tmp1
-    and #$7F                                            ; (x + len can be 128: the end of the ring)
-    sta _ppu_tail                                       ; the whole entry becomes visible with one store
-    clc
-@out:
-    rts
-@wrap:
-    lda #<_hud_name
-    sta ptr1
-    lda #>_hud_name
-    sta ptr1 + 1
-    jmp hud_copy
 .endif
 .ifdef ARENA
 .segment "TESTCODE"
@@ -1374,7 +1327,7 @@ hud_ovl:
 @no:
     clc
     rts
-; hud_msg_cover: the message was cleared: mark the elements that its Tiles covered as dirty so that the HUD draws them again (decision 12). The name by its bit; the bar and the meter by their bit and by
+; hud_msg_cover: the message was cleared: mark the elements that its Tiles covered as dirty so that the HUD draws them again (decision 12). The bar and the meter by their bit and by
 ; changing what they hold as drawn (the bar's maximum Health, the meter's kind), so that the redraw does not find "nothing changed"; an icon by its drawn bit (it differs from the Ability_Mask).
 hud_msg_cover:
     lda _hud_table + T_MSG_X
@@ -1384,20 +1337,6 @@ hud_msg_cover:
     sta _hud_lx1
     lda _hud_table + T_MSG_Y
     sta _hud_ly
-    lda _hud_table + T_FLAGS
-    and #FL_NAME
-    beq @bar
-    lda _hud_table + T_NAME_Y
-    cmp _hud_ly
-    bne @bar
-    ldx _hud_table + T_NAME_X
-    lda _hud_table + T_NAME_LEN
-    jsr hud_ovl
-    bcc @bar
-    lda _hud_dirty
-    ora #HUD_D_NAME
-    sta _hud_dirty
-@bar:
     lda _hud_table + T_FLAGS
     and #FL_BAR
     beq @meter
@@ -1901,35 +1840,10 @@ hud_hook_meter:
     lda _hud_dirty
     and #<~HUD_D_METER
     sta _hud_dirty
-    jmp _hud_update_done                                ; one element that queues data a frame (as the Health bar): the name stays dirty
+    jmp _hud_update_done                                ; one element that queues data a frame (as the Health bar): the next element waits
 @meter_done:
 .ifndef ARENA
-hud_hook_name:
-    lda _hud_dirty
-    and #HUD_D_NAME
-    beq @name_done
-    lda _hud_table + T_FLAGS
-    and #FL_NAME
-    beq @name_off
-    lda _hud_table + T_NAME_LEN
-    clc
-    adc #HUD_ENTRY_OVERHEAD
-    sta _hud_cost
-    lda _hud_budget
-    cmp _hud_cost                                       ; C set when the frame's budget holds the entry (nothing is spent yet: an entry that the ring then refuses costs nothing)
-    bcc @name_done
-    jsr hud_name_ring
-    bcs @name_done
-    lda _hud_budget
-    sec
-    sbc _hud_cost                                       ; the units of the entry that hud_open queued (hud_cost; 0 when nothing was queued)
-    sta _hud_budget
-@name_off:
-    lda _hud_dirty
-    and #<~HUD_D_NAME
-    sta _hud_dirty
-@name_done:
-; hooks, in this order (later parts): Boss bar (HUD_D_BOSS, task 11.1), breath meter (HUD_D_BREATH, task 19.3)
+; hooks, in this order (later parts): Boss bar (HUD_D_BOSS, task 11.1)
 ; the item icons (part E; HUD_D_ICONS): one Tile row of one icon a frame (hud_icons_frame, bank 6)
 hud_hook_icons:
     lda _hud_table + T_ICONS
@@ -1966,7 +1880,6 @@ hud_hook_icons:
 @icons_done:
 .endif
 hud_hook_boss:
-hud_hook_breath:
 _hud_update_done:
     lda #HUD_FRAME_UNITS
     sec
@@ -2020,20 +1933,6 @@ _hud_message:
 ; void hud_draw_all(void): every element of this part drawn straight to the PPU (Room load and Direct_Load, rendering off, R45.2). Marks them as drawn.
 _hud_draw_all:
     jsr hud_pos_cache
-    lda _hud_table + T_FLAGS
-    and #FL_NAME
-    beq @bar
-    lda #HUD_NT_HI
-    sta PPU_ADDR
-    lda _hud_name_lo
-    sta PPU_ADDR
-    ldx #0
-@n: lda _hud_name,x
-    sta PPU_DATA
-    inx
-    cpx _hud_table + T_NAME_LEN
-    bne @n
-@bar:
     lda _hud_table + T_FLAGS
     and #FL_BAR
     beq @meter
@@ -2099,9 +1998,9 @@ _hud_draw_all:
 @clean:
     sta _hud_dirty
     rts
-; Stand-ins that weapon.s imports and the --hud ROM has no code for (the arena has proj.s; the HUD demo shoots no projectiles): no live Player projectile, no homing shot.
+; Stand-ins that weapon.s imports and the --hud ROM has no code for (the arena has proj.s; the HUD demo shoots no projectiles): no live Player projectile, no full pool.
 _proj_active:
-_proj_homing_full:
+_proj_full:
     lda #0
     tax
     rts

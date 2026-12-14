@@ -556,11 +556,11 @@ def test_cycles_of_enemy_frame_with_0_1_and_4_enemy_projectiles_are_measured(bui
     assert r[hit[0]]["ph_health"] == HEALTH0 - GUN_DAMAGE
 # ------------------------------------------------------------------------------------------------ the RAM and the bank
 @emulator
-def test_the_enemy_projectile_code_is_in_bank_4_and_the_pool_has_8_slots_in_the_80_byte_row(built):
+def test_the_enemy_projectile_code_is_in_bank_4_and_the_pool_has_8_slots_in_the_68_byte_row(built):
     from test_enemy import map_segments
     mods = map_segments(built.out / "combat_probe-combat.map")
     assert set(mods["eproj.o"]) == {"BANK4"}
-    assert mods["proj.o"]["BSS"] == 80                                      # 8 slots x 8 bytes + owner 4 + head 8 + target 4 (task 10.8 decision 37: 4 Enemy slots; 112 with 8)
+    assert mods["proj.o"]["BSS"] == 68                                      # 8 slots x 8 bytes + owner 4 (task 10.8 decision 37: 4 Enemy slots); Minibosses and homing removed: was 80 with head 8 + target 4
     from test_enemy import enemy_bss
     assert mods["enemy.o"]["BSS"] == enemy_bss(built, 5) and mods["enemy.o"]["BANK4"] + mods["eproj.o"]["BANK4"] + mods["enemy_a.o"]["BANK4"] <= 8192      # the spawn state of task 10.4 part C1
     assert set(mods["spawn.o"]) == {"BANK2"} and mods["spawn.o"]["BANK2"] <= 8192      # spawn.s is in code bank 2 (part C2)

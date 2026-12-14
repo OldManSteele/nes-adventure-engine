@@ -22,15 +22,13 @@ extern unsigned char proj_yhi[PROJ_SLOTS];
 extern signed char   proj_vx[PROJ_SLOTS];       /* signed 4.4 velocity, 1/16 pixel a frame */
 extern signed char   proj_vy[PROJ_SLOTS];
 extern unsigned char proj_owner[PROJ_PLAYER_SLOTS];     /* the Weapon id that fired a Player projectile */
-extern unsigned char proj_head[8];              /* the heading of a homing projectile, 0 to 63 of the 64-step circle (0 right, 16 up); set on its first update (part E) */
-extern unsigned char proj_tgt[PROJ_PLAYER_SLOTS]; /* a Player homing projectile: bits 0-6 the target found on its last search ($7F none), bit 7 the last searcher (design 5.5) */
 #ifndef IN_BANK0
 #pragma wrapped-call(push, call_bank, 0)
 #endif
 void proj_init(void);                                                       /* every slot free */
 unsigned char __fastcall__ proj_spawn(unsigned char weapon_id, unsigned char aim);   /* creates the projectiles of one shot (aim 0 to 3, weapon.h AIM_*); returns how many */
 unsigned char __fastcall__ proj_spawn_swing(unsigned char weapon_id);                /* the swing projectile of a melee Weapon, forward (R23.36); returns how many */
-void proj_update(void);                                                     /* one frame of the Player projectiles (part E: homing, moves, targets, walls, fuse, detonation; combat.h) */
+void proj_update(void);                                                     /* one frame of the Player projectiles (part E: moves, targets, walls, fuse, detonation; combat.h) */
 #ifndef ARENA
 void proj_draw(void);                                                       /* part E: the OAM entries of the live Player projectiles (stand-in for task 13.3); uses cam_x and vcam_y */
 void proj_draw_enemy(void);                                                 /* task 10.3 part E: the OAM entries 16 to 23 of the live Enemy projectiles (slots 4 to 7), the same way (stand-in for task 13.3) */

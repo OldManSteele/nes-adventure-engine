@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from .diagnostics import ErrorList, LDict
 from .tiledload import TiledRoom
 
-COLLISION_TYPES = {"empty": 0, "solid": 1, "platform": 2, "hazard": 3, "ladder": 4, "water": 5}   # props bits 0 to 2 (design 5.2)
+COLLISION_TYPES = {"empty": 0, "solid": 1, "platform": 2, "hazard": 3, "ladder": 4}   # props bits 0 to 2 (design 5.2)
 PROP_PALETTE_SHIFT = 3                  # props bits 3 and 4: the palette attribute
 PROP_DYNAMIC = 0x20                     # props bit 5: the Metatile lies in an override region (R6.34, task 8 and later)
 TABLE_SIZE = 256                        # R9.13

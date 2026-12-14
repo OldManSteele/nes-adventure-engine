@@ -75,11 +75,11 @@ Every item has one state: done, decided, deferred to a task whose text in `tasks
 | The real Area_Intro jingle (Blip stand-in) | 9.6 | deferred to task 13.4 |
 | Player Sprite during a scroll and the box during a fade; outgoing Sprites | 9.2, 9.3, 9.6 | deferred to task 13.3 |
 | Pin changes from the state-table fix | 9.2 | decided: kept |
-| Crawling, swimming and knocked-back Players after a scroll | 9.2, 9.4 | decided: they arrive standing with zero velocity (R14.23) |
+| Climbing and knocked-back Players after a scroll | 9.2, 9.4 | decided: they arrive standing with zero velocity (R14.23) |
 | The arrival-span check | 9.6 | decided: covers only the cells inside the Doorway span |
 | Ladder movement (the climbing arrival is built); Up held at a top Doorway on a ladder | 9.1, 9.2, 9.4 | deferred to task 18.3 |
 | Freeze over real Enemy, projectile and timer RAM; the real loop rule | 9.4, 9.5 | deferred to tasks 10.5 and 15 |
-| Spawn of Enemies (R14.12), Boss presentation, Save_Points (R14.8) | 9.4, 9.5 | deferred to tasks 10.4, 11.1 and 12.2 |
+| Spawn of Enemies (R14.12), Boss presentation | 9.4, 9.5 | deferred to tasks 10.4 and 11.1 |
 | Room load items of design 5.19 | 9.1 | deferred to tasks 10.4, 11.1, 11.3 and 17.4 |
 | APU continuity across a transition (R14.6) | 9.5 | done in 9.7: `test_tour_audio.py` |
 | The Camera far outside the central third catches up at 16 pixels a frame | 9.1 | decided: kept as behaviour |
@@ -88,5 +88,5 @@ Every item has one state: done, decided, deferred to a task whose text in `tasks
 | Where the HUD_Message_Line sits; the HUD text during a fade | 9.3, 9.6 | deferred to task 13.1 |
 | cc65 `?:` 16 bit subtraction pattern in other Engine code | 9.2 | done in 9.7: every subtraction of the Engine C files reviewed, no other instance (see 9.7) |
 | Random tours: routes do not exercise every (in, out) pair of the refusal list | random tours | decided: left as is unless the user hits one |
-| Scripted cycle figures of the driver after the carry rule; cost of other cross-bank calls; SRAM assertion of the scroll P36 test not mutation-checked | 9.4, 9.5 | done in 9.7: re-measured (`cpu-budget.md`), mutation check fails as it should |
+| Scripted cycle figures of the driver after the carry rule; cost of other cross-bank calls | 9.4, 9.5 | done in 9.7: re-measured (`cpu-budget.md`), mutation check fails as it should |
 | GitHub Actions deselects the emulator tests | 9.1 to 9.6 | decided: Actions runs the host tests, the emulator tests run in `scripts/ci.sh` |

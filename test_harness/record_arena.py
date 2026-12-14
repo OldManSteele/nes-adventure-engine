@@ -21,8 +21,7 @@ NAMES = [("A", 0x80), ("B", 0x40), ("Select", 0x20), ("Start", 0x10), ("Up", 0x0
 HEADER = """# Task 10.7 part G1: the recorded session of the arena (build/arena-arena ROM). One line per frame; `# mark: name` lines name the frame count before them, so the state at the
 # end of the frame of the line before a mark is the state at the mark. It was made by test_harness/record_arena.py (a driver that plays the route with controller input only; no
 # state was ever written to the ROM) and is replayed by test_harness/tests/test_arena_session.py. The route: the yard (pistol, Patrol), the cellar behind the Door (cap of 4,
-# every Archetype), the armory pickups (rapid_fire until it expires, buckshot and spear until they run out), the lasso (two grapples, the flare), the range (wisp, wisp_pair,
-# dynamite_blast to the Ammo_Warning), the tower (pickaxe), SELECT cycles, a death in the cellar and the respawn with SELECT.
+# every Archetype), the armory pickups (rapid_fire until it expires, buckshot and spear until they run out), the lasso (two grapples, the flare), the range (dynamite_blast to the Ammo_Warning), the tower (pickaxe), SELECT cycles, a death in the cellar and the respawn with SELECT.
 """
 def line(b: int) -> str:
     return "+".join(n for n, bit in sorted(NAMES, key=lambda t: -t[1] if t[0] in ("Up", "Down", "Left", "Right") else 0) if b & bit) or "-"

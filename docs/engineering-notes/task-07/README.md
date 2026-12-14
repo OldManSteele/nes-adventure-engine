@@ -109,8 +109,8 @@ Other things the later tasks must do:
 5. **Room index** (7.4): declaration order in `areas.yaml`. Room 0 is not necessarily the Starting_State Room.
 6. **Symbol and map file formats** (7.4): chosen by me; the spec does not define the symbol file.
 7. **Defeated_Flag per placement** (7.4): a Boss placed in two Rooms would get two flags. Should a definition have exactly one placement?
-8. **Miniboss reward** (7.4): a Miniboss has a reward flag only if its record has a `reward` key. The Schema task must keep that name.
-9. **Save_Record size** (7.5): it includes the 9-byte name, so 98 bytes. Decided: design 5 now says 98.
+8. (Removed: Minibosses were dropped from the project.)
+9. (Removed: game saves were dropped from the project.)
 10. **HUD element count** (7.5): the spec names no maximum, so it is reported with none.
 11. **Missing song measurement** (7.5): a warning. Decided by the user: it stays a warning, because some games or Rooms have no music.
 12. **Sprite indices** (7.8) follow the order of names; Area sprites that no Room shows are a warning; custom projectile motions are written as motion 3 until `hooks.yaml` has a Schema.

@@ -47,7 +47,7 @@ extern unsigned char tr_index;              /* the Doorway or Door index in the 
 extern const unsigned char *tr_rec;         /* its record in the Room blob (data window): destination, Entry_Position, mode (rooms.py) */
 extern unsigned char tr_prev;               /* the buttons of the previous call */
 extern unsigned char tr_from;               /* task 9.4: the Player_State that a hit left (the state before PH_ST_IN_TRANSITION); R14.23 keeps CLIMBING */
-extern unsigned char tr_sealed;             /* input, set by the Boss and Miniboss code: non-zero while the Room's exits are sealed */
+extern unsigned char tr_sealed;             /* input, set by the Boss code: non-zero while the Room's exits are sealed */
 extern unsigned char tr_gates;              /* input, set by the Ability_Gate code: bit g set while gate g of the Room is locked */
 
 /* Camera state (Engine RAM, world.s). */

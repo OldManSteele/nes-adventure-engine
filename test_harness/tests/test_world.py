@@ -87,7 +87,7 @@ local function nametables()
   return table.concat(t)
 end
 local out = {}
--- Task 9.3: the writes to $6000 to $7FFF (the battery-backed PRG-RAM, where the Save_Slots will be): a Fade_Transition writes nothing there (R13.8, R14.8)
+-- Task 9.3: the writes to $6000 to $7FFF (no PRG-RAM since saves were removed; the Engine uses nothing there): a Fade_Transition writes nothing there (R13.8)
 local sram_writes = 0
 emu.addMemoryCallback(function() sram_writes = sram_writes + 1 end, emu.callbackType.write, 0x6000, 0x7FFF)
 at_frame(2, function() wr8("viewer_probe", 3) end)
@@ -549,7 +549,7 @@ def test_a_bigger_game_project_streams_a_wide_room_and_a_tall_room_whose_ring_wr
 
 # ------------------------------------------------------------------------------------------------ the Doorway and Door triggers
 TR_NONE, TR_DOORWAY, TR_DOOR, TR_LOCKED = 0, 1, 2, 3
-GROUNDED, AIRBORNE, CRAWLING, CLIMBING, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION = range(9)
+GROUNDED, AIRBORNE, RESERVED_2, CLIMBING, RESERVED_4, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION = range(9)       # 2 and 4 are reserved (crawl and water removed)
 PAD_RIGHT, PAD_LEFT, PAD_DOWN, PAD_UP, PAD_START, PAD_SELECT, PAD_B, PAD_A = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80
 LEFT, RIGHT, UP, DOWN = range(4)
 NO_GATE = 0xFF
@@ -709,18 +709,18 @@ def test_a_doorway_fires_only_when_the_hitbox_overlaps_it_and_the_player_moves_i
 
 @emulator
 def test_a_doorway_is_ignored_during_a_transition_while_sealed_while_its_gate_is_locked_and_while_the_player_is_held(built):
-    """R11.5, R11.10, R11.11: the same moving overlap fires in GROUNDED, AIRBORNE, CRAWLING, CLIMBING, SWIMMING and KNOCKED_BACK, and never in DEAD, FROZEN or
+    """R11.5, R11.10, R11.11: the same moving overlap fires in GROUNDED, AIRBORNE, CLIMBING and KNOCKED_BACK, and never in DEAD, FROZEN or
     IN_TRANSITION, while paused, while the seal is on, or while the gate that guards it is locked (another gate's lock does not matter)."""
     ox, oy, w, h = hero_hitbox()
     r = Region(240, 160, 16, 32, RIGHT, gate=2)
     x, y = 240 - ox, 170 - oy
-    cases = [Case(x, y, 0x180, 0, state=s) for s in range(9)]
+    cases = [Case(x, y, 0x180, 0, state=s) for s in (GROUNDED, AIRBORNE, CLIMBING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION)]
     cases += [Case(x, y, 0x180, 0, paused=1), Case(x, y, 0x180, 0, sealed=1), Case(x, y, 0x180, 0, gates=0x04), Case(x, y, 0x180, 0, gates=0xFB),
               Case(x, y, 0x180, 0, gates=0xFF), Case(x, y, 0, 0, pad=PAD_RIGHT, gates=0x04)]
     results = trigger_run(built, [([r], [], cases)])
     check_triggers(built, results)
     kinds = [rec["tr_kind"] for _, rec in results]
-    assert kinds == [1, 1, 1, 1, 1, 1, 0, 0, 0] + [0, 0, 0, 1, 0, 0]
+    assert kinds == [1, 1, 1, 1, 0, 0, 0] + [0, 0, 0, 1, 0, 0]
 
 
 @emulator
@@ -735,13 +735,13 @@ def test_random_rooms_and_players_give_the_answer_of_the_model(built):
         doors = [Region(rng.randrange(0, 240, 16), rng.randrange(0, 192, 16), rng.choice([16, 32, 48, 64]), rng.choice([16, 32, 48, 64]), 0,
                         rng.choice([NO_GATE, NO_GATE, 0, 2, 7]), rng.randrange(8)) for _ in range(rng.randint(0, 4))]
         cases = []
-        for _ in range(120):
+        for _ in range(150):                                 # 120 before crawl and water were removed: the two reserved states left the state choice, so more cases keep the coverage
             near = rng.choice(doorways + doors) if (doorways or doors) and rng.random() < 0.85 else Region(128, 100, 16, 16)
             x = min(max(near.x + rng.randint(-20, near.w + 6), 0), 4000)
             y = near.y + rng.randint(-30, near.h + 6)
             cases.append(Case(x, y, rng.choice([0, 0, 0x180, -0x180, 1, -1, 0x1000, -0x1000]), rng.choice([0, 0, 0x300, -0x300, 1, -1]),
                               rng.choice([0, PAD_UP, PAD_UP, PAD_UP | PAD_B, PAD_LEFT, PAD_RIGHT, PAD_UP | PAD_RIGHT, PAD_A | PAD_UP]),
-                              rng.choice([0, 0, PAD_UP, PAD_B]), rng.choice([GROUNDED] * 5 + list(range(9))),
+                              rng.choice([0, 0, PAD_UP, PAD_B]), rng.choice([GROUNDED] * 5 + [0, 1, 3, 5, 6, 7, 8]),
                               int(rng.random() < 0.05), int(rng.random() < 0.05), rng.choice([0, 0, 1, 2, 4, 8, 0x80, 0xFF])))
         rooms.append((doorways, doors, cases))
     results = trigger_run(built, rooms)
@@ -751,7 +751,7 @@ def test_random_rooms_and_players_give_the_answer_of_the_model(built):
 
 @emulator
 def test_a_door_opens_with_a_new_up_press_while_grounded_with_the_center_inside_and_a_vertical_overlap(built):
-    """R11.23, R11.24, R11.25: up pressed (not held from the previous frame), the GROUNDED state only (not AIRBORNE, CRAWLING, CLIMBING, SWIMMING, KNOCKED_BACK,
+    """R11.23, R11.24, R11.25: up pressed (not held from the previous frame), the GROUNDED state only (not AIRBORNE, CLIMBING, KNOCKED_BACK,
     DEAD, FROZEN, IN_TRANSITION), the hitbox center one pixel inside or outside each side, the hitbox touching the region from above and below or missing it,
     the Door locked or open; a locked Door answers TR_LOCKED and leaves the state alone; an open one begins the transition on this frame (IN_TRANSITION)."""
     ox, oy, w, h = hero_hitbox()
@@ -765,7 +765,7 @@ def test_a_door_opens_with_a_new_up_press_while_grounded_with_the_center_inside_
             x = cx - ox - w // 2
             for y in (stand_y, d.y - oy - h, d.y - oy - h + 1, d.y + d.h - oy - 1, d.y + d.h - oy):
                 for pad, prev in ((PAD_UP, 0), (PAD_UP, PAD_UP), (0, 0), (PAD_UP | PAD_B, PAD_B), (PAD_UP | PAD_A, 0)):
-                    for state in range(9):
+                    for state in (0, 1, 3, 5, 6, 7, 8):
                         cases.append(Case(x, y, pad=pad, prev=prev, state=state, gates=0x02))
     results = trigger_run(built, [([], [door, locked], cases)])
     hits = check_triggers(built, results)

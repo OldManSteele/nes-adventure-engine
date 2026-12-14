@@ -1,8 +1,7 @@
 """The Python reference model of the HUD_Band of the --hud ROM (task 13.1; parts C2 to F moved here in part G so that the session test can use it too).
 It does not use the Engine's method: from config/hud.yaml, weapons.yaml, abilities.yaml, text.yaml and a state (Health, the weapon state, the Ability_Mask, the message) it computes the Tiles
 of tile rows 2 and 3 (64 Tiles) and, with the stripes of rows 0 and 1, of the four rows of the HUD_Band (128 Tiles).
-Rules (decisions of docs/spec-proposals/hud-13-1.md): row 3 holds the stripe Tiles $7E/$7F by column parity and rows 0, 1 the same (row 2 blank = the space Tile 0); the name is left aligned in `length`
-Tiles padded with the space Tile; the Health bar is one Tile per segment (full = `tile`, empty = `tile + 1`, no segment = the space Tile) and a segment that holds any Health is full; the Weapon_Meter
+Rules (decisions of docs/spec-proposals/hud-13-1.md): row 3 holds the stripe Tiles $7E/$7F by column parity and rows 0, 1 the same (row 2 blank = the space Tile 0); the Health bar is one Tile per segment (full = `tile`, empty = `tile + 1`, no segment = the space Tile) and a segment that holds any Health is full; the Weapon_Meter
 is the number (or the infinity symbol) left aligned in its width, the rest the space Tile, from the meter's 11 own Tiles (digit d = `tile` + d, infinity = `tile` + 10); an icon is drawn only while its
 Ability is held, in its highlight graphic when it is the equipped Special_Item's (Tile = first Tile + 16 row + column), else the band's own background; a message covers `mon` Tiles of the line from its x:
 the string as font Tiles (ASCII code - 32) and, when it replaced a longer message, the band's background up to the end of the older one.
@@ -45,13 +44,10 @@ SPECIAL_ITEMS = WEAPONS["special_items"]
 TEMPORARY = sorted(WEAPONS["temporary_weapons"], key=lambda w: w["name"])      # the rows of temp_weapon_table are in name order (weapons.py); the Special_Items stay in file order
 def font(text):
     return [ord(c) - 32 for c in text]
-def expected(health, max_health, name, hud=HUD, extra=None):
+def expected(health, max_health, hud=HUD, extra=None):
     """Rows 2 and 3 (64 Tiles) of the HUD_Band for the given state, from hud.yaml alone. `extra` is {index in the 64 Tiles: Tiles} (icons, the meter's number, a message)."""
     rows = [[0] * 32, [STRIPE + (x & 1) for x in range(32)]]       # row 2 blank, row 3 the stripes (rows 0 and 1 are not part of this model)
     el = hud["elements"]
-    n = el["player_name"]
-    tiles = (font(name) + [0] * 8)[: n["length"]]
-    rows[n["y"] - 2][n["x"]: n["x"] + len(tiles)] = tiles
     b = el["health_bar"]
     for i in range(b["width"]):
         if i * b["segment_size"] < max_health:                      # the segment exists
@@ -106,12 +102,12 @@ def meter_tiles(kind, value, hud=HUD):
 def background(y, x, n):
     """The band's own Tiles in the line's row from column x, n Tiles: stripes by column parity in rows 0, 1 and 3, the space Tile in row 2."""
     return [0 if y == 2 else STRIPE + ((x + k) & 1) for k in range(n)]
-def screen(state, hud=HUD, name="HERO"):
+def screen(state, hud=HUD):
     """Rows 2 and 3 for the state: keys health, max, sel, type, val, ammo (list of 6), mask, mon, msid. The line covers `mon` Tiles."""
     kind, value = shows(state)
     msg = hud["elements"]["message_line"]
     meter = {meter_index(hud): meter_tiles(kind, value, hud)}
-    rows = expected(state["health"], state["max"], name, hud=hud, extra={**icon_extra(state["mask"], state["sel"], hud), **meter})
+    rows = expected(state["health"], state["max"], hud=hud, extra={**icon_extra(state["mask"], state["sel"], hud), **meter})
     if state["mon"]:
         text = font(MESSAGES[state["msid"]])
         n = state["mon"]
@@ -119,6 +115,6 @@ def screen(state, hud=HUD, name="HERO"):
         at = (msg["y"] - 2) * 32 + msg["x"]
         rows[at: at + n] = text + background(msg["y"], msg["x"] + len(text), n - len(text))
     return rows
-def band(state, hud=HUD, name="HERO"):
+def band(state, hud=HUD):
     """All four rows (128 Tiles): the stripes of rows 0 and 1, then rows 2 and 3."""
-    return [STRIPE + (x & 1) for x in range(64)] + screen(state, hud, name)
+    return [STRIPE + (x & 1) for x in range(64)] + screen(state, hud)

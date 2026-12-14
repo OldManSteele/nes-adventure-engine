@@ -452,13 +452,13 @@ def test_a_fade_into_a_vertical_room_loads_its_rows_around_the_camera(two, rooms
 @emulator
 def test_no_fade_writes_to_the_battery_backed_ram(two, rooms, chain_run):
     recs, result, spec = chain_run
-    assert int(result.info["sram_writes"]) == 0                                    # R13.8, R14.8
+    assert int(result.info["sram_writes"]) == 0                                    # R13.8: the Engine writes nothing at $6000 to $7FFF (no PRG-RAM since saves were removed)
 
 
 @emulator
-def test_new_game_and_continue_fade_into_another_area_with_no_intro_and_no_ready_frames(two, rooms, chain_run):
+def test_a_new_game_fades_into_another_area_with_no_intro_and_no_ready_frames(two, rooms, chain_run):
     info = run_check(two, rooms, chain_run, 5)
-    print("new game or continue into the Canyon", info["length"], "frames; worst fade_step cycles", info["worst"], "phases with a lag frame", info["lag"])
+    print("new game into the Canyon", info["length"], "frames; worst fade_step cycles", info["worst"], "phases with a lag frame", info["lag"])
     assert info["music"][0][1:] == (MU_STOP, 0) and [m[1] for m in info["music"]] == [MU_STOP, MU_AREA]
 
 

@@ -104,7 +104,7 @@ from test_physics_step import (COL_EMPTY, EV_JUMP, EV_LANDED, EV_LOST, EV_PRESS,
                                PAD_SELECT, PAD_START, PAD_UP, STANDING, Room, Run, Step, constants, hero_hitbox, index_of, put, random_pads,
                                random_room, random_start, rows13, s16, stand_y, COL_LADDER, COL_PLATFORM, COL_SOLID, PP_MAP_BYTES)
 
-G, A, C, L, S, K, D, F, T, GR = range(10)
+G, A, R2, L, R4, K, D, F, T, GR = range(10)             # 2 and 4 are reserved (crawl and water removed)
 NO_REQUEST = 0xFF
 
 
@@ -259,8 +259,8 @@ def test_every_move_from_every_state_matches_the_documented_table(normal):
         moved += allowed
         blocked += not allowed
     print(f"{moved} moves allowed and {blocked} blocked (the same state, a refused move, or no state) of {len(runs)} requests")
-    assert moved == sum(len(v) for v in ps.ALLOWED.values()) == 56                  # 56 allowed moves (50 before task 10.6: GRAPPLING adds 2 entries and 4 exits)
-    assert blocked == len(runs) - 56 == 10 * 17 - 56 and ps.ALLOWED[ps.IN_TRANSITION] == {ps.GROUNDED, ps.AIRBORNE, ps.CLIMBING}
+    assert moved == sum(len(v) for v in ps.ALLOWED.values()) == 37                  # 37 allowed moves (56 before crawl and water were removed; 50 before task 10.6: GRAPPLING adds 2 entries and 4 exits)
+    assert blocked == len(runs) - 37 == 10 * 17 - 37 and ps.ALLOWED[ps.IN_TRANSITION] == {ps.GROUNDED, ps.AIRBORNE, ps.CLIMBING}
     assert set(ps.REASONS) == {(s, t) for s in range(ps.COUNT) for t in range(ps.COUNT) if t not in ps.ALLOWED[s]}
 
 
@@ -331,21 +331,17 @@ def test_frozen_remembers_the_state_it_left_and_the_player_resumes_in_it(normal)
 
 @emulator
 def test_each_state_lets_through_only_the_buttons_of_its_mask(normal):
-    """R18.9, R19.3, R20.4, R22.4: CRAWLING starts no jump and remembers no press; CLIMBING ignores left and right; KNOCKED_BACK ignores directions and
-    jump and keeps its own horizontal velocity (only a wall stops it). The controls (GROUNDED, AIRBORNE, SWIMMING) take the same buttons."""
+    """R19.3, R20.4, R22.4: CLIMBING ignores left and right; KNOCKED_BACK ignores directions and jump and keeps its own horizontal velocity (only a wall
+    stops it). The controls (GROUNDED, AIRBORNE) take the same buttons."""
     hb = hero_hitbox()
     jump_and_walk = [PAD_A | PAD_RIGHT] + [PAD_RIGHT] * 5 + [PAD_A | PAD_LEFT] * 3
-    crawl = standing_run(hb, state=C, pads=jump_and_walk)
     ground = standing_run(hb, state=G, pads=jump_and_walk)
-    swim = standing_run(hb, state=S, pads=jump_and_walk)
     climb = air_run(state=L, pads=[PAD_RIGHT] * 5 + [PAD_LEFT] * 5)
     drift = air_run(state=A, pads=[PAD_RIGHT] * 5 + [PAD_LEFT] * 5)
     knock = standing_run(hb, state=K, vx=384, pads=[PAD_A | PAD_LEFT, PAD_LEFT, PAD_LEFT | PAD_DOWN | PAD_A, PAD_UP, 0, 0])
     knock_air = air_run(state=K, vx=-384, vy=-300, pads=[PAD_RIGHT | PAD_A] * 6)
-    play_states(normal, [crawl, ground, swim, climb, drift, knock, knock_air])
-    assert not any(s.ev & (EV_JUMP | EV_PRESS) for s in crawl.steps) and all(s.buffer == 0 and s.vy == 0 and s.standing for s in crawl.steps)
-    assert crawl.steps[0].vx == 384 and crawl.steps[-1].vx == -384                         # walking works while crawling
-    assert ground.steps[0].ev & EV_JUMP and swim.steps[0].ev & EV_JUMP
+    play_states(normal, [ground, climb, drift, knock, knock_air])
+    assert ground.steps[0].ev & EV_JUMP
     assert all(s.vx == 0 and s.x == 64 for s in climb.steps) and any(s.vx for s in drift.steps)
     assert all(s.vx == 384 for s in knock.steps) and not any(s.ev & (EV_JUMP | EV_PRESS) for s in knock.steps)          # not even the decelerating
     cfg = constants(normal)
@@ -362,9 +358,9 @@ def test_b_select_and_up_change_nothing_in_the_physics_in_any_state(normal):
     """R22.12: the A button jumps, Start pauses, the directions move; B (attack), Select (cycle the weapon) and Up do nothing in the Physics_Step."""
     hb = hero_hitbox()
     quiet, noisy = [], []
-    for s in (G, A, C, L, S, K):
+    for s in (G, A, L, K):
         for build_run in (standing_run, lambda hb_, **kw: air_run(**kw)):
-            kw = dict(state=s, vx=0 if s in (G, A, C, L, S) else 128)
+            kw = dict(state=s, vx=0 if s in (G, A, L) else 128)
             quiet.append(build_run(hb, pads=[0] * 12, **kw))
             noisy.append(build_run(hb, pads=[PAD_B, PAD_SELECT, PAD_UP, PAD_B | PAD_SELECT | PAD_UP] * 3, **kw))
     play_states(normal, quiet + noisy)
@@ -425,7 +421,7 @@ def check_p12(run, label, seen):
     - the step applies at most one transition and only those of the table; the state update moves GROUNDED to AIRBORNE when there is no ground support and
       AIRBORNE to GROUNDED when there is, and no other state changes by itself;
     - no Physics_Step runs (nothing but the state changes, by request) in DEAD, FROZEN, IN_TRANSITION, while paused, in the frame of a Start press;
-    - Start pauses and resumes exactly as R22.13 says; CRAWLING and KNOCKED_BACK never start a jump."""
+    - Start pauses and resumes exactly as R22.13 says; KNOCKED_BACK never starts a jump."""
     state, resume, paused, prev_pad = run.state, run.resume, run.paused, run.prev
     before = (run.x, run.xf, run.y, run.yf, run.vx, run.vy, run.flags, run.drop, run.coyote, run.buffer, run.land)
     stats = {"stepped": 0, "paused": 0, "held": 0, "derived": 0, "requests": 0}
@@ -466,7 +462,7 @@ def check_p12(run, label, seen):
             if want != mid:
                 assert want in ps.ALLOWED[mid]
                 seen["derived"].add((mid, want))
-            if mid in (C, K):
+            if mid == K:
                 assert not s.ev & EV_JUMP, where
         else:
             assert s.state == mid and s.in_step == 0 and fields(s) == before, where
@@ -496,7 +492,8 @@ def test_p12_50_random_sequences_of_3600_steps(normal):
           f"{sum(len(v) for v in ps.ALLOWED.values())} moves, refused {len(seen['blocked'])} of {ps.COUNT * 16 - sum(len(v) for v in ps.ALLOWED.values())} (state, request) pairs, "
           f"derived {sorted(seen['derived'])}")
     assert seen["allowed"] == {(s, t) for s in range(ps.COUNT) for t in ps.ALLOWED[s]}, "the random requests missed a move of the table"
-    assert {(s, t) for s, t in seen["blocked"] if t < ps.COUNT} == {(s, t) for s in range(ps.COUNT) for t in range(ps.COUNT) if t not in ps.ALLOWED[s]}
+    # the Player is never in a reserved state (2 and 4), so no request is made from one; every other refused pair is seen
+    assert {(s, t) for s, t in seen["blocked"] if t < ps.COUNT} == {(s, t) for s in range(ps.COUNT) if s not in ps.RESERVED for t in range(ps.COUNT) if t not in ps.ALLOWED[s]}
     assert seen["derived"] == {(G, A), (A, G)}
     assert totals["stepped"] > 20000 and totals["paused"] > 1000 and totals["held"] > 1000
     cycles = [s.cycles for r in runs for s in r.steps if s.cycles]

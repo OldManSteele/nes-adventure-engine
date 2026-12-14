@@ -52,14 +52,9 @@ def _sections(models: Mapping[str, Any]):
     return sorted(mains, key=lambda t: t[1]["name"]), specials, sorted(temps, key=lambda t: t[1]["name"])
 
 
-MAX_HOMING = 2                                      # live homing Player projectiles at once (task 10.2 part F; the attack gate refuses a press that would exceed it)
 def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
-    """The cross-file checks of R23.18 (pickup amounts), the row limit and the homing pattern limit (a shot pattern holds at most 2 homing projectiles)."""
+    """The cross-file checks of R23.18 (pickup amounts), and the row limit."""
     mains, specials, temps = _sections(models)
-    motions = {n: p.get("motion") for n, p in _by_name(models, "projectiles", "projectiles").items()}
-    for file, path, line, name, count, _step, _mx, _rec in weapon_shots(models):
-        if motions.get(name) == "homing" and count > MAX_HOMING:
-            errors.add_text(file, line, path + ".count", "pattern has more than 2 homing projectiles", f"{count} shots of the homing projectile {name}")
     if len(mains) + len(specials) > MAX_ROWS:
         errors.add_text("config/weapons.yaml", 1, "main_weapons", f"at most {MAX_ROWS} Main_Weapons and Special_Items together (a Weapon index is one byte)",
                         f"{len(mains) + len(specials)}")

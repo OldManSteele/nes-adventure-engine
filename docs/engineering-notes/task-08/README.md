@@ -5,20 +5,20 @@ Plain guide: [../../task-guides/task-08/README.md](../../task-guides/task-08/REA
 
 Task 8 makes the Player a thing that moves in the world. Before it, the Engine could draw and scroll Rooms. After it, a Player with a hitbox stands on the floor, walks, jumps, lands on platforms, drops through them, bumps ceilings, takes damage with Knockback and invincibility, and follows a table of states. All of it is tested in the emulator, and a playable stand-in demo lets you feel it on the screen and on the cartridge (R9.12, R15, R16, R17, R18.1, R19.1 to R19.4, R22; design 5.2, 5.4, 5.15).
 
-What it does not do: no Enemies, weapons, Items, saves, music, Camera or Room changes, no ladders, water or Crawl, and no real sprite drawing (the Player in the demo is a plain box). Those come in tasks 9 to 19.
+What it does not do: no Enemies, weapons, Items, saves, music, Camera or Room changes, no ladders, and no real sprite drawing (the Player in the demo is a plain box). Those come in tasks 9 to 19.
 
 ## Glossary
 
 | Term | Plain meaning |
 |---|---|
-| **Metatile** | A 16 by 16 pixel block of the Room map. Each Metatile has a collision type: empty, solid, platform, hazard, ladder, water. |
+| **Metatile** | A 16 by 16 pixel block of the Room map. Each Metatile has a collision type: empty, solid, platform, hazard, ladder (one number is reserved). |
 | **Collision_System** | The Engine code that answers "what Metatile is at this pixel?" and uses the answer to stop the Player. |
 | **Physics_Step** | The routine that runs once per frame for the Player: read the buttons, move sideways, resolve collisions, move vertically, resolve collisions, update the state. |
 | **Player_Hitbox** | The rectangle of the Player that collides. Its size comes from the Player's Sprite_Definition. |
 | **Full_Jump, Tap_Jump** | The jump with the button held, and the jump with a quick tap. With the template values: 38.25 and 20.25 pixels. |
 | **Drop_Through** | Down plus jump on a platform: the Player falls through it. |
 | **Coyote_Time, Jump_Buffer** | Short windows (4 frames in the template) that make jumping forgiving: a jump just after walking off a ledge still works, and a jump pressed just before landing still happens. |
-| **Player_State** | One byte that says what the Player is doing: GROUNDED, AIRBORNE, CRAWLING, CLIMBING, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION. A table says which changes are allowed. |
+| **Player_State** | One byte that says what the Player is doing: GROUNDED, AIRBORNE, RESERVED_2, CLIMBING, RESERVED_4, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION. A table says which changes are allowed. |
 | **Knockback, invincibility frames** | After a hit the Player is pushed away for some frames and cannot be hurt again for some frames (R19.4: the second is not shorter than the first). |
 | **PLAYTEST** | The build option for the playable stand-in demo of 8.7. |
 | **Property (P7, P8, P9, P12, P21)** | A rule that must hold for all inputs, tested over many random sequences: jump heights match the model (P7), jump timing rules (P8), no tunnelling and bounded motion (P9), legal state moves only (P12), and replays give equal results (P21). |
@@ -99,7 +99,7 @@ Collected from the guides 8.1 to 8.8 and from `tasks.md`. "Decided" means the gu
 | The 16 bit Y position wraps after a long fall out of the bottom of a Room (2,055 steps at a fall of 16, 8,199 at the template's 4.0) | 8.6 finding 1, 8.2 | Decided by the user: option (a), no clamp in the Engine. Task 18.2 makes the Bottomless_Pit kill the Player within a few frames, and its Verify line has the test. |
 | `invincibility_frames` value in the template | 8.7 | Decided by the user: 60 (the largest Knockback duration the Schema accepts, so R19.4 holds). |
 | Rule for two extra jump Abilities | 8.5 | Decided by the user: `ph_xmax` is the sum of the counts, `ph_xvel` the highest velocity, a sum above 4 is a Config_Error. Built in 16.6. |
-| Where the Player_Hitbox comes from | 8.2, 8.7 | Done in 8.7: the Build_Tool writes `PLAYER_SPRITE`, the Engine copies the four bytes from `sprite_table`. The Crawl hitbox change belongs to 18.1. |
+| Where the Player_Hitbox comes from | 8.2, 8.7 | Done in 8.7: the Build_Tool writes `PLAYER_SPRITE`, the Engine copies the four bytes from `sprite_table`. |
 | Silent-spec choices of 8.3 (loss step of Coyote_Time, remembered press and Drop_Through, and others) | 8.3 | Applied to the spec (R16.9 to R16.12, R16.14, design 5.15) according to the guide. |
 | RAM plan rows for the lookup (30 bytes) and for 8.5 (2 bytes) | 8.1, 8.5 | Done; total and reserve unchanged. |
 | Jump height text of task 8.7 | 8.7 | Fixed: `tasks.md` now says 38.25 and 20.25 pixels. |
@@ -112,13 +112,13 @@ Collected from the guides 8.1 to 8.8 and from `tasks.md`. "Decided" means the gu
 |---|---|---|---|
 | 1 | `invincibility_frames`: Schema default and range, the R19.4 check (Knockback not longer than invincibility), `CFG_INVINCIBILITY_FRAMES` always emitted. Until then the Engine uses 0 when the field is missing. | 8.5 item 4, 8.7 | Task 16.6 |
 | 2 | Extra jump values `ph_xmax` and `ph_xvel`: the Build_Tool emits them from `abilities.yaml`; the code that gains and loses Abilities fills the RAM. | 8.5 item 2 | Task 16.6 (emit); the code that gains and loses Abilities: none named |
-| 3 | Bottomless_Pit, hazard Knockback source, drowning. The hazard scan of the demo (about 2,000 cycles a frame in C) folded into the Physics_Step scan. | 8.2, 8.5 item 8, 8.7 item 5 | Task 18.2 |
+| 3 | Bottomless_Pit, hazard Knockback source. The hazard scan of the demo (about 2,000 cycles a frame in C) folded into the Physics_Step scan. | 8.2, 8.5 item 8, 8.7 item 5 | Task 18.2 |
 | 4 | Static check that a hazard Metatile has a solid Metatile below it. | 8.7 | Task 16.7 |
 | 5 | The hazard test of the demo knows only the 16 by 13 hub Room. | 8.7 item 6 | Task 9.1 (Camera and larger Rooms), then 18.2 |
-| 6 | Ladders and the ladder refill of extra jumps, Ladder_Top as a platform, water Gravity, swimming, and the Breath_Timer RAM (3 to 5 bytes that do not fit the 33-byte physics row: needs a transfer or a plan change, a decision for the user). | 8.2 item 6, 8.5 items 1 and 8, 8.6 item 5 | Task 18.3 |
-| 7 | Crawl: the hitbox switch, stand-up check, `CRAWLING` leaving by itself, wall grab and wall leap. | 8.2, 8.4 items 3 and 7 | Task 18.1 |
+| 6 | Ladders and the ladder refill of extra jumps, and Ladder_Top as a platform. | 8.2 item 6, 8.5 items 1 and 8, 8.6 item 5 | Task 18.3 |
+| 7 | (Removed: crawling was dropped from the project.) | | |
 | 8 | The override list (design 5.3) in the Physics_Step. | 8.2 item 6 | Task 17.4 |
-| 9 | The Player_State table gets GRAPPLING; P12 must run again over the new table (`player_states.py`). P12 also still has to be rerun when crawl, ladder and water movement exist (three of its nine states have no movement yet). | 8.6 item 3 | Task 10.6 (GRAPPLING); tasks 17 to 19 (the movement) |
+| 9 | The Player_State table gets GRAPPLING; P12 must run again over the new table (`player_states.py`). P12 also still has to be rerun when ladder movement exists (one of its seven states has no movement yet). | 8.6 item 3 | Task 10.6 (GRAPPLING); tasks 17 to 19 (the movement) |
 | 10 | B (attack) and SELECT (weapon cycle) do nothing. | 8.4 item 5 | Task 10 (combat) |
 | 11 | Pause: the Physics_Step honors it, but the main loop that holds Enemies, projectiles and timers, keeps HUD and music and shows the pause text does not exist. `ph_paused` is the flag it reads. The test of all of R22.13 belongs there. | 8.4 item 4 | None named (the frame loop of the game) |
 | 12 | The "Player damaged" hook event, the death path of R40.2 (animation, lives, respawn), the Health bar. | 8.5 item 8 | Tasks 13.6, 12.4 and 13.1 |
@@ -133,11 +133,11 @@ Collected from the guides 8.1 to 8.8 and from `tasks.md`. "Decided" means the gu
 |---|---|---|
 | A | Play the demo ROM in Mesen and on the cartridge (walking, jump heights, platforms, flicker, Knockback strength): the user's own testing, not tracked. | 8.7 items 1 and 10 |
 | B | Whether the removal of `initlib` (task 8.1) needs a new hardware run of the demo ROM: the user's own testing, not tracked. | 8.1 item 1 |
-| C | Silent-spec choices of 8.4 (blocked moves such as CRAWLING to AIRBORNE; DEAD only to GROUNDED; IN_TRANSITION to GROUNDED or CLIMBING; FROZEN rules) and of 8.5 (center of an odd-width hitbox; a hit does not clear Coyote_Time or Jump_Buffer; damage 0 does nothing; extra jump needs a press of the step itself; extra jumps refill by standing). Each is data or one line; none changes a requirement. | 8.4 item 2, 8.5 item 7 |
+| C | Silent-spec choices of 8.4 (DEAD only to GROUNDED; IN_TRANSITION to GROUNDED or CLIMBING; FROZEN rules) and of 8.5 (center of an odd-width hitbox; a hit does not clear Coyote_Time or Jump_Buffer; damage 0 does nothing; extra jump needs a press of the step itself; extra jumps refill by standing). Each is data or one line; none changes a requirement. | 8.4 item 2, 8.5 item 7 |
 | D | (Decided) A Knockback duration of 0 applies no Knockback: Health and invincibility only, no velocity, no standing flag change, no state request. | 8.5 item 5 |
 | E | Should the Python model (`physics.py` `PlayerModel`) also model Coyote_Time, Jump_Buffer and the landing counter? Today P8 checks them against the rules written in the test file. | 8.3 item 4 |
 | F | Design text proposals not yet confirmed: a 13-entry row pointer table built at Room load instead of a zero-page table (design 5.2); Mercury's worst tick is 4,403, not 4,412 (DR9 and the task 5 README quote the old number); design 3.4 estimate wording. | 8.1 items 4 and 7 |
-| G | The Breath_Timer RAM (see open item 6): move bytes between plan rows or change the plan. | 8.5 item 1 |
+| G | (Removed: water was dropped from the project.) | |
 
 ### Not verified
 

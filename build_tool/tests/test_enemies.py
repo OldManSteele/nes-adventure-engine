@@ -114,8 +114,8 @@ def test_defaults_apply_when_params_are_missing(models):
     assert (p["wave"].amplitude, p["wave"].period, p["wave"].phase_step) == (16, 64, 1024)
 def test_the_weapon_column_is_the_projectile_index(models):
     m = copy.deepcopy(models)
-    next(e for e in m["enemies.yaml"]["enemies"] if e["name"] == "gunner")["weapon"]["projectile"] = "seeker"
-    assert _params(m)["gunner"].weapon == 2          # bullet 0, grenade 1, seeker 2 (sorted names)
+    next(e for e in m["enemies.yaml"]["enemies"] if e["name"] == "gunner")["weapon"]["projectile"] = "zap"
+    assert _params(m)["gunner"].weapon == 2          # bullet 0, grenade 1, zap 2 (sorted names)
 def test_sine_table_is_a_64_entry_quarter_wave():
     t = sine_table()
     assert len(t) == SINE_LEN == 64 and list(t) == sorted(t) and t[0] == 3 and t[63] == 255

@@ -26,7 +26,7 @@ def project(tmp_path):
     shutil.copytree(FIXTURE, proj)
     edit(proj, "sprites.yaml", "frame_width: 4\n    frame_height: 4", "frame_width: 3\n    frame_height: 3")
     add_placements(proj, "start", [("Enemy", "rattlesnake", 64, 16), ("Enemy", "outlaw", 100, 16)])
-    add_placements(proj, "hall", [("Boss", "stone_giant", 64, 16), ("Item", "canteen", 20, 20)])
+    add_placements(proj, "hall", [("Boss", "stone_giant", 64, 16), ("Item", "heart", 20, 20)])
     make_sheets(proj)
     return proj
 
@@ -38,7 +38,7 @@ def load_errors(proj) -> list[str]:
 
 
 # ------------------------------------------------------------------------------------------------ table bytes
-# Projectile indexes of the fixture (sorted names): bullet 0, grenade 1, seeker 2. Abilities: Wall_Climb 1, Dynamite 3, Lasso 4.
+# Projectile indexes of the fixture (sorted names): bullet 0, grenade 1, zap 2. Abilities: Wall_Climb 1, Dynamite 3, Lasso 4.
 # The only shot pattern with more than one shot is buckshot's 3 shots of bullet, so it is pattern 1 of bullet.
 PISTOL = [0, 2, 0, N, 0, 0, 3, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 0]
 DYNAMITE = [0, 8, 1, 3, 1, 0, 1, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [9, 3]
@@ -185,7 +185,7 @@ def test_a_fuse_longer_than_the_lifetime_names_the_file_the_projectile_and_both_
 def test_a_default_fuse_longer_than_a_short_lifetime_is_refused(project):
     edit(project, "projectiles.yaml", "detonation: {radius: screen}", "lifetime: 20\n    detonation: {radius: screen}")
     errs = load_errors(project)
-    assert len(errs) == 1 and "projectiles[seeker].detonation.fuse" in errs[0] and "found 60 (lifetime 20)" in errs[0]
+    assert len(errs) == 1 and "projectiles[zap].detonation.fuse" in errs[0] and "found 60 (lifetime 20)" in errs[0]
 
 
 def test_a_fuse_equal_to_the_lifetime_is_accepted(project):
@@ -212,13 +212,13 @@ def test_a_use_limit_equal_to_the_maximum_is_accepted(project):
 
 def test_a_temporary_weapon_pickup_above_its_maximum_is_refused(project):
     edit(project, "items.yaml", "amount: 15", "amount: 61")
-    assert load_errors(project) == ["config/items.yaml:15: items[rapid_fire_pickup].amount: expected an integer from 1 to 60 (max of the Temporary_Weapon rapid_fire), found 61"]
+    assert load_errors(project) == ["config/items.yaml:14: items[rapid_fire_pickup].amount: expected an integer from 1 to 60 (max of the Temporary_Weapon rapid_fire), found 61"]
 
 
 def test_an_item_ammo_pickup_above_the_maximum_is_refused(project):
     edit(project, "items.yaml", "    amount: 3", "    amount: 10")
     assert load_errors(project) == [
-        "config/items.yaml:20: items[dynamite_pack].amount: expected an integer from 1 to 9 (item_ammo_max of the Special_Item dynamite_blast), found 10"]
+        "config/items.yaml:19: items[dynamite_pack].amount: expected an integer from 1 to 9 (item_ammo_max of the Special_Item dynamite_blast), found 10"]
 
 
 def test_pickups_at_the_maximum_are_accepted(project):
@@ -275,12 +275,12 @@ def test_a_starting_state_with_a_special_item_is_refused(project):
 
 def test_a_starting_main_weapon_that_is_a_special_item_is_refused(project):
     edit(project, "starting_state.yaml", "main_weapon: pistol", "main_weapon: pickaxe")
-    assert load_errors(project) == ["config/starting_state.yaml:8: main_weapon: expected the name of a Main_Weapon defined in weapons.yaml, found \"pickaxe\""]
+    assert load_errors(project) == ["config/starting_state.yaml:7: main_weapon: expected the name of a Main_Weapon defined in weapons.yaml, found \"pickaxe\""]
 
 
 def test_a_starting_main_weapon_that_does_not_exist_is_refused(project):
     edit(project, "starting_state.yaml", "main_weapon: pistol", "main_weapon: laser")
-    assert load_errors(project) == ["config/starting_state.yaml:8: main_weapon: expected the name of a Main_Weapon defined in weapons.yaml, found \"laser\""]
+    assert load_errors(project) == ["config/starting_state.yaml:7: main_weapon: expected the name of a Main_Weapon defined in weapons.yaml, found \"laser\""]
 
 
 def test_a_ranged_weapon_with_a_swing_projectile_is_refused(project):
@@ -340,18 +340,9 @@ def test_an_unknown_projectile_sprite_is_refused(project):
 def test_the_projectile_table_still_sorts_by_name_for_the_weapon_projectile_index(project):
     sb, _e, ctx = build(project)
     names = sorted(_by_name(ctx.models, "projectiles", "projectiles"))
-    assert names == ["bullet", "grenade", "seeker"]
+    assert names == ["bullet", "grenade", "zap"]
     assert decode_weapon_table(sb.weapon_table)[1].projectile == names.index("grenade")
     assert CORE_SIZE == 18
-# ------------------------------------------------------------------------------------------------ task 10.2 part F: at most 2 homing projectiles in one shot pattern
-def test_a_shot_pattern_with_more_than_2_homing_projectiles_is_refused(project):
-    edit(project, "weapons.yaml", "projectile: grenade\n      max_projectiles: 1", "projectile: seeker\n      max_projectiles: 1\n      shot_pattern: {count: 3, angle_step: 2}")
-    errs = load_errors(project)
-    assert len(errs) == 1 and "special_items[dynamite_blast].weapon.shot_pattern.count: expected pattern has more than 2 homing projectiles" in errs[0] and "3 shots of the homing projectile seeker" in errs[0]
-def test_a_shot_pattern_with_2_homing_projectiles_is_accepted(project):
-    edit(project, "weapons.yaml", "projectile: grenade\n      max_projectiles: 1", "projectile: seeker\n      max_projectiles: 2\n      shot_pattern: {count: 2, angle_step: 2}")
-    load(project)
-
 # ------------------------------------------------------------------------------------------------ utility (grapple) data, task 10.6 part A
 UTIL = "    utility: {archetype: grapple, range: 64, pull_speed: 4.0}"
 def lasso_row(proj, utility: str | None = None):

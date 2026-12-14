@@ -19,7 +19,7 @@
  * The time of a timed Temporary_Weapon counts only in wpn_frame, so it stops with the Physics_Step. */
 #include "mmc3.h"
 #define WPN_NONE        0xFF    /* no Temporary_Weapon, no row */
-#define WF_NONE         0       /* wpn_try_fire: nothing happens (gated, climbing, Swing in progress, melee while crawling) */
+#define WF_NONE         0       /* wpn_try_fire: nothing happens (gated, climbing, Swing in progress) */
 #define WF_SHOT         1       /* a ranged Weapon fires: wpn_fire_id, and the Aim_Direction in the high byte of the result; the caller creates the projectiles (part C) */
 #define WF_SWING        2       /* a melee Weapon starts a Swing: wpn_fire_id; the Swing state runs in wpn_frame (part D tests the hits) */
 #define WF_WARNING      3       /* Ammo_Warning: play the insufficient-Ammo sound effect; wpn_warn is the HUD flash timer; the Main_Weapon (or the Temporary_Weapon) is equipped */

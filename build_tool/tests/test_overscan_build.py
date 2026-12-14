@@ -31,7 +31,7 @@ def test_header_is_the_demos_header(rom_dirs, tmp_path):
     demo = build_spike(tmp_path, demo=True).rom.read_bytes()
     assert rom[:16] == demo[:16]
     assert rom[:4] == b"NES\x1a" and rom[4] == 4 and rom[5] == 1                  # 64 KB PRG, 8 KB CHR
-    assert (rom[6] >> 4) | (rom[7] & 0xF0) == 4 and rom[6] & 2                    # mapper 4, battery bit
+    assert (rom[6] >> 4) | (rom[7] & 0xF0) == 4 and not rom[6] & 2                # mapper 4, no battery bit (saves removed)
     assert len(rom) == len(demo) == 16 + PRG_BYTES + CHR_BYTES
 
 

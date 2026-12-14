@@ -14,14 +14,14 @@
 ; Fire timer (R23.3, R23.23). A shot sets wpn_since_shot to 0; wpn_frame adds 1 (saturating at 255) before the next press is looked at, so a press is accepted when
 ; wpn_since_shot has reached the interval of the Weapon being fired: shots are at least that interval apart, and one timer serves every Weapon.
 ; Order of the attack gate (wpn_try_fire): climbing or a Swing in progress ignores the press; a utility Special_Item is handed back; a selected Special_Item at 0 Item_Ammo
-; gives the Ammo_Warning; a melee Weapon is ignored while crawling; a ranged Weapon is ignored while the fire timer or its projectile maximum says so; only then is a use or
+; gives the Ammo_Warning; a ranged Weapon is ignored while the fire timer or its projectile maximum says so; only then is a use or
 ; an Item_Ammo spent (R23.3, R23.13, R23.15, R23.17, R23.20).
 ;
 ; Scratch: ptr1, ptr2, ptr3, tmp1 to tmp4 (cc65 runtime zero page). The routines are never called from the NMI or the IRQ.
 .export _ability_mask, _wpn_sel, _wpn_tmp_type, _wpn_tmp_val, _wpn_ammo, _wpn_since_shot, _wpn_swing_phase, _wpn_swing_timer, _wpn_warn, _wpn_fire_id
 .export _ability_has, _ability_grant, _wpn_new_game, _wpn_death, _wpn_pickup_temp, _wpn_pickup_special, _wpn_select, _wpn_aim, _wpn_try_fire, _wpn_frame
 .export _wpn_seconds, _wpn_row, _wpn_timed
-.import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _proj_active, _proj_homing_full
+.import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _proj_active, _proj_full
 .ifdef ARENA
 .include "config_generated.inc"                     ; START_MAIN_WEAPON: the Starting_State's Main_Weapon row, a constant of the Build_Tool (task 10.7 part B2, decision 8); no RAM byte
 .else
@@ -60,7 +60,6 @@ PAD_DOWN     = $04
 PAD_UP       = $08
 FACING_LEFT  = $02
 ATTACKING    = $04
-ST_CRAWLING  = 2
 ST_CLIMBING  = 3
 WF_NONE      = 0                                    ; weapon.h
 WF_SHOT      = 1
@@ -534,7 +533,7 @@ _wpn_select:
     rts
 
 ; ---- unsigned char wpn_aim(unsigned char pad): R23.8, R23.17. The facing is first set to the held horizontal side (neither or both: kept); then up with one side is
-; up-forward, up alone (or with both sides) is up, down with one side is down-forward, anything else is forward; a crawling Player aims forward. X = 0.
+; up-forward, up alone (or with both sides) is up, down with one side is down-forward, anything else is forward. X = 0.
 _wpn_aim:
     sta tmp1
     and #PAD_LEFT | PAD_RIGHT
@@ -552,9 +551,6 @@ _wpn_aim:
     ora #FACING_LEFT
     sta _ph_flags
 @vertical:
-    lda _ph_state
-    cmp #ST_CRAWLING
-    beq @forward
     lda tmp1
     and #PAD_UP | PAD_DOWN
     cmp #PAD_UP
@@ -665,9 +661,6 @@ _wpn_try_fire:
     lda tmp3
     cmp #KIND_MELEE
     bne @ranged
-    lda _ph_state
-    cmp #ST_CRAWLING
-    beq @none
     lda tmp4
     sta _wpn_fire_id
     ldy #C_STARTUP
@@ -712,9 +705,9 @@ _wpn_try_fire:
     cmp tmp1
     beq @full
     bcc @full
-    tsx                                             ; task 10.2 part F: at most 2 live homing projectiles; a press that would exceed it is refused like the maximum
+    tsx                                             ; a press whose whole pattern does not fit the 4 Player slots is refused like the maximum
     lda $0101,x                                     ; (the Weapon id is on top of the stack)
-    jsr _proj_homing_full
+    jsr _proj_full
     bne @full
     pla
     sta tmp4

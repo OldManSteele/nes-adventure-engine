@@ -16,12 +16,10 @@ silences the R45.24 warning; it is not in the ROM table (the 7 icon bytes have n
 Health bar Tiles (task 13.1 part C2, decision 16): one Tile a segment, `segment_size` Health a segment. The full segment is the element's `tile`, the empty segment is `tile + 1` (the next Tile
 of the HUD bank; the art is the user's), and a bar position past `ceil(max_health / segment_size)` is the space Tile 0. A segment that holds any Health counts as full: the full segments are
 `ceil(health / segment_size)` (health 1 to segment_size = 1 segment, 0 = none). Weapon_Meter `tile` is the first of 11 (digits 0 to 9, infinity).
-ROM `hud_name_init` table (the --hud ROM only, `hud_name_table`): 9 bytes, the `player_name` of starting_state.yaml as HUD font Tiles (ASCII code - 32; A to Z, 0 to 9 and space), at most 8,
-padded with the space Tile 0 to 8, then 0xFF. `hud_new_game` copies it to the RAM string `hud_name`; the name entry screen of task 12 will write that string instead.
 ROM `hud` table: 24 header bytes, then 7 bytes for each icon (icons in the order of hud.yaml). 0xFF in a Tile byte means "none". A field of an element that the
 file does not define is 0.
-  0  flags: bit 0 player_name, bit 1 health_bar, bit 2 weapon_meter, bit 3 message_line (1 = defined)
-  1  player_name x      2  player_name y      3  player_name length (1 to 8)
+  0  flags: bit 0 reserved (0; was player_name), bit 1 health_bar, bit 2 weapon_meter, bit 3 message_line (1 = defined)
+  1 to 3  reserved (0; were the player_name x, y and length: naming the Player was removed, the offsets do not move)
   4  health_bar x       5  health_bar y       6  health_bar width     7  segment_size (1 to 255)     8  health_bar tile
   9  weapon_meter x     10 weapon_meter y     11 weapon_meter width   12 normal_color  13 highlight_color  (NES colour values 0 to 63)
   14 flash_interval_frames  15 flash_frames  16 flash_threshold       23 weapon_meter tile
@@ -220,11 +218,8 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
     hud = models.get("hud.yaml") or {}
     el = hud.get("elements") or {}
     t = bytearray(HEADER_BYTES)
-    name, bar, meter, msg = el.get("player_name"), el.get("health_bar"), el.get("weapon_meter"), el.get("message_line")
+    bar, meter, msg = el.get("health_bar"), el.get("weapon_meter"), el.get("message_line")
     t[8] = t[23] = NO_TILE
-    if name is not None:
-        t[0] |= 1
-        t[1:4] = bytes((name["x"], name["y"], name.get("length", 8)))
     if bar is not None:
         t[0] |= 2
         t[4:8] = bytes((bar["x"], bar["y"], bar["width"], bar["segment_size"]))
@@ -288,21 +283,11 @@ def format_hud_messages(models: Mapping[str, Any]) -> str:
         out.append(f"hud_msg_{i}:                    ; {key}")
         out.append(f"    .byte {len(text)}" + (f", {tiles}" if text else ""))
     return "\n".join(out) + "\n"
-NAME_BYTES, NAME_MAX = 9, 8
-NAME_END = 0xFF
-def hud_name_table(models: Mapping[str, Any]) -> bytes:
-    """The 9 bytes of the ROM `hud_name_init` table (module text): the Starting_State's `player_name` as HUD font Tiles. The schema allows only A to Z, 0 to 9 and space, at most 8
-    (starting_state.schema.yaml); a character outside them is refused here too, so the table never holds a Tile that the font does not draw. Linked into the `--hud` ROM only."""
-    name = (models.get("starting_state.yaml") or {}).get("player_name") or ""
-    allowed = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ")
-    if len(name) > NAME_MAX or any(c not in allowed for c in name):
-        raise ValueError(f"player_name {name!r} is not at most {NAME_MAX} of A to Z, 0 to 9 and space")
-    return bytes([ord(c) - 32 for c in name] + [0] * (NAME_MAX - len(name)) + [NAME_END])
 def format_hud_table(data: bytes) -> str:
     """The table as text, one labelled line for each group of fields (the golden file of the tests)."""
     h = data
-    lines = [f"flags {h[0]:#04x} (player_name {h[0] & 1}, health_bar {h[0] >> 1 & 1}, weapon_meter {h[0] >> 2 & 1}, message_line {h[0] >> 3 & 1})",
-             f"player_name x {h[1]} y {h[2]} length {h[3]}",
+    lines = [f"flags {h[0]:#04x} (reserved {h[0] & 1}, health_bar {h[0] >> 1 & 1}, weapon_meter {h[0] >> 2 & 1}, message_line {h[0] >> 3 & 1})",
+             f"reserved {h[1]} {h[2]} {h[3]}",
              f"health_bar x {h[4]} y {h[5]} width {h[6]} segment_size {h[7]} tile {h[8]}",
              f"weapon_meter x {h[9]} y {h[10]} width {h[11]} normal {h[12]} highlight {h[13]} interval {h[14]} frames {h[15]} threshold {h[16]} tile {h[23]}",
              f"message_line x {h[17]} y {h[18]} width {h[19]} message_frames {h[20] | h[21] << 8}",

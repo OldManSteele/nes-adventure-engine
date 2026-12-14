@@ -46,7 +46,7 @@ local function measure2(name, bank, caller)
 end
 for _, r in ipairs({ XTRA }) do measure2(r[1], r[2], r[3]) end
 """
-XTRA = ("{'wpn_frame', 0, 0}, {'wpn_try_fire', 0, 0}, {'proj_spawn', 0, 0}, {'swing_step', 0, 0}, {'proj_update', 0, 0}, {'hit_slot', 0, 0}, {'homing_turn', 0, 0}, "
+XTRA = ("{'wpn_frame', 0, 0}, {'wpn_try_fire', 0, 0}, {'proj_spawn', 0, 0}, {'swing_step', 0, 0}, {'proj_update', 0, 0}, {'hit_slot', 0, 0}, "
         "{'ppu_queue', nil, 6}, {'grapple_entry', 4, 0}, {'explode_frame', nil, 6}")
 DET_HEAD = """
 local PASSN = 0
@@ -231,7 +231,7 @@ def main():
                 continue
             parts = {k: int(v) for k, v in (p.split("=") for p in r[4].split(","))}
             known = ("enemy_frame", "combat_frame", "proj_draw", "proj_draw_enemy", "enemy_draw", "pickup_frame", "pt_draw_hud", "hud_update", "physics_step", "pt_hazard_damage", "swing_draw")
-            sub = tuple(x[0] for x in [("wpn_frame",), ("wpn_try_fire",), ("proj_spawn",), ("swing_step",), ("proj_update",), ("hit_slot",), ("homing_turn",), ("ppu_queue",), ("grapple_entry",), ("explode_frame",)])
+            sub = tuple(x[0] for x in [("wpn_frame",), ("wpn_try_fire",), ("proj_spawn",), ("swing_step",), ("proj_update",), ("hit_slot",), ("ppu_queue",), ("grapple_entry",), ("explode_frame",)])
             print(f"  frame {r[3]} (without the 2nd NMI {r[1]}) logic {r[2]} " + " ".join(f"{k}={parts[k]}" for k in known if parts[k]) + f" other={int(r[2]) - sum(parts[k] for k in known)} | in combat: " + " ".join(f"{k}={parts[k]}" for k in sub if parts[k]))
 if __name__ == "__main__":
     main()

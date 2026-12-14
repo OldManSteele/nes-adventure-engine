@@ -54,7 +54,7 @@ def test_the_rom_holds_the_weapon_tables_that_the_build_tool_emitted(combat):
     rom = (combat / "combat_probe-combat.nes").read_bytes()
     labels = {name: int(addr, 16) for addr, name in re.findall(r"al ([0-9A-F]+) \.(\w+)", (combat / "combat_probe-combat.lbl").read_text())}
     prg_banks = rom[4] * 2
-    for name, decode, rows in (("weapon_table", decode_weapon_table, 6), ("temp_weapon_table", decode_temp_weapon_table, 5)):
+    for name, decode, rows in (("weapon_table", decode_weapon_table, 6), ("temp_weapon_table", decode_temp_weapon_table, 3)):
         data = (combat / "data" / f"{name}.bin").read_bytes()
         assert len(decode(data)) == rows
         address = labels["_" + name]
@@ -62,10 +62,9 @@ def test_the_rom_holds_the_weapon_tables_that_the_build_tool_emitted(combat):
         offset = 16 + (prg_banks - 2) * BANK_SIZE + (address - 0xC000)
         assert rom[offset:offset + len(data)] == data
 # ------------------------------------------------------------------------------------------------ part C: the Player projectiles
-PROJ_ENGINE_BSS = 80        # 8 arrays of 8 slots (4 Player + 4 Enemy, task 10.8 decision 37) and 4 owner bytes = 68 + the 8 homing headings (part E) + the 4 kept homing targets (proj_tgt, design 5.5 round-robin);
-                            # 4 more than the row "Player projectiles ... 108" of ram-budget.md (a decision for the user, see the guide, part E)
+PROJ_ENGINE_BSS = 68        # 8 arrays of 8 slots (4 Player + 4 Enemy, task 10.8 decision 37) and 4 owner bytes; Minibosses and homing removed: was 80, with the 8 homing headings (proj_head) and the 4 homing targets (proj_tgt)
 PROJ_ZEROPAGE = 13          # the pj_* pool (the 13 spare bytes of the hot variable row; part E took the last one, pj_n)
-def test_the_projectile_code_is_in_code_bank_0_with_112_bytes_of_engine_ram_and_13_of_zero_page(combat):
+def test_the_projectile_code_is_in_code_bank_0_with_68_bytes_of_engine_ram_and_13_of_zero_page(combat):
     mods = module_segments((combat / "combat_probe-combat.map").read_text())
     assert set(mods["proj.o"]) == {"BSS", "BANK0", "ZEROPAGE"}
     assert mods["proj.o"]["BSS"] == PROJ_ENGINE_BSS
@@ -75,15 +74,15 @@ def test_the_rom_holds_the_projectile_box_table_that_the_build_tool_emitted(comb
     rom = (combat / "combat_probe-combat.rom").read_bytes() if (combat / "combat_probe-combat.rom").exists() else (combat / "combat_probe-combat.nes").read_bytes()
     labels = {name: int(addr, 16) for addr, name in re.findall(r"al ([0-9A-F]+) \.(\w+)", (combat / "combat_probe-combat.lbl").read_text())}
     data = (combat / "data" / "projectile_box_table.bin").read_bytes()
-    # bullet, grenade and seeker all use the 4 x 4 hitbox of `spark`: before the center 2 pixels, after it 1 (R23.25), x then y, in pixels and then in 1/16 pixel (low bytes: 32, 16, 32, 16);
+    # bullet, grenade and zap all use the 4 x 4 hitbox of `spark`: before the center 2 pixels, after it 1 (R23.25), x then y, in pixels and then in 1/16 pixel (low bytes: 32, 16, 32, 16);
     # then motion, speed, sprite index (the Sprite_Definitions are in name order: giant, hero, spark), lifetime, gravity, turn rate, fuse, radius (projectiles.yaml; R23.24 defaults: speed 32, lifetime 120,
     # fuse 60, radius 2)
     spark = sorted(s["name"] for s in yaml.safe_load((PROJECT / "config" / "sprites.yaml").read_text())["sprites"]).index("spark")
     box = bytes([2, 1, 2, 1, 32, 16, 32, 16])
     bullet = box + bytes([0, 48, spark, 120, 0, 0, 0, 0])
     grenade = box + bytes([1, 24, spark, 120, 4, 0, 60, 2])
-    seeker = box + bytes([2, 32, spark, 120, 0, 3, 60, 255])
-    assert data == bytes([3]) + bullet + grenade + seeker
+    zap = box + bytes([0, 32, spark, 120, 0, 0, 60, 255])      # Minibosses and homing removed: was the seeker, motion 2 and turn rate 3
+    assert data == bytes([3]) + bullet + grenade + zap
     prg_banks = rom[4] * 2
     address = labels["_projectile_box_table"]
     assert 0xC000 <= address < 0xE000
@@ -91,15 +90,15 @@ def test_the_rom_holds_the_projectile_box_table_that_the_build_tool_emitted(comb
     assert rom[offset:offset + len(data)] == data
 
 # ------------------------------------------------------------------------------------------------ part D: targets, the damage function and Swings
-COMBAT_ENGINE_BSS = 10      # cb_x0 2, cb_y0 2, cb_xs, cb_ys, cb_srcx 2, cb_mask, cb_view (ram-budget.md: the miscellaneous row is full, see the guide, parts D and E)
-def test_the_combat_code_is_in_code_bank_0_with_10_bytes_of_engine_ram_and_no_zero_page_of_its_own(combat):
+COMBAT_ENGINE_BSS = 8       # cb_x0 2, cb_y0 2, cb_xs, cb_ys, cb_srcx 2; Minibosses and homing removed: was 10, with cb_mask and cb_view
+def test_the_combat_code_is_in_code_bank_0_with_8_bytes_of_engine_ram_and_no_zero_page_of_its_own(combat):
     mods = module_segments((combat / "combat_probe-combat.map").read_text())
-    assert set(mods["combat.o"]) == {"BSS", "BANK0", "FIXTBL"}          # FIXTBL: 608 bytes of lookup tables in the fixed bank (10.2 part G); it borrows the pj_* zero page pool of proj.o
+    assert set(mods["combat.o"]) == {"BSS", "BANK0", "FIXTBL"}          # FIXTBL: the 64-step heading table and the atan table, 96 bytes in the fixed bank (10.2 part G; the 512 byte square tables went with homing); it borrows the pj_* zero page pool of proj.o
     assert mods["combat.o"]["BSS"] == COMBAT_ENGINE_BSS
     assert mods["proj.o"]["ZEROPAGE"] == PROJ_ZEROPAGE
     assert mods["combat_probe.o"].get("TESTBSS", 0) > 0 and set(mods["combat_probe.o"]) <= {"TESTBSS", "TESTCODE", "TESTRODATA"}   # the stand-in targets are test RAM
 # ------------------------------------------------------------------------------------------------ task 10.5 part C3: the pin
-COMBAT_PROBE_SHA256_PREFIX = "dbe44f22"      # engine fix list item 15 (task 10.8a, decision 42, R29.1, R29.32: Spawn_Grace, default 25 frames: the `enemy_grace` counter byte, `grace_tick` and the grace table; was a06b0eb0); earlier: engine fix list item 14 follow-up (task 10.8a, decisions 41 and 43, R29.20, R29.24, R29.31: the entry wave spawns in the Room load in one pass, enemy.c room_enter_enemies, sp_entry removed; the Room load clears the Enemy projectiles: an engine change on purpose; was bd37f3d6); earlier: engine fix list item 14 (task 10.8a, decision 41, R29.8, R29.31: spawn.s spawns a placement only outside the Camera_View after the entry wave, sp_entry in enemy.c: an engine change on purpose; was bf5720d3); earlier: decision 40 (R29.1 default Max_Active_Enemies 4, probe has a 4-entry pool; was 2bd1ce15); earlier: task 10.8 wrap-up (Max_Active_Enemies 4 in the arena; combat.s loops over enemy_pool_last, enemy_pool_size: engine changes on purpose; was 3017e571); earlier: task 10.8 (shared spawn.s, enemy_a.s, enemy.c, proj.s, eproj.s changed on purpose; was 5fe593da); earlier: engine fix list items 10 and 12 (the Lasso reaches only points at least 8 px above the feet; a ranged press whose whole shot pattern does not fit the free Player slots is refused, proj.s) changed it on purpose; was 3dd67cc9 ; engine fix list item 7 (the grapple reaches a point only within 16 px in x, GP_REACH_X in grapple.s; Grapple_Points on ledge edges with a computed landing) changed it on purpose; was 208874f3 ; engine fix list item 3 (one-way platforms for Enemies: SOLIDY kinds, scolp, the crossing test in solid_y) changed it on purpose; was ca4116ab ; engine fix list item 2 (the Sine_Flyer flies its own way and turns at the Room ends, enemy_sine_h) changed it on purpose; was fde56398 ; task 10.6 part C2 (grapple.s in bank 4) changed it on purpose; was f1b23b4e ; task 10.6 part C1 (GRAPPLING in physics.s) changed it on purpose; was d9ca63a3 ; first 8 hex digits of the SHA-256 of combat_probe-combat.nes; task 10.6 part A changed it on purpose (was e05b8633): the Lasso row carries range / 2 = 32 (byte 1) and pull speed 64 (byte 7)
+COMBAT_PROBE_SHA256_PREFIX = "4eb21d21"      # saves removed: no battery, no PRG-RAM: was c9ed4026, now 4eb21d21; Minibosses and homing removed: was ae923786, now c9ed4026; crawl and water removed: was dbe44f22, now ae923786; engine fix list item 15 (task 10.8a, decision 42, R29.1, R29.32: Spawn_Grace, default 25 frames: the `enemy_grace` counter byte, `grace_tick` and the grace table; was a06b0eb0); earlier: engine fix list item 14 follow-up (task 10.8a, decisions 41 and 43, R29.20, R29.24, R29.31: the entry wave spawns in the Room load in one pass, enemy.c room_enter_enemies, sp_entry removed; the Room load clears the Enemy projectiles: an engine change on purpose; was bd37f3d6); earlier: engine fix list item 14 (task 10.8a, decision 41, R29.8, R29.31: spawn.s spawns a placement only outside the Camera_View after the entry wave, sp_entry in enemy.c: an engine change on purpose; was bf5720d3); earlier: decision 40 (R29.1 default Max_Active_Enemies 4, probe has a 4-entry pool; was 2bd1ce15); earlier: task 10.8 wrap-up (Max_Active_Enemies 4 in the arena; combat.s loops over enemy_pool_last, enemy_pool_size: engine changes on purpose; was 3017e571); earlier: task 10.8 (shared spawn.s, enemy_a.s, enemy.c, proj.s, eproj.s changed on purpose; was 5fe593da); earlier: engine fix list items 10 and 12 (the Lasso reaches only points at least 8 px above the feet; a ranged press whose whole shot pattern does not fit the free Player slots is refused, proj.s) changed it on purpose; was 3dd67cc9 ; engine fix list item 7 (the grapple reaches a point only within 16 px in x, GP_REACH_X in grapple.s; Grapple_Points on ledge edges with a computed landing) changed it on purpose; was 208874f3 ; engine fix list item 3 (one-way platforms for Enemies: SOLIDY kinds, scolp, the crossing test in solid_y) changed it on purpose; was ca4116ab ; engine fix list item 2 (the Sine_Flyer flies its own way and turns at the Room ends, enemy_sine_h) changed it on purpose; was fde56398 ; task 10.6 part C2 (grapple.s in bank 4) changed it on purpose; was f1b23b4e ; task 10.6 part C1 (GRAPPLING in physics.s) changed it on purpose; was d9ca63a3 ; first 8 hex digits of the SHA-256 of combat_probe-combat.nes; task 10.6 part A changed it on purpose (was e05b8633): the Lasso row carries range / 2 = 32 (byte 1) and pull speed 64 (byte 7)
 def test_the_combat_probe_rom_is_the_bytes_it_was(combat):
     import hashlib
     assert hashlib.sha256((combat / "combat_probe-combat.nes").read_bytes()).hexdigest().startswith(COMBAT_PROBE_SHA256_PREFIX)

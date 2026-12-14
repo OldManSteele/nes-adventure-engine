@@ -5,5 +5,4 @@ graphics: graphics/hud.png
 palette: [22, 15, 48]
 # Rows 2 and 3 are the HUD_Safe_Area (R45.24): the name sits in row 2 and the bar in row 3. Rows 0 and 1 are not safe on every television.
 elements:
-  player_name: {x: 1, y: 2, width: 8, height: 1, length: 8}
   health_bar: {x: 1, y: 3, width: 10, height: 1, segment_size: 5}

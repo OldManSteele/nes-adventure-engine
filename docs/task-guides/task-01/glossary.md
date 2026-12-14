@@ -9,6 +9,6 @@ Terms used across tasks are in [../glossary.md](../glossary.md).
 | Header | A short label at the start of a ROM file. It tells emulators which cartridge chip the game uses. |
 | Linker | The tool that joins compiled pieces into one ROM. Its settings file says which piece goes in which bank. |
 | cc65 | The free set of tools that turns code into NES machine code. |
-| PRG-RAM | Extra memory on the cartridge. With a battery it keeps saved games. |
+| PRG-RAM | Extra memory on the cartridge. The Engine does not use it. |
 | Pinned version | An exact tool version the project requires. A different version is an error. |
 | Virtualenv | A private folder of Python packages for this project. It does not touch the rest of the computer. |

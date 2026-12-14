@@ -549,7 +549,7 @@ def test_a_flying_enemy_has_no_gravity_and_keeps_the_velocity_it_has(built):
     assert [(y_of(recs[k], 0), vy_of(recs[k], 0)) for k in fr2] == [(8 + n, 256) for n in range(1, 6)]
 
 
-# ------------------------------------------------------------------------------------------------ solid Metatiles (R24.7, R3.15) and water and ladders (R24.22)
+# ------------------------------------------------------------------------------------------------ solid Metatiles (R24.7, R3.15) and ladders (R24.22)
 GROUND = MT["ground"]
 FLOOR_ROW = 4                                              # y 64 to 79
 
@@ -612,9 +612,9 @@ def test_the_hitbox_is_mirrored_about_the_origin_when_the_enemy_faces_left(built
 
 
 @emulator
-@pytest.mark.parametrize("kind", ["water", "ladder"])
-def test_water_and_ladder_metatiles_have_no_effect_on_an_enemy(built, kind):
-    """R24.22: an Enemy that falls through a column of water (or a ladder) moves exactly as in an empty Room and stands on the floor below."""
+@pytest.mark.parametrize("kind", ["ladder"])
+def test_a_ladder_metatile_has_no_effect_on_an_enemy(built, kind):
+    """R24.22: an Enemy that falls through a column of ladder moves exactly as in an empty Room and stands on the floor below."""
     cells = {(2, r): MT[kind] for r in range(0, 4)}
     cells.update({(c, FLOOR_ROW): GROUND for c in range(16)})
     s = Script(cells)
@@ -626,7 +626,7 @@ def test_water_and_ladder_metatiles_have_no_effect_on_an_enemy(built, kind):
     top = FLOOR_ROW * 16 - 4 - 2
     for n, (y, vy) in enumerate(want):
         if y < top:
-            assert (y_of(recs[fr[n]], 0), vy_of(recs[fr[n]], 0)) == (y, vy), (kind, n)         # the same frames as free fall, through the water or the ladder
+            assert (y_of(recs[fr[n]], 0), vy_of(recs[fr[n]], 0)) == (y, vy), (kind, n)         # the same frames as free fall, through the ladder
     assert y_of(recs[fr[-1]], 0) == top and vy_of(recs[fr[-1]], 0) == 0
     assert any(y_of(recs[k], 0) + 2 < 64 and y_of(recs[k], 0) + 2 > 20 for k in fr)             # it was inside the column at some frame
 
@@ -686,7 +686,7 @@ def test_a_patrol_enemy_walks_on_a_platform_and_turns_at_its_ends(built):
 def random_script(seed, steps):
     rng = random.Random(seed)
     cells = {(c, FLOOR_ROW): GROUND for c in range(16) if rng.random() < 0.7}
-    cells.update({(rng.randrange(16), rng.randrange(0, 4)): rng.choice([GROUND, MT["water"], MT["ladder"], MT["plank"]]) for _ in range(6)})      # planks: engine fix list item 3
+    cells.update({(rng.randrange(16), rng.randrange(0, 4)): rng.choice([GROUND, MT["ladder"], MT["plank"]]) for _ in range(6)})      # planks: engine fix list item 3
     s = Script(cells)
     s.add(0, w=no_sine())
     m = Model(cells)
@@ -1240,7 +1240,7 @@ def physics_script(seed, steps=220):
     for c in rng.sample(range(16), 3):                                         # walls, 2 or 3 Metatiles tall, on the floor
         cells.update({(c, r): GROUND for r in range(FLOOR_ROW - rng.choice([2, 3]), FLOOR_ROW)})
     cells[(rng.randrange(16), 0)] = GROUND
-    cells[(rng.randrange(16), 1)] = MT["water"]
+    cells[(rng.randrange(16), 1)] = MT["ladder"]
     rows = [dict(r) for r in ROWS]
     s = Script(cells)
     writes = no_sine()

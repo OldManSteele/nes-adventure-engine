@@ -29,7 +29,7 @@
 #define EF_SWUNG        0x04    /* hit_by_swing (R23.12) */
 #define EF_PLACED       0x08    /* armed-placement owner (R29) */
 #define EF_GRACE        0x20    /* Spawn_Grace (R29.32): the counter has started, the Enemy has been inside the Camera_View */
-#define EF_BOSS         0x10    /* a Boss or Miniboss in the pool: the Boss_Vulnerable_Flag guards it (combat.s, R32.8; the Boss_Slot of task 11.1 replaces it) */
+#define EF_BOSS         0x10    /* a Boss in the pool: the Boss_Vulnerable_Flag guards it (combat.s, R32.8; the Boss_Slot of task 11.1 replaces it) */
 /* enemy_table row offsets */
 #define ER_HEALTH   0
 #define ER_CONTACT  1

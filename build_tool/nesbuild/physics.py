@@ -89,19 +89,13 @@ FIELDS: tuple[Field, ...] = (
     Field("hazard_damage", 1, 255, 10, "int"),
     Field("climb_up_speed", 0.25, 8.0, 1.0),
     Field("climb_down_speed", 0.25, 8.0, 1.0),
-    Field("water_speed", 0.25, 8.0, 1.0),
-    Field("water_gravity", 0.0625, 1.0, 0.125),
-    Field("water_terminal_velocity", 0.5, 16.0, 1.0),
-    Field("water_jump_velocity", 0.5, 8.0, 2.5),
-    Field("drowning_damage", 1, 255, 5, "int"),
-    Field("drowning_interval", 15, 255, 60, "int"),
 )
 FIELD_BY_NAME = {f.name: f for f in FIELDS}
 REQUIRED = tuple(f.name for f in FIELDS if f.default is None and f.name not in SAME_AS_WALKING)
 # R15.9: the Player velocities that may not exceed 16 pixels per frame. Every one has a range maximum of 16 or less in R15.5, so the
 # range check already covers R15.9; the table lists them so that the test can check that fact.
 VELOCITY_FIELDS = ("walking_speed", "terminal_fall_velocity", "initial_jump_velocity", "knockback_x", "knockback_y", "climb_up_speed",
-                   "climb_down_speed", "water_speed", "water_terminal_velocity", "water_jump_velocity")
+                   "climb_down_speed")
 
 
 def resolve_physics(values: dict[str, Any]) -> dict[str, Any]:

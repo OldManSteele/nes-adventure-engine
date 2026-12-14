@@ -22,6 +22,6 @@ The group check showed that the full test run passed with no failures and nothin
 
 Three decisions were made. The Engine does not stop a Player who falls out of the bottom of a Room, and a later task adds a bottomless pit that kills the Player. The template game gives 60 frames of immunity after a hit. The controller read stays as built, and it repeats until two reads agree.
 
-Several things are not done yet: Enemies, weapons, Items, saves, music, Camera moves, Room changes, ladders, water and crawling. The real HUD and sprite drawing, Enemy damage, the pause screen and the code that gives Abilities also belong to later tasks. Playing the demo on a real cartridge is your own testing.
+Several things are not done yet: Enemies, weapons, Items, music, Camera moves, Room changes and ladders. The real HUD and sprite drawing, Enemy damage, the pause screen and the code that gives Abilities also belong to later tasks. Playing the demo on a real cartridge is your own testing.
 
 The terms used here are in the [task glossary](glossary.md).

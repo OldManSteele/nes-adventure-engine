@@ -26,7 +26,7 @@
  *     same call runs the first step, so a transition is 64, 52 or 2 x fade + load (+ Area_Intro) calls long, as in tasks 9.2 and 9.3;
  *   - the pad of every call is dropped: the stored previous buttons (ph_prev, tr_prev) follow it, so a button that is held when the transition ends is not a new press and
  *     no jump press is remembered (R14.2), START does not pause (R14.7), and Up does not reopen the Door the Player arrives at;
- *   - no Physics_Step runs, so the Player's Health, Abilities, weapons, velocity, state, Knockback, Coyote_Time, Jump_Buffer, Drop_Through and breath stay as they were
+ *   - no Physics_Step runs, so the Player's Health, Abilities, weapons, velocity, state, Knockback, Coyote_Time, Jump_Buffer, Drop_Through stay as they were
  *     (R14.3), and the caller runs no Enemy, projectile or timer code (R14.4) and no damage (R14.5: damage_player refuses in IN_TRANSITION and DEAD as well);
  *   - no Save_Point is offered and nothing is written to SRAM (R14.8): this code never writes $6000 to $7FFF;
  *   - the last call arrives (R14.16, R14.23): Coyote_Time, Jump_Buffer, Drop_Through and landing timers 0; after a Fade_Transition or a Direct_Load velocity 0 and the Player

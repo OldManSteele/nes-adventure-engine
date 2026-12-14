@@ -20,7 +20,7 @@ Each property is tested where noted. "Host" means Python tests with Hypothesis. 
 | P8 | At most one Coyote jump per loss of ground. One Jump_Buffer press starts at most one jump. | R16.17, R16.18 | Emu |
 | P9 | Downward velocity never exceeds the terminal fall velocity. Per-axis displacement ≤ 16. No overlap with solid Metatile after any Physics_Step. | R16.19, R17.16, R17.17 | Emu |
 | P10 | While climbing, the hitbox center equals the ladder column center. | R20.10 | Emu |
-| P11 | Breath_Timer stays in 0 to Maximum_Breath. | R21.9 | Emu |
+| P11 | (Removed: swimming and breath were dropped from the project.) | R21.9 | Emu |
 | P12 | Every Player_State change is in the transition table. | R22.11 | Emu |
 | P13 | Every Lifecycle_State change is in the lifecycle table. Behavior_State changes only while active. | R31.26 | Emu |
 | P14 | Each Enemy or Boss loses Health at most once per Swing. | R23.19 | Emu |
@@ -39,11 +39,11 @@ Each property is tested where noted. "Host" means Python tests with Hypothesis. 
 | P27 | Duelist telegraph and cycle frame counts equal the configured values. | R34.12 | Emu |
 | P28 | At most one Arena_Hazard is active at any frame. | R35.9 | Emu |
 | P29 | Drops: sprite use ≤ budget, evictions follow spawn order, expiry equals `Drop_Lifetime`, Protected_Items persist until collected or Room unload. | R42.20 to R42.22 | Emu |
-| P30 | At most one reward instance per Boss or Miniboss. A reward is collected at most once between New Game or flag revert. A collected flag means zero instances on load. Loading N times keeps one instance of an uncollected Placed_Item. | R43.13 to R43.16 | Emu |
-| P31 | A defeated Boss or Miniboss is never recreated. A sealed Miniboss Room is sealed if and only if the Miniboss has appeared on screen and is alive. | R32.5, R38.18 | Emu |
-| P32 | Save round trip for every flag, including Miniboss flags. | R44.10 | Emu |
-| P33 | Flag persistence: collect, die, and the Item stays collected. Collect, save, Continue, and it stays collected. Collect, Game Over, Continue from an older save, and it exists again. | R44.21 | Emu |
-| P34 | Interrupting a save after any byte leaves a valid previous or new record, never a partial one. | R44.29 | Emu (per-byte) and HW (≥ 20 power-offs) |
+| P30 | At most one reward instance per Boss. A reward is collected at most once between New Game or flag revert. A collected flag means zero instances on load. Loading N times keeps one instance of an uncollected Placed_Item. | R43.13 to R43.16 | Emu |
+| P31 | A defeated Boss is never recreated. | R32.5 | Emu |
+| P32 | (Removed: game saves were dropped from the project.) | R44.10 | Emu |
+| P33 | Flag persistence: collect, die, and the Item stays collected. | R44.17 | Emu |
+| P34 | (Removed: game saves were dropped from the project.) | R44.29 | Emu |
 | P35 | Transition_Scroll final Player screen position equals the Doorway Entry_Position on the Transition_Axis and the exit position, clamped into the span, on the other axis; velocity and state are kept. | R12.17 | Emu |
 | P36 | HUD_Band stays unscrolled and the Playfield carries the Camera scroll on every frame of a recorded session, for each Room_Type, including both transition kinds. | R45.14 | Emu |
 
@@ -61,7 +61,7 @@ Each property is tested where noted. "Host" means Python tests with Hypothesis. 
 - **Input.** A recording is a text file with one line of button states per frame (R49.3). Generated sequences for the property tests use a seeded generator.
 - **State access.** Lua reads and writes RAM by symbol using the `.dbg` or `.sym` file that the Build_Tool writes (R49.4).
 - **Measurement.** Every run records CPU cycles per frame, peak hardware stack and peak software stack, and fails on overrun or on a 16-byte stack margin (R49.8, R49.9).
-- **Save power loss.** A Lua script stops the CPU after byte *n* of a save write, resets, and runs the recovery logic for *n* = 0 to record size, for both Save_Point and Auto_Save (R49.7).
+- **Save power loss.** (Removed: game saves were dropped from the project.)
 - **PPU checks.** A frame callback reads PPU scroll and nametable state to check the HUD split (P36).
 - **CI.** Run on every commit to main. A failing test rejects the commit (R49.10).
 
@@ -83,7 +83,7 @@ The checklist in `test_harness/hardware/checklist.md` follows R49.13 to R49.15. 
 | Milestone | Design content delivered | Gate |
 |---|---|---|
 | M1 Spike | MMC3 boot, HUD split, one Horizontal and one Vertical Room with Streaming and the second split (D8), Sound_Engine with one track and one sound effect, harness running one recording, Build_Tool stages for tables, CHR and Room blobs only. Measurements of cycles, RAM, fixed-bank size, IRQ timing. | Stable split on hardware. Budgets recorded. §11 items 1 and 9 resolved. |
-| M2 Vertical slice | Template Game_Project, 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, Save_Point, Auto_Save, HUD. Build_Tool stages used by the slice. | Harness passes. Hardware_Test_Checklist passes. |
+| M2 Vertical slice | Template Game_Project, 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD. Build_Tool stages used by the slice. | Harness passes. Hardware_Test_Checklist passes. |
 | M3 Feature complete | R1 to R47 and R49 against the template and fixtures. | All applicable tests pass. |
 | M4 Reference_Game | Full "Dust & Iron". | Full playthrough on hardware. |
 
@@ -94,19 +94,19 @@ The checklist in `test_harness/hardware/checklist.md` follows R49.13 to R49.15. 
 ### 5.20 Reference_Game, template and Build_Tool-only checks (R1, R2, R4, R6, R7, R48)
 
 - **Template Game_Project (R2.2).** One Area, a few Rooms of each Room_Type, one Ability, one of each Enemy kind needed to boot, and a minimal HUD, audio and text. It builds with no warnings and is used by the harness.
-- **Reference_Game (R48).** Content is data only (R48.2, R48.3). The first slice at M2 contains 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, 1 Save_Point (R50.3). M4 adds all of the following:
+- **Reference_Game (R48).** Content is data only (R48.2, R48.3). The first slice at M2 contains 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss (R50.3). M4 adds all of the following:
 
 | Item | Content |
 |---|---|
-| Areas (R48.5, R48.11) | Frontier Town, Desert Canyon, Abandoned Mine, Saloon, Bone Gulch, each with its own tileset, palette set, music and Save_Point |
-| Abilities (R48.6, R48.7, R48.33, R48.34) | Double_Jump, Wall_Climb, Dynamite_Blast, Pickaxe, Rifle, Crawl, at most 16 in total |
+| Areas (R48.5, R48.11) | Frontier Town, Desert Canyon, Abandoned Mine, Saloon, Bone Gulch, each with its own tileset, palette set, music |
+| Abilities (R48.6, R48.7, R48.33, R48.34) | Double_Jump, Wall_Climb, Dynamite_Blast, Pickaxe, Rifle, at most 16 in total |
 | Enemies (R48.8, R48.24, R48.25, R48.40, R48.41) | Rattlesnake (Patrol), outlaw (Shooter), vulture (Sine_Flyer), scorpion or jackrabbit (Hopper), bull (Charger), bat (Dropper), cannon (Turret), hornet (Chaser), one Custom_Enemy_Archetype, Armor_Level 1, 2 and 3 examples, a melee Enemy_Weapon |
 | Bosses (R48.9, R48.27, R48.28) | Five Bosses, one per Area: train (Segmented), gunslinger (Duelist), saloon boss (Arena_Hazard), giant rattlesnake (Weak_Point), and one Custom_Boss_Archetype or Phase_Runner Boss with a second phase at 50 percent Health |
-| Minibosses (R48.29) | At least two, in Rooms |
+| Minibosses (R48.29) | (Removed: Minibosses were dropped from the project.) |
 | Rooms (R48.10, R48.16) | At least 60, with all three Room_Types and dead-ends that hold Items |
-| Starting_State and economy (R48.12 to R48.14) | 100 Health, 30 Ammo, 600 breath frames, pistol with Ammo cost 0, pickups and upgrades as listed |
+| Starting_State and economy (R48.12 to R48.14) | 100 Health, 30 Ammo, pistol with Ammo cost 0, pickups and upgrades as listed |
 | Physics (R48.17, R48.31, R48.32) | Values from R48.31. Sanity check: a Full_Jump with `Initial_Jump_Velocity` 5.5 and Gravity 0.25 rises 0.25 × (21 × 22 / 2) = 57.75 pixels (3.6 Metatiles), above the 48-pixel minimum |
-| Limits (R48.19 to R48.23, R48.30, R48.35, R48.37) | `Max_Active_Enemies` 4, Drop_Lifetime 480, Drop_Blink_Period 120, Boss rotation exemption true, flag counts within 256 and 32, one Save_Record per slot, at least 205 bytes of RAM reserve |
+| Limits (R48.19 to R48.23, R48.30, R48.35, R48.37) | `Max_Active_Enemies` 4, Drop_Lifetime 480, Drop_Blink_Period 120, Boss rotation exemption true, flag counts within 256 and 32, at least 205 bytes of RAM reserve |
 
 - **Rebuild test (R48.18).** The harness changes the Ability, Enemy and Area definitions of a copy of the Reference_Game and checks that the rebuilt ROM reflects them with no Engine source change.
 - **Build_Tool-only checks.** `validate/` implements the R4, R6, R7.7, R7.8, R11.12 to R11.19, R11.21, R11.27 to R11.30, R12.2, R12.3, R13.5, R15, R18.11, R24, R26.15 to R26.18, R28.5 to R28.9, R29.2, R29.3, R30.2 to R30.5, R33.5 to R33.9, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R37, R39.7, R39.11 to R39.13, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R46.7, R46.12 and R47.3 checks, each with a host test that asserts the exact Config_Error text.

@@ -10,27 +10,27 @@ This is the harness's own copy. The ROM has its table in `engine/src/physics.s` 
 """
 from __future__ import annotations
 
-STATES = ["GROUNDED", "AIRBORNE", "CRAWLING", "CLIMBING", "SWIMMING", "KNOCKED_BACK", "DEAD", "FROZEN", "IN_TRANSITION", "GRAPPLING"]
-GROUNDED, AIRBORNE, CRAWLING, CLIMBING, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING = range(10)
+STATES = ["GROUNDED", "AIRBORNE", "RESERVED_2", "CLIMBING", "RESERVED_4", "KNOCKED_BACK", "DEAD", "FROZEN", "IN_TRANSITION", "GRAPPLING"]
+GROUNDED, AIRBORNE, RESERVED_2, CLIMBING, RESERVED_4, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING = range(10)
 COUNT = len(STATES)
-
+# States 2 and 4 are reserved (crawl and water removed): no move enters or leaves them and no step ever runs in them.
+RESERVED = {RESERVED_2, RESERVED_4}
 ALLOWED: dict[int, set[int]] = {
-    GROUNDED:      {AIRBORNE, CRAWLING, CLIMBING, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING},
-    AIRBORNE:      {GROUNDED, CLIMBING, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING},
-    CRAWLING:      {GROUNDED, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION},
-    CLIMBING:      {GROUNDED, AIRBORNE, SWIMMING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION},
-    SWIMMING:      {GROUNDED, AIRBORNE, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION},
-    KNOCKED_BACK:  {GROUNDED, AIRBORNE, SWIMMING, DEAD, FROZEN, IN_TRANSITION},
+    GROUNDED:      {AIRBORNE, CLIMBING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING},
+    AIRBORNE:      {GROUNDED, CLIMBING, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING},
+    RESERVED_2:    set(),
+    CLIMBING:      {GROUNDED, AIRBORNE, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION},
+    RESERVED_4:    set(),
+    KNOCKED_BACK:  {GROUNDED, AIRBORNE, DEAD, FROZEN, IN_TRANSITION},
     DEAD:          {GROUNDED},
-    FROZEN:        {GROUNDED, AIRBORNE, CRAWLING, CLIMBING, SWIMMING, KNOCKED_BACK},
+    FROZEN:        {GROUNDED, AIRBORNE, CLIMBING, KNOCKED_BACK},
     IN_TRANSITION: {GROUNDED, AIRBORNE, CLIMBING},
     GRAPPLING:     {GROUNDED, DEAD, FROZEN, IN_TRANSITION},
 }
-
 # The pad bits of pad_read, and what each state lets through to the Physics_Step (physics.s `ph_mask`).
 PAD_RIGHT, PAD_LEFT, PAD_DOWN, PAD_UP, PAD_START, PAD_SELECT, PAD_B, PAD_A = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80
 MASK = {
-    GROUNDED: 0xFF, AIRBORNE: 0xFF, CRAWLING: 0xFF & ~PAD_A, CLIMBING: 0xFF & ~(PAD_LEFT | PAD_RIGHT | PAD_B), SWIMMING: 0xFF,
+    GROUNDED: 0xFF, AIRBORNE: 0xFF, RESERVED_2: 0, CLIMBING: 0xFF & ~(PAD_LEFT | PAD_RIGHT | PAD_B), RESERVED_4: 0,
     KNOCKED_BACK: PAD_B | PAD_SELECT | PAD_START, DEAD: 0, FROZEN: 0, IN_TRANSITION: 0, GRAPPLING: 0,
 }
 HELD = {DEAD, FROZEN, IN_TRANSITION}        # states in which no Physics_Step runs (and in which Start does not pause)
@@ -40,29 +40,17 @@ def _reason(s: int, t: int) -> str:
     """The blocking condition of a refused move s -> t."""
     if s == t:
         return "same state: not a transition"
-    if t == CRAWLING:
-        return {AIRBORNE: "crawling starts while standing (R18.5)",
-                CLIMBING: "no switch to crawling while climbing (R22.4)",
-                SWIMMING: "no switch to crawling while swimming (R22.4)",
-                KNOCKED_BACK: "input-driven moves are blocked while knocked back (R19.3, R22.4)",
-                DEAD: "input-driven moves are blocked while dead (R22.4)",
-                IN_TRANSITION: "input is ignored in a Room_Transition (R14.2)",
-                GRAPPLING: "input is ignored while grappling (R23.39)"}[s]
+    if t in RESERVED or s in RESERVED:
+        return "reserved state number: crawl and water were removed"
     if t == CLIMBING:
-        return {CRAWLING: "a ladder is grabbed only while grounded or airborne (R20.3)",
-                SWIMMING: "a ladder is grabbed only while grounded or airborne (R20.3)",
-                KNOCKED_BACK: "input-driven moves are blocked while knocked back (R19.3, R22.4)",
+        return {KNOCKED_BACK: "input-driven moves are blocked while knocked back (R19.3, R22.4)",
                 DEAD: "input-driven moves are blocked while dead (R22.4)",
                 GRAPPLING: "the pull ignores input (R23.39)"}[s]
     if t == AIRBORNE:
-        return {CRAWLING: "a crawling Player that loses support stays crawling; crawling ends only by standing up (R18.7)",
-                DEAD: "the only way out of dead is the respawn, which stands the Player on its feet (R14.23)",
+        return {DEAD: "the only way out of dead is the respawn, which stands the Player on its feet (R14.23)",
                 GRAPPLING: "the pull ends on the ground: arrival stands the Player (R23.39)"}[s]
     if t == GROUNDED:
         raise KeyError((s, t))                       # every other state may stand up
-    if t == SWIMMING:
-        return {DEAD: "a dead Player enters no water", IN_TRANSITION: "no physics in a Room_Transition (R14.3)",
-                                                      GRAPPLING: "the pull ignores the water; it ends on the ground (R23.39)"}[s]
     if t == KNOCKED_BACK:
         return {DEAD: "no damage to a dead Player", IN_TRANSITION: "no damage in a Room_Transition (R14.5)",
                         GRAPPLING: "damage while grappling lowers Health with no Knockback and no state change (decision 7 of task 10.6)"}[s]
@@ -71,9 +59,7 @@ def _reason(s: int, t: int) -> str:
     if t == FROZEN:
         return {DEAD: "a dead Player picks nothing up", IN_TRANSITION: "no Item pick-up in a Room_Transition (R14.3)"}[s]
     if t == GRAPPLING:
-        return {CRAWLING: "the grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6)",
-                CLIMBING: "the grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6)",
-                SWIMMING: "the grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6)",
+        return {CLIMBING: "the grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6)",
                 KNOCKED_BACK: "the grapple starts only from GROUNDED or AIRBORNE (decision 7 of task 10.6)",
                 DEAD: "a dead Player does not grapple",
                 FROZEN: "nothing happens to a frozen Player (R22.9)",

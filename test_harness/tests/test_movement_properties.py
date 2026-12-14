@@ -92,7 +92,7 @@ def test_p7_full_and_tap_jump_heights_match_the_model_for_several_physics_files_
 
 from test_player_damage import (DRun, EV_KBEND, EV_XJUMP, HIT, INV_FRAMES, KB_FRAMES, KB_X, KB_Y, KILLED, NONE, REQUESTABLE, damage_rom,  # noqa: E402,F401
                                 play as play_damage)
-from test_player_state import A, C, D, F, G, K, L, S, T  # noqa: E402,F401
+from test_player_state import A, D, F, G, K, L, T  # noqa: E402,F401
 
 MIXED_PARTS = 5                 # 5 parts of 10 sequences: 50 sequences of 3,600 steps, each part short enough to run alone
 MIXED_PER_PART = 10

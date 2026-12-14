@@ -161,7 +161,7 @@ def test_metatiles_yaml_is_checked_by_its_schema(tmp_path):
     out, errs = check("metatiles:\n  - {name: a, tiles: [1, 2, 3, 4]}\n")
     assert not errs and (out["metatiles"][0]["palette"], out["metatiles"][0]["collision"]) == (0, "empty")
     _, errs = check("metatiles:\n  - {name: a, tiles: [1, 2, 3, 4], collision: slope}\n")
-    assert errs == ["config/metatiles.yaml:2: metatiles[a].collision: expected one of empty, solid, platform, hazard, ladder, water, found \"slope\""]
+    assert errs == ["config/metatiles.yaml:2: metatiles[a].collision: expected one of empty, solid, platform, hazard, ladder, found \"slope\""]
     _, errs = check("metatiles:\n  - {name: a, tiles: [1, 2, 3, 256]}\n")
     assert "metatiles[a].tiles[3]: expected an integer from 0 to 255, found 256" in errs[0]
     _, errs = check("metatiles:\n  - {name: a, tiles: [1, 2, 3]}\n")
@@ -601,7 +601,7 @@ def test_door_over_a_solid_or_ladder_metatile(cell, kind):
     assert m.startswith("maps/a.json:20: doors[d]: expected a trigger region on no solid and no ladder Metatile") and f"a {kind} Metatile at row 9, column 3" in m
 
 
-def test_door_over_a_platform_or_water_metatile_is_allowed():
+def test_door_over_a_platform_metatile_is_allowed():
     cells = [0] * (16 * 13)
     cells[9 * 16 + 3] = 2
     assert run(door_world(cells_a=cells))[1] == []

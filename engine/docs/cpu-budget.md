@@ -323,7 +323,7 @@ Measured over the recorded session `test_harness/recordings/tour.txt` (5,065 fra
 No frame lags after a Room load. The whole NMI (first instruction to `rti`) is at most **6,271** cycles (6,279 in the 9.6 measurement), against the 5,800 that design 3.4 sets aside for the NMI, the Sound_Engine and the IRQs together (1,900 + 3,700 + 200 is 5,800); task 15 re-measures it with the full frame. The worst main-loop frame plus the worst NMI is 22,742 + 6,271 = 29,013 of 29,780 (767 cycles left; 79 before task 9.7). Every row is inside the main-loop line of 23,980: the refusal frame, 24,044 in 9.6, is 20,456 since the hazard test no longer runs a `props_at` call per cell.
 
 ## The HUD (task 13.1)
-Measured in Mesen by `test_harness/tests/test_hud_name_health.py`, `test_hud_meter.py`, `test_hud_flash_icons.py`, `test_hud_message.py` and `test_hud_session.py` on the `--hud` ROM (`games/hud_demo`); `hud_update` with its `jsr` and `rts`, worst clean sample (samples where the NMI or the scroll IRQ ran inside it are dropped). Row of design 3.4: HUD build 800.
+Measured in Mesen by `test_harness/tests/test_hud_name_health.py`, `test_hud_meter.py`, `test_hud_flash_icons.py`, `test_hud_message.py` and `test_hud_session.py` on the `--hud` ROM; `hud_update` with its `jsr` and `rts`, worst clean sample (samples where the NMI or the scroll IRQ ran inside it are dropped). Row of design 3.4: HUD build 800.
 | Part | Cycles (max) | Notes |
 |---|---|---|
 | `ppu_queue` (C, task 4.2 and 13.1 audit) | about 190 per byte, 400 to 500 per entry | a name, Health bar and Weapon_Meter redraw through it is about 5,500: the HUD does not use it (decision 8 of `docs/spec-proposals/hud-13-1.md`) |

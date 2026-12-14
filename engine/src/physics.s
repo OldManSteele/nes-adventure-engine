@@ -80,9 +80,9 @@ PH_INVINCIBLE  = $08                                ; invincibility frames run (
 ; row to ph_trans, a bit in the rows that may enter it, an entry to ph_mask, and a case to the switches of the step if it needs one (task 10.6: GRAPPLING = 9, added).
 ST_GROUNDED      = 0
 ST_AIRBORNE      = 1
-ST_CRAWLING      = 2
+ST_RESERVED_2    = 2                                ; reserved (the removed Crawl_State): no move enters it and no state is ever 2
 ST_CLIMBING      = 3
-ST_SWIMMING      = 4
+ST_RESERVED_4    = 4                                ; reserved (the removed swim state): no move enters it and no state is ever 4
 ST_KNOCKED_BACK  = 5
 ST_DEAD          = 6
 ST_FROZEN        = 7
@@ -97,7 +97,7 @@ EV_XJUMP  = $10                                     ; the jump of this step was 
 EV_KBEND  = $20                                     ; the Knockback timer ran out in this step (the state update ends KNOCKED_BACK, R19.3)
 DMG_HIT    = 0                                      ; damage_player kinds (task 8.5): Enemy contact, an enemy projectile or a melee hit (R19.1)
 DMG_HAZARD = 1                                      ; a hazard Metatile (R19.5); the caller gives the center of the overlapped span as the source (task 18.2)
-DMG_KINDS  = 2                                      ; the number of kinds; task 18.2 adds the pit and drowning, which ignore invincibility and apply no Knockback
+DMG_KINDS  = 2                                      ; the number of kinds; task 18.2 adds the pit, which ignores invincibility and applies no Knockback
 DAMAGE_NONE   = 0                                   ; damage_player results: nothing happened (invincible, no step runs in the state, a kind that is none, damage 0)
 DAMAGE_HIT    = 1                                   ; Health was reduced and is above zero: Knockback and invincibility started
 DAMAGE_KILLED = 2                                   ; Health reached zero: the state is DEAD, no Knockback
@@ -677,7 +677,7 @@ ph_vertical:
     jsr ph_start_jump
     jmp @airborne
 @extra:                                             ; no Coyote_Time: a new press starts an extra airborne jump (R18.1) while one is left. Only a Player that
-    lda _ph_ev                                      ; is grounded or airborne takes one (not swimming, climbing or knocked back: R21.3, R20.7, R19.3); a held
+    lda _ph_ev                                      ; is grounded or airborne takes one (not climbing or knocked back: R20.7, R19.3); a held
     and #EV_PRESS                                   ; state or a masked press never gets here with a press. A remembered press (Jump_Buffer) is not used: an
     beq @to_air                                     ; extra jump needs a press of this step, and a press that finds none left is remembered for the landing
     lda _ph_xleft
@@ -1234,22 +1234,22 @@ ph_scan:
 ; transition). Documented, with the reason for each blocked move, in engine/docs/player-states.md; the same table, written independently, is in
 ; test_harness/harness/player_states.py and the test compares the two by trying every move.
 ph_trans:
-    ; GROUNDED:      to every state but itself
-    .word (1<<ST_AIRBORNE)|(1<<ST_CRAWLING)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)
-    ; AIRBORNE:      no crawling (it starts while standing, R18.5)
-    .word (1<<ST_GROUNDED)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)
-    ; CRAWLING:      no airborne (a crawling Player that loses support stays crawling, R18.7), no climbing (R20.3)
-    .word (1<<ST_GROUNDED)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
-    ; CLIMBING:      no crawling (R22.4)
-    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
-    ; SWIMMING:      no crawling (R22.4), no climbing (R20.3)
+    ; GROUNDED:      to every state but itself and the reserved ones
+    .word (1<<ST_AIRBORNE)|(1<<ST_CLIMBING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)
+    ; AIRBORNE
+    .word (1<<ST_GROUNDED)|(1<<ST_CLIMBING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)
+    ; reserved 2 (crawl and water removed): no row of moves
+    .word 0
+    ; CLIMBING
     .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
-    ; KNOCKED_BACK:  no input-driven move: no crawling, no climbing (R19.3, R22.4)
-    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_SWIMMING)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+    ; reserved 4 (crawl and water removed): no row of moves
+    .word 0
+    ; KNOCKED_BACK:  no input-driven move: no climbing (R19.3, R22.4)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
     ; DEAD:          only the respawn, which stands the Player on its feet (R22.4, R14.23)
     .word (1<<ST_GROUNDED)
     ; FROZEN:        back to the state it left (ph_resume); nothing else happens to a frozen Player (R22.9)
-    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CRAWLING)|(1<<ST_CLIMBING)|(1<<ST_SWIMMING)|(1<<ST_KNOCKED_BACK)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CLIMBING)|(1<<ST_KNOCKED_BACK)
     ; IN_TRANSITION: the Player stands on arrival, keeps jumping after a Transition_Scroll, or still climbs if the entry has a ladder (R14.23)
     .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CLIMBING)
     ; GRAPPLING:     the pull ends on the ground (arrival); nothing else moves it but death, a freeze or a Room_Transition (task 10.6, R23.39); no Knockback
@@ -1258,14 +1258,14 @@ ph_bit:
     .byte $01, $02, $04, $08, $10, $20, $40, $80
 
 ; The buttons that the Physics_Step takes from the pad in each state (the pad bits of pad_read). A cleared bit is an input that the state ignores:
-; CRAWLING no jump (R18.9); CLIMBING no horizontal movement and no attack (R20.4); KNOCKED_BACK only B, Select and Start get through, so no direction and
+; CLIMBING no horizontal movement and no attack (R20.4); KNOCKED_BACK only B, Select and Start get through, so no direction and
 ; no jump (R19.3, R22.4); DEAD, FROZEN and IN_TRANSITION none (the step does not run in them, R22.9, R14.2).
 ph_mask:
     .byte $FF                                       ; GROUNDED
     .byte $FF                                       ; AIRBORNE
-    .byte (~PAD_A) & $FF                            ; CRAWLING
+    .byte $00                                       ; reserved 2 (crawl and water removed)
     .byte (~(PAD_LEFT | PAD_RIGHT | PAD_B)) & $FF   ; CLIMBING
-    .byte $FF                                       ; SWIMMING
+    .byte $00                                       ; reserved 4 (crawl and water removed)
     .byte PAD_B | PAD_SELECT | PAD_START            ; KNOCKED_BACK
     .byte $00                                       ; DEAD
     .byte $00                                       ; FROZEN

@@ -15,7 +15,7 @@
  * The status line is HUD tile row 2, from column 2 (the HUD_Safe_Area, R45.24; row 3 stays free for the HUD_Message_Line): 27 characters of the HUD font, which
  * has only digits, capital letters and the space:
  *   STATE (6)  space  HP nnn  space  X nnn  space  Y nnn  space  V s nn
- *   STATE is GROUND, AIR, CRAWL, CLIMB, SWIM, HURT (KNOCKED_BACK), DEAD, FROZEN or TRANS (IN_TRANSITION), and PAUSE while the game is paused. The numbers are the Health,
+ *   STATE is GROUND, AIR, CLIMB (2 and 4 are reserved: RSVD2, RSVD4), HURT (KNOCKED_BACK), DEAD, FROZEN or TRANS (IN_TRANSITION), and PAUSE while the game is paused. The numbers are the Health,
  *   the Player_Position (top left corner of the sprite, in Room pixels, 0 when negative) and the vertical velocity in tenths of a pixel a frame: s is U (up), D
  *   (down) or a space, nn the tenths (at most 99).
  *
@@ -147,8 +147,8 @@ const unsigned char state_names[PH_ST_COUNT + 1][6] = {        /* not static: ar
 #else
 static const unsigned char state_names[PH_ST_COUNT + 1][6] = {
 #endif
-    {T('G'), T('R'), T('O'), T('U'), T('N'), T('D')}, {T('A'), T('I'), T('R'), T(S), T(S), T(S)}, {T('C'), T('R'), T('A'), T('W'), T('L'), T(S)},
-    {T('C'), T('L'), T('I'), T('M'), T('B'), T(S)}, {T('S'), T('W'), T('I'), T('M'), T(S), T(S)}, {T('H'), T('U'), T('R'), T('T'), T(S), T(S)},
+    {T('G'), T('R'), T('O'), T('U'), T('N'), T('D')}, {T('A'), T('I'), T('R'), T(S), T(S), T(S)}, {T('R'), T('S'), T('V'), T('D'), T('2'), T(S)},
+    {T('C'), T('L'), T('I'), T('M'), T('B'), T(S)}, {T('R'), T('S'), T('V'), T('D'), T('4'), T(S)}, {T('H'), T('U'), T('R'), T('T'), T(S), T(S)},
     {T('D'), T('E'), T('A'), T('D'), T(S), T(S)}, {T('F'), T('R'), T('O'), T('Z'), T('E'), T('N')}, {T('T'), T('R'), T('A'), T('N'), T('S'), T(S)},
     {T('G'), T('R'), T('A'), T('P'), T('P'), T('L')},
     {T('P'), T('A'), T('U'), T('S'), T('E'), T(S)}
@@ -631,7 +631,7 @@ void tour_init(void)
     box_layout();
     hud_init();
 #ifdef HUD
-    hud_new_game();                     /* New Game: the maximum Health and the player name, before the first Room draws the HUD (task 13.1 part C2) */
+    hud_new_game();                     /* New Game: the maximum Health, before the first Room draws the HUD (task 13.1 part C2) */
 #endif
     room_load(PLAYTEST_ROOM);
     load_entry();

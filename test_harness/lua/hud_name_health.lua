@@ -1,7 +1,7 @@
--- Task 13.1 part C2: the HUD name and Health bar in the --hud ROM. The nametable Tiles of rows 2 and 3 (64 Tiles from $2040) are recorded as s_<name> = "health,max_health|tiles" after the Room
--- load, after Health pokes (a partial segment), after real damage (B) and heal (START, then B), after a change of the maximum, after a change of the name string, after each Fade_Transition (the Door
+-- Task 13.1 part C2: the HUD Health bar in the --hud ROM (the player name was removed with naming the Player). The nametable Tiles of rows 2 and 3 (64 Tiles from $2040) are recorded as s_<name> = "health,max_health|tiles" after the Room
+-- load, after Health pokes (a partial segment), after real damage (B) and heal (START, then B), after a change of the maximum, after each Fade_Transition (the Door
 -- `gate`) and every frame of those fades. Also per frame over the whole run: the ring occupancy, `hud_units` (flush units the HUD queued) and the NMI's data bytes; the cycles of hud_update for a
--- steady frame, a Health redraw, a name redraw and both; a frame whose ring is nearly full (nothing queued, both bits stay dirty). With QUICK (prepended by the test) only the Room load snapshot
+-- steady frame, a Health redraw, a whole-bar redraw; a frame whose ring is nearly full (nothing queued, the Health bit stays dirty). With QUICK (prepended by the test) only the Room load snapshot
 -- is taken. Prepended by the test: AREA_R0, AREA_R1 (the CHR banks, as hud_boot.lua), scroll_check.lua, QUICK.
 local pad_now = 0
 emu.addEventCallback(function()
@@ -64,6 +64,10 @@ on_exec('hud_update', function()
   local c = table.remove(qcalls, 1)
   if c then
     local sp = rd16('sp') - 4
+    if c.data then                                    -- a RAM source: the Tiles are written just below the arguments (free software stack that the call does not use)
+      for i = 1, #c.data do wr8(sp - 5 + i, c.data[i]) end
+      c.src = sp - 4
+    end
     wr16('sp', sp); wr16(sp, c.src); wr16(sp + 2, c.addr)
     local hs = emu.getState()['cpu.sp']
     local ret = emu.read(0x100 + ((hs + 1) & 255), emu.memType.nesMemory) + 256 * emu.read(0x100 + ((hs + 2) & 255), emu.memType.nesMemory) + 1
@@ -100,12 +104,6 @@ local function poke(x, y)
   wr8('ph_x', 0); wr16(sym('ph_x') + 1, x); wr8('ph_y', 0); wr16(sym('ph_y') + 1, y)
   wr16('ph_vx', 0); wr16('ph_vy', 0)
 end
-local function set_name(str)   -- the RAM string hud_name from font Tiles, then the name bit
-  for i = 0, 8 do wr8(sym('hud_name') + i, 0xFF) end
-  for i = 1, #str do wr8(sym('hud_name') + i - 1, str:byte(i) - 32) end
-  for i = #str, 7 do wr8(sym('hud_name') + i, 0) end
-  wr8('hud_dirty', rd8('hud_dirty') | 0x02)
-end
 add(120, function() snap('boot'); info('boot_dirty', rd8('hud_dirty')); info('boot_room', rd8('rl_index')) end)
 if QUICK then
   add(0, function() info('frames', frame_number()); finish() end)
@@ -133,24 +131,15 @@ else
   add(4, function() snap('max30') end)
   add(0, function() wr8('ph_max_health', 50); wr8('ph_health', 50) end)
   add(4, function() snap('max50') end)
-  -- the name string at run time (the ring path): 8 characters, 1 character, then the original again
-  add(0, function() set_name('ABCDEFGH') end)
-  add(4, function() snap('name8') end)
-  add(0, function() set_name('Z') end)
-  add(4, function() snap('name1') end)
-  add(0, function() set_name('HERO') end)
-  add(4, function() snap('name_hero') end)
-  -- the ring index at the end of the ring: entries that wrap (the name by the pointer loop, the delta and the whole bar through RINC)
+  -- the ring index at the end of the ring: entries that wrap (the delta and the whole bar through RINC)
   local function ring_at(i) wr8('ppu_head', i); wr8('ppu_tail', i) end
-  add(0, function() ring_at(122); set_name('HERO') end)
-  add(4, function() snap('wrap_name') end)
   add(0, function() ring_at(124); wr8('ph_health', 20) end)
   add(4, function() snap('wrap_delta') end)
   add(0, function() ring_at(120); wr8('ph_max_health', 40); wr8('ph_health', 40) end)
   add(4, function() snap('wrap_whole') end)
   add(0, function() ring_at(127); wr8('ph_max_health', 50); wr8('ph_health', 50) end)
   add(4, function() snap('wrap_restore') end)
-  -- the cycles: a steady frame, one element, the other, both
+  -- the cycles: a steady frame, a Health change, a whole bar
   add(0, function() kind = 'steady' end)
   add(3, function() end)
   add(0, function() wr8('ph_health', 35); kind = 'health' end)                    -- 50 -> 35: three segments change (only those are sent)
@@ -159,12 +148,10 @@ else
   add(4, function() snap('seg_inside') end)
   add(0, function() wr8('ph_max_health', 45); wr8('ph_health', 45); kind = 'bar' end)   -- a new maximum: the whole bar
   add(4, function() snap('bar') end)
-  add(0, function() wr8('hud_dirty', rd8('hud_dirty') | 0x02); kind = 'name' end)
-  add(4, function() end)
-  add(0, function() wr8('ph_max_health', 50); wr8('ph_health', 40); wr8('hud_dirty', rd8('hud_dirty') | 0x02); kind = 'full'; kind_left = 2 end)   -- the name and the whole bar: two frames (one element a frame), the dearer of the two is recorded
+  add(0, function() wr8('ph_max_health', 50); wr8('ph_health', 40); kind = 'full' end)   -- back to the maximum 50: the whole bar again
   add(4, function() snap('full') end)
-  -- a frame with a nearly full ring: nothing queued, both bits stay dirty; the next frame draws them
-  add(0, function() wr8('ph_health', 25); wr8('hud_dirty', rd8('hud_dirty') | 0x02); squeeze = true end)
+  -- a frame with a nearly full ring: nothing queued, the Health bit stays dirty; the next frame draws the bar
+  add(0, function() wr8('ph_health', 25); squeeze = true end)
   add(0, function() end, function() return not squeeze end)
   add(0, function() snap('squeezed') end)
   add(4, function() snap('after_squeeze') end)
@@ -175,12 +162,14 @@ else
   add(30, function() pad_now = 0; snap('cellar') end)
   add(0, function() poke(106, 152); pad_now = 0x08 end, loaded(0))
   add(30, function() pad_now = 0; snap('yard_back') end)
-  -- the writer itself: a RAM source (hud_name, 4 Tiles) to row 2 column 20, a ROM source (hud_name_init, 4 Tiles) to row 2 column 25, then a call with the ring nearly full (returns 0, queues nothing)
+  -- the writer itself: a RAM source (the font Tiles of HERO, 4 Tiles on the software stack) to row 2 column 20, a ROM source (bytes 4 to 7 of the fixed-bank `hud` table: the Health bar's x, y,
+  -- width and segment_size, 4 Tiles) to row 2 column 25, then a call with the ring nearly full (returns 0, queues nothing)
+  local HERO = { 40, 37, 50, 47 }
   add(0, function()
-    qcalls[#qcalls + 1] = { key = 'ram', src = sym('hud_name'), addr = 0x2054, len = 4 }
+    qcalls[#qcalls + 1] = { key = 'ram', data = HERO, addr = 0x2054, len = 4 }
   end)
-  add(3, function() qcalls[#qcalls + 1] = { key = 'rom', src = sym('hud_name_init'), addr = 0x2059, len = 4 } end)
-  add(3, function() qcalls[#qcalls + 1] = { key = 'full', src = sym('hud_name'), addr = 0x2060 - 32 + 28, len = 4, squeeze = true } end)
+  add(3, function() qcalls[#qcalls + 1] = { key = 'rom', src = sym('hud_table') + 4, addr = 0x2059, len = 4 } end)
+  add(3, function() qcalls[#qcalls + 1] = { key = 'full', src = sym('hud_table') + 4, addr = 0x2060 - 32 + 28, len = 4, squeeze = true } end)
   add(4, function() snap('writer') end)
   add(0, function() end, function() return frame_number() >= 600 end)
   add(0, function()

@@ -8,7 +8,7 @@ Terms used across tasks are in [../glossary.md](../glossary.md).
 | Backdrop colour | The one colour shown wherever a background pixel has the value 0. |
 | Bank packer | The build step that decides which table goes into which bank of the ROM. |
 | Content_Pipeline | The build steps that turn a game's data into ROM tables. |
-| Defeated flag | A saved yes-or-no fact that a boss or miniboss has been beaten. |
+| Defeated flag | A saved yes-or-no fact that a boss has been beaten. |
 | Flag number | The number of one saved yes-or-no fact, such as "this item was picked up". |
 | Game_Hook | A function a game author writes that runs at an Engine event, such as entering a Room. |
 | Golden file | A saved copy of correct output. A test compares the new output with it. |

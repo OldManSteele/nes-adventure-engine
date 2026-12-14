@@ -28,7 +28,7 @@ def state_of(run, key):
 def check(run, key):
     state, tiles = state_of(run, key)
     kind, value = shows(state)
-    want = expected(MAX_HEALTH, MAX_HEALTH, "HERO", extra={**icon_extra(state["mask"], state["sel"]), INDEX: meter_tiles(kind, value)})      # part E: the item icons of the Ability_Mask
+    want = expected(MAX_HEALTH, MAX_HEALTH, extra={**icon_extra(state["mask"], state["sel"]), INDEX: meter_tiles(kind, value)})      # part E: the item icons of the Ability_Mask
     assert tiles == want, (key, state, kind, value)
     return state, kind, value
 def test_the_model_itself():
@@ -101,7 +101,7 @@ def test_the_whole_band_is_redrawn_after_a_fade_and_never_changes_during_it(run)
     assert int(run.info["fade_distinct"]) == 1
     fade = [int(t) for t in run.info["fade_rows"].split(",")]
     held, _t = state_of(run, "cellar")
-    assert fade == expected(MAX_HEALTH, MAX_HEALTH, "HERO", extra={**icon_extra(held["mask"], held["sel"]), INDEX: meter_tiles("uses", 7)})
+    assert fade == expected(MAX_HEALTH, MAX_HEALTH, extra={**icon_extra(held["mask"], held["sel"]), INDEX: meter_tiles("uses", 7)})
     assert check(run, "cellar")[2] == 7
     assert check(run, "yard_back")[2] == 7
 @emulator

@@ -197,7 +197,7 @@ def test_the_projectile_sprite_definition_is_the_spark_of_sprites_yaml(run):
     spr, box = run.info["spark"].split("|")
     spr = [int(v) for v in spr.split(",")]
     assert spr[0] == 1 and spr[4] & 3 == 1 and spr[6:10] == [2, 2, 3, 3] and spr[10:13] == [spr[10], 0, 0]
-    assert len(set(box.split(","))) == 1                                                        # bullet, grenade and seeker use the one definition
+    assert len(set(box.split(","))) == 1                                                        # bullet, grenade and zap use the one definition
 @emulator
 @pytest.mark.parametrize("name", ["proj_draw", "proj_draw_enemy"])
 def test_every_projectile_draw_writes_the_model(run, name):
@@ -217,7 +217,7 @@ def test_every_projectile_draw_writes_the_model(run, name):
                 assert o[e * 4] == HIDDEN, (case, e)
     assert any(len(proj_model(r[2], r[3], r[4])) == 8 and sum(1 for k in range(4) if r[2][2 + 3 * k]) * r[3][0] > 8 for r in forced)    # a full share stops the draw
 # ---- the status line model (playtest.c before task 10.8 part 4)
-STATES = ["GROUND", "AIR", "CRAWL", "CLIMB", "SWIM", "HURT", "DEAD", "FROZEN", "TRANS", "GRAPPL", "PAUSE"]
+STATES = ["GROUND", "AIR", "RSVD2", "CLIMB", "RSVD4", "HURT", "DEAD", "FROZEN", "TRANS", "GRAPPL", "PAUSE"]
 def weapon_field(warn, sel, typ, val, ammo):
     """Task 13.1 part H: the status line no longer has a weapon field (the Weapon_Meter of hud_a.s is drawn by hud_update, test_arena_hud.py); its 9 Tiles stay spaces."""
     return " " * 9

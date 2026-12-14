@@ -210,7 +210,7 @@ local function proj_dump()
   end
   return table.concat(t, ' ')
 end
-local CLASS = { pistol = 'straight', rapid_fire = 'straight', buckshot = 'straight', wisp = 'homing', flare = 'homing', dynamite_blast = 'arc', spear = 'melee',
+local CLASS = { pistol = 'straight', rapid_fire = 'straight', buckshot = 'straight', flare = 'screen', dynamite_blast = 'arc', spear = 'melee',
                 pickaxe = 'melee' }
 local MUZZLE_X, MUZZLE_DY = 7, 2          -- a bullet starts 7 pixels in front of the middle of the Player's box and 2 below its middle (measured: bullet at (67,167) from a Player at (60,165))
 -- The place and the aim from which the equipped weapon can reach the Enemy t: (distance to keep, tolerance, aim bits, whether to jump first)
@@ -222,8 +222,8 @@ local function plan(t)       -- returns distance, tolerance, aim bits, jump firs
     if math.abs(dy) <= 3 then return 40, 30, 0, false end
     if dy > 0 then return dy + MUZZLE_X, 3, PAD.DOWN, false end          -- a bullet flies down-forward at 45 degrees
     return -dy + MUZZLE_X, 3, PAD.UP, false
-  elseif cls == 'homing' then
-    return 80, 70, 0, false                                                   -- no aiming: the seeker finds its target; a shot is fired at once while an Enemy is on its side
+  elseif cls == 'screen' then
+    return 80, 70, 0, false                                                   -- no aiming: the zap detonates over the whole screen; a shot is fired at once while an Enemy is on its side (Minibosses and homing removed: the flare flies straight)
   elseif cls == 'arc' then
     if t.arch == 'flyer' then return 32, 12, PAD.UP, false, t.cy >= 96 and t.cy <= 150 end   -- engine fix list item 13: thrown up and forward, the stick climbs through the flyer
     return 76, 10, 0, false                                                   -- ground Enemies: the stick comes down on them or beside them
@@ -275,7 +275,7 @@ local function attack(arch, o)
         if SHOTS > before then
           shots = shots + 1
           mark_once('fire_' .. wname() .. '_' .. t.arch)
-          if CLASS[wname()] == 'homing' then                  -- a seeker detonates over the whole screen: every Archetype alive on the screen is fired at
+          if CLASS[wname()] == 'screen' then                  -- a zap detonates over the whole screen: every Archetype alive on the screen is fired at
             for _, e in ipairs(targets(nil)) do
               if e.cx >= cam() - 8 and e.cx <= cam() + 264 then mark_once('fire_' .. wname() .. '_' .. e.arch) end
             end
@@ -475,10 +475,15 @@ local function route()
   segment('back through the armory and the yard with the flare', function()
     through(PAD.LEFT, 'lasso to armory')
     walk_to(176, 300, 'armory: to the lasso pickup')
-    hop_over(PAD.LEFT); hop_over(PAD.LEFT); hop_over(PAD.LEFT)
+    hop_over(PAD.LEFT)
+    walk(PAD.LEFT, function() return rd8('wpn_tmp_type') ~= 255 end, 100, 'to the buckshot pickup')     -- Minibosses and homing removed: the buckshot is kept (the wisp was the Temporary_Weapon of the death)
+    dbg('buckshot: x %d tmp %d', px(), rd8('wpn_tmp_type'))
+    walk_to(76, 300, 'armory: short of the rapid_fire pickup')
+    hop_over(PAD.LEFT)
     dbg('armory west: x %d wpn %s tmp %d', px(), wname(), rd8('wpn_tmp_type'))
     through(PAD.LEFT, 'armory to yard')
     door_up(186)
+    equip('flare')                                                                                  -- the buckshot picked up above stays in the Temporary_Weapon slot until the death
     cellar_round({ shots = 1, order = { 'flyer' }, kill = not SEEN['kill_flyer'], limit = 600 })      -- task 10.8a: a flyer kill is made here when none was made before (the cellar no longer refills
                                                                                                    -- a killed Enemy on screen, so the earlier rounds meet fewer Enemies)
     dbg('cellar with the flare done: hp %d live %d', hp(), live_count())
@@ -487,10 +492,7 @@ local function route()
   segment('range, first visit: dynamite_blast', function()
     through(PAD.LEFT, 'yard to range')
     dbg('range: x %d y %d cam %d live %d', px(), py(), cam(), live_count())
-    walk_to(592, 400, 'range: to the wisp pickup')
-    hop_over(PAD.LEFT)
-    if rd8('wpn_tmp_type') ~= 255 then fail('wisp was collected') end
-    walk_to(384, 400, 'range: under plank 9')                -- engine fix list item 5: wisp_pair (on plank 9) was removed; the planks lead to dynamite_blast
+    walk_to(384, 400, 'range: under plank 9')                -- Minibosses and homing removed: the wisp pickup (x 560) is gone; the planks lead to dynamite_blast
     dbg('range: under plank x %d y %d live %d hp %d', px(), py(), live_count(), hp())
     jump(0); stand()
     dbg('on plank row 9? x %d y %d', px(), py())
@@ -504,23 +506,23 @@ local function route()
     walk_to(100, 400, 'range: west part')
     through(PAD.RIGHT, 'range to yard')
   end)
-  segment('the cellar: wisp, then dynamite_blast to the Ammo_Warning', function()
-    door_up(186)
-    wait_spawn(5)
-    if wname() ~= 'wisp' then equip('wisp') end
-    local r = attack(nil, { shots = 1, limit = 200 })
-    dbg('wisp shot in the cellar: %s live %d hp %d', tostring(r), live_count(), hp())
-    idle(50)
-    cellar_to_yard()
+  segment('the cellar: dynamite_blast to the Ammo_Warning', function()
     door_up(186)
     wait_spawn(5)
     equip('dynamite_blast')
-    for _, a in ipairs({ 'shooter', 'patrol', 'flyer' }) do      -- pool of 4: the blast at the patrol also killed the shooter, so the shooter goes first
+    for _turn = 1, 3 do                                                  -- Minibosses and homing removed: each of the 3 shots goes to an Archetype that has not been shot with dynamite_blast yet and is alive now
       idle(60)                                                          -- the blast of the shot before resolves first
-      local w = 0
-      while not nearest(a) and w < 900 do step(0); w = w + 1 end        -- the blast before may have killed it too: wait for the next placement of this Archetype
-      local r2 = attack(a, { shots = 1, limit = 400 })
-      dbg('dynamite at %s: %s ammo %d live %d hp %d', a, tostring(r2), ammo(1), live_count(), hp())
+      local a, w = nil, 0
+      while not a and w < 900 do
+        for _, c in ipairs({ 'flyer', 'shooter', 'patrol' }) do
+          if not SEEN['fire_dynamite_blast_' .. c] and nearest(c) then a = c; break end
+        end
+        if not a then step(0); w = w + 1 end                            -- the blast before may have killed it: wait for the next placement of an Archetype
+      end
+      if a then
+        local r2 = attack(a, { shots = 1, limit = 400 })
+        dbg('dynamite at %s: %s ammo %d live %d hp %d', a, tostring(r2), ammo(1), live_count(), hp())
+      end
     end
     dbg('ammo now %d', ammo(1))
     local n = 0

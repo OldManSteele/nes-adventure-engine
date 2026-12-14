@@ -10,7 +10,7 @@ import subprocess
 import sys
 import pytest
 from nesbuild.build import build_project, hash_tree
-from nesbuild.hud import hud_name_table, hud_table
+from nesbuild.hud import hud_table
 from nesbuild.rom import HUD_FIXED_CODE_BYTES
 from nesbuild.tools import REPO_ROOT
 from test_arena_build import ARENA_SHA256_PREFIX
@@ -23,7 +23,7 @@ TEMPLATE = REPO_ROOT / "games" / "template"
 MAKE_HUD_DEMO = REPO_ROOT / "build_tool" / "scripts" / "make_hud_demo.py"
 RAM_LIMIT = 1152            # the bytes of DATA, BSS and TESTBSS that the tour and the arena tests allow
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the HUD demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-HUD_SHA256_PREFIX = "671ab9d8"      # task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
+HUD_SHA256_PREFIX = "cd05412c"      # saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
 def segment_sizes(map_file) -> dict:
     text = map_file.read_text()
     return {m.group(1): int(m.group(4), 16) for m in re.finditer(r"^(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+\d+$", text, re.M)}
@@ -56,23 +56,15 @@ def test_the_hud_table_in_the_rom_is_the_hud_table_of_the_build_tool(built):
     ctx = BuildContext(project=PROJECT, out_dir=out / "front", hud=True, tour=True)
     assert run_stages(STAGES[:2], ctx, io.StringIO(), io.StringIO()) == 0                     # prepare and load: the models of the project
     want = hud_table(ctx.models)
-    assert len(want) == 24 + 7 * 3 and want[0] == 0x0F and want[22] == 3                      # four elements, three icons (Dynamite, Torch, Boots)
+    assert len(want) == 24 + 7 * 3 and want[0] == 0x0E and want[22] == 3                      # three elements (bit 0, the removed player name, is reserved and 0), three icons (Dynamite, Torch, Boots)
     bank, address = sym["_hud_table_bank"], sym["_hud_table"]
     offset = 16 + bank * 8192 + (address & 0x1FFF)
     assert rom[offset:offset + len(want)] == want
     assert (out / "data" / "hud_table.bin").read_bytes() == want
-def test_the_player_name_table_in_the_rom_is_the_name_of_the_starting_state_and_only_this_rom_has_the_hud_code(built, tmp_path):
-    out = built[0]
-    sym = symbols(out / "hud_demo-hud.lbl")
-    rom = (out / "hud_demo-hud.nes").read_bytes()
-    from nesbuild.build import BuildContext, STAGES, run_stages
-    ctx = BuildContext(project=PROJECT, out_dir=out / "front2", hud=True, tour=True)
-    assert run_stages(STAGES[:2], ctx, io.StringIO(), io.StringIO()) == 0
-    want = hud_name_table(ctx.models)
-    assert want == bytes([ord(c) - 32 for c in "HERO"]) + bytes(4) + b"\xff"                      # starting_state.yaml player_name: HERO
-    offset = 16 + sym["_hud_name_init_bank"] * 8192 + (sym["_hud_name_init"] & 0x1FFF)
-    assert rom[offset:offset + 9] == want
-    assert {"_hud_update", "_hud_draw_all", "_hud_queue", "_hud_new_game", "_ph_max_health", "_hud_name"} <= set(sym)
+def test_only_this_rom_has_the_hud_code_and_no_rom_has_the_player_name(built, tmp_path):
+    sym = symbols(built[0] / "hud_demo-hud.lbl")
+    assert {"_hud_update", "_hud_draw_all", "_hud_queue", "_hud_new_game", "_ph_max_health"} <= set(sym)
+    assert {"_hud_name", "_hud_name_init"}.isdisjoint(sym)                                          # naming the Player was removed
     assert build_project(REPO_ROOT / "games" / "tour", tmp_path, tour=True, out=io.StringIO(), err=io.StringIO()) == 0
     other = symbols(tmp_path / "tour-tour" / "tour-tour.lbl")
     assert {"_hud_update", "_hud_draw_all", "_ph_max_health", "_hud_name_init"}.isdisjoint(other)
@@ -163,7 +155,7 @@ def test_layout_1_is_written_by_the_script_option_and_builds(built, tmp_path):
     out = tmp_path / "hud_demo"
     subprocess.run([sys.executable, str(MAKE_HUD_DEMO), "--layout", "1", "--out", str(out)], check=True, capture_output=True, timeout=60)
     hud = yaml.safe_load((out / "config" / "hud.yaml").read_text())
-    assert (hud["elements"]["player_name"]["y"], hud["elements"]["health_bar"]["y"], hud["elements"]["weapon_meter"]["y"]) == (2, 3, 2)
+    assert "player_name" not in hud["elements"] and (hud["elements"]["health_bar"]["y"], hud["elements"]["weapon_meter"]["y"]) == (3, 2)
     assert not (REPO_ROOT / "games" / "hud_demo_b").exists()
     for name in ("abilities.yaml", "areas.yaml", "connections.yaml", "physics.yaml", "projectiles.yaml", "starting_state.yaml", "weapons.yaml", "audio.yaml", "metatiles.yaml", "sprites.yaml", "text.yaml", "game.yaml"):
         assert (PROJECT / "config" / name).read_text() == (out / "config" / name).read_text(), name
@@ -176,7 +168,7 @@ def test_layout_1_is_written_by_the_script_option_and_builds(built, tmp_path):
 def test_the_default_layout_is_layout_2_name_and_health_bar_on_row_2_and_the_meter_on_row_3():
     import yaml
     hud = yaml.safe_load((PROJECT / "config" / "hud.yaml").read_text())
-    assert (hud["elements"]["player_name"]["y"], hud["elements"]["health_bar"]["y"], hud["elements"]["weapon_meter"]["y"]) == (2, 2, 3)
+    assert "player_name" not in hud["elements"] and (hud["elements"]["health_bar"]["y"], hud["elements"]["weapon_meter"]["y"]) == (2, 3)
     assert hud["palette"][0] == hud["elements"]["weapon_meter"]["normal_color"]
 def test_the_third_room_is_joined_to_the_yard_by_a_transition_scroll_and_the_door_is_a_fade():
     import yaml

@@ -12,7 +12,6 @@
 #define COL_PLATFORM  2
 #define COL_HAZARD    3
 #define COL_LADDER    4
-#define COL_WATER     5
 #define COL_TYPE_MASK 0x07
 #define COL_PALETTE_SHIFT 3     /* props bits 3 and 4 */
 #define COL_DYNAMIC   0x20      /* props bit 5: the Metatile lies in an override region (design 5.3) */

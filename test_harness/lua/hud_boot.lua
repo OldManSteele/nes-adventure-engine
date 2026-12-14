@@ -1,5 +1,5 @@
 -- Task 13.1 part C1: the --hud ROM boots and keeps rows 0 to 3 of the HUD_Band unscrolled for the whole run (the Playfield scroll split, scroll_check.lua prepended by test_hud_boot.py), draws
--- its stripes in rows 0, 1 and 3 and no "ROOM n" in row 2 (part C2 draws the name and the Health bar, outside these checks), and the Fade_Transition of the Door between the two Rooms still works in both directions.
+-- its stripes in rows 0, 1 and 3 and no "ROOM n" in row 2 (part C2 draws the Health bar, outside these checks), and the Fade_Transition of the Door between the two Rooms still works in both directions.
 -- Records: boot = state, frames, Room; row2_<k> = number of non-blank Tiles in tile row 2 and bad_<k> = Tiles of rows 0, 1 and 3 that are not the stripes, at the sample point k.
 local pad_now = 0
 emu.addEventCallback(function()

@@ -95,8 +95,6 @@ case("start-lives-high", [("starting_state.yaml", "lives: 3", "lives: 10")], ("s
 case("start-lives-low", [("starting_state.yaml", "lives: 3", "lives: 0")], ("starting_state.yaml", "lives", "lives", "an integer from 1 to 9", "0"))
 case("start-health-zero", [("starting_state.yaml", "max_health: 50", "max_health: 0")],
      ("starting_state.yaml", "max_health", "max_health", "an integer from 1 to 255", "0"))
-case("start-breath-low", [("starting_state.yaml", "base_breath: 600", "base_breath: 59")],
-     ("starting_state.yaml", "base_breath", "base_breath", "an integer from 60 to 65535", "59"))
 case("start-entry-negative", [("starting_state.yaml", "entry_x: 24", "entry_x: -1")],
      ("starting_state.yaml", "entry_x", "entry_x", "an integer from 0 to 65535", "-1"))
 case("start-main-weapon-is-temporary", [("starting_state.yaml", "main_weapon: pistol", "main_weapon: rapid_fire")],
@@ -127,22 +125,16 @@ case("ability-name-duplicate-same-file",
      ("abilities.yaml", ("name: Dynamite", 2), "abilities[Dynamite].name", "an Ability name that appears once",
       '"Dynamite", already defined in config/abilities.yaml:{L:name: Dynamite}'))
 case("ability-name-and-id-duplicate-in-two-files", [],
-     ("abilities.more.yaml", "name: Crawl", "abilities[Crawl].name", "an Ability name that appears once", '"Crawl", already defined in config/abilities.yaml:{L:abilities.yaml|name: Crawl}'),
-     ("abilities.more.yaml", "id: 2", "abilities[Crawl].id", "an Ability_ID that appears once", "2, already defined in config/abilities.yaml:{L:abilities.yaml|id: 2}"),
-     add={"abilities.more.yaml": "abilities:\n  - name: Crawl\n    id: 2\n    effect: weapon_unlock\n    message: msg.crawl\n"})
-case("ability-effect-unknown", [("abilities.yaml", "effect: crawl", "effect: fly")],
-     ("abilities.yaml", "effect: fly", "abilities[Crawl].effect",
-      "one of extra_jump, wall_grab_leap, weapon_unlock, crawl, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))
-case("ability-crawl-width-missing", [("abilities.yaml", "params: {width: 10, height: 14, speed: 1.0}", "params: {height: 14, speed: 1.0}")],
-     ("abilities.yaml", "params: {height", "abilities[Crawl].params.width", "an integer from 4 to 16", "missing"))
-case("ability-crawl-width-high", [("abilities.yaml", "width: 10", "width: 17")],
-     ("abilities.yaml", "width: 17", "abilities[Crawl].params.width", "an integer from 4 to 16", "17"))
+     ("abilities.more.yaml", "name: Torch", "abilities[Torch].name", "an Ability name that appears once", '"Torch", already defined in config/abilities.yaml:{L:abilities.yaml|name: Torch}'),
+     ("abilities.more.yaml", "id: 2", "abilities[Torch].id", "an Ability_ID that appears once", "2, already defined in config/abilities.yaml:{L:abilities.yaml|id: 2}"),
+     add={"abilities.more.yaml": "abilities:\n  - name: Torch\n    id: 2\n    effect: weapon_unlock\n    message: msg.torch\n"})
+case("ability-effect-unknown", [("abilities.yaml", "name: Torch\n    id: 2\n    effect: weapon_unlock", "name: Torch\n    id: 2\n    effect: fly")],
+     ("abilities.yaml", "effect: fly", "abilities[Torch].effect",
+      "one of extra_jump, wall_grab_leap, weapon_unlock, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))
 case("ability-undeclared-param", [("abilities.yaml", "    effect: weapon_unlock\n    message: msg.dynamite", "    effect: weapon_unlock\n    params: {x: 1}\n    message: msg.dynamite")],
      ("abilities.yaml", "params: {x", "abilities[Dynamite].params.x", "a parameter that weapon_unlock declares (none)", 'the key "x"'))
-case("ability-message-unknown", [("abilities.yaml", "message: msg.crawl", "message: msg.crawlx")],
-     ("abilities.yaml", "msg.crawlx", "abilities[Crawl].message", "the name of a text string defined in text.yaml", '"msg.crawlx"'))
-case("ability-breath-bonus-high", [("abilities.yaml", "breath_bonus: 60", "breath_bonus: 65536")],
-     ("abilities.yaml", "breath_bonus", "abilities[Wall_Climb].breath_bonus", "an integer from 0 to 65535", "65536"))
+case("ability-message-unknown", [("abilities.yaml", "message: msg.torch", "message: msg.torchx")],
+     ("abilities.yaml", "msg.torchx", "abilities[Torch].message", "the name of a text string defined in text.yaml", '"msg.torchx"'))
 case("ability-jump-count-high", [("abilities.yaml", "count: 1", "count: 5")],
      ("abilities.yaml", "count: 5", "abilities[Double_Jump].params.count", "an integer from 1 to 4", "5"))
 
@@ -213,14 +205,11 @@ case("area-has-no-text-name", [], ("areas.more.yaml", "name: Mine", "areas[Mine]
 case("projectile-speed-zero", [("projectiles.yaml", "speed: 48", "speed: 0")], ("projectiles.yaml", "speed: 0", "projectiles[bullet].speed", "an integer from 1 to 127", "0"))
 case("projectile-speed-high", [("projectiles.yaml", "speed: 48", "speed: 128")], ("projectiles.yaml", "speed: 128", "projectiles[bullet].speed", "an integer from 1 to 127", "128"))
 case("projectile-motion-unknown", [("projectiles.yaml", "motion: straight", "motion: spin")],
-     ("projectiles.yaml", "motion: spin", "projectiles[bullet].motion", "one of straight, arc, homing, or a custom motion registered in hooks.yaml", '"spin"'))
+     ("projectiles.yaml", "motion: spin", "projectiles[bullet].motion", "one of straight, arc, or a custom motion registered in hooks.yaml", '"spin"'))
 case("projectile-gravity-on-straight", [("projectiles.yaml", "    speed: 48\n", "    speed: 48\n    gravity: 4\n")],
      ("projectiles.yaml", "gravity: 4", "projectiles[bullet].gravity", "no field 'gravity' (it applies only when motion is arc)", "4"))
-case("projectile-turn-rate-high", [("projectiles.yaml", "turn_rate: 3", "turn_rate: 17")], ("projectiles.yaml", "turn_rate", "projectiles[seeker].turn_rate", "an integer from 1 to 16", "17"))
-case("projectile-turn-rate-on-arc", [("projectiles.yaml", "    gravity: 4\n", "    gravity: 4\n    turn_rate: 2\n")],
-     ("projectiles.yaml", "turn_rate: 2", "projectiles[grenade].turn_rate", "no field 'turn_rate' (it applies only when motion is homing)", "2"))
 case("projectile-radius-high", [("projectiles.yaml", "radius: 2", "radius: 5")], ("projectiles.yaml", "radius: 5", "projectiles[grenade].detonation.radius", "an integer from 1 to 4 or screen", "5"))
-case("projectile-radius-word", [("projectiles.yaml", "radius: screen", "radius: huge")], ("projectiles.yaml", "radius: huge", "projectiles[seeker].detonation.radius", "an integer from 1 to 4 or screen", '"huge"'))
+case("projectile-radius-word", [("projectiles.yaml", "radius: screen", "radius: huge")], ("projectiles.yaml", "radius: huge", "projectiles[zap].detonation.radius", "an integer from 1 to 4 or screen", '"huge"'))
 case("projectile-fuse-zero", [("projectiles.yaml", "fuse: 60", "fuse: 0")], ("projectiles.yaml", "fuse: 0", "projectiles[grenade].detonation.fuse", "an integer from 1 to 255", "0"))
 case("projectile-lifetime-high", [("projectiles.yaml", "    speed: 48\n", "    speed: 48\n    lifetime: 256\n")],
      ("projectiles.yaml", "lifetime", "projectiles[bullet].lifetime", "an integer from 1 to 255", "256"))
@@ -303,22 +292,14 @@ case("weapon-seven-special-items", [("weapons.yaml", None, _seven), ("abilities.
 # ---- items.yaml
 case("item-effect-unknown", [("items.yaml", "effect: restore_health", "effect: heal")],
      ("items.yaml", "effect: heal", "items[heart].effect",
-      "one of restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, raise_max_breath, grant_ability, extra_life", '"heal"'))
+      "one of restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life", '"heal"'))
 case("item-amount-missing", [("items.yaml", "    amount: 10\n", "")], ("items.yaml", "- name: heart", "items[heart].amount", "an integer from 1 to 255", "missing"))
 case("item-amount-high", [("items.yaml", "amount: 10", "amount: 256")], ("items.yaml", "amount: 256", "items[heart].amount", "an integer from 1 to 255", "256"))
-case("item-breath-frames-high", [("items.yaml", "frames: 300", "frames: 65536")], ("items.yaml", "frames: 65536", "items[canteen].frames", "an integer from 1 to 65535", "65536"))
-case("item-breath-with-amount", [("items.yaml", "frames: 300", "frames: 300\n    amount: 3")],
-     ("items.yaml", ("amount: 3", 2), "items[canteen].amount",
-      "no field 'amount' (it applies only when effect is restore_health or add_temporary_weapon or add_item_ammo or raise_max_health)", "3"))
 case("item-extra-life-with-amount", [("items.yaml", "    effect: extra_life\n", "    effect: extra_life\n    amount: 1\n")],
      ("items.yaml", ("amount: 1", 3), "items[extra_life].amount",
       "no field 'amount' (it applies only when effect is restore_health or add_temporary_weapon or add_item_ammo or raise_max_health)", "1"))
 case("item-grant-without-ability", [("items.yaml", "    ability: Double_Jump\n", "")],
      ("items.yaml", "- name: double_jump_boots", "items[double_jump_boots].ability", "a non-empty string", "missing"))
-case("item-autosave-on-other-effect", [("items.yaml", "    amount: 10\n", "    amount: 10\n    autosave: true\n")],
-     ("items.yaml", "autosave: true", "items[heart].autosave", "no field 'autosave' (it applies only when effect is grant_ability)", "true"))
-case("item-autosave-not-bool", [("items.yaml", "autosave: false", "autosave: no way")],
-     ("items.yaml", "autosave:", "items[double_jump_boots].autosave", "true or false", '"no way"'))
 case("item-ability-unknown", [("items.yaml", "ability: Double_Jump", "ability: Flying")],
      ("items.yaml", "ability: Flying", "items[double_jump_boots].ability", "the name of an Ability defined in abilities.yaml", '"Flying"'))
 case("item-temporary-weapon-is-special-item", [("items.yaml", "temporary_weapon: rapid_fire", "temporary_weapon: dynamite_blast")],
@@ -461,7 +442,7 @@ case("boss-title-card-missing", [("bosses.yaml", "    title_card: boss.stone_gia
 case("boss-music-unknown", [("bosses.yaml", "music: boss_theme", "music: dirge")],
      ("bosses.yaml", "music:", "bosses[stone_giant].music", "the name of a music or jingle track defined in audio.yaml", '"dirge"'))
 case("boss-health-zero", [("bosses.yaml", "health: 20\n    contact_damage", "health: 0\n    contact_damage")], ("bosses.yaml", "health: 0", "bosses[stone_giant].health", "an integer from 1 to 255", "0"))
-case("boss-name-duplicate-two-files", [], ("bosses.more.yaml", "name: stone_giant", "bosses[stone_giant].name", "a Boss or Miniboss name that appears once",
+case("boss-name-duplicate-two-files", [], ("bosses.more.yaml", "name: stone_giant", "bosses[stone_giant].name", "a Boss name that appears once",
                                            '"stone_giant", already defined in config/bosses.yaml:{L:bosses.yaml|name: stone_giant}'),
      add={"bosses.more.yaml": "bosses:\n" + _boss("stone_giant", "Weak_Point")})
 
@@ -487,7 +468,6 @@ case("hud-y-high", [("hud.yaml", "y: 2, width: 2", "y: 4, width: 2")], ("hud.yam
 case("hud-width-high", [("hud.yaml", "width: 10, height: 1, segment_size", "width: 33, height: 1, segment_size")],
      ("hud.yaml", "health_bar", "elements.health_bar.width", "an integer from 1 to 32", "33"))
 case("hud-segment-size-missing", [("hud.yaml", ", segment_size: 5", "")], ("hud.yaml", "health_bar", "elements.health_bar.segment_size", "an integer from 1 to 255", "missing"))
-case("hud-name-length-high", [("hud.yaml", "length: 8", "length: 9")], ("hud.yaml", "length: 9", "elements.player_name.length", "an integer from 1 to 8", "9"))
 case("hud-flash-interval-high", [("hud.yaml", "flash_interval_frames: 4", "flash_interval_frames: 16")],
      ("hud.yaml", "flash_interval_frames: 16", "elements.weapon_meter.flash_interval_frames", "an integer from 1 to 15", "16"))
 case("hud-flash-frames-zero", [("hud.yaml", "flash_frames: 30", "flash_frames: 0")], ("hud.yaml", "flash_frames: 0", "elements.weapon_meter.flash_frames", "an integer from 1 to 255", "0"))
@@ -498,11 +478,11 @@ case("hud-meter-color-high", [("hud.yaml", "highlight_color: 22", "highlight_col
 case("hud-element-tile-high", [("hud.yaml", "x: 20, y: 2, width: 2, height: 1", "x: 20, y: 2, width: 2, height: 1, tile: 128")],
      ("hud.yaml", "tile: 128", "elements.lives_counter.tile", "an integer from 0 to 127", "128"))
 case("hud-minimap-element-removed", [("hud.yaml", "icons:", "  minimap: {x: 24, y: 0, width: 6, height: 3}\nicons:")],
-     ("hud.yaml", "minimap", "elements.minimap", "a field that this record declares (player_name, health_bar, weapon_meter, message_line, boss_health_bar, miniboss_health_bar, lives_counter, temporary_weapon_icon, breath_meter)", 'the key "minimap"'))
+     ("hud.yaml", "minimap", "elements.minimap", "a field that this record declares (health_bar, weapon_meter, message_line, boss_health_bar, lives_counter, temporary_weapon_icon)", 'the key "minimap"'))
 case("hud-decorative-not-bool", [("hud.yaml", "lives_counter: {x: 20", "lives_counter: {decorative: maybe, x: 20")],
      ("hud.yaml", "decorative: maybe", "elements.lives_counter.decorative", "true or false", '"maybe"'))
 case("hud-element-unknown", [("hud.yaml", "icons:", "  clock: {x: 1, y: 1, width: 1, height: 1}\nicons:")],
-     ("hud.yaml", "clock", "elements.clock", "a field that this record declares (player_name, health_bar, weapon_meter, message_line, boss_health_bar, miniboss_health_bar, lives_counter, temporary_weapon_icon, breath_meter)", 'the key "clock"'))
+     ("hud.yaml", "clock", "elements.clock", "a field that this record declares (health_bar, weapon_meter, message_line, boss_health_bar, lives_counter, temporary_weapon_icon)", 'the key "clock"'))
 case("hud-icon-ability-unknown", [("hud.yaml", "ability: Lasso", "ability: Rope")],
      ("hud.yaml", "ability: Rope", "icons[Rope].ability", "the name of an Ability defined in abilities.yaml", '"Rope"'))
 case("hud-icon-twice", [("hud.yaml", "ability: Lasso", "ability: Double_Jump")],
@@ -539,20 +519,14 @@ case("text-title-missing", [("text.yaml", "title: SAMPLE GAME\n", "")], ("text.y
 case("text-ready-missing", [("text.yaml", "ready: GET READY\n", "")], ("text.yaml", "title", "ready", "a non-empty string", "missing"))
 case("text-game-over-missing", [("text.yaml", "game_over: GAME OVER\n", "")], ("text.yaml", "title", "game_over", "a non-empty string", "missing"))
 case("text-empty-string", [("text.yaml", "ready: GET READY", "ready: ''")], ("text.yaml", "ready", "ready", "a non-empty string", '""'))
-case("text-grid-missing", [("text.yaml", "name_entry:\n  grid:\n    - ABCDEFGHIJKLM\n    - NOPQRSTUVWXYZ\n    - \"0123456789\"\n", "")],
-     ("text.yaml", "title", "name_entry", "a mapping", "missing"))
-case("text-grid-row-too-long", [("text.yaml", "- ABCDEFGHIJKLM", "- ABCDEFGHIJKLMNOPQ")],
-     ("text.yaml", "ABCDEFGHIJKLMNOPQ", "name_entry.grid[0]", "a non-empty string of at most 16 characters", '"ABCDEFGHIJKLMNOPQ"'))
-case("text-grid-empty", [("text.yaml", "  grid:\n    - ABCDEFGHIJKLM\n    - NOPQRSTUVWXYZ\n    - \"0123456789\"\n", "  grid: []\n")],
-     ("text.yaml", "grid:", "name_entry.grid", "a list of 1 to 8 entries", "0 entries"))
 case("text-area-name-unknown-area", [("text.yaml", "  Frontier Town: FRONTIER TOWN\n", "  Frontier Town: FRONTIER TOWN\n  Desert: DESERT\n")],
      ("text.yaml", "Desert", "areas.Desert", "the name of an Area defined in areas.yaml", '"Desert"'))
 case("text-area-name-missing", [("text.yaml", "areas:\n  Frontier Town: FRONTIER TOWN\n", "areas: {}\n")],
      ("areas.yaml", "name: Frontier Town", "areas[Frontier Town].name", "an Area name that has an entry under areas in text.yaml", '"Frontier Town"'))
-case("text-string-key-invalid", [("text.yaml", "  msg.crawl: CRAWL\n", "  \"bad key!\": CRAWL\n")],
+case("text-string-key-invalid", [("text.yaml", "  msg.torch: TORCH\n", "  \"bad key!\": TORCH\n")],
      ("text.yaml", "bad key", "strings.bad key!", "a key of letters, digits, underscores and dots", '"bad key!"'),
-     ("abilities.yaml", "message: msg.crawl", "abilities[Crawl].message", "the name of a text string defined in text.yaml", '"msg.crawl"'))
-case("text-string-empty", [("text.yaml", "  msg.crawl: CRAWL\n", "  msg.crawl: ''\n")], ("text.yaml", "msg.crawl", "strings.msg.crawl", "a non-empty string", '""'))
+     ("abilities.yaml", "message: msg.torch", "abilities[Torch].message", "the name of a text string defined in text.yaml", '"msg.torch"'))
+case("text-string-empty", [("text.yaml", "  msg.torch: TORCH\n", "  msg.torch: ''\n")], ("text.yaml", "msg.torch", "strings.msg.torch", "a non-empty string", '""'))
 case("text-menu-label-not-string", [("text.yaml", "areas:", "menu: {new_game: 5}\nareas:")], ("text.yaml", "menu:", "menu.new_game", "a non-empty string", "5"))
 
 
@@ -568,7 +542,6 @@ def test_invalid_config_gives_the_exact_error(tmp_path, edits, add, expected):
 BOUNDARY = [
     ("starting_state.yaml", "lives: 3", "lives: 1"), ("starting_state.yaml", "lives: 3", "lives: 9"),
     ("starting_state.yaml", "max_health: 50", "max_health: 1"), ("starting_state.yaml", "max_health: 50", "max_health: 255"),
-    ("starting_state.yaml", "base_breath: 600", "base_breath: 60"), ("starting_state.yaml", "base_breath: 600", "base_breath: 65535"),
     ("starting_state.yaml", "entry_x: 24", "entry_x: 0"), ("starting_state.yaml", "entry_x: 24", "entry_x: 65535"),
     ("physics.yaml", "random_seed: 44257", "random_seed: 1"), ("physics.yaml", "random_seed: 44257", "random_seed: 65535"),
     ("physics.yaml", "area_intro_frames: 180", "area_intro_frames: 60"), ("physics.yaml", "area_intro_frames: 180", "area_intro_frames: 600"),
@@ -576,15 +549,14 @@ BOUNDARY = [
     ("physics.yaml", None, "story_scroll_step: 1\n"), ("physics.yaml", None, "story_scroll_step: 8\n"),
     ("physics.yaml", None, "game_over_frames: 60\n"), ("physics.yaml", None, "game_over_frames: 600\n"),
     ("physics.yaml", None, "drop_lifetime: 65535\n"), ("physics.yaml", "bosses: 12", "bosses: 0"), ("physics.yaml", "bosses: 12", "bosses: 64"),
-    ("abilities.yaml", "id: 0", "id: 15"), ("abilities.yaml", "width: 10", "width: 4"), ("abilities.yaml", "width: 10", "width: 16"),
-    ("abilities.yaml", "breath_bonus: 60", "breath_bonus: 65535"), ("abilities.yaml", "count: 1", "count: 4"),
+    ("abilities.yaml", "id: 0", "id: 15"), ("abilities.yaml", "count: 1", "count: 4"),
     ("sprites.yaml", "width: 14, height: 8", "width: 64, height: 64"), ("sprites.yaml", "width: 14, height: 8", "width: 1, height: 1"),
     ("sprites.yaml", "offset_x: 1, offset_y: 0", "offset_x: -64, offset_y: 64"),
     ("sprites.yaml", "frame_width: 4", "frame_width: 8"), ("sprites.yaml", "{frame: 3, duration: 6}", "{frame: 3, duration: 255}"),
     ("sprites.yaml", "hitbox: {width: 10, height: 24, offset_x: 3, offset_y: 8}", "hitbox: {width: 4, height: 8, offset_x: 0, offset_y: 0}"),
     ("sprites.yaml", "hitbox: {width: 10, height: 24, offset_x: 3, offset_y: 8}", "hitbox: {width: 16, height: 32, offset_x: 16, offset_y: 32}"),
     ("areas.yaml", "- [1, 17, 33]", "- [0, 0, 0]"), ("areas.yaml", "- [1, 17, 33]", "- [63, 63, 63]"), ("areas.yaml", "backdrop: 15", "backdrop: 63"),
-    ("projectiles.yaml", "speed: 48", "speed: 1"), ("projectiles.yaml", "speed: 48", "speed: 127"), ("projectiles.yaml", "turn_rate: 3", "turn_rate: 16"),
+    ("projectiles.yaml", "speed: 48", "speed: 1"), ("projectiles.yaml", "speed: 48", "speed: 127"),
     ("projectiles.yaml", "radius: 2", "radius: 4"), ("projectiles.yaml", "radius: 2", "radius: 1"), ("projectiles.yaml", "gravity: 4", "gravity: 16"),
     ("projectiles.yaml", "lift: 20", "lift: 127"), ("projectiles.yaml", "detonation: {fuse: 60", "lifetime: 255\n    detonation: {fuse: 255"),   # a fuse is at most the lifetime (R23.40)
    
@@ -594,16 +566,15 @@ BOUNDARY = [
     ("weapons.yaml", "pull_speed: 4.0", "pull_speed: 8.0"), ("weapons.yaml", "count: 3", "count: 5"), ("weapons.yaml", "angle_step: 2", "angle_step: 8"),
     ("weapons.yaml", "    seconds: 20\n    max: 60\n", "    seconds: 99\n    max: 99\n"),   # a limit is at most max (R23.18)
     ("weapons.yaml", "    uses: 10\n    max: 30\n", "    uses: 255\n    max: 255\n"),
-    ("items.yaml", "amount: 10", "amount: 255"), ("items.yaml", "frames: 300", "frames: 65535"), ("items.yaml", "frames: 300", "frames: 1"),
+    ("items.yaml", "amount: 10", "amount: 255"),
     ("enemies.yaml", "health: 3", "health: 255"), ("enemies.yaml", "range: 10", "range: 32"), ("enemies.yaml", "range: 10", "range: 1"),
     ("enemies.yaml", "gravity: 0.25", "gravity: 0.0625"), ("enemies.yaml", "gravity: 0.25", "gravity: 1.0"),
     ("enemies.yaml", "terminal_fall_velocity: 6.0", "terminal_fall_velocity: 16.0"), ("enemies.yaml", "terminal_fall_velocity: 6.0", "terminal_fall_velocity: 1.0"),
     ("enemies.yaml", "probability: 25", "probability: 100"), ("enemies.yaml", "armor: 1", "armor: 3"), ("enemies.yaml", "jump_height: 24", "jump_height: 96"),
     ("bosses.yaml", "charge_speed: 64", "charge_speed: 96"), ("bosses.yaml", "charge_speed: 64", "charge_speed: 16"), ("bosses.yaml", "speed: 24", "speed: 64"),
-    ("hud.yaml", "x: 20, y: 2, width: 2", "x: 31, y: 2, width: 1"), ("hud.yaml", "length: 8", "length: 1"), ("hud.yaml", "flash_interval_frames: 4", "flash_interval_frames: 15"),
+    ("hud.yaml", "x: 20, y: 2, width: 2", "x: 31, y: 2, width: 1"), ("hud.yaml", "flash_interval_frames: 4", "flash_interval_frames: 15"),
     ("hud.yaml", "x: 20, y: 2, width: 2, height: 1", "x: 20, y: 2, width: 2, height: 1, tile: 125"), ("hud.yaml", "width: 2, height: 2", "width: 1, height: 1"),
     ("audio.yaml", "priority: 3", "priority: 0"), ("audio.yaml", "priority: 3", "priority: 7"), ("audio.yaml", "threshold_percent: 25", "threshold_percent: 99"),
-    ("text.yaml", "- ABCDEFGHIJKLM", "- ABCDEFGHIJKLMNOP"),
     ("physics.yaml", None, "spawn_grace: 0\n"), ("physics.yaml", None, "spawn_grace: 255\n"),                                          # R29.3: the ends of the Spawn_Grace range
     ("enemies.yaml", "health: 3", "health: 3\n    spawn_grace: 0"), ("enemies.yaml", "health: 3", "health: 3\n    spawn_grace: 255"),
 ]
@@ -729,15 +700,14 @@ def test_phase_runner_phase_gets_default_speed_and_attack_defaults(tmp_path):
 def test_ability_archetype_defaults(tmp_path):
     abilities = {a["name"]: a for a in models_of(tmp_path)["abilities.yaml"]["abilities"]}
     assert abilities["Wall_Climb"]["params"] == {"slide_speed": 1.0, "leap_angle": 45}
-    assert abilities["Double_Jump"]["breath_bonus"] == 0 and abilities["Dynamite"]["params"] == {}
+    assert abilities["Dynamite"]["params"] == {}
 
 
 def test_projectile_defaults_per_motion(tmp_path):
-    text = "projectiles:\n  - {name: s, motion: straight, sprite: spark}\n  - {name: a, motion: arc, sprite: spark}\n  - {name: h, motion: homing, sprite: spark}\n"
+    text = "projectiles:\n  - {name: s, motion: straight, sprite: spark}\n  - {name: a, motion: arc, sprite: spark}\n"
     got = {p["name"]: p for p in models_of(tmp_path, add={"projectiles.more.yaml": text})["projectiles.more.yaml"]["projectiles"]}
     assert dict(got["s"]) == {"name": "s", "motion": "straight", "sprite": "spark", "speed": 32, "lifetime": 120}
     assert (got["a"]["gravity"], got["a"]["lift"]) == (4, 0) and "turn_rate" not in got["a"]
-    assert got["h"]["turn_rate"] == 2 and "gravity" not in got["h"]
 
 
 def test_weapon_defaults(tmp_path):
@@ -768,7 +738,7 @@ def test_physics_text_start_and_item_defaults(tmp_path):
     assert dict(physics["sprite_budget"]) == {"player": 8, "player_projectiles": 8, "bosses": 12, "enemies": 20, "enemy_projectiles": 8, "drops_items": 4, "effects": 4}
     assert "gravity" in physics and "coyote_frames" not in physics            # Player physics defaults are task 7.1
     text = m["text.yaml"]
-    assert text["erase_confirm"] == "Erase saved game?" and text["menu"]["new_game"] == "NEW GAME" and text["name_entry"]["erase_label"] == "ERASE"
+    assert text["menu"]["new_game"] == "NEW GAME"
     items = {i["name"]: i for i in m["items.yaml"]["items"]}
     assert items["heart"]["effect"] == "restore_health" and "autosave" not in items["heart"]
     assert m["hud.yaml"]["elements"]["weapon_meter"]["flash_threshold"] == 3 and m["hud.yaml"]["icons"][0]["width"] == 1
@@ -782,7 +752,7 @@ def test_starting_state_defaults(tmp_path):
     ctx, errors = run_load(project)
     assert errors == []
     s = ctx.models["starting_state.yaml"]
-    assert (s["base_breath"], s["lives"], s["abilities"]) == (600, 3, [])
+    assert (s["lives"], s["abilities"]) == (3, [])
 
 
 # ------------------------------------------------------------------------------------------------ whole-build behaviour
@@ -811,7 +781,7 @@ def test_a_file_with_a_schema_error_still_lets_other_names_resolve(tmp_path):
 
 
 def test_an_unknown_file_name_is_a_warning_not_an_error(tmp_path):
-    project, _ = make_project(tmp_path, add={"notes.yaml": "a: 1\n", "game.extra.yaml": "a: 1\n", "minibosses.yaml": "a: 1\n", "hooks.yaml": "a: 1\n"})
+    project, _ = make_project(tmp_path, add={"notes.yaml": "a: 1\n", "game.extra.yaml": "a: 1\n", "hooks.yaml": "a: 1\n"})
     ctx, errors = run_load(project)
     assert errors == []
     shown = [w.format() for w in ctx.warnings]
@@ -819,7 +789,7 @@ def test_an_unknown_file_name_is_a_warning_not_an_error(tmp_path):
     assert shown[0].startswith('warning: config/game.extra.yaml:1: file name: expected one of the Game_Config file names (')
     assert shown[0].endswith('found "game.extra.yaml", which has no Schema')
     assert 'found "notes.yaml", which has no Schema' in shown[1]
-    assert set(FILES_WITHOUT_SCHEMA) == {"minibosses", "archetypes", "charmap", "hooks"}
+    assert set(FILES_WITHOUT_SCHEMA) == {"archetypes", "charmap", "hooks"}
 
 
 def test_errors_are_the_same_on_two_runs_and_name_no_host_path(tmp_path):

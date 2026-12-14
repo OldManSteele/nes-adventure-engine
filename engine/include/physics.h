@@ -9,7 +9,7 @@
  *
  * Player_Position is the top left corner of the Player's sprite. The Player_Hitbox is the rectangle (ph_hbx, ph_hby, ph_hbw, ph_hbh): its offset from
  * the position and its size, the hitbox of the Sprite_Definition `player_sprite` names (R3.9). The caller sets the hitbox once; the step reads it
- * each frame (the Crawl_State will switch it later). */
+ * each frame. */
 #include "mmc3.h"
 
 /* Controller bits, as pad_read() returns them (frame.h). */
@@ -38,7 +38,7 @@
 
 /* Kinds and results of damage_player (task 8.5). */
 #define PH_DMG_HIT       0      /* Enemy contact, an enemy projectile or a melee hit (R19.1) */
-#define PH_DMG_HAZARD    1      /* a hazard Metatile (R19.5); task 18.2 adds the pit and drowning */
+#define PH_DMG_HAZARD    1      /* a hazard Metatile (R19.5); task 18.2 adds the pit */
 #define PH_DAMAGE_NONE   0      /* nothing happened: invincible, a held state, damage 0 or an unknown kind */
 #define PH_DAMAGE_HIT    1      /* Health went down and is above 0: Knockback and invincibility started */
 #define PH_DAMAGE_KILLED 2      /* Health reached 0: the state is PH_ST_DEAD */
@@ -46,9 +46,8 @@
 /* Player_State, the State_Byte of the Player (task 8.4, R22; design 5.4). Documented in engine/docs/player-states.md. */
 #define PH_ST_GROUNDED       0
 #define PH_ST_AIRBORNE       1
-#define PH_ST_CRAWLING       2
+/* 2 and 4 are reserved (crawl and water removed); the other numbers do not move */
 #define PH_ST_CLIMBING       3
-#define PH_ST_SWIMMING       4
 #define PH_ST_KNOCKED_BACK   5
 #define PH_ST_DEAD           6
 #define PH_ST_FROZEN         7

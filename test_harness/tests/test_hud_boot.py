@@ -36,7 +36,7 @@ def test_rows_0_to_3_are_unscrolled_in_the_split_for_at_least_600_frames(run):
 @emulator
 def test_the_band_has_the_stripes_and_no_room_text_at_the_boot_and_after_each_fade(run):
     for key in ("boot", "cellar", "yard_back"):
-        assert value(run, "row2_" + key) == [0], key         # no "ROOM n" and no status line: row 2 holds only the name (part C2; test_hud_name_health.py checks it)
+        assert value(run, "row2_" + key) == [0], key         # no "ROOM n" and no status line: row 2 holds only the HUD elements (part C2 on; test_hud_name_health.py checks them)
         assert value(run, "bad_" + key) == [0], key          # rows 0, 1 and 3: the two stripe Tiles (row 3 outside the Health bar)
 @emulator
 def test_the_door_fades_to_the_other_room_and_back(run):

@@ -2,7 +2,7 @@
 This is the harness's own copy, as `player_states.py` is for the Player. The ROM has its table in `engine/src/enemy.c` (`enemy_trans`), the developer guide has the readable one in
 `engine/docs/lifecycle.md`, and `test_enemy.py` makes the three agree: it asks the ROM for every move (`enemy_set_state`) and compares the answers with `ALLOWED`, it compares
 the bytes of `enemy_trans` with `rows()`, and it parses the matrix of the guide. To add a state, add its name to `STATES`, its row and column to `ALLOWED` and its reasons to
-`_reason`, and the same in `enemy.c` and the guide. Bosses and Minibosses (task 11) share the table.
+`_reason`, and the same in `enemy.c` and the guide. Bosses (task 11) share the table.
 `ALLOWED[s]` is the set of states that an entry in state `s` may move to. A move to the same state is not a transition and is always refused.
 """
 from __future__ import annotations

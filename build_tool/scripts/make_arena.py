@@ -46,7 +46,6 @@ LASSO_UTILITY_OLD = "utility: {archetype: grapple, range: 64, pull_speed: 4.0}"
 LASSO_UTILITY_NEW = "utility: {archetype: grapple, range: 64, pull_speed: 4.0, miss_sfx: 3}"      # engine fix list item 11: the effect lasso_miss (index 3 of audio.yaml sounds)
 SPEAR_HITBOX_OLD = "melee_hitbox: {width: 24, height: 8, offset_x: 8, offset_y: 6}"
 SPEAR_HITBOX_NEW = "melee_hitbox: {width: 24, height: 4, offset_x: 5, offset_y: -2}"   # engine fix list item 4 (offset_x 5 is the Player hitbox half width, so the spear touches the body): a thin spear from the middle of the Player (rows cy - 2 to cy + 1)
-WISP_PAIR_LINE = "  - {name: wisp_pair, kind: ranged, damage: 1, projectile: seeker, max_projectiles: 4, fire_interval: 1, shot_pattern: {count: 2, angle_step: 2}, uses: 10, max: 30}\n"   # engine fix list item 5: not in the arena
 def spark_png(path: Path) -> None:
     mt.write_indexed(path, 8, 8, [p for row in mt.tile_rows(["........", "........", "........", "...33...", "...33...", "........", "........", "........"]) for p in row])
 def figure_png(path: Path) -> None:
@@ -56,7 +55,7 @@ def figure_png(path: Path) -> None:
 # ---------------------------------------------------------------------------------------------------- the Rooms (task 10.7 part E1)
 # Two Areas, six Rooms; the order of `rooms` is the Room index: yard 0, range 1, tower 2, armory 3, cellar 4 (Meadow), lasso 5 (Canyon).
 #   yard    Non_Scrolling, the start Room (Main_Weapon only): Doorways west (to range), east (to armory), up (to tower, by four planks) and the Door `gate` (to cellar).
-#   range   Horizontal_Scrolling, 48 by 13: wisp and dynamite_blast (homing, detonation, arc), the Player arrives at its east end (engine fix list item 5: wisp_pair removed).
+#   range   Horizontal_Scrolling, 48 by 13: dynamite_blast (detonation, arc), the Player arrives at its east end (Minibosses and homing removed: wisp is gone).
 #   tower   Vertical_Scrolling, 16 by 31: planks every 2 rows (a Full_Jump each): spear (Swing) and pickaxe (hybrid), one Doorway at the bottom.
 #   armory  Non_Scrolling: rapid_fire (time limited), buckshot (use limited) and the lasso; Doorways west (yard) and east (lasso, a Fade_Transition into Canyon).
 #   cellar  Non_Scrolling, behind the Door; the spawn-cap Room (part E2: 7 Enemy placements for the pool of 5).
@@ -173,7 +172,7 @@ def room_lasso(width: int = LASSO_WIDTH) -> dict:
 ENEMY_Y = 176 - 16                                       # y of a ground Enemy on the floor (top y 176): the `figure` Sprite is 16 px high and its hitbox starts at the top (fix pass H1)
 ARENA_POOL = "# Enemy_Pool size (R29.1): the arena keeps 4 (default 5); the pool RAM freed goes to the reserve.\nmax_active_enemies: 4\n"
 ARENA_ENEMIES = """# The arena's Enemies (task 10.7 part E2): one Patrol, two Shooters and one Sine_Flyer (definitions of games/combat_world), all with the figure Sprite.
-# Health is chosen so that every weapon kind kills one in a few hits: pistol 2 (walker 1 hit, gunner and zapper 2), rapid_fire and the homing weapons 1 (walker and wave 2 hits), buckshot 3,
+# Health is chosen so that every weapon kind kills one in a few hits: pistol 2 (walker 1 hit, gunner and zapper 2), rapid_fire and the flare 1 (walker and wave 2 hits), buckshot 3,
 # spear 4, pickaxe 4 and dynamite 8 (one hit each).
 enemies:
   - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: figure}
@@ -342,13 +341,12 @@ doors:
 """
 # The pickups (task 10.7 part C, rearranged in part E1; format in build_tool/nesbuild/pickups.py): <room> <x> <y> temp <weapon> <amount> | <room> <x> <y> special <weapon>. Every pickup is 8 by 8
 # and rests on a floor or plank cell (y = the top of that cell minus 8), reached by walking, a Full_Jump or the Lasso. Every kind of tasks 10.1 and 10.6 appears: straight and time limited
-# (rapid_fire), spread and use limited (buckshot), melee Swing (spear), homing with the full-screen detonation (wisp; wisp_pair was removed in engine fix list item 5), arc with detonation and Item_Ammo (dynamite_blast),
-# hybrid swing projectile with Item_Ammo (pickaxe), the Lasso, and flare (homing Item_Ammo). The Lasso lies in the armory, before the Grapple_Points of the lasso Room.
+# (rapid_fire), spread and use limited (buckshot), melee Swing (spear), arc with detonation and Item_Ammo (dynamite_blast),
+# hybrid swing projectile with Item_Ammo (pickaxe), the Lasso, and flare (the straight zap with the full-screen detonation, no Item_Ammo). The Lasso lies in the armory, before the Grapple_Points of the lasso Room.
 PICKUPS = """# The arena's pickups: <room> <x> <y> temp <weapon> <amount> | <room> <x> <y> special <weapon>   (task 10.7 parts C and E1; written by build_tool/scripts/make_arena.py)
 armory 56 168 temp rapid_fire 20
 armory 104 168 temp buckshot 10
 armory 152 168 special lasso
-range 560 168 temp wisp 10
 range 296 104 special dynamite_blast
 tower 40 232 temp spear 5
 tower 40 40 special pickaxe
@@ -366,7 +364,6 @@ graphics: graphics/hud.png
 palette: [32, 15, 48]
 # Row 2 holds the status line of the arena (a diagnostic, playtest.c) from column 2; the Weapon_Meter sits at the right end of it. The name and the Health bar are the other ROMs' (the arena draws neither).
 elements:
-  player_name: {{x: 1, y: 2, width: 8, height: 1, length: 8}}
   health_bar: {{x: 1, y: 3, width: 10, height: 1, segment_size: 5}}
   weapon_meter: {{x: 19, y: 2, width: 4, height: 1, normal_color: 32, highlight_color: 22, tile: {T_METER}}}
 """
@@ -406,8 +403,8 @@ def write_arena(out: Path, template: Path, combat: Path) -> None:
     assert projectiles.count(GRENADE_OLD) == 1
     (out / "config" / "projectiles.yaml").write_text(projectiles.replace(GRENADE_OLD, GRENADE_NEW))
     weapons = (out / "config" / "weapons.yaml").read_text()
-    assert SPEAR_HITBOX_OLD in weapons and WISP_PAIR_LINE in weapons and LASSO_UTILITY_OLD in weapons and weapons.count(BUCKSHOT_OLD) == 1
-    (out / "config" / "weapons.yaml").write_text(weapons.replace(SPEAR_HITBOX_OLD, SPEAR_HITBOX_NEW).replace(WISP_PAIR_LINE, "").replace(LASSO_UTILITY_OLD, LASSO_UTILITY_NEW).replace(BUCKSHOT_OLD, BUCKSHOT_NEW))
+    assert SPEAR_HITBOX_OLD in weapons and LASSO_UTILITY_OLD in weapons and weapons.count(BUCKSHOT_OLD) == 1
+    (out / "config" / "weapons.yaml").write_text(weapons.replace(SPEAR_HITBOX_OLD, SPEAR_HITBOX_NEW).replace(LASSO_UTILITY_OLD, LASSO_UTILITY_NEW).replace(BUCKSHOT_OLD, BUCKSHOT_NEW))
     for name in COMBAT_GRAPHICS:
         shutil.copyfile(combat / "graphics" / name, out / "graphics" / name)
     figure_png(out / "graphics" / "figure.png")

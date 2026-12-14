@@ -11,9 +11,9 @@
  * both; R26.3 to R26.10, R31.8, R31.10, R31.11) and the death (Lifecycle_State dying), and requests the deflect sound (audio_sfx_req) of an armored or invulnerable Enemy that defines one.
  *
  * How the main loop calls it (task 10.1 part E), once per frame in which a Physics_Step ran (R23.30), after physics_step(pad) and the SELECT press (wpn_select()):
- *     r = combat_frame(pad, attack_pressed);      wpn_frame; the attack press (wpn_try_fire, proj_spawn); swing_step; proj_update (homing, moves, targets, walls, fuse, detonation)
+ *     r = combat_frame(pad, attack_pressed);      wpn_frame; the attack press (wpn_try_fire, proj_spawn); swing_step; proj_update (moves, targets, walls, fuse, detonation)
  *     proj_draw();                               the OAM entries of the Player projectiles, once per frame after the Camera moved
- * (r: the WF_* result and the Aim_Direction of weapon.h; the caller plays the Ammo_Warning sound on WF_WARNING.) The Camera_View of homing and of the screen detonation is cam_x and vcam_y
+ * (r: the WF_* result and the Aim_Direction of weapon.h; the caller plays the Ammo_Warning sound on WF_WARNING.) The Camera_View of the screen detonation is cam_x and vcam_y
  * (256 x 208 pixels); a game build keeps the one that its Room does not scroll on at 0. */
 #include "mmc3.h"
 #include "enemy.h"

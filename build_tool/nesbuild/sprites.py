@@ -24,8 +24,8 @@ Binary layouts (little-endian, signed bytes are two's complement):
     per frame, per Sprite in row-major order: u8 tile number, s8 x offset, s8 y offset (the origin offset already subtracted, R5.12),
     per Animation: u8 Animation id, u8 loop flag, u8 step count, per step u8 frame, u8 duration.
 `projectile_table`: u8 count N, N x u16 offset, then the entries. One entry:
-    u8 motion (0 straight, 1 arc, 2 homing, 3 custom), u8 speed (1/16 px/frame), u8 sprite index, u8 lifetime, u8 gravity, u8 lift,
-    u8 turn rate, u8 fuse (0 none), u8 radius (0 none, 255 screen), u8 pattern count P, then per pattern: u8 shot count C and, for each
+    u8 motion (0 straight, 1 arc, 2 reserved, 3 custom), u8 speed (1/16 px/frame), u8 sprite index, u8 lifetime, u8 gravity, u8 lift,
+    u8 reserved (always 0; was the homing turn rate), u8 fuse (0 none), u8 radius (0 none, 255 screen), u8 pattern count P, then per pattern: u8 shot count C and, for each
     of the 4 Aim_Directions (forward, up-forward, up, down-forward) and each of the C shots, s8 vx, s8 vy in 1/16 px/frame (for a
     right-facing shot; the Engine mirrors vx when the Player faces left)."""
 from __future__ import annotations
@@ -54,8 +54,8 @@ METATILE = 16
 TOTAL_BUDGET = 64                       # R30.2
 
 # Animation ids: the names the Engine itself selects (R3.11, R3.12, design 6.6), then every other name in sorted order.
-BUILT_IN_ANIMATIONS = ("idle", "walk", "jump", "fall", "land", "crawl", "climb", "swim", "hurt", "death", "swing", "attack", "telegraph")
-MOTIONS = {"straight": 0, "arc": 1, "homing": 2}
+BUILT_IN_ANIMATIONS = ("idle", "walk", "jump", "fall", "land", "climb", "hurt", "death", "swing", "attack", "telegraph")
+MOTIONS = {"straight": 0, "arc": 1}      # motion id 2 is reserved (the homing motion was removed: Minibosses and homing removed); 3 is custom
 CUSTOM_MOTION = 3
 RADIUS_SCREEN = 255
 # The four Aim_Directions as a heading in half steps of the 64-step circle (128 half steps = a full turn, 0 = forward, positive = up).
@@ -204,7 +204,7 @@ def _projectile_refs(node: Any, out: set[str], minions: set[str]) -> None:
 
 
 def sprites_of_definition(models: Mapping[str, Any], kind: str, name: str) -> set[str]:
-    """The Sprite_Definitions that one placed Enemy, Boss, Miniboss or Item can show: its own, its projectiles, its drop and reward
+    """The Sprite_Definitions that one placed Enemy, Boss or Item can show: its own, its projectiles, its drop and reward
     Items and (Summoner) its minions (R5.13)."""
     enemies, bosses = _by_name(models, "enemies", "enemies"), _by_name(models, "bosses", "bosses")
     items, projectiles = _by_name(models, "items", "items"), _by_name(models, "projectiles", "projectiles")
@@ -216,7 +216,7 @@ def sprites_of_definition(models: Mapping[str, Any], kind: str, name: str) -> se
         todo_items.append(name)
     elif kind == "Enemy":
         todo_enemies.append(name)
-    elif kind in ("Boss", "Miniboss") and name in bosses:
+    elif kind == "Boss" and name in bosses:
         b = bosses[name]
         out.add(b["sprite"])
         todo_items.append(b.get("reward", {}).get("item", ""))
@@ -291,7 +291,7 @@ def sprites_by_area(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom]) -
             shown: set[str] = set()
             for r in area.get("rooms", ()):
                 for p in getattr(rooms.get(r), "placements", ()):
-                    if p.kind in ("Enemy", "Boss", "Miniboss", "Item"):
+                    if p.kind in ("Enemy", "Boss", "Item"):
                         key = (p.kind, p.name)
                         if key not in cache:
                             cache[key] = sprites_of_definition(models, p.kind, p.name)
@@ -559,17 +559,13 @@ def projectile_patterns(models: Mapping[str, Any]) -> dict[str, list[tuple[int, 
 
 
 def check_projectiles(models: Mapping[str, Any], errors: ErrorList) -> None:
-    """R23.35: a shot pattern may not produce a projectile heading straight down. R23.34: a homing projectile of a Weapon allows at
-    most 4 simultaneous projectiles."""
-    motions = {n: p["motion"] for n, p in _by_name(models, "projectiles", "projectiles").items()}
-    for file, path, line, name, count, step, mx, _rec in weapon_shots(models):
+    """R23.35: a shot pattern may not produce a projectile heading straight down."""
+    for file, path, line, name, count, step, _mx, _rec in weapon_shots(models):
         for aim, headings in zip(AIM_NAMES, shot_headings(count, step)):
             if any(h % 128 == STRAIGHT_DOWN for h in headings):
                 errors.add_text(file, line, path, "a shot pattern with no projectile heading straight down (R23.35)",
                                 f"count {count}, angle_step {step}: a shot heads straight down when aiming {aim}")
                 break
-        if mx is not None and motions.get(name) == "homing" and mx > 4:
-            errors.add_text(file, line, path.rsplit(".shot_pattern", 1)[0] + ".max_projectiles", "at most 4 simultaneous projectiles for a homing projectile (R23.34)", str(mx))
 
 
 def emit_projectile_box_table(models: Mapping[str, Any], defs: Sequence[SpriteDef]) -> bytes:
@@ -577,7 +573,7 @@ def emit_projectile_box_table(models: Mapping[str, Any], defs: Sequence[SpriteDe
     kind and no directory walk. Bytes: 0 to 3 the hitbox of the projectile's Sprite_Definition (R23.25) in pixels: x before the center (w >> 1), x after it (w - 1 - (w >> 1)), y before
     (h >> 1), y after; the hitbox is centered on the projectile's position, its first pixel is center - before and its last center + after. 4 to 7 the low bytes of the same four numbers in
     1/16 pixel (x16 mod 256: the solid Metatile test finds out from the low byte of an edge whether the edge entered another Metatile). 8 to 15 the fields of the projectile_table entry that
-    the update reads: motion (0 straight, 1 arc, 2 homing, 3 custom), speed (1/16 px/frame), sprite index, lifetime, gravity, turn rate, fuse (0 none), radius (0 none, 255 screen). The
+    the update reads: motion (0 straight, 1 arc, 2 reserved, 3 custom), speed (1/16 px/frame), sprite index, lifetime, gravity, reserved 0 (was the homing turn rate), fuse (0 none), radius (0 none, 255 screen). The
     sprite_table is in a switched data bank and the projectile_table layout is pinned by the existing ROMs, so the combat build carries this table in the fixed bank."""
     by = {d.name: d for d in defs}
     index = {d.name: i for i, d in enumerate(defs)}
@@ -589,7 +585,7 @@ def emit_projectile_box_table(models: Mapping[str, Any], defs: Sequence[SpriteDe
         box = (h.width >> 1, h.width - 1 - (h.width >> 1), h.height >> 1, h.height - 1 - (h.height >> 1))
         rows.append(bytes(box) + bytes((v * 16) & 255 for v in box)
                     + bytes([MOTIONS.get(p["motion"], CUSTOM_MOTION), p.get("speed", 32), index[p["sprite"]], p.get("lifetime", 120), p.get("gravity", 0),
-                             p.get("turn_rate", 0), det.get("fuse", 60) if det else 0, radius]))
+                             0, det.get("fuse", 60) if det else 0, radius]))
     return bytes([len(rows)]) + b"".join(rows)
 def emit_projectile_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) -> bytes:
     patterns = projectile_patterns(models)
@@ -598,7 +594,7 @@ def emit_projectile_table(models: Mapping[str, Any], sprite_index: Mapping[str, 
         det = p.get("detonation") or {}
         radius = 0 if not det else (RADIUS_SCREEN if det.get("radius") == "screen" else int(det.get("radius", 2)))
         e = bytearray([MOTIONS.get(p["motion"], CUSTOM_MOTION), p.get("speed", 32), sprite_index[p["sprite"]], p.get("lifetime", 120),
-                       p.get("gravity", 0), p.get("lift", 0), p.get("turn_rate", 0), det.get("fuse", 60) if det else 0, radius])
+                       p.get("gravity", 0), p.get("lift", 0), 0, det.get("fuse", 60) if det else 0, radius])
         pats = patterns.get(name, [(1, 0)])
         e.append(len(pats))
         for count, step in pats:
@@ -713,7 +709,7 @@ def room_scanlines(room: TiledRoom, models: Mapping[str, Any], by: Mapping[str, 
 
     Reading used (the spec leaves details open): the Player at its worst position adds its frame width on any scanline it covers;
     Enemy placements whose frame lies in the Camera_View expanded by the Spawn_Margin count up to Max_Active_Enemies of them per
-    scanline (the widest first); a Boss or Miniboss placement counts its frame width times its part count; the Player's projectiles
+    scanline (the widest first); a Boss placement counts its frame width times its part count; the Player's projectiles
     (the largest max_projectiles times frame width of any Weapon) and the projectiles of the Room's ranged Enemies (up to Max_Active_Enemies
     of the widest) are added on every scanline, each capped by its Sprite_Budget category. Items and drops are not counted. The Camera is
     tried at every position where the set of placements in the window, or the clipping of one at the screen edge, changes."""
@@ -737,7 +733,7 @@ def room_scanlines(room: TiledRoom, models: Mapping[str, Any], by: Mapping[str, 
             shot = (enemies[p.name].get("weapon") or {}).get("projectile")
             if shot in projectiles and projectiles[shot]["sprite"] in by:
                 enemy_shot_widths.append(by[projectiles[shot]["sprite"]].frame_width)
-        elif p.kind in ("Boss", "Miniboss") and p.name in bosses and bosses[p.name]["sprite"] in by:
+        elif p.kind == "Boss" and p.name in bosses and bosses[p.name]["sprite"] in by:
             b = bosses[p.name]
             d = by[b["sprite"]]
             parts = (b.get("params") or {}).get("part_count", 4) if b.get("archetype") == "Segmented" else 1

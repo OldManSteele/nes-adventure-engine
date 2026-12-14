@@ -2,7 +2,7 @@ schema: abilities
 split: true
 description: >
   The Abilities (R39.1, R39.9, R18, R7.4). Each Ability has a name, an Ability_ID, an Ability_Effect_Archetype with its
-  parameters, an acquisition message (a key of the strings in the text file) and an optional breath bonus.
+  parameters, an acquisition message (a key of the strings in the text file).
 kinds:
   ability: Ability
   ability_id: Ability_ID
@@ -26,12 +26,6 @@ tables:
     weapon_unlock:
       description: The Ability that a Weapon or Special_Item names as its requirement (R7.4). No parameters.
       fields: {}
-    crawl:
-      description: The Crawl_State (R18.5, R18.11).
-      fields:
-        width: {type: int, required: true, min: 4, max: 16}
-        height: {type: int, required: true, min: 1, max: 32}
-        speed: {type: number, required: true, min: 0.25, max: 8.0}
 root:
   type: mapping
   fields:
@@ -47,4 +41,3 @@ root:
           effect: {type: str, required: true, nonempty: true, ref: ability_effect}
           params: {type: params, by: effect, table: ability_effects}
           message: {type: str, required: true, nonempty: true, ref: text_key}
-          breath_bonus: {type: int, min: 0, max: 65535, default: 0}

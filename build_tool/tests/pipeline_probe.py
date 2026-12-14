@@ -15,7 +15,7 @@ from nesbuild.banks import Plan, format_map, format_symbols, pack, tables_from_p
 from nesbuild.build import BuildContext, build_project, stage_load
 from nesbuild.codegen import generate
 from nesbuild.diagnostics import ErrorList
-from nesbuild.flags import assign_flags, minibosses_with_reward
+from nesbuild.flags import assign_flags
 from nesbuild.palettes import area_tileset_chr, areas_from_models
 from nesbuild.rooms import build_rooms
 from nesbuild.schema import load_schemas
@@ -30,7 +30,7 @@ def pipeline_outputs(project: Path) -> dict[str, bytes]:
     errors = ErrorList()
     data = build_rooms(ctx.models, stems, ctx.rooms, errors)
     assert data is not None, [e.format() for e in errors.items]
-    flags = assign_flags(ctx.rooms, sorted(data.room_index, key=data.room_index.get), errors, minibosses_with_reward(ctx.config))
+    flags = assign_flags(ctx.rooms, sorted(data.room_index, key=data.room_index.get), errors)
     areas = areas_from_models(ctx.models)
     area_chr = []
     for a in ctx.models["areas.yaml"]["areas"]:

@@ -136,7 +136,7 @@ def test_a_point_inside_a_run_is_rejected():
 def test_a_point_with_nothing_under_it_is_rejected():
     errs = errors_of(point("g1", 160, 96))
     assert len(errs) == 1 and "placements[g1].position" in errs[0] and "neither Metatile under it" in errs[0] and "row 6, columns 9 and 10" in errs[0]
-def test_a_ladder_or_water_under_the_point_does_not_count_as_a_ledge():
+def test_a_ladder_under_the_point_does_not_count_as_a_ledge():
     errs = errors_of(point("g1", 160, 96), cell_map=cells(**LEDGES, r6c10=ROPE))
     assert len(errs) == 1 and "neither Metatile under it" in errs[0]
 def test_a_metatile_outside_the_room_is_not_a_ledge():

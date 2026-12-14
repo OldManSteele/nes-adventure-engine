@@ -56,7 +56,6 @@ entry_x: 96
 entry_y: 152
 max_health: 50
 main_weapon: pistol
-player_name: HERO
 """
 PROJECTILES = """projectiles:
   - {name: bullet, motion: straight, speed: 48, sprite: spark}
@@ -104,7 +103,6 @@ graphics: graphics/hud.png
 palette: [32, 15, 48]
 # Rows 2 and 3 are the HUD_Safe_Area (R45.24). Row 2: the name, the Weapon_Meter at the right; row 3: the Health bar, then the message line over it and the icons while a message shows.
 elements:
-  player_name: {{x: 1, y: 2, width: 8, height: 1, length: 8}}
   health_bar: {{x: 1, y: 3, width: 10, height: 1, segment_size: 5, tile: {T_BAR_FULL}}}
   weapon_meter: {{x: 26, y: 2, width: 4, height: 1, normal_color: 32, highlight_color: 22, tile: {T_METER}}}
   message_line: {{x: 2, y: 3, width: 28, message_frames: 120}}
@@ -118,7 +116,6 @@ HUD_2 = f"""# Layout 2 (task 13.1 part G). Positions are in Tiles of the HUD_Ban
 graphics: graphics/hud.png
 palette: [32, 15, 48]
 elements:
-  player_name: {{x: 1, y: 2, width: 8, height: 1, length: 8}}
   health_bar: {{x: 10, y: 2, width: 10, height: 1, segment_size: 5, tile: {T_BAR_FULL}}}
   weapon_meter: {{x: 1, y: 3, width: 4, height: 1, normal_color: 32, highlight_color: 22, tile: {T_METER}}}
   message_line: {{x: 2, y: 3, width: 28, message_frames: 120}}

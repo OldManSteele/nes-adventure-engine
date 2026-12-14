@@ -87,7 +87,7 @@ The hardware test of the demo ROM showed that the user's CRTs hide part of the p
 | `docs/task-guides/task-05/images/overscan-test.png` | What the ROM shows in Mesen (256 x 240). |
 | `test_harness/hardware/overscan-checklist.md`, `overscan-results-template.md` | How to run it on a television and where to write the numbers down. A pointer is in section 4 of `checklist.md`. |
 
-The ROM is a separate build output. It reuses `engine/src/header.s` (the same iNES header as the demo: mapper 4, battery bit, 64 KB PRG, 8 KB CHR, so the Everdrive starts it the same way) and the linker file `engine/cfg/mmc3_spike.cfg`, and nothing else of the spike. The spike and demo ROMs are byte-identical to before: `9bc2a1a7...` and `cfdda2f5...`.
+The ROM is a separate build output. It reuses `engine/src/header.s` (the same iNES header as the demo: mapper 4, no battery bit, no PRG-RAM, 64 KB PRG, 8 KB CHR, so the Everdrive starts it the same way) and the linker file `engine/cfg/mmc3_spike.cfg`, and nothing else of the spike. The spike and demo ROM pins changed once when the header lost the battery bit (docs/spec-proposals/feature-removals.md, rule 3).
 
 ### How to run or check it
 

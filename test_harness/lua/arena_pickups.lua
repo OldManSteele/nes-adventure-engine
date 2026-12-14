@@ -1,7 +1,7 @@
 -- Task 10.7 parts C and E1: pickups of the arena ROM. A sequence of steps over frames: the Player is put on a pickup (Room pixels, the top left of the Sprite), a few frames run, and the weapon state,
 -- the collected bits (pk_mask) and the OAM entries 40 and 41 are written as `info` lines (step_<name> = type,val,sel,mask,oam40y,oam41y,ammo0,ammo1,room,loads). The Player walks from Room to Room
 -- through the Doorways (put next to the Doorway, direction held) or, for the tower, jumps from plank D of the yard into the hole at column 7. Route: yard, armory (rapid_fire, buckshot, lasso), yard,
--- armory again (the bits are cleared), yard, range (wisp, dynamite_blast), yard, tower (spear, pickaxe). Used by test_arena_pickups.py.
+-- armory again (the bits are cleared), yard, range (dynamite_blast), yard, tower (spear, pickaxe). Used by test_arena_pickups.py.
 -- Engine fix list item 5: on entering the armory, the range and the tower, `tiles_<step>` = y/tile of OAM entries 40 to 47 (the letter Tile of each drawn pickup).
 local pad_now = 0
 emu.addEventCallback(function()
@@ -64,7 +64,9 @@ collect('again_rapid', 56, 168)
 go(0, 24, 152, 0x02)
 go(1, 24, 152, 0x02)                                    -- yard west -> range east
 add(0, function() snap('range_enter') end)
-collect('wisp', 560, 168); collect('dyn', 296, 104); cycle('dyn', 1); cycle(nil, 0)
+add(0, function() poke(240, 88) end)                    -- Minibosses and homing removed: wisp (x 560) was the pickup in view on entering; stand 56 px left of dynamite_blast so that it is in view
+add(40, function() poke(240, 88); snap('range_dyn') end)
+collect('dyn', 296, 104); cycle('dyn', 1); cycle(nil, 0)
 go(0, 736, 152, 0x01)                                   -- range east -> yard west
 add(0, function() poke(112, 24); pad_now = 0 end)       -- fix pass H1: the yard walker (then at x 32, x 170 since item 14 of task 10.8a) met the Player at the range Doorway (x 16); stand on plank D first
 add(30, function() end)

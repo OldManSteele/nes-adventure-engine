@@ -88,9 +88,9 @@ The Limit_Report prints used, maximum and percent for each row (R6.9). A row ove
 
 | Group | Rows |
 |---|---|
-| Counts | Rooms (256), Areas (16), Abilities (16), Enemy definitions (32), Boss definitions (16), Miniboss definitions, Boss plus Miniboss (32), Metatile_Table entries including twins (256), HUD elements, Enemy_Archetypes (24), Boss_Archetypes (14), Custom_Enemy_Archetypes (16), Custom_Boss_Archetypes (8), override regions per Room (4) |
+| Counts | Rooms (256), Areas (16), Abilities (16), Enemy definitions (32), Boss definitions (16), Metatile_Table entries including twins (256), HUD elements, Enemy_Archetypes (24), Boss_Archetypes (14), Custom_Enemy_Archetypes (16), Custom_Boss_Archetypes (8), override regions per Room (4) |
 | ROM | Total ROM size, PRG banks, CHR banks, per-bank use, music data size, fixed-bank use |
-| Flags and saves | Placed_Item plus reward count (256), Flag_Bitfield RAM (36) and SRAM size, Save_Record size, SRAM use of two slots against 8192 |
+| Flags | Placed_Item plus reward count (256), Flag_Bitfield RAM (36) |
 | RAM | Total against 2048, per-Enemy entry size, Enemy_Pool, Spawn_Queue, placement flags, Boss_Slot, Player physics RAM, OAM_Shadow_Buffer, Enemy_Random, Sound_Engine, unallocated reserve in bytes and percent (warning below 205) |
 | Per Room | Worst-case Sprite count per scanline with its scanline and Camera position (R6.8, R6.11) |
 | Doorways | Each Fade_Transition Doorway with its source Room, destination Room and reason (R11.20) |
@@ -109,15 +109,15 @@ The Physics_Report (R15.11) is printed with it (R6.30).
 | `room_dir` | fixed | Per Room: bank, address lo, address hi. |
 | `metatile_table` | fixed | §5.2. |
 | `area_table` | fixed | Per Area: BG CHR bank pair, sprite CHR banks (three Area windows; the Shared_Sprite_Bank is the same in every Area), backdrop color, 3 background palettes, 4 sprite palettes, music index. |
-| `ability_table` | fixed | Effect index, parameters, message string index, breath bonus. |
+| `ability_table` | fixed | Effect index, parameters, message string index. |
 | `weapon_table` | fixed | Main_Weapon and Special_Items: kind, damage, Armor_Piercing_Level, shot pattern, melee box, startup, active, recovery, swing projectile, Item_Ammo, Ability (R23.1). §5.5. |
 | `temp_weapon_table` | fixed | Temporary_Weapons: the weapon fields, the limit (uses or seconds) and the maximum (R23.1, R23.27 to R23.33). |
-| `projectile_table` | fixed | Per projectile definition: motion (straight, arc, homing), speed (1/16 px/frame), sprite index, lifetime, gravity and lift (arc), turn rate (homing), fuse and radius or screen (detonation), and the velocities precomputed per Aim_Direction and shot pattern index (R23.24, R23.34, R23.35). |
-| `item_table` | fixed | Effect type, amount, Ability_ID or Temporary_Weapon or Special_Item index, requires Ability, autosave, sprite, jingle. |
+| `projectile_table` | fixed | Per projectile definition: motion (straight, arc; the homing motion id is reserved), speed (1/16 px/frame), sprite index, lifetime, gravity and lift (arc), fuse and radius or screen (detonation), and the velocities precomputed per Aim_Direction and shot pattern index (R23.24, R23.35). |
+| `item_table` | fixed | Effect type, amount, Ability_ID or Temporary_Weapon or Special_Item index, requires Ability, sprite, jingle. |
 | `enemy_table` | fixed | Archetype index, Shared_Enemy_Parameters, armor, weapon, drop, up to 8 archetype parameter bytes. |
-| `boss_table`, `miniboss_table` | fixed | Boss_Archetype index, parameters, gravity and terminal fall velocity (8.8, R33.17), title card, music, rewards, phase list pointer. |
+| `boss_table` | fixed | Boss_Archetype index, parameters, gravity and terminal fall velocity (8.8, R33.17), title card, music, rewards, phase list pointer. |
 | `physics_table` | fixed | Every physics value as Fixed_Point_8_8 plus integer settings. |
-| `hud_table` | fixed | Element positions, regions, flash settings. |
+| `hud_table` | fixed | Element positions, regions, flash settings. The 24-byte header keeps its name bytes reserved (always 0), so the offsets do not move. |
 | `sprite_table` | graphics bank | One entry per Sprite_Definition (§6.6): Sprite count, per frame the Tile index and x and y offset of each Sprite, Sprite_Palette index, hitbox (width, height, signed x and y offset from the origin), Animation steps and loop flags. Every sprite reference in the other tables is an index into it. |
 | `text_table` | text bank | Length-prefixed tile strings. |
 | `hook_table` | fixed | Registered event to function indices (consumed by the generated switch). |
@@ -128,7 +128,7 @@ The Build_Tool writes each table's name, bank, address and size to the map file 
 
 ```
 Room_Header:  type, width, height, area, entry_x, entry_y, reserved_x, reserved_y,
-              counts (doorways, doors, placements, items, gates, hazard markers, grapple points, save points, checkpoints),
+              counts (doorways, doors, placements, items, gates, hazard markers, grapple points, a reserved byte (formerly save points, always 0), checkpoints),
               offsets of each section
 Doors:        id, region (x, y, w, h), dest_room, dest_door, entry_x, entry_y, flags (one-way, gate index)
 Doorways:     id, region (x, y, w, h), direction, dest_room, dest_doorway,
@@ -144,7 +144,7 @@ Metatile_Map: width × height bytes, row-major
 
 ### 6.3 Doorway mode assignment (R11.6 to R11.9)
 
-The Build_Tool rejects a Doorway whose Transition_Axis differs from the Scroll_Axis of a scrolling Room at either end (R11.6, R11.7): a Horizontal_Scrolling Room has only left and right Doorways, a Vertical_Scrolling Room only up and down Doorways, and a Non_Scrolling Room is the joint between the two kinds (for example a one-screen room at the foot of a cliff), and may also stand between two Rooms of the same kind (for example a save Room between two horizontal Rooms). It selects Fade_Transition whenever the two Rooms lie in different Areas (R11.8); the fade carries the Area_Intro of R13.6 to R13.8. Otherwise it selects Transition_Scroll. The Limit_Report lists each Fade_Transition Doorway with the reason (R11.20). A Door always uses Fade_Transition, whatever the Room_Types and the Areas of its two Rooms (R11.22, R13.6); the Area_Intro, the music change and the entry Checkpoint apply only when the Area changes. After any Room_Transition the Engine sets the Player standing with zero velocity, or keeps the climbing state when the entry overlaps a ladder (R14.23).
+The Build_Tool rejects a Doorway whose Transition_Axis differs from the Scroll_Axis of a scrolling Room at either end (R11.6, R11.7): a Horizontal_Scrolling Room has only left and right Doorways, a Vertical_Scrolling Room only up and down Doorways, and a Non_Scrolling Room is the joint between the two kinds (for example a one-screen room at the foot of a cliff), and may also stand between two Rooms of the same kind (for example a one-screen Room between two horizontal Rooms). It selects Fade_Transition whenever the two Rooms lie in different Areas (R11.8); the fade carries the Area_Intro of R13.6 to R13.8. Otherwise it selects Transition_Scroll. The Limit_Report lists each Fade_Transition Doorway with the reason (R11.20). A Door always uses Fade_Transition, whatever the Room_Types and the Areas of its two Rooms (R11.22, R13.6); the Area_Intro, the music change and the entry Checkpoint apply only when the Area changes. After any Room_Transition the Engine sets the Player standing with zero velocity, or keeps the climbing state when the entry overlaps a ladder (R14.23).
 
 ### 6.4 Generated C
 
@@ -155,17 +155,17 @@ The Build_Tool rejects a Doorway whose Transition_Axis differs from the Scroll_A
 | File | Content |
 |---|---|
 | `game.yaml` | Game identifier, Game_Config version, title, `player_sprite` (a Sprite_Reference) |
-| `starting_state.yaml` | Room, entry position, maximum Health, maximum Ammo, base breath, Abilities, equipped weapon |
+| `starting_state.yaml` | Room, entry position, maximum Health, maximum Ammo, Abilities, equipped weapon |
 | `physics.yaml` | All Requirement 15 values, Transition_Speed, maximum transition frames, fade frames, Random_Seed, Spawn_Margin, Despawn_Margin, Max_Active_Enemies, Max_Spawns_Per_Frame, Spawn_Grace, Sprite_Budget, Drop_Lifetime, Drop_Blink_Period, Boss rotation exemption, invincibility frames |
 | `abilities.yaml`, `weapons.yaml`, `items.yaml` | Requirement 39, 23 and 41 definitions |
 | `projectiles.yaml` | One projectile definition per projectile (R23.24) |
-| `enemies.yaml`, `bosses.yaml`, `minibosses.yaml` | Requirement 24, 32 and 38 definitions |
+| `enemies.yaml`, `bosses.yaml` | Requirement 24 and 32 definitions |
 | `archetypes.yaml` | `enemy:` and `boss:` sections (R28, R37) |
 | `areas.yaml` | Tileset, backdrop color, 3 background palettes, 4 sprite palettes, music per Area |
 | `sprites.yaml` | One Sprite_Definition per drawable object (R3.9 to R3.13, R3.15) |
 | `connections.yaml` | Doorway destinations and one-way flags (R11.2) |
 | `hud.yaml`, `audio.yaml`, `text.yaml`, `charmap.yaml`, `hooks.yaml` | HUD layout, audio assignments with priorities, strings, character map, hook registration |
-| `maps/*.json` | One Tiled_Map per Room: Room_Type, dimensions, Metatile layer, placements, Doorways, entry positions, Ability_Gates with `guards`, Hazard_Markers, Grapple_Points, Save_Points, Checkpoints, reward markers |
+| `maps/*.json` | One Tiled_Map per Room: Room_Type, dimensions, Metatile layer, placements, Doorways, entry positions, Ability_Gates with `guards`, Hazard_Markers, Grapple_Points, Checkpoints, reward markers |
 | `graphics/*.png` | Indexed-color Tile graphics and sprite sheets |
 | `audio/*.txt` | FamiStudio text exports |
 | `hooks/*.c` | Game_Hook and custom Archetype source |
@@ -182,7 +182,7 @@ Each YAML file has one Schema in `engine/schema/` (R3.6).
 
 **`sprite_table` entry.** Sprite count; for each frame, the CHR Tile index and the signed x and y offset (from the origin) of each Sprite in row-major order; the Sprite_Palette index; the hitbox (width, height, signed x and y offset from the origin; the Player's is the Player_Hitbox, R3.9); the Animation list, each Animation being its steps (frame index, duration) and its loop flag. The origin offset is applied by the Build_Tool when it writes the Sprite offsets, so the OAM builder only adds the object's screen position. For a left-facing object the OAM builder reverses the column order and sets the horizontal flip bit in each entry (R30.26), which costs no extra table data.
 
-**Animations.** The state machines choose an Animation name (Player: R3.11; Enemy, Miniboss and Boss: R3.12; Duelist: `telegraph`). The animation timer is one byte of step counter and one byte of frames left, in the entity's pool entry, advanced where the Engine advances the object's state (for an Enemy in the spawning or dying Lifecycle_State only the animation timer advances, design 5.6 update order). A name the Sprite_Definition does not define plays `idle`.
+**Animations.** The state machines choose an Animation name (Player: R3.11; Enemy and Boss: R3.12; Duelist: `telegraph`). The animation timer is one byte of step counter and one byte of frames left, in the entity's pool entry, advanced where the Engine advances the object's state (for an Enemy in the spawning or dying Lifecycle_State only the animation timer advances, design 5.6 update order). A name the Sprite_Definition does not define plays `idle`.
 
 **CHR layout.** The sprite pattern table (`$1000-$1FFF`) is four 1 KB windows selected by MMC3 registers R2 to R5. Window 0 is the Shared_Sprite_Bank: 64 Tiles that are identical in every Area and hold the Player, the Weapons' sprites and common effects. Windows 1 to 3 hold up to 192 Tiles of Area-specific sprites (the Enemies, Bosses, and Items that the Area's Rooms can show). Putting the Player in a window that never changes means an Area switch never has to reload the Player's Tiles, and a Fade_Transition happens only between different Areas (R11.8). This split (64 and 192) is a proposal; task 7.8 builds the packer and the Limit_Report shows the use, so the numbers are re-checked at Milestone 2 (R50.5).
 
@@ -198,7 +198,5 @@ Each YAML file has one Schema in `engine/schema/` (R3.6).
 | Warning (armor progression, scanline overflow, placement density, reciprocal span mismatch, RAM reserve below 205) | Printed, build succeeds. |
 | Bank overflow | ld65 error is parsed into "bank X over by N bytes" (R6.7). |
 | Frame overrun at run time | `lag_flag` is set. The harness fails the test. Release builds drop the frame's buffer flush and continue. |
-| Save write failure | One retry, then the error text, and the previous record stays valid (R44.26). |
-| Corrupt save | Message and New Game (R44.5). |
 | Stack overflow | The harness checks 16 bytes of margin. Release builds have no run-time check. |
 | Unknown state byte | Each `switch` has a `default:` case that sets a safe state and increments a debug counter, visible in the harness. |

@@ -78,7 +78,7 @@ def test_p36_the_hud_band_stays_unscrolled_and_the_playfield_carries_the_camera_
             frames = sum(len(m["frames"]) for m in plan)
             assert int(result.info["sc_frames"]) >= frames, (int(result.info["sc_frames"]), frames)         # every transition frame was checked
             out.append((speed, start_room, int(result.info["sc_frames"]), frames))
-            assert int(result.info["sram_writes"]) == 0, (speed, start_room)                              # R14.8: a Transition_Scroll writes nothing to the SRAM
+            assert int(result.info["sram_writes"]) == 0, (speed, start_room)                              # a Transition_Scroll writes nothing at $6000 to $7FFF (no PRG-RAM since saves were removed)
             seconds += int(result.info["sc_second"])
             nones += int(result.info["sc_none"])
     print("scroll check frames (speed, start Room, checked, transition frames)", out)

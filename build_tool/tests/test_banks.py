@@ -13,7 +13,7 @@ from nesbuild.banks import (BANK_SIZE, CHR_ALIGN, DATA_BASE, FIXED_BASE, Plan, T
                             symbol_name, tables_from_pipeline, write_map, write_symbols)
 from nesbuild.build import BuildContext, stage_load
 from nesbuild.diagnostics import ErrorList
-from nesbuild.flags import assign_flags, minibosses_with_reward
+from nesbuild.flags import assign_flags
 from nesbuild.palettes import areas_from_models
 from nesbuild.rooms import build_rooms
 from nesbuild.schema import load_schemas
@@ -179,7 +179,7 @@ def build_everything(project: Path, tmp: Path, reverse: bool = False):
     data = build_rooms(ctx.models, stems, rooms, errors)
     assert data is not None, [e.format() for e in errors.items]
     order = sorted(data.room_index, key=data.room_index.get)
-    flags = assign_flags(rooms, order, errors, minibosses_with_reward(ctx.config))
+    flags = assign_flags(rooms, order, errors)
     tables = tables_from_pipeline(data, areas_from_models(ctx.models))
     if reverse:
         tables.reverse()

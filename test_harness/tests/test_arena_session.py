@@ -8,7 +8,7 @@ main-loop pass (the frame figure of test_arena_cycles.py: from the NMI that rele
 LAG ALLOWANCE (decision 22 of docs/spec-proposals/combat-10-7.md, carried to task 10.8): the three shooting cases that lag (the cellar while shooting with live Enemies, the 4 Enemy projectiles live (8 before task 10.8 decision 37),
 a pickaxe Swing in the cellar) are all passes in the cellar with a live Enemy, so a pass in the cellar with at least one live Enemy may lag; every lag frame is printed with its Room.
 Task 10.8 removes the allowance (ALLOWED_LAG_ROOMS) when it brings those cases under 29,780. Load passes (a Room or tf_mode change in the pass, and the boot pass) are outside the limit.
-The FOURTH CASE of decision 27 (a wisp_pair shot in range) is gone: engine fix list item 5 removed wisp_pair from the arena.
+The FOURTH CASE of decision 27 (a wisp_pair shot in range) is gone: engine fix list item 5 removed wisp_pair from the arena (wisp followed in Minibosses and homing removed).
 SIXTH CASE (decision 31) REMOVED in task 10.8 part 3a: with at most 4 Enemy projectiles (decision 37) and the arena recording made again (test_harness/record_arena.py), no pass in range lags, so only
 the cellar allowance is left. The Enemy-projectile part of the allowance is tighter by one case; the cellar part stays until the other cases are under 29,780.
 Any other lag frame fails the test. Needs cc65 and Mesen like the other harness tests. Long tests: none (a replay takes about half a minute; the two replays about one minute)."""

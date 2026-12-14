@@ -18,11 +18,11 @@ Exit tests:
 
 ## Milestone 2: Vertical slice
 
-Scope: the template Game_Project plus at least 8 Rooms, 1 Area, 2 Abilities, 3 different Built_In_Enemy_Archetypes, 1 Boss, 1 Save_Point, the HUD, music and sound effects, and an Auto_Save on an Ability acquisition. This milestone also builds the Build_Tool stages that the slice needs.
+Scope: the template Game_Project plus at least 8 Rooms, 1 Area, 2 Abilities, 3 different Built_In_Enemy_Archetypes, 1 Boss, the HUD, music and sound effects. This milestone also builds the Build_Tool stages that the slice needs.
 
 Exit tests:
 
-1. Every applicable Emulator_Test_Harness test passes, including the save power-loss test.
+1. Every applicable Emulator_Test_Harness test passes.
 2. The full Hardware_Test_Checklist passes on real hardware and the results file is committed.
 
 ## Milestone 3: Engine feature complete

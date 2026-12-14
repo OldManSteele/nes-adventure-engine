@@ -29,7 +29,6 @@ temporary_weapons:
     recovery_frames: 2
     uses: 5
     max: 9
-  - {name: wisp, kind: ranged, damage: 1, projectile: seeker, max_projectiles: 4, fire_interval: 1, uses: 10, max: 30}
 special_items:
   - name: dynamite_blast
     ability: Dynamite
@@ -56,4 +55,4 @@ special_items:
     utility: {archetype: grapple, range: 64, pull_speed: 4.0, miss_sfx: 3}
   - name: flare
     ability: Torch
-    weapon: {kind: ranged, damage: 1, projectile: seeker, max_projectiles: 2, fire_interval: 20}
+    weapon: {kind: ranged, damage: 1, projectile: zap, max_projectiles: 2, fire_interval: 20}

@@ -37,7 +37,7 @@ def test_a_time_limited_straight_weapon_is_collected_equipped_and_its_sprite_dis
     assert s["val"] & TIME_BIT and 20 * 60 - 8 <= (s["val"] & ~TIME_BIT) <= 20 * 60       # 20 seconds in frames, a few frames passed
     assert s["oam40"] == HIDDEN_Y and s["oam41"] != HIDDEN_Y                                # the collected one is hidden, the next one in the Room is drawn
 @emulator
-@pytest.mark.parametrize("name, weapon, amount, mask", [("buck", "buckshot", 10, 0b011), ("wisp", "wisp", 10, 0b001), ("spear", "spear", 5, 0b001)])
+@pytest.mark.parametrize("name, weapon, amount, mask", [("buck", "buckshot", 10, 0b011), ("spear", "spear", 5, 0b001)])
 def test_use_limited_weapons_replace_the_temporary_weapon_with_their_uses(run, name, weapon, amount, mask):
     s = step(run, name)
     assert (s["type"], s["val"], s["sel"]) == (TEMP_ROW[weapon], amount, 0) and not TEMP[weapon].get("seconds")
@@ -59,7 +59,7 @@ def test_a_room_load_clears_the_collected_bits_and_the_pickups_are_drawn_again(r
 @emulator
 def test_special_items_give_their_item_ammo_start_value(run):
     d, p, lasso = step(run, "dyn"), step(run, "pickaxe"), step(run, "lasso")
-    assert d["room"] == ORDER.index("range") and d["mask"] == 0b011 and d["ammo0"] == SPECIAL["dynamite_blast"]["item_ammo_start"]
+    assert d["room"] == ORDER.index("range") and d["mask"] == 0b001 and d["ammo0"] == SPECIAL["dynamite_blast"]["item_ammo_start"]
     assert p["room"] == ORDER.index("tower") and p["mask"] == 0b11 and p["ammo1"] == SPECIAL["pickaxe"]["item_ammo_start"]
     assert lasso["mask"] == 0b111 and lasso["type"] == TEMP_ROW["buckshot"]                  # a Special_Item leaves the Temporary_Weapon alone
 
@@ -80,7 +80,7 @@ def test_the_ability_bits_are_only_those_of_the_collected_special_items(run):
     got = [int(run.info["sel_" + n].split(",")[0]) for n in ("lasso", "dyn", "pickaxe")]
     bit = lambda w: 1 << ABILITY[SPECIAL[w]["ability"]]
     assert got == [bit("lasso"), bit("lasso") | bit("dynamite_blast"), bit("lasso") | bit("dynamite_blast") | bit("pickaxe")]
-LETTERS = {"rapid_fire": "R", "buckshot": "B", "spear": "S", "wisp": "W", "dynamite_blast": "D", "pickaxe": "P", "lasso": "L", "flare": "F"}      # engine fix list item 5 (the user's list)
+LETTERS = {"rapid_fire": "R", "buckshot": "B", "spear": "S", "dynamite_blast": "D", "pickaxe": "P", "lasso": "L", "flare": "F"}      # engine fix list item 5 (the user's list)
 def room_pickups(room):
     """The weapon names of the pickups of `room` in pickups.txt order (the OAM entry order, 40 + n)."""
     out = []
@@ -90,7 +90,7 @@ def room_pickups(room):
             out.append(f[4])
     return out
 @emulator
-@pytest.mark.parametrize("snap, room", [("armory_first", "armory"), ("range_enter", "range"), ("tower_mid", "tower")])
+@pytest.mark.parametrize("snap, room", [("armory_first", "armory"), ("range_dyn", "range"), ("tower_mid", "tower")])
 def test_every_drawn_pickup_shows_the_letter_of_its_weapon(run, snap, room):
     """Engine fix list item 5: OAM entry 40 + n draws the n-th pickup of the Room with the letter Tile of its weapon (the ASCII code of the letter: the arena's stand-in sprite bank holds A to Z there);
     entries past the Room's pickups are hidden."""

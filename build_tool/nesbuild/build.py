@@ -144,7 +144,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     from . import rom as romlib
     from .banks import format_map, format_symbols, pack, tables_from_pipeline
     from .codegen import generate, write_generated
-    from .flags import assign_flags, minibosses_with_reward
+    from .flags import assign_flags
     from .limits import compute_report, format_report as format_limits
     from .palettes import area_tileset_chr, areas_from_models
     from .rooms import build_rooms
@@ -163,7 +163,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise ConfigErrors("pipeline", errors.errors)
     order = sorted(data.room_index, key=data.room_index.get)
     ctx.room_order = list(order)
-    flags = assign_flags(ctx.rooms, order, errors, minibosses_with_reward(ctx.config))
+    flags = assign_flags(ctx.rooms, order, errors)
     areas = areas_from_models(ctx.models)
     area_chr = [area_tileset_chr(ctx.project / a["tileset"], ctx.project, errors) for a in ctx.models["areas.yaml"]["areas"]]
     sprites = None
@@ -180,11 +180,10 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if ctx.hud:         # task 13.1 part C1: the `hud` table of config/hud.yaml, in the --hud ROM only (every other ROM keeps its bytes)
         from . import hud as hudlib
         tables.append(Table("hud_table", hudlib.hud_table(ctx.models), "fixed", hudlib.FILE))
-        tables.append(Table("hud_name_init", hudlib.hud_name_table(ctx.models), "fixed", "config/starting_state.yaml"))     # task 13.1 part C2: the player name, 9 font Tiles
         if sprites is None:
             raise BuildError("pipeline", "the --hud ROM needs the sprite sheets of config/sprites.yaml: the weapon tables (Weapon_Meter, task 13.1 part D) are built with the sprites")
         tables += sprites.combat_tables()[:2]       # task 13.1 part D: weapon_table and temp_weapon_table for weapon.s (not the Enemy tables: the --hud ROM has no Enemies)
-    if ctx.arena:       # task 13.1 part H: the Weapon_Meter of hud.yaml in the arena (the `hud` table; the player name and the Health bar are not drawn there)
+    if ctx.arena:       # task 13.1 part H: the Weapon_Meter of hud.yaml in the arena (the `hud` table; the Health bar is not drawn there)
         from . import hud as hudlib
         tables.append(Table("hud_table", hudlib.hud_table(ctx.models), "fixed", hudlib.FILE))
     result = plan = None

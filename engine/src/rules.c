@@ -49,7 +49,7 @@ static unsigned char ladder_at_player(void)
  * A Fade_Transition and a Direct_Load (scroll 0): the Player has the Entry_Position, velocity 0, and stands. A Transition_Scroll (scroll 1) kept the Player's position on
  * the other axis (transition.c): the velocity and the state stay, standing stays standing and airborne stays airborne, so a jump arc goes on. A Player that left a Doorway
  * climbing keeps climbing, with zero velocity, when its hitbox overlaps a ladder Metatile at the Entry_Position, and otherwise stands with zero velocity; so does a Player that
- * left crawling, swimming or knocked back (shortcut: R14.23 names only standing, airborne and climbing; the others stand, the velocity 0). The state of the piece before this call
+ * left knocked back (shortcut: R14.23 names only standing, airborne and climbing; the others stand, the velocity 0). The state of the piece before this call
  * is GROUNDED (transition_step asks for it; fade_step sets it). */
 static void arrive(unsigned char direct, unsigned char scroll)
 {

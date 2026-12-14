@@ -27,4 +27,4 @@ root:
             size: 4
             items: {type: int, min: 0, max: 255}
           palette: {type: int, default: 0, min: 0, max: 3}
-          collision: {type: str, default: empty, choices: [empty, solid, platform, hazard, ladder, water]}
+          collision: {type: str, default: empty, choices: [empty, solid, platform, hazard, ladder]}

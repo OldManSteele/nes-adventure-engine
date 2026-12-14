@@ -10,7 +10,7 @@ A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that c
 
 | File | Contents |
 |---|---|
-| [requirements/00-introduction-and-glossary.md](requirements/00-introduction-and-glossary.md) | Introduction and all defined terms (Engine, Game_Project, HUD_Band, Save_Slot, and so on) |
+| [requirements/00-introduction-and-glossary.md](requirements/00-introduction-and-glossary.md) | Introduction and all defined terms (Engine, Game_Project, HUD_Band, Scroll_Split, and so on) |
 
 ## Requirements
 
@@ -36,7 +36,7 @@ A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that c
 | 18 | Player Ability Movement | [requirements/03-player.md](requirements/03-player.md) |
 | 19 | Player Damage, Knockback, Hazards, and Bottomless Pits | [requirements/03-player.md](requirements/03-player.md) |
 | 20 | Ladders | [requirements/03-player.md](requirements/03-player.md) |
-| 21 | Swimming and Breath | [requirements/03-player.md](requirements/03-player.md) |
+| 21 | (Removed: swimming and water were dropped from the project.) | [requirements/03-player.md](requirements/03-player.md) |
 | 22 | Player State Machine | [requirements/03-player.md](requirements/03-player.md) |
 | 23 | Combat System | [requirements/04-combat-and-enemies.md](requirements/04-combat-and-enemies.md) |
 | 24 | Shared Enemy Parameters | [requirements/04-combat-and-enemies.md](requirements/04-combat-and-enemies.md) |
@@ -46,20 +46,20 @@ A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that c
 | 28 | Game-Defined Custom Enemy_Archetypes | [requirements/04-combat-and-enemies.md](requirements/04-combat-and-enemies.md) |
 | 29 | Enemy Spawning and Despawning | [requirements/04-combat-and-enemies.md](requirements/04-combat-and-enemies.md) |
 | 30 | Sprite Budget and Sprite Flicker | [requirements/04-combat-and-enemies.md](requirements/04-combat-and-enemies.md) |
-| 31 | Enemy, Miniboss, and Boss Lifecycle State Machine | [requirements/04-combat-and-enemies.md](requirements/04-combat-and-enemies.md) |
+| 31 | Enemy and Boss Lifecycle State Machine | [requirements/04-combat-and-enemies.md](requirements/04-combat-and-enemies.md) |
 | 32 | Boss Encounters | [requirements/05-bosses.md](requirements/05-bosses.md) |
 | 33 | Boss Framework | [requirements/05-bosses.md](requirements/05-bosses.md) |
 | 34 | Phase_Runner and Duelist Boss_Archetypes | [requirements/05-bosses.md](requirements/05-bosses.md) |
 | 35 | Arena_Hazard and Weak_Point Boss_Archetypes | [requirements/05-bosses.md](requirements/05-bosses.md) |
 | 36 | Segmented and Summoner Boss_Archetypes | [requirements/05-bosses.md](requirements/05-bosses.md) |
 | 37 | Game-Defined Custom Boss_Archetypes | [requirements/05-bosses.md](requirements/05-bosses.md) |
-| 38 | Minibosses | [requirements/05-bosses.md](requirements/05-bosses.md) |
+| 38 | (Removed: Minibosses were dropped from the project.) | [requirements/05-bosses.md](requirements/05-bosses.md) |
 | 39 | Ability and Progression System | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
-| 40 | Health, Ammo, and Breath Resources | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
+| 40 | Health and Ammo Resources | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
 | 41 | Items and Item Classification | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
 | 42 | Enemy Drops, Drop Lifetime, and Drop_Eviction | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
 | 43 | Placed_Items, Rewards, and Flag Persistence | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
-| 44 | Save and Checkpoint System | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
+| 44 | Checkpoints | [requirements/06-progression-items-and-saves.md](requirements/06-progression-items-and-saves.md) |
 | 45 | HUD | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
 | 46 | Audio | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
 | 47 | Text and Starting State | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |

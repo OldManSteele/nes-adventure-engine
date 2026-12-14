@@ -20,7 +20,7 @@ from test_world import Built, Step, TEMPLATE, hero_hitbox, play
 emulator = pytest.mark.emulator
 RIGHT, UP = 1, 2
 DOORWAY_RIGHT, DOORWAY_UP = 1, 2                  # the direction codes of record_bytes (LEFT, RIGHT, UP, DOWN = 0 to 3)
-GROUNDED, AIRBORNE, CRAWLING, CLIMBING, DEAD = 0, 1, 2, 3, 6
+GROUNDED, AIRBORNE, CLIMBING, KNOCKED_BACK, DEAD = 0, 1, 3, 5, 6
 TF_GAMEPLAY, TF_RUNNING, TF_COMPLETED = 0, 1, 2
 TF_RESPAWN, TF_FALLBACK, TF_ABORTED = 1, 2, 4
 HK_ENTER, HK_EXIT = 1, 2
@@ -190,9 +190,9 @@ def test_a_player_that_left_climbing_arrives_climbing_with_zero_velocity_only_on
 @emulator
 def test_a_scroll_keeps_the_other_coordinate_and_an_airborne_player_arrives_airborne_with_the_same_velocity(built):
     """R12.10, R14.23: a jump through a right Doorway at y 150 with the Entry_Position (32, 168): the Player arrives at x 32 and y 150, AIRBORNE, with the velocity of the
-    last gameplay frame and the timers 0, so the jump arc goes on. A Player that left in the crawling state stands with zero velocity (R14.23 names only the three states,
+    last gameplay frame and the timers 0, so the jump arc goes on. A Player that left knocked back stands with zero velocity (R14.23 names only the three states,
     the others stand). A vertical scroll keeps x: the up Doorway into the climb at x 60 with the Entry_Position x 112 arrives at x 60 and y 592."""
-    for tr_from, state, vel in ((AIRBORNE, AIRBORNE, (LIVE["ph_vx"], LIVE["ph_vy"])), (GROUNDED, GROUNDED, (LIVE["ph_vx"], LIVE["ph_vy"])), (CRAWLING, GROUNDED, (0, 0))):
+    for tr_from, state, vel in ((AIRBORNE, AIRBORNE, (LIVE["ph_vx"], LIVE["ph_vy"])), (GROUNDED, GROUNDED, (LIVE["ph_vx"], LIVE["ph_vy"])), (KNOCKED_BACK, GROUNDED, (0, 0))):
         run = Run(built, 0, (740, 150), record_bytes(DOORWAY_RIGHT, 2, (32, 168)), TR_DOORWAY, tr_from, damage_at=()).run()
         last = check_common(run, SCROLL_KEEP, n_expected=64)
         assert (get(last, "ph_x"), get(last, "ph_y"), last["ph_state"]) == (32, 150, state), (tr_from, get(last, "ph_x"), get(last, "ph_y"), last["ph_state"])

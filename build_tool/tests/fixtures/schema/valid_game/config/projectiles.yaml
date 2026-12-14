@@ -10,8 +10,7 @@ projectiles:
     gravity: 4
     lift: 20
     detonation: {fuse: 60, radius: 2}
-  - name: seeker
-    motion: homing
+  - name: zap
+    motion: straight
     sprite: spark
-    turn_rate: 3
     detonation: {radius: screen}

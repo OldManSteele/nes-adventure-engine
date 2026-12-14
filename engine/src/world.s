@@ -597,10 +597,10 @@ queue_row:
 ;               `locked_door` message (or the gate's own key) in the HUD_Message_Line. The sound and the message are later tasks (13.4, the HUD).
 ; A TR_DOORWAY or TR_DOOR result asks for PH_ST_IN_TRANSITION (request_state) on the same call: the Room_Transition begins on this frame, every later
 ; Doorway and Door test is skipped while it runs (R11.5, R11.24), and the state's button mask (0) lets no attack fire on this frame (R11.23).
-; Nothing is tested while the Player is DEAD, FROZEN (R11.24) or IN_TRANSITION, while the game is paused, or while tr_sealed is set (a Boss or Miniboss
+; Nothing is tested while the Player is DEAD, FROZEN (R11.24) or IN_TRANSITION, while the game is paused, or while tr_sealed is set (a Boss
 ; seal, R11.10, R11.24). A Doorway or Door whose gate byte names a gate whose bit is set in tr_gates is locked (R11.11, R11.25).
 ;
-; Inputs that later tasks own, as RAM the caller sets: tr_sealed (non-zero while the Room's exits are sealed: the Boss and Miniboss tasks), tr_gates (bit g set
+; Inputs that later tasks own, as RAM the caller sets: tr_sealed (non-zero while the Room's exits are sealed: the Boss task), tr_gates (bit g set
 ; while Ability_Gate g of the Room is locked: the Ability_Gate tasks 11.4 and 19.1; the Build_Tool writes NO_GATE ($FF) in every gate byte today).
 ;
 ; Coordinates. The Player's edges are 16 bit and signed (the Player may be above the top of the Room); the regions are unsigned. Every value is compared with
@@ -640,7 +640,7 @@ _tr_index:  .res 1                                  ; the Doorway or Door index 
 _tr_rec:    .res 2                                  ; the address of its record in the data window
 _tr_prev:   .res 1                                  ; the buttons of the previous call (an up press is up held now and not then)
 _tr_from:   .res 1                                  ; task 9.4: the Player_State before the hit asked for IN_TRANSITION (the arrival rule of R14.23 needs CLIMBING)
-_tr_sealed: .res 1                                  ; input: non-zero while a Boss or Miniboss seal is on (R11.10, R11.24)
+_tr_sealed: .res 1                                  ; input: non-zero while a Boss seal is on (R11.10, R11.24)
 _tr_gates:  .res 1                                  ; input: bit g set while Ability_Gate g of the Room is locked (R11.11, R11.25)
 
 .segment "BANK2"

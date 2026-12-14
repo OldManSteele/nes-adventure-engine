@@ -1,9 +1,9 @@
-flags 0x0f (player_name 1, health_bar 1, weapon_meter 1, message_line 1)
-player_name x 1 y 2 length 8
+flags 0x0e (reserved 0, health_bar 1, weapon_meter 1, message_line 1)
+reserved 0 0 0
 health_bar x 1 y 3 width 10 segment_size 5 tile 255
 weapon_meter x 12 y 1 width 3 normal 48 highlight 22 interval 4 frames 30 threshold 5 tile 20
 message_line x 3 y 3 width 20 message_frames 300
 icons 2
 icon 0 ability 0 x 12 y 2 width 1 height 1 tile 10 highlight 255
 icon 1 ability 4 x 14 y 2 width 2 height 2 tile 12 highlight 16
-bytes 0f 01 02 08 01 03 0a 05 ff 0c 01 03 30 16 04 1e 05 03 03 14 2c 01 02 14 00 0c 02 01 01 0a ff 04 0e 02 02 02 0c 10
+bytes 0e 00 00 00 01 03 0a 05 ff 0c 01 03 30 16 04 1e 05 03 03 14 2c 01 02 14 00 0c 02 01 01 0a ff 04 0e 02 02 02 0c 10
