@@ -92,8 +92,10 @@ def test_generated_files_are_deterministic_lf_and_free_of_host_text(fixture_game
 
 # ---------------------------------------------------------------------------------------------- archetype_dispatch.c
 def test_built_in_archetypes_come_from_the_schema_in_order():
-    names = [a.name for a in builtin_enemy_archetypes()]
-    assert names == list(load_schemas().table("enemy_archetypes", "enemies")) and len(names) == 8
+    names = [a.name for a in builtin_enemy_archetypes() if not a.reserved]
+    assert names == list(load_schemas().table("enemy_archetypes", "enemies")) and len(names) == 6
+    assert [a.name for a in builtin_enemy_archetypes() if a.reserved] == ["Charger", "Chaser"]
+    assert [i for i, a in enumerate(builtin_enemy_archetypes()) if a.reserved] == [4, 7] and builtin_enemy_archetypes()[5].name == "Dropper"
     assert builtin_enemy_archetypes()[2].update == "sine_flyer_update"
 
 
@@ -103,7 +105,7 @@ def test_each_role_has_one_switch_with_one_case_per_archetype():
     text = format_archetype_dispatch(arch)
     for role in ("init", "update", "on_hit"):
         body = text.split(f"void arch_enemy_{role}(uint8_t idx)")[1].split("\n}\n")[0]
-        assert body.count("switch (") == 1 and body.count("case ") == 9
+        assert body.count("switch (") == 1 and body.count("case ") == 7
         assert f"case ARCH_RATTLER: rattler_{role}(idx); break;" in body
     header = generate({}, {}, custom_archetypes=[custom])[HEADER_NAME]
     assert defines(header)["ARCH_RATTLER"] == 8 and defines(header)["ARCH_ENEMY_COUNT"] == 9 and defines(header)["ARCH_ENEMY_CUSTOM_COUNT"] == 1
@@ -232,7 +234,7 @@ def test_generated_c_links_against_test_stubs(fixture_game, tmp_path):
     custom = [custom_enemy_archetype("rattler", "rattler_init", "rattler_update", "rattler_on_hit")]
     hooks = [Hook(e, f"hook_{e}") for e in HOOK_EVENTS]
     write_generated(tmp_path, generate(fixture_game.models, fixture_game.rooms, hooks, custom))
-    (tmp_path / "stubs.c").write_text(stubs([*builtin_enemy_archetypes(), *custom], hooks))
+    (tmp_path / "stubs.c").write_text(stubs([a for a in builtin_enemy_archetypes() if not a.reserved] + custom, hooks))
     run(["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(tmp_path), "-o", str(tmp_path / "stubs.s"), str(tmp_path / "stubs.c")], tmp_path)
     run(["cl65", "-t", "nes", "-O", "-I", str(tmp_path), "-o", str(tmp_path / "t.nes"), str(tmp_path / DISPATCH_NAME), str(tmp_path / HOOK_NAME),
          str(tmp_path / "stubs.c")], tmp_path)

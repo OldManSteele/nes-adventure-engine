@@ -27,6 +27,13 @@ extern unsigned char rl_loads;      /* Rooms loaded since reset (wraps): lets th
 extern const unsigned char *rl_blob; /* task 9.1 (-D WORLD): the Room blob of the loaded Room in the data window (world.s) */
 extern unsigned int rl_ring;         /* Vertical_Scrolling: the ring pixel of the first Playfield scanline (world.s) */
 #endif
+#if defined(CHECKPOINTS) && defined(WORLD)
+extern unsigned char rl_cp;         /* task 12.2 (-D CHECKPOINTS): 1 when the Room opened last holds a Checkpoint, which then is the Respawn_Location (R44.6, R44.30) */
+void call_bank(void);                                   /* mmc3.h */
+#pragma wrapped-call(push, call_bank, 2)                /* fade.c, code bank 2 */
+void checkpoint_load(void);                             /* task 12.2: called by open_room with rl_blob and rl_index set: a Room with a Checkpoint overwrites rs_room, rs_x, rs_y; a Room without one leaves them */
+#pragma wrapped-call(pop)
+#endif
 #ifdef COMBAT
 void call_bank(void);                                   /* mmc3.h */
 #pragma wrapped-call(push, call_bank, 4)                /* enemy.c, code bank 4 */

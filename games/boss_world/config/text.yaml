@@ -1,0 +1,13 @@
+title: TEMPLATE GAME
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Meadow: MEADOW
+  Cave: CAVE
+strings:
+  msg.dynamite: DYNAMITE
+  msg.lasso: LASSO
+  msg.pickaxe: PICKAXE
+  msg.torch: TORCH

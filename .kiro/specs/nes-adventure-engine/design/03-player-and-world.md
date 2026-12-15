@@ -40,7 +40,7 @@ The Room map is read-only ROM, but gates open and hazards change tiles. The desi
 ### 5.4 Player state machine (R22)
 
 - `player_state` is one byte. `player_flags` holds facing, attacking and invincible bits.
-- States: GROUNDED, AIRBORNE, 2 reserved, CLIMBING, 4 reserved, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING. Detailed sub-states (idle, walking, landing, wall-grab) are animation values derived from the main state and the flags, not additional State_Bytes.
+- States: GROUNDED, AIRBORNE, 2 reserved, CLIMBING, 4 reserved, KNOCKED_BACK, DEAD, FROZEN, IN_TRANSITION, GRAPPLING. Detailed sub-states (idle, walking, landing) are animation values derived from the main state and the flags, not additional State_Bytes.
 - A `switch` on `player_state` runs the input response and the state update. The State_Transition_Table is a document (`docs/player-states.md`) and also a machine-readable table in `test_harness/` used by the invariant check R22.11.
 - A transition request goes through `request_state(new)`, which looks up a 10×10 bit matrix in ROM. A blocked request leaves the state unchanged (R22.7). At most one transition is applied per Physics_Step (R22.6).
 
@@ -53,7 +53,7 @@ vertical:   jump start -> gravity -> terminal clamp -> move -> resolve
 state update: state transition, hazard contact, timers (Coyote, Jump_Buffer, Drop_Through, Knockback)
 ```
 
-The Ability effects (extra jumps, wall grab and leap) are two `switch` cases on the Ability_Effect_Archetype index in the Ability table. Each is a fixed C function in the fixed bank. Custom Ability effects go through hooks (R7.11).
+The Ability effects (extra jumps; the wall grab and wall leap effect id is reserved) are `switch` cases on the Ability_Effect_Archetype index in the Ability table. Each is a fixed C function in the fixed bank. Custom Ability effects go through hooks (R7.11).
 
 ### 5.15 Player movement, damage and ladders (R16 to R20)
 
@@ -69,7 +69,7 @@ The Ability effects (extra jumps, wall grab and leap) are two `switch` cases on 
 **Ability movement (R18).**
 
 - Extra airborne jumps: a counter loaded with the Ability's count on landing or on grabbing a ladder. Each extra jump uses the Ability's jump velocity or, when omitted, `Initial_Jump_Velocity` (R18.1, R18.2).
-- Wall grab and leap: while airborne with the Ability and a solid Metatile beside the hitbox in the held direction, the Player enters a wall state and falls at the slide speed. Jump leaps away. The Build_Tool turns the leap angle and speed into a horizontal and a vertical 8.8 velocity at build time, because the NES does no trigonometry (R18.3, R18.4).
+- (Removed: wall grab and wall leap were dropped from the project.) The Ability effect id that followed extra jumps is reserved, so the ids after it do not move.
 
 **Damage, Knockback and hazards (R19).**
 

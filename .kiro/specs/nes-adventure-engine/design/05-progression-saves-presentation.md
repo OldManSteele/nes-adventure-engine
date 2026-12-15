@@ -21,6 +21,8 @@ Part of the NES Adventure Engine design. The overview, key decisions, issues, de
 (Removed: game saves were dropped from the project. The Save_Record, the write procedure, the name field and the recovery are gone. The Checkpoint text is in the Respawn location paragraph of §5.21.)
 ### 5.10 HUD (R45)
 
+The user may overhaul the HUD later. Every HUD position, size, Tile and colour comes from `hud.yaml`; no Engine code fixes a HUD element or its place.
+
 - Every HUD element is background tiles inside rows 0-3. There are no HUD sprites (R30.23).
 - **Safe area (R45.24).** Televisions hide part of the picture (about 12 to 15 lines at the top of common CRTs, 8 to 11 at the bottom, 8 pixels at the sides). Essential elements go in tile rows 2 and 3 and columns 1 to 30; rows 0 and 1 and the outer columns hold decoration only. The Build_Tool warns about essential elements outside that area. The HUD_Band stays 32 pixels tall, so the Playfield and the second split do not change.
 - The HUD file gives each element a position and tile region. The Build_Tool checks it against the 256×32 band (R45.7).
@@ -85,13 +87,17 @@ enemy:
 
 ### 5.21 Run-time flows that cross components (R23, R32, R39, R42, R43, R44, R46, R47)
 
-**Title, story, ready, lives, Game Over (R51).** `lives` is one RAM byte, set from the Starting_State at New Game. The title keeps a 2-byte idle counter that starts the Story_Scroll at the configured frames; the scroll runs the story text through the PPU queue one line at a time and returns to the title on any button. The Ready_Screen holds a frame timer and requests the ready jingle; Game Over holds a frame timer, requests the game over jingle and returns to the title. The title shows the game title and "PRESS START"; START begins a new game (Ready_Screen, then play). About 10 RAM bytes in total (ram-budget.md).
+**Title, story, ready, lives, Game Over (R51).** `lives` is one RAM byte, set from the Starting_State at New Game. The title keeps a 2-byte idle counter that starts the Story_Scroll at the configured frames; the scroll runs the story text through the PPU queue one line at a time and returns to the title on any button. The Ready_Screen holds a frame timer and requests the ready jingle; Game Over holds a frame timer, requests the game over jingle and then shows CONTINUE and END (one cursor byte, CONTINUE first). The title shows the game title and "PRESS START"; START begins a new game (Ready_Screen, then play). About 10 RAM bytes in total (ram-budget.md).
 
 **Starting a game (R47.4, R51.5).** At power on the Engine shows the title. START clears the Flag_Bitfield, seeds `Enemy_Random` and Direct_Loads the Starting_State Room with its Health, Ammo, Abilities and weapon.
 
 **Weapon equip (R23.9, R23.16, R23.17, R23.22).** The equipped slot is one byte: the Main_Weapon (or the active Temporary_Weapon) or a Special_Item index. Select advances to the next Special_Item whose Ability bit is set, then back to the Main_Weapon, and is ignored during a Swing. The icon highlight redraws on the same frame (R45.22). Climbing blocks attacks.
 
-**Respawn location (R44.6, R44.30, R14.18).** One RAM record holds `respawn_room`, `respawn_x` and `respawn_y`. Entering a Room with a Checkpoint overwrites it. When there is no Checkpoint, death returns the Player to the Room entry position. Death plays the death animation, takes one life, fades to black, shows the Ready_Screen (or Game Over at zero lives), sets Health to the maximum, Direct_Loads the respawn Room while the playfield is black and fades it in; no Area_Intro plays (R51.10, R51.16). Ammo and the flags are unchanged. A Boss whose Defeated_Flag is clear comes back at full Health when its Room loads (R32.4, R32.6, R51.10, R51.11).
+**Respawn location (R44.6, R44.30, R14.18).** One RAM record holds `respawn_room`, `respawn_x` and `respawn_y`. Entering a Room with a Checkpoint overwrites it. When there is no Checkpoint, death returns the Player to the Room entry position. Death plays the death animation, takes one life, fades to black, shows the Ready_Screen (or Game Over at zero lives), sets Health to the maximum, Direct_Loads the respawn Room while the playfield is black and fades it in; no Area_Intro plays (R51.10, R51.16). Ammo and the flags are unchanged.
+
+**Continue (R51.19 to R51.22).** CONTINUE sets `lives` to the starting lives, Health to the maximum, removes the Temporary_Weapon and then runs the death path from the Ready_Screen on: Direct_Load of the respawn record while the playfield is black, fade in, no Area_Intro. The Flag_Bitfield, the Ability_Mask, the Item_Ammo and the maximum values are not touched, so everything collected so far stays. END returns to the title, and only New Game resets that state from the Starting_State. Nothing is written outside RAM, so a reset or power off loses it. No new RAM besides the cursor byte.
+
+A Boss whose Defeated_Flag is clear comes back at full Health when its Room loads (R32.4, R32.6, R51.10, R51.11).
 
 **Save_Point interaction (R22.8, R44.1).** (Removed: Save_Points were dropped from the project.)
 

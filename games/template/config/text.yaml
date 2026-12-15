@@ -1,5 +1,7 @@
 title: TEMPLATE GAME
 ready: GET READY
 game_over: GAME OVER
+continue: CONTINUE
+end: END
 areas:
   Meadow: MEADOW

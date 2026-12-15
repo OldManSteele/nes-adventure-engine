@@ -17,6 +17,13 @@
 #include "fade.h"
 #include "physics.h"
 #include "collide.h"
+#ifdef ITEMS
+#include "item.h"
+#endif
+#ifdef BOSS
+#include "boss.h"
+#undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir (_room_count), as in rload.c */
+#endif
 #include "rload.h"
 
 unsigned char tf_mode;
@@ -64,6 +71,16 @@ static void arrive(unsigned char direct, unsigned char scroll)
 #if defined(COMBAT) && defined(WORLD)
     if (scroll) {
         room_enter_enemies(rl_index);                   /* R14.12, R29.24, R27.9, R29.13: a Transition_Scroll has no Room load: the Room change takes effect here, after the last transition frame (R14.3 froze the pool until now), and the entry wave spawns now, in one pass, with the Room already on screen. A Fade_Transition and a Direct_Load did it in fade.c, while the playfield was black */
+    }
+#endif
+#if defined(BOSS) && defined(WORLD)
+    if (scroll) {
+        boss_room_load(rl_index);                       /* task 11.1 part F (R32.1, R32.4 to R32.7, R14.12): a Transition_Scroll has no Room load, so the Boss and the seal of a Boss Room are created here, as the Enemies are above: no Boss update ran during the transition (boss_frame does nothing while IN_TRANSITION), the seal takes effect with the Player in the new Room */
+    }
+#endif
+#if defined(ITEMS) && defined(WORLD)
+    if (scroll) {
+        item_room_load(rl_index);                       /* task 11.3 part F (R43.2, R43.5, R43.15): the Placed_Items and the Boss reward of the new Room, after boss_room_load */
     }
 #endif
     if (scroll && tr_from == PH_ST_AIRBORNE) {

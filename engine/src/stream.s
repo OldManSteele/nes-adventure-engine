@@ -42,6 +42,13 @@
 .exportzp _stream_cam_x, _stream_cam_nt, _stream_map, _stream_w
 .import _mt_tl, _mt_tr, _mt_bl, _mt_br, _mt_pal
 .importzp _ppu_ctrl, _camera_x, _camera_y, _camera_nt
+.if .defined(GATES) .and .defined(WORLD)
+; task 11.4 part D: the picture of an Ability_Gate (gate_patch, _gate_redraw at the end of this file)
+.export _gate_redraw, _gate_room
+.import _ov_list, ov_bits, _ability_mask, _col_mode, _col_rowlo, _col_rowhi, _col_wlim
+.import _rl_index, _rl_h, _rl_type, _rl_orig, _rl_cam, _ppu_buf, _wait_frame
+.importzp _ppu_head, _ppu_tail
+.endif
 
 PPUCTRL   = $2000
 PPUSTATUS = $2002
@@ -196,7 +203,11 @@ stream_build:
 build_odd:
     BUILD 1
 stream_build_done:
+.if .defined(GATES) .and .defined(WORLD)
+    jmp gate_patch
+.else
     rts
+.endif
 
 ; ---------------------------------------------------------------------------------------------------------
 ; NMI side. Called by ppu_flush in every non-lag NMI, before the generic buffer. In a Room it moves the Camera that
@@ -434,7 +445,11 @@ stream_build_row_own_done:
     sta _stream_buf+ROW_ATTR_OFFSET+j
     .endrepeat
 stream_build_row_done:
+.if .defined(GATES) .and .defined(WORLD)
+    jmp gate_patch
+.else
     rts
+.endif
 
 ; NMI side (also Room load with rendering off): 64 Tiles in one run with increment 1, then the 8 attribute bytes of the
 ; Attribute_Table row of the slot. The attribute address follows from the tile address: the byte row is
@@ -474,3 +489,620 @@ stream_write_row:
     sta PPUDATA
     .endrepeat
     rts
+.if .defined(GATES) .and .defined(WORLD)
+; ---------------------------------------------------------------------------------------------------------
+; Task 11.4 part D (R39.5, R39.6): the picture of an Ability_Gate. The Room map holds the twin Metatile of every cell of a gate rectangle; a cell of an open gate shows the replacement
+; Metatile of its override entry (ov_list, collide.s; Metatile 0). cell_mt is the lookup of the picture with the rule of collide.s col_ov_props: the first entry whose rectangle holds the
+; cell decides, its Ability held (ability_mask) gives the replacement, missing gives the map's twin. Two users:
+;   gate_patch   the end of both builders: when an open gate covers the column (or its attribute partner) or the row (or its partner row), the Tiles and the Attribute bytes of the
+;                entry in _stream_buf are built again through cell_mt. So a column or row that scrolls in, and a Room drawn while the Ability is held, show the gate open.
+;   _gate_redraw gate g changed state while its Room is on screen (gate_update, item.c): the visible cells of its rectangle get their four Tiles (two entries of 2 Tiles) and their
+;                Attribute byte (one entry, recomputed from the map and the override list) through the generic PPU buffer (frame.s), written by the next NMI. When the 128-byte
+;                ring is full it waits for a frame (wait_frame) and goes on; a grant freezes the game for its message anyway (R39.4).
+; ov_list belongs to Room _gate_room (item.c gate_room_open sets it before the Room is drawn or streamed in); for another Room the builders' output is left as it is.
+; Scratch: the builders' zero page temporaries sb_ptr, sb_t, sb_pl and sb_mask (main loop only, the builders have finished) and the bytes below.
+gt_t = sb_t
+gt_v = sb_pl
+gt_k = sb_mask
+.segment "BSS"
+_gate_room: .res 1          ; the Room index that ov_list was filled for ($FF: none)
+gt_c:       .res 1          ; the cell (Room column, Room row)
+gt_r:       .res 1
+gt_rt:      .res 1          ; the two rows of an Attribute_Table byte (upper, lower; $FF or a row past the Room: palettes 0); any_open's two units
+gt_rb:      .res 1
+gt_c0:      .res 1          ; _gate_redraw: the visible part of the rectangle
+gt_c1:      .res 1
+gt_r0:      .res 1
+gt_r1:      .res 1
+gt_d0:      .res 1          ; gq: the data, the PPU address
+gt_d1:      .res 1
+gt_alo:     .res 1
+gt_ahi:     .res 1
+.segment "LOWCODE"
+gate_patch:
+    lda _gate_room
+    cmp _rl_index
+    bne @rts
+    lda _stream_kind
+    bne @row
+    lda sb_col                                  ; a column: its pair of columns
+    sta gt_c
+    and #$FE
+    sta gt_rt
+    ora #1
+    sta gt_rb
+    ldy #0
+    jsr any_open
+    bcc @rts
+    lda #0
+    sta gt_r
+@ctile:
+    jsr cell_mt
+    tay
+    lda gt_r
+    asl a
+    tax
+    lda _mt_tl,y
+    sta _stream_buf+2,x
+    lda _mt_bl,y
+    sta _stream_buf+3,x
+    lda _mt_tr,y
+    sta _stream_buf+28,x
+    lda _mt_br,y
+    sta _stream_buf+29,x
+    inc gt_r
+    lda gt_r
+    cmp #13
+    bcc @ctile
+    ldx #0
+@cattr:
+    stx gt_k
+    txa
+    asl a
+    sta gt_rt
+    ora #1
+    sta gt_rb
+    jsr attr_calc
+    ldx gt_k
+    sta _stream_buf+ATTR_OFFSET,x
+    inx
+    cpx #7
+    bcc @cattr
+@rts:
+    rts
+@row:
+    lda _srow_ptr                               ; the Room row: (srow_ptr - stream_map) / 16
+    sec
+    sbc _stream_map
+    sta gt_t
+    lda _srow_ptr+1
+    sbc _stream_map+1
+    asl a
+    asl a
+    asl a
+    asl a
+    sta gt_r
+    lda gt_t
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora gt_r
+    sta gt_r
+    lda sb_col                                  ; the ring slot
+    jsr group_rows
+    ldy #1
+    jsr any_open
+    bcc @rts
+    lda #0
+    sta gt_c
+@rtile:
+    jsr cell_mt
+    tay
+    lda gt_c
+    asl a
+    tax
+    lda _mt_tl,y
+    sta _stream_buf+2,x
+    lda _mt_tr,y
+    sta _stream_buf+3,x
+    lda _mt_bl,y
+    sta _stream_buf+34,x
+    lda _mt_br,y
+    sta _stream_buf+35,x
+    inc gt_c
+    lda gt_c
+    cmp #16
+    bcc @rtile
+    ldx #0
+@rattr:
+    stx gt_k
+    txa
+    asl a
+    sta gt_c
+    jsr attr_calc
+    ldx gt_k
+    sta _stream_buf+ROW_ATTR_OFFSET,x
+    inx
+    cpx #8
+    bcc @rattr
+    rts
+; Z clear (A != 0) when the Ability of override entry X is held. Keeps X. Clobbers Y, gt_t.
+held:
+    lda _ov_list+5,x
+    and #7
+    tay
+    lda _ov_list+5,x
+    lsr a
+    lsr a
+    lsr a
+    stx gt_t
+    tax
+    lda _ability_mask,x
+    ldx gt_t
+    and ov_bits,y
+    rts
+; C set when an entry whose Ability is held covers unit gt_rt or gt_rb: Y = 0 columns, Y = 1 rows. Clobbers A, X, Y, gt_t, gt_k.
+any_open:
+    sty gt_k
+    ldx #0
+@next:
+    lda _ov_list+5,x
+    bmi @skip                                   ; unused entry
+    jsr held
+    beq @skip
+    txa
+    pha
+    clc
+    adc gt_k
+    tax
+    lda gt_rt
+    sec
+    sbc _ov_list,x
+    cmp _ov_list+2,x
+    bcc @yes
+    lda gt_rb
+    sec
+    sbc _ov_list,x
+    cmp _ov_list+2,x
+    bcc @yes
+    pla
+    tax
+@skip:
+    txa
+    clc
+    adc #OV_SIZE
+    tax
+    cpx #OV_ENTRIES * OV_SIZE
+    bcc @next
+    clc
+    rts
+@yes:
+    pla
+    sec
+    rts
+OV_SIZE = 7
+OV_ENTRIES = 4
+; A = the Metatile that cell (gt_c, gt_r) shows (inside the Room). Clobbers X, Y, gt_t, sb_ptr.
+cell_mt:
+    ldx #0
+@next:
+    lda _ov_list+5,x
+    bmi @skip
+    lda gt_c
+    sec
+    sbc _ov_list,x
+    cmp _ov_list+2,x
+    bcs @skip
+    lda gt_r
+    sec
+    sbc _ov_list+1,x
+    cmp _ov_list+3,x
+    bcs @skip
+    jsr held                                    ; the first entry that holds the cell decides
+    beq @map
+    lda _ov_list+4,x                            ; open: the replacement Metatile
+    rts
+@skip:
+    txa
+    clc
+    adc #OV_SIZE
+    tax
+    cpx #OV_ENTRIES * OV_SIZE
+    bcc @next
+@map:
+    ldy gt_r
+    lda _col_mode
+    beq @table
+    tya                                         ; width 16: map + 16 * row
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta sb_ptr+1
+    tya
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc _stream_map
+    sta sb_ptr
+    lda sb_ptr+1
+    adc _stream_map+1
+    sta sb_ptr+1
+    jmp @read
+@table:
+    lda _col_rowlo,y
+    sta sb_ptr
+    lda _col_rowhi,y
+    sta sb_ptr+1
+@read:
+    ldy gt_c
+    lda (sb_ptr),y
+    rts
+; A = the palette (0 to 3) of cell (gt_c, gt_r); 0 for a cell outside the Room (the builders' rule for a missing partner).
+cell_pal:
+    lda _col_wlim
+    cmp gt_c
+    bcc @zero
+    lda gt_r
+    cmp _rl_h
+    bcs @zero
+    jsr cell_mt
+    tay
+    lda _mt_pal,y
+    rts
+@zero:
+    lda #0
+    rts
+; A = the Attribute_Table byte of the column pair of gt_c and the rows gt_rt (bits 0 to 3) and gt_rb (bits 4 to 7). Keeps gt_c; clobbers gt_r, gt_v.
+attr_calc:
+    lda gt_c
+    pha
+    ora #1
+    sta gt_c
+    lda gt_rb
+    jsr qpal                                    ; bottom right
+    dec gt_c
+    lda gt_rb
+    jsr qpal                                    ; bottom left
+    inc gt_c
+    lda gt_rt
+    jsr qpal                                    ; top right
+    dec gt_c
+    lda gt_rt
+    jsr qpal                                    ; top left
+    pla
+    sta gt_c
+    lda gt_v
+    rts
+qpal:
+    sta gt_r
+    asl gt_v
+    asl gt_v
+    jsr cell_pal
+    ora gt_v
+    sta gt_v
+    rts
+; gt_rt, gt_rb = the rows of the Attribute_Table byte of Room row gt_r. A Horizontal or Non_Scrolling Room pairs rows 2a and 2a + 1; a Vertical_Scrolling Room pairs ring slots
+; (A = the slot of the row; R45.20, the ring_partner rule of rload.c and world.s): slots 12 and 27 stand alone (the lower half is 0), else the lower slot of the pair is the upper row.
+group_rows:
+    ldx _rl_type
+    cpx #2
+    beq @vertical
+    lda gt_r
+    and #$FE
+    sta gt_rt
+    ora #1
+    sta gt_rb
+    rts
+@vertical:
+    cmp #12
+    beq @alone
+    cmp #27
+    beq @alone
+    bcc @low
+    sbc #13                                     ; carry set: slots 13 to 26 pair up from 13
+@low:
+    and #1
+    bne @lower
+    lda gt_r
+    sta gt_rt
+    clc
+    adc #1
+    sta gt_rb
+    rts
+@lower:
+    lda gt_r
+    sta gt_rb
+    sec
+    sbc #1
+    sta gt_rt                                   ; row 0 gives $FF: outside the Room
+    rts
+@alone:
+    lda gt_r
+    sta gt_rt
+    lda #$FF
+    sta gt_rb
+    rts
+; A = the ring slot of Room row A: (row mod 28 + rl_orig) mod 28.
+slot_of:
+    cmp #RING_SLOTS
+    bcc @mod
+    sbc #RING_SLOTS
+    bcs slot_of
+@mod:
+    clc
+    adc _rl_orig
+    cmp #RING_SLOTS
+    bcc @done
+    sbc #RING_SLOTS
+@done:
+    rts
+RING_SLOTS = 28
+.segment "CODE"                                 ; the rest is only for _gate_redraw: the $C000 code area of this ROM (the $E000 bank is full)
+; gt_alo, gt_ahi = the PPU address of the upper left Tile of cell (gt_c, gt_r): Room column c at ring column (c + rl_orig) mod 32, nametable row 4 + 2 * row; Room row r of a
+; Vertical_Scrolling Room in slot s: page A $2080 + 64 * s, page B $2800 + 64 * (s - 13), Tile column 2 * c. Clobbers X, Y, gt_t.
+tile_addr:
+    lda _rl_type
+    cmp #2
+    beq @vertical
+    lda gt_c
+    clc
+    adc _rl_orig
+    and #31
+    tax
+    and #15
+    asl a
+    ora #$80
+    sta gt_alo
+    txa
+    and #16
+    lsr a
+    lsr a
+    ora #$20
+    sta gt_ahi
+    lda gt_r
+    jmp @add
+@vertical:
+    lda gt_r
+    jsr slot_of
+    ldx #$20
+    ldy #$80
+    cmp #13
+    bcc @page
+    sbc #13
+    ldx #$28
+    ldy #0
+@page:
+    stx gt_ahi
+    sty gt_t
+    tax
+    lda gt_c
+    asl a
+    ora gt_t
+    sta gt_alo
+    txa
+@add:                                           ; + 64 * A
+    pha
+    lsr a
+    lsr a
+    clc
+    adc gt_ahi
+    sta gt_ahi
+    pla
+    and #3
+    lsr a
+    ror a
+    ror a                                       ; (A and 3) * 64
+    clc
+    adc gt_alo
+    sta gt_alo
+    bcc @rts
+    inc gt_ahi
+@rts:
+    rts
+; The Tile address in gt_alo, gt_ahi becomes the address of its Attribute_Table byte: (a and $0C00) + $23C0 + ((a >> 4) and $38) + ((a >> 2) and 7).
+attr_addr:
+    lda gt_alo
+    lsr a
+    lsr a
+    and #7
+    sta gt_t
+    lda gt_alo
+    and #$80
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora gt_t
+    sta gt_t
+    lda gt_ahi
+    and #3
+    asl a
+    asl a
+    asl a
+    asl a
+    ora gt_t
+    ora #$C0
+    sta gt_alo
+    lda gt_ahi
+    and #$0C
+    ora #$23
+    sta gt_ahi
+    rts
+; Queue gt_k (1 or 2) bytes gt_d0, gt_d1 for PPU address gt_ahi, gt_alo in the generic ring (the format of ppu_queue.c). Waits for a frame while the ring has no room.
+gq:
+    lda _ppu_head
+    clc
+    sbc _ppu_tail                               ; head - tail - 1
+    and #$7F
+    sec
+    sbc #3
+    bcc @full
+    cmp gt_k
+    bcs @room
+@full:
+    jsr _wait_frame
+    jmp gq
+@room:
+    ldx _ppu_tail
+    lda gt_k
+    jsr @put
+    lda gt_ahi
+    jsr @put
+    lda gt_alo
+    jsr @put
+    lda gt_d0
+    jsr @put
+    lda gt_k
+    lsr a
+    beq @publish
+    lda gt_d1
+    jsr @put
+@publish:
+    stx _ppu_tail                               ; one store publishes the entry
+    rts
+@put:
+    sta _ppu_buf,x
+    inx
+    txa
+    and #$7F
+    tax
+    rts
+; void __fastcall__ gate_redraw(unsigned char g): the visible cells of gate g (entry g of ov_list) drawn again (see above). Called from code bank 6 (item.c gate_update).
+_gate_redraw:
+    sta gt_t
+    asl a
+    asl a
+    asl a
+    sec
+    sbc gt_t                                    ; 7 * g
+    tax
+    lda _ov_list,x
+    sta gt_c0
+    clc
+    adc _ov_list+2,x
+    sec
+    sbc #1
+    sta gt_c1
+    lda _ov_list+1,x
+    sta gt_r0
+    clc
+    adc _ov_list+3,x
+    sec
+    sbc #1
+    sta gt_r1
+    lda _col_wlim                               ; clip to the Room
+    cmp gt_c1
+    bcs :+
+    sta gt_c1
+:   ldx _rl_h
+    dex
+    cpx gt_r1
+    bcs :+
+    stx gt_r1
+:   lda _rl_cam+1                               ; the first visible unit: Camera / 16
+    asl a
+    asl a
+    asl a
+    asl a
+    sta gt_t
+    lda _rl_cam
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora gt_t
+    ldx _rl_type
+    cpx #2
+    beq @vertical
+    cmp gt_c0                                   ; columns first to first + 16 (the 16 on the screen and the one ahead)
+    bcc :+
+    sta gt_c0
+:   clc
+    adc #16
+    bcs @clipped
+    cmp gt_c1
+    bcs @clipped
+    sta gt_c1
+    jmp @clipped
+@vertical:
+    cmp gt_r0                                   ; rows first to first + 13 (VROOM_ROWS_AHEAD)
+    bcc :+
+    sta gt_r0
+:   clc
+    adc #13
+    bcs @clipped
+    cmp gt_r1
+    bcs @clipped
+    sta gt_r1
+@clipped:
+    lda gt_c1
+    cmp gt_c0
+    bcc @rts
+    lda gt_r1
+    cmp gt_r0
+    bcs @draw
+@rts:
+    rts
+@draw:
+    lda gt_c0
+    sta gt_c
+@col:
+    lda gt_r0
+    sta gt_r
+@cell:
+    jsr cell_mt
+    tay
+    lda _mt_tl,y
+    sta gt_d0
+    lda _mt_tr,y
+    sta gt_d1
+    lda _mt_br,y
+    pha
+    lda _mt_bl,y
+    pha
+    jsr tile_addr
+    lda #2
+    sta gt_k
+    jsr gq
+    pla
+    sta gt_d0
+    pla
+    sta gt_d1
+    lda gt_alo
+    clc
+    adc #32                                     ; the lower tile row
+    sta gt_alo
+    bcc :+
+    inc gt_ahi
+:   jsr gq
+    jsr tile_addr
+    jsr attr_addr
+    lda gt_r
+    pha
+    jsr slot_of
+    jsr group_rows
+    jsr attr_calc
+    sta gt_d0
+    pla
+    sta gt_r
+    lda #1
+    sta gt_k
+    jsr gq
+    lda gt_r
+    cmp gt_r1
+    beq @next_col
+    inc gt_r
+    jmp @cell
+@next_col:
+    lda gt_c
+    cmp gt_c1
+    beq @done
+    inc gt_c
+    jmp @col
+@done:
+    rts
+.endif

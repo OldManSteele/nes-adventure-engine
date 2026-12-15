@@ -61,7 +61,7 @@ def reaction(e):
 
 ROWS = [row(n) for n in sorted(ENEMIES)]
 GRUNT, BAT, SENTRY, GHOST = DEF["grunt"], DEF["bat"], DEF["sentry"], DEF["ghost"]
-BRUISER = DEF["bruiser"]                    # a Charger: until its task, enemy.c runs the test Archetype NONE for it (a Patrol Enemy, GRUNT, patrols since task 10.3 part C)
+BRUISER = DEF["bruiser"]                    # a Hopper (it was a Charger before decision 20 of feature-removals.md): until its task, enemy.c runs the test Archetype NONE for it (a Patrol Enemy, GRUNT, patrols since task 10.3 part C)
 assert ROWS[GRUNT]["gravity"] == 64 and ROWS[GRUNT]["terminal"] == 1024 and ROWS[SENTRY]["gravity"] == 128 and ROWS[SENTRY]["terminal"] == 1536
 assert ROWS[BAT]["gravity"] == 0 and not ROWS[BAT]["solid"] and ROWS[GRUNT]["solid"]
 assert (ROWS[GRUNT]["w"], ROWS[GRUNT]["h"], ROWS[GRUNT]["ox"], ROWS[GRUNT]["oy"]) == (4, 4, 2, 2)

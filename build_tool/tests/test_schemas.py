@@ -130,7 +130,7 @@ case("ability-name-and-id-duplicate-in-two-files", [],
      add={"abilities.more.yaml": "abilities:\n  - name: Torch\n    id: 2\n    effect: weapon_unlock\n    message: msg.torch\n"})
 case("ability-effect-unknown", [("abilities.yaml", "name: Torch\n    id: 2\n    effect: weapon_unlock", "name: Torch\n    id: 2\n    effect: fly")],
      ("abilities.yaml", "effect: fly", "abilities[Torch].effect",
-      "one of extra_jump, wall_grab_leap, weapon_unlock, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))
+      "one of extra_jump, weapon_unlock, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))
 case("ability-undeclared-param", [("abilities.yaml", "    effect: weapon_unlock\n    message: msg.dynamite", "    effect: weapon_unlock\n    params: {x: 1}\n    message: msg.dynamite")],
      ("abilities.yaml", "params: {x", "abilities[Dynamite].params.x", "a parameter that weapon_unlock declares (none)", 'the key "x"'))
 case("ability-message-unknown", [("abilities.yaml", "message: msg.torch", "message: msg.torchx")],
@@ -264,7 +264,7 @@ case("weapon-temporary-max-missing", [("weapons.yaml", "    max: 60\n", "")],
      ("weapons.yaml", "- name: rapid_fire", "temporary_weapons[rapid_fire].max", "an integer from 1 to 255", "missing"))
 case("weapon-name-duplicate-across-sections", [("weapons.yaml", "- name: buckshot", "- name: pistol")],
      ("weapons.yaml", ("name: pistol", 2), "temporary_weapons[pistol].name", "a Weapon name that appears once", '"pistol", already defined in config/weapons.yaml:{L:name: pistol}'))
-case("weapon-special-ability-shared", [("weapons.yaml", "ability: Wall_Climb", "ability: Dynamite")],
+case("weapon-special-ability-shared", [("weapons.yaml", "ability: Triple_Jump", "ability: Dynamite")],
      ("weapons.yaml", ("ability: Dynamite", 2), "special_items[pickaxe].ability", "an ability that appears once in this list", '"Dynamite" again (first at line {L:ability: Dynamite})'))
 case("weapon-special-ability-unknown", [("weapons.yaml", "ability: Lasso", "ability: Rope")],
      ("weapons.yaml", "ability: Rope", "special_items[lasso].ability", "the name of an Ability defined in abilities.yaml", '"Rope"'))
@@ -317,7 +317,7 @@ case("item-name-duplicate-two-files", [],
      add={"items.more.yaml": "items:\n  - name: heart\n    effect: extra_life\n    sprite: coin\n"})
 
 # ---- enemies.yaml
-_ARCHETYPES = "Patrol, Shooter, Sine_Flyer, Hopper, Charger, Dropper, Turret, Chaser"
+_ARCHETYPES = "Patrol, Shooter, Sine_Flyer, Hopper, Dropper, Turret"
 case("enemy-archetype-unknown", [("enemies.yaml", "archetype: Patrol", "archetype: Walker")],
      ("enemies.yaml", "archetype: Walker", "enemies[rattlesnake].archetype", f"one of {_ARCHETYPES}, or a Custom_Enemy_Archetype registered in archetypes.yaml", '"Walker"'))
 case("enemy-health-zero", [("enemies.yaml", "health: 3", "health: 0")], ("enemies.yaml", "health: 0", "enemies[rattlesnake].health", "an integer from 1 to 255", "0"))
@@ -394,21 +394,21 @@ def _boss(name, archetype, params="", extra=""):
 
 case("boss-archetype-unknown", [("bosses.yaml", "archetype: Phase_Runner", "archetype: Brute")],
      ("bosses.yaml", "archetype: Brute", "bosses[stone_giant].archetype", f"one of {_BOSS_ARCHETYPES}, or a Custom_Boss_Archetype registered in archetypes.yaml", '"Brute"'))
-case("boss-phases-missing", [("bosses.yaml", "    params:\n      phases:\n        - health_threshold: 20\n          speed: 16\n        - health_threshold: 10\n          attack:\n            archetype: Charger\n            params: {charge_speed: 64}\n          speed: 24\n", "")],
+case("boss-phases-missing", [("bosses.yaml", "    params:\n      phases:\n        - health_threshold: 20\n          speed: 16\n        - health_threshold: 10\n          attack:\n            archetype: Hopper\n            params: {jump_height: 48}\n          speed: 24\n", "")],
      ("bosses.yaml", "- name: stone_giant", "bosses[stone_giant].params.phases", "a list of 1 to 8 entries", "missing"))
 case("boss-phases-nine", [("bosses.yaml", "          speed: 24\n", "          speed: 24\n" + "        - health_threshold: 5\n" * 7)],
      ("bosses.yaml", "phases:", "bosses[stone_giant].params.phases", "a list of 1 to 8 entries", "9 entries"))
 case("boss-phase-threshold-zero", [("bosses.yaml", "health_threshold: 10", "health_threshold: 0")],
      ("bosses.yaml", "health_threshold: 0", "bosses[stone_giant].params.phases[1].health_threshold", "an integer from 1 to 255", "0"))
 case("boss-phase-speed-high", [("bosses.yaml", "speed: 24", "speed: 65")], ("bosses.yaml", "speed: 65", "bosses[stone_giant].params.phases[1].speed", "an integer from 0 to 64", "65"))
-case("boss-phase-attack-parameter-out-of-range", [("bosses.yaml", "charge_speed: 64", "charge_speed: 97")],
-     ("bosses.yaml", "charge_speed: 97", "bosses[stone_giant].params.phases[1].attack.params.charge_speed", "an integer from 16 to 96", "97"))
-case("boss-phase-attack-parameter-not-declared", [("bosses.yaml", "charge_speed: 64", "charge_speed: 64, range: 3")],
+case("boss-phase-attack-parameter-out-of-range", [("bosses.yaml", "jump_height: 48", "jump_height: 97")],
+     ("bosses.yaml", "jump_height: 97", "bosses[stone_giant].params.phases[1].attack.params.jump_height", "an integer from 8 to 96", "97"))
+case("boss-phase-attack-parameter-not-declared", [("bosses.yaml", "jump_height: 48", "jump_height: 48, range: 3")],
      ("bosses.yaml", "range: 3", "bosses[stone_giant].params.phases[1].attack.params.range",
-      "a parameter that Charger declares (detection_range, charge_speed, recovery_frames)", 'the key "range"'))
-case("boss-phase-attack-archetype-unknown", [("bosses.yaml", "archetype: Charger", "archetype: Rammer")],
+      "a parameter that Hopper declares (jump_height, interval, horizontal_speed, toward_player)", 'the key "range"'))
+case("boss-phase-attack-archetype-unknown", [("bosses.yaml", "archetype: Hopper", "archetype: Rammer")],
      ("bosses.yaml", "archetype: Rammer", "bosses[stone_giant].params.phases[1].attack.archetype", f"one of {_ARCHETYPES}, or a Custom_Enemy_Archetype registered in archetypes.yaml", '"Rammer"'))
-case("boss-phase-attack-shooter-needs-weapon", [("bosses.yaml", "archetype: Charger\n            params: {charge_speed: 64}", "archetype: Turret")],
+case("boss-phase-attack-shooter-needs-weapon", [("bosses.yaml", "archetype: Hopper\n            params: {jump_height: 48}", "archetype: Turret")],
      ("bosses.yaml", "attack:", "bosses[stone_giant].params.phases[1].attack.weapon", "a weapon of kind ranged (the Turret archetype requires one)", "missing"))
 case("boss-segmented-with-phases", [], ("bosses.more.yaml", "phases", "bosses[worm].params.phases",
                                          "a parameter that Segmented declares (part_count, part_spacing, follow_lag, speed)", 'the key "phases"'),
@@ -518,6 +518,14 @@ case("audio-file-missing", [("audio.yaml", "- {name: title_theme, file: audio/ti
 case("text-title-missing", [("text.yaml", "title: SAMPLE GAME\n", "")], ("text.yaml", "story", "title", "a non-empty string", "missing"))
 case("text-ready-missing", [("text.yaml", "ready: GET READY\n", "")], ("text.yaml", "title", "ready", "a non-empty string", "missing"))
 case("text-game-over-missing", [("text.yaml", "game_over: GAME OVER\n", "")], ("text.yaml", "title", "game_over", "a non-empty string", "missing"))
+case("text-continue-missing", [("text.yaml", "continue: CONTINUE\n", "")], ("text.yaml", "title", "continue", "a non-empty string", "missing"))
+case("text-end-missing", [("text.yaml", "end: END\n", "")], ("text.yaml", "title", "end", "a non-empty string", "missing"))
+case("physics-idle-high", [("physics.yaml", None, "title_idle_frames: 3601\n")], ("physics.yaml", "title_idle", "title_idle_frames", "an integer from 300 to 3600", "3601"))
+case("physics-scroll-step-low", [("physics.yaml", None, "story_scroll_step: 0\n")], ("physics.yaml", "story_scroll", "story_scroll_step", "an integer from 1 to 8", "0"))
+case("physics-scroll-step-high", [("physics.yaml", None, "story_scroll_step: 9\n")], ("physics.yaml", "story_scroll", "story_scroll_step", "an integer from 1 to 8", "9"))
+case("physics-ready-low", [("physics.yaml", None, "ready_frames: 59\n")], ("physics.yaml", "ready_frames", "ready_frames", "an integer from 60 to 600", "59"))
+case("physics-game-over-low", [("physics.yaml", None, "game_over_frames: 59\n")], ("physics.yaml", "game_over_frames", "game_over_frames", "an integer from 60 to 600", "59"))
+case("physics-game-over-high", [("physics.yaml", None, "game_over_frames: 601\n")], ("physics.yaml", "game_over_frames", "game_over_frames", "an integer from 60 to 600", "601"))
 case("text-empty-string", [("text.yaml", "ready: GET READY", "ready: ''")], ("text.yaml", "ready", "ready", "a non-empty string", '""'))
 case("text-area-name-unknown-area", [("text.yaml", "  Frontier Town: FRONTIER TOWN\n", "  Frontier Town: FRONTIER TOWN\n  Desert: DESERT\n")],
      ("text.yaml", "Desert", "areas.Desert", "the name of an Area defined in areas.yaml", '"Desert"'))
@@ -571,7 +579,7 @@ BOUNDARY = [
     ("enemies.yaml", "gravity: 0.25", "gravity: 0.0625"), ("enemies.yaml", "gravity: 0.25", "gravity: 1.0"),
     ("enemies.yaml", "terminal_fall_velocity: 6.0", "terminal_fall_velocity: 16.0"), ("enemies.yaml", "terminal_fall_velocity: 6.0", "terminal_fall_velocity: 1.0"),
     ("enemies.yaml", "probability: 25", "probability: 100"), ("enemies.yaml", "armor: 1", "armor: 3"), ("enemies.yaml", "jump_height: 24", "jump_height: 96"),
-    ("bosses.yaml", "charge_speed: 64", "charge_speed: 96"), ("bosses.yaml", "charge_speed: 64", "charge_speed: 16"), ("bosses.yaml", "speed: 24", "speed: 64"),
+    ("bosses.yaml", "jump_height: 48", "jump_height: 96"), ("bosses.yaml", "jump_height: 48", "jump_height: 8"), ("bosses.yaml", "speed: 24", "speed: 64"),
     ("hud.yaml", "x: 20, y: 2, width: 2", "x: 31, y: 2, width: 1"), ("hud.yaml", "flash_interval_frames: 4", "flash_interval_frames: 15"),
     ("hud.yaml", "x: 20, y: 2, width: 2, height: 1", "x: 20, y: 2, width: 2, height: 1, tile: 125"), ("hud.yaml", "width: 2, height: 2", "width: 1, height: 1"),
     ("audio.yaml", "priority: 3", "priority: 0"), ("audio.yaml", "priority: 3", "priority: 7"), ("audio.yaml", "threshold_percent: 25", "threshold_percent: 99"),
@@ -632,11 +640,11 @@ def test_omitted_archetype_parameters_get_the_documented_defaults(tmp_path):
     assert enemies["scorpion"]["params"] == {"jump_height": 24, "interval": 60, "horizontal_speed": 16, "toward_player": False}
 
 
-def test_all_eight_enemy_archetypes_get_their_defaults(tmp_path):
+def test_all_six_enemy_archetypes_get_their_defaults(tmp_path):
     names = {"Patrol": {}, "Shooter": {"range": 8, "fire_interval": 60, "patrol": False}, "Sine_Flyer": {"amplitude": 16, "period": 64},
              "Hopper": {"jump_height": 32, "interval": 60, "horizontal_speed": 16, "toward_player": False},
-             "Charger": {"detection_range": 8, "charge_speed": 48, "recovery_frames": 45}, "Dropper": {"trigger_width": 32, "fall_speed": 32},
-             "Turret": {"interval": 90, "aim_mode": "aimed", "fixed_direction": "left"}, "Chaser": {"turn_rate": 2}}
+             "Dropper": {"trigger_width": 32, "fall_speed": 32},
+             "Turret": {"interval": 90, "aim_mode": "aimed", "fixed_direction": "left"}}
     weapon = "    weapon: {kind: ranged, damage: 1, projectile: bullet}\n"
     text = "enemies:\n" + "".join(f"  - name: e_{a}\n    archetype: {a}\n    health: 1\n    contact_damage: 1\n    sprite: snake\n"
                                   + (weapon if a in ("Shooter", "Turret") else "") for a in names)
@@ -646,13 +654,13 @@ def test_all_eight_enemy_archetypes_get_their_defaults(tmp_path):
 
 
 def test_movement_class_and_hit_reaction_defaults_per_archetype(tmp_path):
-    names = ["Patrol", "Sine_Flyer", "Hopper", "Charger", "Dropper", "Chaser"]
+    names = ["Patrol", "Sine_Flyer", "Hopper", "Dropper"]
     text = "enemies:\n" + "".join(f"  - name: e_{a}\n    archetype: {a}\n    health: 1\n    contact_damage: 1\n    sprite: snake\n" for a in names)
     text += "  - name: e_Turret\n    archetype: Turret\n    health: 1\n    contact_damage: 1\n    sprite: snake\n    weapon: {kind: ranged, damage: 1, projectile: bullet}\n"
     models = models_of(tmp_path, add={"enemies.more.yaml": text})
     got = {e["archetype"]: (e["movement_class"], e["solid_collision"], e["hit_reaction"]) for e in models["enemies.more.yaml"]["enemies"]}
     assert got == {"Patrol": ("grounded", True, "knockback"), "Sine_Flyer": ("flying", False, "knockback"), "Hopper": ("grounded", True, "knockback"),
-                   "Charger": ("grounded", True, "knockback"), "Dropper": ("flying", False, "knockback"), "Chaser": ("flying", False, "knockback"),
+                   "Dropper": ("flying", False, "knockback"),
                    "Turret": ("grounded", True, "none")}
 
 
@@ -669,11 +677,11 @@ def test_melee_enemy_weapon_gets_its_defaults(tmp_path):
 
 
 def test_two_records_of_one_archetype_keep_their_own_parameters(tmp_path):
-    text = ("enemies:\n  - {name: a, archetype: Charger, params: {charge_speed: 20}, health: 1, contact_damage: 1, sprite: snake}\n"
-            "  - {name: b, archetype: Charger, params: {charge_speed: 90, recovery_frames: 7}, health: 1, contact_damage: 1, sprite: snake}\n")
+    text = ("enemies:\n  - {name: a, archetype: Hopper, params: {jump_height: 20}, health: 1, contact_damage: 1, sprite: snake}\n"
+            "  - {name: b, archetype: Hopper, params: {jump_height: 90, interval: 15}, health: 1, contact_damage: 1, sprite: snake}\n")
     got = {e["name"]: e["params"] for e in models_of(tmp_path, add={"enemies.more.yaml": text})["enemies.more.yaml"]["enemies"]}
-    assert got == {"a": {"detection_range": 8, "charge_speed": 20, "recovery_frames": 45},
-                   "b": {"detection_range": 8, "charge_speed": 90, "recovery_frames": 7}}
+    assert got == {"a": {"jump_height": 20, "interval": 60, "horizontal_speed": 16, "toward_player": False},
+                   "b": {"jump_height": 90, "interval": 15, "horizontal_speed": 16, "toward_player": False}}
 
 
 def test_boss_archetype_defaults_and_boss_hit_reaction_default(tmp_path):
@@ -694,12 +702,12 @@ def test_boss_archetype_defaults_and_boss_hit_reaction_default(tmp_path):
 def test_phase_runner_phase_gets_default_speed_and_attack_defaults(tmp_path):
     phases = models_of(tmp_path)["bosses.yaml"]["bosses"][0]["params"]["phases"]
     assert phases[0] == {"health_threshold": 20, "speed": 16}
-    assert phases[1]["attack"]["params"] == {"detection_range": 8, "charge_speed": 64, "recovery_frames": 45}
+    assert phases[1]["attack"]["params"] == {"jump_height": 48, "interval": 60, "horizontal_speed": 16, "toward_player": False}
 
 
 def test_ability_archetype_defaults(tmp_path):
     abilities = {a["name"]: a for a in models_of(tmp_path)["abilities.yaml"]["abilities"]}
-    assert abilities["Wall_Climb"]["params"] == {"slide_speed": 1.0, "leap_angle": 45}
+    assert abilities["Triple_Jump"]["params"] == {"count": 1}
     assert abilities["Dynamite"]["params"] == {}
 
 

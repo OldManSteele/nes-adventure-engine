@@ -1,0 +1,5 @@
+# Task 11.4 part D test ROM: games/hud_boss with its Item heart replaced by dynamite_item (grants Dynamite; also the Boss reward). `nesbuild build games/hud_item --hud --boss-probe` builds build/hud_item-hud/hud_item-hud.nes (test_hud_item.py). Kept apart so the hud_boss pin stays.
+id: hud_item
+config_version: 1
+title: HUD Boss
+player_sprite: hero

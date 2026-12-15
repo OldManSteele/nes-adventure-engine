@@ -1,0 +1,5 @@
+# The HUD Boss demo (task 11.1 part F): games/hud_demo plus a Boss (warden) in the annex and a Boss bar on row 2. `nesbuild build games/hud_boss --hud --boss-probe` builds build/hud_boss-hud/hud_boss-hud.nes.
+id: hud_boss
+config_version: 1
+title: HUD Boss
+player_sprite: hero

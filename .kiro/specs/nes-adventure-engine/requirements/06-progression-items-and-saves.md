@@ -135,7 +135,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 14. (Removed: saves were dropped from the project.)
 15. (Removed: saves were dropped from the project.)
 16. (Removed: saves were dropped from the project.)
-17. WHEN the Player dies, THE Engine SHALL leave the Flag_Bitfield, the Ability_Mask, and maximum Health in RAM unchanged, and SHALL restore them from the Starting_State only on New Game.
+17. WHEN the Player dies, THE Engine SHALL leave the Flag_Bitfield, the Ability_Mask, and maximum Health in RAM unchanged, and SHALL restore them from the Starting_State only on New Game; a Continue (Requirement 51, criterion 20) also leaves them unchanged.
 18. (Removed: saves were dropped from the project.)
 19. (Removed: saves were dropped from the project.)
 20. (Removed: saves were dropped from the project.)

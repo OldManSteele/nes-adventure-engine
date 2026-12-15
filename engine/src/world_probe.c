@@ -29,6 +29,8 @@
  *      21  wp_n frames of the Player under the attack path (task 10.6 part E, the grapple): each frame press = the B button is held in wp_pad and was not in ph_prev, then physics_step(wp_pad), then
  *          combat_frame(wp_pad, press) (which starts the grapple on WF_UTILITY and steps the pull); wp_result = the low byte of the last combat_frame result. The Player state (ph_*), the Room (op 3),
  *          ability_mask and wpn_sel are the harness's inputs; cam_x and vcam_y stay as the harness leaves them (0).
+ *   With -D FLOW as well (task 12.4, `build --flow`) only these operations exist (the fixed bank of that ROM is full): 3, 8, 31 wp_result = flow_probe(wp_a): wp_a 0xFF is flow_start_game() (a New Game, then the fade to rs_room/rs_x/rs_y with the Ready_Screen), 0xFE flow_title() (the title), another value applies that Item (item_apply); 32 wp_result = flow_frame(wp_pad), then wait_frame(). flow_demo (below) is the free-running ROM until the harness sets viewer_probe.
+ *   With -D GATES as well: 22  gate_update() (task 11.4 part D; the harness has written ability_mask), which queues the picture of a gate whose state changed.
  *   - at wp_after() the script reads the results.
  * The stand-ins that the game supplies to the fade (fade.h): area_name (MEADOW for Area 0, CANYON for Area 1, AREA for any other) and ready_screen_step (wp_ready_calls counts
  * the calls; it asks for wp_ready_len more frames before it returns 0).
@@ -50,6 +52,14 @@
 #include "fade.h"
 #include "rules.h"
 #include "physics.h"
+#ifdef GATES
+#include "item.h"
+#endif
+#ifdef FLOW
+#include "flow.h"
+#include "oam.h"
+#include "mmc3.h"
+#endif
 #ifdef COMBAT
 #include "enemy.h"
 #include "combat.h"
@@ -119,6 +129,67 @@ void hook_fire(unsigned char event, unsigned char room)
     ++wp_hook_n;
 }
 
+#ifdef FLOW
+/* Task 12.4 part B: the free-running --flow ROM (Mesen and the cartridge; viewer.c calls it before world_probe). Until the harness sets viewer_probe: 9 frames of the Room that viewer.c loaded, then the title
+ * (flow_title), then once a frame flow_frame with the controller. While the flow plays (FL_PLAY) the frame is the gameplay frame of the tour without combat: transition_frame, the Physics_Step, the Camera
+ * and the Doorway and Door test, and the Player drawn as Sprites of the solid Tile 1 over its hitbox. SELECT is the stand-in death (this ROM has no hazard the Player can touch). */
+extern const unsigned char sprite_table[];
+extern const unsigned char sprite_table_bank;
+#pragma zpsym("sprite_table_bank")
+extern unsigned char viewer_probe;
+void flow_demo(void)
+{
+    static unsigned char n, pad, i, x, y, ph, sx, sy;     /* static: smaller code in the full fixed bank */
+    static const unsigned char *e;
+    mmc3_set_r7((unsigned char)(unsigned)&sprite_table_bank);          /* the Player_Hitbox from the Player's sprite_table entry (playtest.c load_hitbox; bytes 6 to 9) */
+    e = sprite_table + *(const unsigned int *)(sprite_table + 1 + 2 * PLAYER_SPRITE);
+    ph_hbw = e[6];
+    ph_hbh = e[7];
+    ph_hbx = e[8];
+    ph_hby = e[9];
+    while (viewer_probe == 0) {
+        pad = pad_read();
+        if (n < 9) {
+            if (++n == 9) {
+                flow_title();
+            }
+        } else {
+            ph = flow_frame(pad);
+            oam_clear();
+            if (ph == FL_PLAY) {
+                if (pad & PH_PAD_SELECT) {
+                    ph_state = PH_ST_DEAD;
+                }
+                if (transition_frame(pad) == TF_GAMEPLAY && ph_state != PH_ST_DEAD) {
+                    physics_step(pad);
+                    camera_update();
+                    (void)triggers_test(pad);
+                }
+            }
+            if (ph <= FL_DEATH && tf_mode != TF_M_FADE) {   /* 8-bit screen position: the Camera keeps the Player on the screen */
+                sx = (unsigned char)(ph_x[1] + ph_hbx);
+                sy = (unsigned char)(ph_y[1] + ph_hby + 31);
+                if (rl_type == RL_VERTICAL) {
+                    sy -= (unsigned char)rl_cam;
+                } else {
+                    sx -= (unsigned char)rl_cam;
+                }
+                i = 0;
+                for (y = 0; y < ph_hbh; y += 8) {
+                    for (x = 0; x < ph_hbw; x += 8) {
+                        oam_buf[i] = (unsigned char)(sy + y);
+                        oam_buf[i + 1] = 1;
+                        oam_buf[i + 2] = ph_state == PH_ST_DEAD;
+                        oam_buf[i + 3] = (unsigned char)(sx + x);
+                        i += 4;
+                    }
+                }
+            }
+        }
+        wait_frame();
+    }
+}
+#endif
 void wp_before(void)
 {
 }
@@ -131,10 +202,27 @@ void world_probe(void)
 {
     for (;;) {
         wp_before();
+#ifdef FLOW
+        if (wp_op == 3) {                       /* task 12.4 part B: the --flow ROM keeps only the operations of test_flow.py (its fixed bank is full; the other ROMs keep the whole list below) */
+            room_load(wp_room);
+        } else if (wp_op == 8) {
+            wait_frame();
+        } else if (wp_op == 31) {
+            wp_result = flow_probe(wp_a);       /* task 12.4, the game flow (flow.c): wp_a 0xFF is a New Game (flow_start_game: flow_new_game, then the Ready_Screen and the Direct_Load of rs_room, rs_x and rs_y, which the harness sets first),
+                                                   0xFE the title (flow_title), any other value is the Item whose effect item_apply applies (the extra life Item of the cap test) */
+        } else if (wp_op == 32) {
+            wp_result = flow_frame(wp_pad);     /* one flow frame, then the frame is shown (the PPU queue is flushed) */
+            wait_frame();
+#else
         if (wp_op == 1) {
             camera_update();
         } else if (wp_op == 2) {
             wp_result = triggers_test(wp_pad);
+#ifdef GATES
+            if (wp_result == TR_LOCKED) {
+                gate_blocked();                 /* task 11.4 part D (R11.25): the locked_door message and the blocked sound (stubs) */
+            }
+#endif
         } else if (wp_op == 3) {
             room_load(wp_room);
         } else if (wp_op == 4) {
@@ -200,6 +288,11 @@ void world_probe(void)
                 physics_step(wp_pad);
                 wp_result = (unsigned char)combat_frame(wp_pad, press);
             }
+#ifdef GATES
+        } else if (wp_op == 22) {
+            gate_update();                      /* task 11.4 part D: the gate states of the Ability_Mask the harness wrote (the call item_apply makes on the frame of a grant) */
+#endif
+#endif
 #endif
         }
         wp_op = 0;

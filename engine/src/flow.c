@@ -1,0 +1,204 @@
+/* The game flow of task 12.4 (R51.1 to R51.11, R51.14, R51.16, R51.19 to R51.22; design 5.21, 3.4): part A the lives, the death sequence, the Ready_Screen, Game Over and Continue; part B the title and the Story_Scroll (below). Built and linked only with -D FLOW (`build --flow`); code in bank 6. Header: engine/include/flow.h.
+ * The drawing of the Ready_Screen and the Game Over screen is flow_screen.c in bank 2, next to fade.c, which calls flow_ready_step (below) with a banked call. Guide: docs/engineering-notes/task-12/12.4-flow.md.
+ *
+ * Lives are item.c's `lives` byte: START_LIVES at New Game (starting_state.yaml, 1 to 9), one less per death (never below 0), one more per extra life Item up to FLOW_LIVES_CAP (item.c). Game Over happens when a death
+ * leaves 0 lives, and only then (R51.14). A death changes nothing else: Item_Ammo, the Collected_Flags, the Defeated_Flags, the Ability_Mask and the maxima stay (R51.11, R44.17); the respawn sets Health to
+ * player_health_max and removes the Temporary_Weapon (wpn_death). CONTINUE (choice below) gives START_LIVES, the same Health and weapon rule, and keeps everything else (R51.20, R51.22). Nothing is written to SRAM. */
+#ifdef FLOW
+#define IN_BANK6
+#include "config_generated.h"
+#include "flow.h"
+#include "fade.h"
+#include "item.h"
+#include "physics.h"
+#include "weapon.h"
+#include "boss.h"
+#include "frame.h"
+#undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir, as in rload.c */
+#include "rload.h"
+#ifndef START_LIVES
+#error "flow.c needs START_LIVES in config_generated.h (starting_state.yaml lives)"
+#endif
+#pragma code-name(push, "BANK6")
+#pragma rodata-name(push, "BANK6")
+unsigned char fl_phase;
+unsigned char fl_titles;
+unsigned char fl_mode;
+unsigned int  fl_t;
+unsigned char fl_sel;
+unsigned char fl_press;
+unsigned char fl_dirty;
+unsigned char fl_m;                 /* the Story_Scroll: the pixels scrolled so far are 8 * fl_m + fl_sub (448 at the end) */
+unsigned char fl_sub;
+unsigned char fl_n;                 /* the Story_Scroll: frames since the last pixel */
+static unsigned char fl_prev;       /* the buttons of the last frame */
+static void request(unsigned char what)
+{
+    mu_req = what;
+    ++mu_seq;
+}
+/* The title of part B (R51.1, R51.2, R51.5; the Story_Scroll is flow_title.c, bank 0): calls 0 to 4 draw the title text (row 17) and "PRESS START" (row 19) in the band of the Ready_Screen; fl_t counts the calls
+ * since the last button (the idle time). START begins a New Game with the Respawn_Location of the Starting_State; the Ready_Screen follows on the next call. Any other button restarts the idle time. MU_TITLE is
+ * requested on the first call after the boot or END (fl_sel 0) only, so the music plays on through the Story_Scroll. */
+static unsigned char title_step(void)
+{
+    if (fl_mode == FM_STORY) {
+        return flow_story_step();                   /* flow_title.c, code bank 0 */
+    }
+    if (fl_t == 0 && fl_sel == 0) {
+        request(MU_TITLE);
+        fl_sel = 1;
+    }
+    if (fl_t < 5) {
+        flow_draw((unsigned char)fl_t);
+    }
+    if (fl_press & PH_PAD_START) {                  /* New Game (R51.5): the Starting_State, then the Ready_Screen from the next call and the Direct_Load */
+        flow_new_game();
+        fl_phase = FL_FADE;
+        fd_dest = rs_room = START_ROOM;                 /* the Respawn_Location and the destination of the fade that is running (fade_begin_respawn read them when it began) */
+        fd_ex = rs_x = START_X;
+        fd_ey = rs_y = START_Y;
+        fd_area = room_peek_area(START_ROOM);
+    } else if (fl_press) {
+        fl_t = 0;
+    } else if (++fl_t >= CFG_TITLE_IDLE_FRAMES) {
+#if FLOW_STORY_LINES != 0                           /* no story text: the Story_Scroll never begins (R51.4) */
+        fl_mode = FM_STORY;
+#endif
+        fl_t = 0;
+    }
+    return 1;
+}
+/* The choice of R51.19: Up or Down moves it, START confirms (R51.20, R51.21). */
+static unsigned char choice(void)
+{
+    unsigned char r = (fl_dirty & 1) ? 0 : 1;
+    if (fl_dirty != 0) {
+        fl_dirty &= (unsigned char)~(1 << r);
+        flow_row((unsigned char)(18 + r), (unsigned char)(FR_CONTINUE + 2 * r + (fl_sel == r)), 0);
+    }
+    if (fl_press & (PH_PAD_UP | PH_PAD_DOWN)) {
+        fl_sel ^= 1;
+        fl_dirty = 3;
+    } else if (fl_press & PH_PAD_START) {
+        if (fl_sel == 0) {                              /* CONTINUE: the starting lives, full Health, no Temporary_Weapon; the Ready_Screen follows */
+            lives = START_LIVES;
+            ph_health = player_health_max;
+            wpn_death();
+            fl_mode = FM_READY;
+            fl_t = 0;
+        } else {                                        /* END (R51.21): the title, shown on the black screen that is already up; its music starts on the first call */
+            fl_mode = FM_TITLE;
+            fl_t = 0;
+            fl_sel = 0;
+            ++fl_titles;
+        }
+    }
+    return 1;
+}
+/* Called by fade.c once a frame while the playfield is black: the Ready_Screen (CFG_READY_FRAMES calls that return 1, the ready jingle on the first) or the Game Over screen (CFG_GAME_OVER_FRAMES calls, the game over jingle
+ * on the first, then the choice until START confirms it). The first call that returns 0 ends the screen. */
+unsigned char flow_ready_step(void)
+{
+    if (fl_mode >= FM_TITLE) {
+        return title_step();
+    }
+    if (fl_mode == FM_CHOICE) {
+        return choice();
+    }
+    if (fl_t == 0) {
+        request((fl_mode == FM_READY) ? MU_READY : MU_OVER);
+    }
+    if (fl_t < 5) {
+        flow_draw((unsigned char)fl_t);
+    }
+    if (fl_t >= ((fl_mode == FM_READY) ? CFG_READY_FRAMES : CFG_GAME_OVER_FRAMES)) {
+        if (fl_mode == FM_READY) {
+            return 0;
+        }
+        fl_mode = FM_CHOICE;
+        fl_sel = 0;
+        fl_dirty = 3;
+        return choice();
+    }
+    ++fl_t;
+    return 1;
+}
+void flow_new_game(void)
+{
+    boss_new_game();                    /* the Defeated_Flags, the Collected_Flags, the Items pool, max Health and lives (item_new_game) */
+    wpn_new_game(0);                    /* no Temporary_Weapon, Item_Ammo at its start */
+    ability_mask[0] = (unsigned char)START_ABILITIES;                   /* the Abilities of the Starting_State (R51.21) */
+    ability_mask[1] = (unsigned char)(START_ABILITIES >> 8);
+    ph_health = player_health_max;
+    fl_phase = FL_PLAY;
+    fl_mode = FM_READY;
+    fl_t = 0;
+    fl_dirty = 0;
+}
+unsigned char flow_start_game(void)
+{
+    flow_new_game();
+    if (fade_begin_respawn() != FD_STARTED) {
+        return FD_REFUSED;
+    }
+    fl_phase = FL_FADE;
+    return FD_STARTED;
+}
+/* The title, as the first screen after power on (R51.1): the fade out of what is shown, the title on the black screen, START begins the game. */
+unsigned char flow_title(void)
+{
+    flow_new_game();
+    fl_mode = FM_TITLE;
+    fl_sel = 0;
+    ++fl_titles;
+    if (fade_begin_respawn() != FD_STARTED) {
+        return FD_REFUSED;
+    }
+    fl_phase = FL_FADE;
+    return FD_STARTED;
+}
+unsigned char flow_probe(unsigned char item)
+{
+    if (item == 0xFF) {
+        return flow_start_game();
+    }
+    if (item == 0xFE) {
+        return flow_title();
+    }
+    item_apply(item);
+    return 0;
+}
+unsigned char flow_frame(unsigned char pad)
+{
+    fl_press = (unsigned char)(pad & ~fl_prev);
+    fl_prev = pad;
+    if (fl_phase == FL_PLAY) {
+        if (ph_state == PH_ST_DEAD) {
+            if (lives != 0) {
+                --lives;
+            }
+            request(MU_DEATH);
+            fl_t = 0;
+            fl_phase = FL_DEATH;
+        }
+    } else if (fl_phase == FL_DEATH) {
+        if (++fl_t >= FLOW_DEATH_FRAMES) {
+            fl_mode = (lives != 0) ? FM_READY : FM_OVER;
+            fl_t = 0;
+            if (fade_begin_respawn() == FD_STARTED) {
+                fl_phase = FL_FADE;
+            }
+        }
+    } else if (fl_phase == FL_FADE) {
+        if (!fade_step()) {
+            ph_health = player_health_max;
+            wpn_death();
+            fl_phase = FL_PLAY;
+        }
+    }
+    return fl_phase;
+}
+#pragma rodata-name(pop)
+#pragma code-name(pop)
+#endif /* FLOW */

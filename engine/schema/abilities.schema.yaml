@@ -17,12 +17,6 @@ tables:
       fields:
         count: {type: int, min: 1, max: 4, default: 1}
         jump_velocity: {type: number, min: 1.0, max: 8.0}
-    wall_grab_leap:
-      description: Wall grab and wall leap (R18.3, R18.4).
-      fields:
-        slide_speed: {type: number, min: 0.25, max: 8.0, default: 1.0}
-        leap_angle: {type: int, min: 1, max: 89, default: 45}
-        leap_velocity: {type: number, min: 1.0, max: 16.0}
     weapon_unlock:
       description: The Ability that a Weapon or Special_Item names as its requirement (R7.4). No parameters.
       fields: {}

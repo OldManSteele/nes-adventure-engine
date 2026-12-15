@@ -788,6 +788,13 @@ class SpriteBuild:
     enemy_param_table: bytes = b""       # task 10.3 part A: u8 count, then 8 bytes an Enemy, same order as enemy_table (nesbuild/enemies.py); combat builds only
     sine_table: bytes = b""              # task 10.3 part A: 64 bytes, the first quarter wave; combat builds only
     enemy_grace_table: bytes = b""       # task 10.8a item 15: one byte an Enemy, the Spawn_Grace in frames, same order as enemy_table (nesbuild/enemies.py); combat builds only
+    boss_table: bytes = b""              # task 11.1 part A: u8 count, then 16 bytes a Boss (nesbuild/bosses.py); empty without a Boss; combat builds only
+    boss_phase_table: bytes = b""        # task 11.2 part A: 4 bytes a Phase_Runner phase (nesbuild/bosses.py); empty without one; combat builds only
+    boss_param_pool: bytes = b""         # task 11.2 part A: the building-block parameters of the phases; combat builds only
+    boss_block_table: bytes = b""        # task 11.2 part C: u8 count, then the block Enemy definition of each phase (nesbuild/bosses.py emit_boss_blocks); combat builds with a Boss only
+    item_table: bytes = b""             # task 11.3 part A: u8 count, then 6 bytes an Item (nesbuild/items.py); empty without items.yaml; combat builds only
+    enemy_drop_table: bytes = b""       # task 11.3 part A: 2 bytes an Enemy (Item id, probability), same order as enemy_table (nesbuild/items.py); empty without a drop; combat builds only
+    ability_table: bytes = b""          # task 11.4 part A: u8 count, then 3 bytes an Ability (nesbuild/abilities.py); empty without Items; combat builds only
     def combat_tables(self) -> list[Table]:
         """The weapon and Temporary_Weapon tables for the fixed bank. Only a combat build (task 10.1 part B) adds them to the packer;
         `tables()` leaves them out so that every existing ROM stays byte-identical."""
@@ -797,7 +804,17 @@ class SpriteBuild:
                 Table("enemy_table", self.enemy_table, "fixed", "config/enemies.yaml"),
                 Table("enemy_param_table", self.enemy_param_table, "fixed", "config/enemies.yaml"),
                 Table("sine_table", self.sine_table, "fixed", "config/enemies.yaml"),
-                Table("enemy_grace_table", self.enemy_grace_table, "fixed", "config/enemies.yaml")]
+                Table("enemy_grace_table", self.enemy_grace_table, "fixed", "config/enemies.yaml")] \
+            + ([Table("boss_table", self.boss_table, "fixed", "config/bosses.yaml")] if self.boss_table else []) \
+            + ([Table("boss_phase_table", self.boss_phase_table, "fixed", "config/bosses.yaml")] if self.boss_table else []) \
+            + ([Table("boss_param_pool", self.boss_param_pool, "fixed", "config/bosses.yaml")] if self.boss_table else []) \
+            + ([Table("boss_block_table", self.boss_block_table, "fixed", "config/bosses.yaml")] if self.boss_table else []) \
+            + self.item_tables()
+    def item_tables(self) -> list[Table]:
+        """`item_table` and `enemy_drop_table` (task 11.3 part A): only with Items (and a drop for the second), so the ROMs of a project without Items keep their bytes."""
+        return ([Table("item_table", self.item_table, "fixed", "config/items.yaml")] if self.item_table else []) \
+            + ([Table("enemy_drop_table", self.enemy_drop_table, "fixed", "config/enemies.yaml")] if self.enemy_drop_table else []) \
+            + ([Table("ability_table", self.ability_table, "data", "config/abilities.yaml")] if self.ability_table else [])
 
     def tables(self) -> list[Table]:
         """The tables for the bank packer: the Sprite_Definition table (graphics bank), the projectile table (fixed bank) and the sprite
@@ -834,7 +851,18 @@ def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, 
         return None
     index = {d.name: i for i, d in enumerate(defs)}
     from .enemies import emit_enemy_grace_table, emit_enemy_param_table, emit_enemy_table, sine_table
+    from .bosses import emit_boss_blocks, emit_boss_phases, emit_boss_table
+    from .abilities import emit_ability_table
+    from .items import emit_enemy_drop_table, emit_item_table
     from .weapons import emit_temp_weapon_table, emit_weapon_table
+    # task 11.2 part C: the Boss block rows follow the Enemy rows in enemy_table (whose count stays the Enemies': enemy_spawn refuses a block number) and in enemy_param_table (whose count
+    # includes them: eproj_hit finds the damage of a Boss shot there, after every Enemy's)
+    block_rows, block_params, block_table = emit_boss_blocks(models)
+    param_table = emit_enemy_param_table(models)
+    if block_params:
+        param_table = bytes([param_table[0] + len(block_params) // 8]) + param_table[1:] + block_params
     return SpriteBuild(defs, index, placement, emit_sprite_table(defs, placement.tile_numbers), emit_projectile_table(models, index),
                        [a[0] for a in areas], emit_weapon_table(models, index), emit_temp_weapon_table(models, index),
-                       emit_enemy_table(models), emit_projectile_box_table(models, defs), emit_enemy_param_table(models), sine_table(), emit_enemy_grace_table(models))
+                       emit_enemy_table(models) + block_rows, emit_projectile_box_table(models, defs), param_table, sine_table(), emit_enemy_grace_table(models), emit_boss_table(models),
+                       *emit_boss_phases(models), block_table,
+                       emit_item_table(models, index), emit_enemy_drop_table(models), emit_ability_table(models) if emit_item_table(models, index) else b"")

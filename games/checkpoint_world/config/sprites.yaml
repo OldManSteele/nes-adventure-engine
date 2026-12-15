@@ -1,0 +1,48 @@
+# Sprite_Definitions. A sheet lists the frames from left to right; each frame is frame_width by frame_height Tiles.
+sprites:
+  - name: hero
+    sheet: graphics/hero.png
+    frame_width: 2
+    frame_height: 3
+    frames: 2
+    origin_x: 0
+    origin_y: 0
+    palette: 0
+    placement: shared
+    hitbox: {width: 10, height: 22, offset_x: 3, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 30}
+      - name: walk
+        steps:
+          - {frame: 0, duration: 8}
+          - {frame: 1, duration: 8}
+  - name: spark
+    sheet: graphics/spark.png
+    frame_width: 1
+    frame_height: 1
+    frames: 1
+    origin_x: 0
+    origin_y: 0
+    palette: 1
+    placement: shared
+    hitbox: {width: 4, height: 4, offset_x: 2, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 1}
+  - name: giant              # task 10.4 part C2: 4 Sprites (2 by 2 Tiles) from giant.png, for the Enemies sprite budget deferral
+    sheet: graphics/giant.png
+    frame_width: 2
+    frame_height: 2
+    frames: 1
+    origin_x: 0
+    origin_y: 0
+    palette: 0
+    placement: shared
+    hitbox: {width: 10, height: 22, offset_x: 3, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 30}

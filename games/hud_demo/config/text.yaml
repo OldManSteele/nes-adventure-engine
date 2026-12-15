@@ -1,6 +1,8 @@
 title: HUD DEMO
 ready: GET READY
 game_over: GAME OVER
+continue: CONTINUE
+end: END
 areas:
   Meadow: MEADOW
   Canyon: CANYON

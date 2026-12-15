@@ -12,6 +12,9 @@ root:
     story: {type: str, nonempty: true}
     ready: {type: str, required: true, nonempty: true}
     game_over: {type: str, required: true, nonempty: true}
+    continue: {type: str, required: true, nonempty: true}
+    end: {type: str, required: true, nonempty: true}
+    lives: {type: str, nonempty: true, default: LIVES}
     menu:
       type: mapping
       default: {}

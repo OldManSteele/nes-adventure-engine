@@ -65,6 +65,9 @@
 .export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mt, _wpn_main, _proj_active, _proj_full
 .endif
 .import _hud_table, _ph_health, _ppu_buf
+.ifdef BOSS
+.import _hud_boss_table, _boss_state, _boss_def, _boss_bar_value, _boss_bar, _boss_table      ; task 11.1 part F: the Boss bar (boss.c; hud_boss_table from hud.py boss_bar_table)
+.endif
 .ifndef ARENA
 .import hud_msg_count, hud_msg_ptr                         ; hud_msgs.s (generated, code bank 6)
 .endif
@@ -164,6 +167,9 @@ _hud_units:     .res 1                                  ; units that the latest 
 _ph_max_health: .res 1                                  ; the Player's maximum Health (decision 9): START_MAX_HEALTH from New Game (hud_new_game), the Health bar's scale
 _hud_dirty:     .res 1
 _hud_hp:        .res 1                                  ; the Health that the bar shows
+.ifdef BOSS
+_hud_bon:       .res 1                                  ; task 11.1 part F: 1 while the Boss bar is drawn (its value is boss_bar), 0 when the band holds the background there
+.endif
 _hud_mx:        .res 1                                  ; the maximum Health that the bar shows
 _hud_nseg:      .res 1                                  ; segments that the bar shows (ceil(max / segment_size), at most the bar width), for hud_mx
 _hud_nsegt:     .res 1                                  ; the same for the maximum Health being drawn (it becomes hud_nseg when the entry is queued)
@@ -1637,6 +1643,9 @@ _hud_update:
     ora #HUD_D_HEALTH
     sta _hud_dirty
 @marked:
+.ifdef BOSS
+    jsr hud_boss_mark                                   ; task 11.1 part F: HUD_D_BOSS when the Boss bar differs from the Boss_Slot
+.endif
     lda _hud_dirty
     beq @quiet
     cmp #HUD_D_FLASH
@@ -1880,6 +1889,40 @@ hud_hook_icons:
 @icons_done:
 .endif
 hud_hook_boss:
+.ifdef BOSS
+; the Boss bar (task 11.1 part F, R45.8, design 5.10; HUD_D_BOSS), last in the order: one entry of the element's width, the whole bar (hud_boss_ring). No element in hud.yaml (width 0): nothing is drawn.
+    lda _hud_dirty
+    and #HUD_D_BOSS
+    beq @boss_done
+    lda _hud_boss_table + 2
+    beq @boss_clear                                     ; no boss_health_bar: nothing to draw
+    clc
+    adc #HUD_ENTRY_OVERHEAD
+    sta _hud_cost
+    lda _hud_budget
+    cmp _hud_cost                                       ; C set when the frame's budget holds the entry
+    bcc @boss_done
+    HUD_BANK6 hud_boss_ring
+    bne @boss_done                                      ; 1: the ring was full: dirty for the next frame
+    lda _hud_budget
+    sec
+    sbc _hud_cost
+    sta _hud_budget
+    lda #0
+    sta _hud_bon
+    sta _boss_bar
+    lda _boss_state
+    beq @boss_clear                                     ; the Boss is gone: the background is drawn
+    lda #1
+    sta _hud_bon
+    lda _boss_bar_value
+    sta _boss_bar
+@boss_clear:
+    lda _hud_dirty
+    and #<~HUD_D_BOSS
+    sta _hud_dirty
+@boss_done:
+.endif
 _hud_update_done:
     lda #HUD_FRAME_UNITS
     sec
@@ -1931,6 +1974,134 @@ _hud_message:
     sta _hud_mst
     rts
 ; void hud_draw_all(void): every element of this part drawn straight to the PPU (Room load and Direct_Load, rendering off, R45.2). Marks them as drawn.
+.ifdef BOSS
+; hud_boss_mark: HUD_D_BOSS is set when the bar that shows differs from the Boss_Slot: a Boss and no bar, a bar and no Boss, or boss_bar_value is not the value that was drawn (boss_bar). Spawn, every Health
+; change and the defeat all show up as one of these. Keeps X and Y.
+hud_boss_mark:
+    lda _hud_boss_table + 2
+    beq @r                                              ; no boss_health_bar in hud.yaml: never dirty
+    lda _boss_state
+    beq @gone
+    lda _hud_bon
+    beq @mark
+    lda _boss_bar_value
+    cmp _boss_bar
+    bne @mark
+    rts
+@gone:
+    lda _hud_bon
+    beq @r
+@mark:
+    lda _hud_dirty
+    ora #HUD_D_BOSS
+    sta _hud_dirty
+@r: rts
+; hud_boss_ring: queue the whole bar. With a Boss: Tile i is full (the element's `tile`) when i * Health_max < boss_bar_value * width, else empty (tile + 1): ceil(value * width / max) full Tiles, by addition
+; (no multiply, no divide); Health_max is the Health of the Boss's row of boss_table (BR_HEALTH, 16 bytes a row after the count). Without a Boss: the band's background (row 2 the space Tile, the other rows
+; the stripe Tiles by column). Code bank 6 (HUD_BANK6). A = 0 when queued, 1 when the ring had no room (nothing queued).
+.segment "BANK6"
+hud_boss_ring:
+    lda _hud_boss_table + 1
+    asl
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc _hud_boss_table + 0
+    sta tmp2
+    lda _hud_boss_table + 2
+    sta tmp1
+    ldy #HUD_NT_HI
+    lda tmp1
+    jsr hud_open
+    bcc @ok
+    lda #1
+    rts
+@ok:
+    ldy _hud_boss_table + 2
+    lda _boss_state
+    beq @bg
+    lda _boss_def
+    sta tmp3
+    asl
+    asl
+    asl
+    asl                                                 ; 16 * def (BR_SIZE)
+    sta tmp3
+    stx tmp4                                            ; (the ring index waits while X indexes the table)
+    ldx tmp3
+    lda _boss_table + 1,x                               ; the Boss's maximum Health
+    sta tmp2
+    ldx tmp4
+    lda #0
+    sta ptr2
+    sta ptr2 + 1
+@mul:
+    lda ptr2                                            ; ptr2 = boss_bar_value * width
+    clc
+    adc _boss_bar_value
+    sta ptr2
+    bcc @mc
+    inc ptr2 + 1
+@mc:
+    dey
+    bne @mul
+    lda #0
+    sta ptr1
+    sta ptr1 + 1                                        ; ptr1 = i * maximum Health
+    lda _hud_boss_table + 3
+    sta tmp3
+    ldy _hud_boss_table + 2
+@bar:
+    lda ptr1
+    cmp ptr2
+    lda ptr1 + 1
+    sbc ptr2 + 1                                        ; C clear: i * max < value * width: a full Tile
+    lda tmp3
+    adc #0                                              ; tile, or tile + 1 when C is set
+    sta _ppu_buf,x
+    RINC
+    lda ptr1
+    clc
+    adc tmp2
+    sta ptr1
+    bcc @nc
+    inc ptr1 + 1
+@nc:
+    dey
+    bne @bar
+    beq @pub                                            ; (always)
+@bg:
+    lda _hud_boss_table + 1
+    cmp #2
+    beq @blank
+    lda _hud_boss_table + 0
+    sta tmp3
+@sl:
+    lda tmp3
+    and #1
+    clc
+    adc #HUD_STRIPE_TILE
+    sta _ppu_buf,x
+    RINC
+    inc tmp3
+    dey
+    bne @sl
+    beq @pub                                            ; (always)
+@blank:
+    lda #0
+@bl:
+    sta _ppu_buf,x
+    RINC
+    dey
+    bne @bl
+@pub:
+    stx _ppu_tail
+    lda #0
+    rts
+.segment "TESTCODE"
+.endif
 _hud_draw_all:
     jsr hud_pos_cache
     lda _hud_table + T_FLAGS
@@ -1983,6 +2154,11 @@ _hud_draw_all:
     beq @mdone
     HUD_BANK6 hud_msg_all
 @mdone:
+.ifdef BOSS
+    lda #0
+    sta _hud_bon                                        ; the Room load redrew the band: no Boss bar shows (hud_boss_mark draws it again for a live Boss)
+    sta _boss_bar
+.endif
     lda #0
     sta _hud_fcur                                       ; the Room load wrote palette 3 from hud.yaml: colour 1 is the normal colour
     sta _hud_fiv                                        ; a flash that goes on begins a phase again, with the highlight

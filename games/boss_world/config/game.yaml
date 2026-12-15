@@ -1,0 +1,5 @@
+# The game's identity. `id` names the ROM file (build/boss_world/boss_world.nes).
+id: boss_world
+config_version: 1
+title: Boss World
+player_sprite: hero

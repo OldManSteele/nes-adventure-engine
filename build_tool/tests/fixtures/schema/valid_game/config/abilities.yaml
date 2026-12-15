@@ -4,11 +4,10 @@ abilities:
     effect: extra_jump
     params: {count: 1}
     message: msg.double_jump
-  - name: Wall_Climb
+  - name: Triple_Jump
     id: 1
-    effect: wall_grab_leap
-    params: {slide_speed: 1.0, leap_angle: 45}
-    message: msg.wall_climb
+    effect: extra_jump
+    message: msg.triple_jump
   - name: Torch
     id: 2
     effect: weapon_unlock

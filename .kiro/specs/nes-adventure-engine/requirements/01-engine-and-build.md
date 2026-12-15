@@ -156,9 +156,9 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 #### Acceptance Criteria
 
 1. THE Engine SHALL provide the Enemy_Archetypes patrol (walks a platform and reverses at edges and walls), shooter (fires a projectile at the Player within a configured range), and sine-wave flyer (flies in a sine-wave pattern across the Room and turns around at its ends), named Patrol, Shooter, and Sine_Flyer in Game_Config.
-2. THE Engine SHALL provide exactly eight Built_In_Enemy_Archetypes, namely Patrol, Shooter, Sine_Flyer, Hopper, Charger, Dropper, Turret, and Chaser, each defined in Requirement 25, and SHALL support Custom_Enemy_Archetypes in addition as specified in Requirement 28.
+2. THE Engine SHALL provide exactly six Built_In_Enemy_Archetypes, namely Patrol, Shooter, Sine_Flyer, Hopper, Dropper, and Turret, each defined in Requirement 25, and SHALL support Custom_Enemy_Archetypes in addition as specified in Requirement 28.
 3. THE Engine SHALL provide Projectile_Archetypes whose motions include at least straight and arc, with an optional timed detonation, and SHALL provide no stun-on-contact Projectile_Archetype in this version.
-4. THE Engine SHALL provide Ability_Effect_Archetypes that include at least extra airborne jumps, wall grab and wall leap, and weapon unlock (the Ability that a ranged or melee Weapon names as its requirement).
+4. THE Engine SHALL provide Ability_Effect_Archetypes that include at least extra airborne jumps and weapon unlock (the Ability that a ranged or melee Weapon names as its requirement).
 5. THE Engine SHALL provide exactly six Built_In_Boss_Archetypes, namely Phase_Runner, Arena_Hazard, Weak_Point, Segmented, Summoner, and Duelist, each defined in Requirements 34 to 36, and SHALL support Custom_Boss_Archetypes in addition as specified in Requirement 37; the Phase_Runner executes a Game_Config phase list in which each phase defines a Health threshold, an attack pattern selection, and a movement speed.
 6. THE Engine documentation SHALL list, for each Archetype, its name, its configurable parameters, each parameter's type and valid range, and its default values.
 7. WHEN a Game_Config record references an Archetype, THE Build_Tool SHALL verify that the record supplies every parameter the Archetype requires and that each value lies within the documented range.

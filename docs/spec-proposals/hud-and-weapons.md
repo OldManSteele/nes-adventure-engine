@@ -60,7 +60,7 @@ Requirements that mention a Player melee Swing (R26.11 to R26.13, R32.8, R33.15,
 
 ## 6. Reference_Game (Requirement 48) and the design
 
-* R48.6 is rewritten: passive Abilities Double_Jump and Wall_Climb; Special_Items Dynamite (ranged, thrown, timed detonation, own Item_Ammo, Armor_Piercing_Level 1) and Pickaxe (melee, Armor_Piercing_Level 2); a Main_Weapon pistol (ranged, slow); Temporary_Weapons rapid fire (timed, 15 seconds), incendiary (use limit, 20), and rifle rounds (use limit, Armor_Piercing_Level 3). Balancing values are set later.
+* R48.6 is rewritten: passive Ability Double_Jump (Wall_Climb was removed later, see feature-removals.md decision 17); Special_Items Dynamite (ranged, thrown, timed detonation, own Item_Ammo, Armor_Piercing_Level 1) and Pickaxe (melee, Armor_Piercing_Level 2); a Main_Weapon pistol (ranged, slow); Temporary_Weapons rapid fire (timed, 15 seconds), incendiary (use limit, 20), and rifle rounds (use limit, Armor_Piercing_Level 3). Balancing values are set later.
 * R48.12 loses "30 Ammo"; R48.13 loses the Ammo pickup and Ammo Upgrade (replaced by Temporary_Weapon and item-ammo Items); R48.14 pistol wording becomes the Main_Weapon; R48.40 progression 0, 1, 2, 3 comes from Temporary_Weapons and Special_Items.
 * Design: `weapon_table` (Main_Weapon, Special_Items), new `temp_weapon_table`, `item_table` effect types, HUD tile budget (design 5.10), runtime state (about 10 RAM bytes: active Temporary_Weapon type and value, equipped index, Item_Ammo for up to 6 Special_Items).
 

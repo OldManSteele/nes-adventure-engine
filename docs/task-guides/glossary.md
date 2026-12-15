@@ -33,7 +33,7 @@ This page lists terms used across several tasks; each task folder has its own gl
 
 | Term | Meaning |
 |---|---|
-| Archetype | A built-in behaviour that a data record picks by name and tunes with numbers, such as Patrol or Charger. |
+| Archetype | A built-in behaviour that a data record picks by name and tunes with numbers, such as Patrol or Hopper. |
 | Build_Tool | The program (`nesbuild`) that reads a Game_Project and produces the ROM. |
 | Config_Error | A build error that names what is wrong in the game's files, so the author can fix it. |
 | Deterministic build | Building the same sources twice gives exactly the same file. |

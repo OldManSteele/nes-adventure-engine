@@ -30,6 +30,7 @@ STACK_PAGE_UNUSED = 192             # ram-budget.md: the unused part of the stac
 ZERO_PAGE_UNUSABLE = 2              # $00 and $01: 256 bytes of zero page, the budget region is $02 to $FF (254 bytes)
 DEFAULT_MAX_ACTIVE_ENEMIES = 4      # R29.1
 ENEMY_ENTRY_SHARED = 17             # ram-budget.md, Enemy_Pool row: 16 shared bytes, plus the Spawn_Grace counter of task 10.8a item 15 (R29.32) ...
+BLOCK_ARCHETYPE_STATE = {"Patrol": 0, "Shooter": 1, "Sine_Flyer": 4, "Hopper": 2, "Dropper": 2, "Turret": 0}   # design 5.16: Archetype_State bytes of each built-in building block (R33.10); a Boss_Slot holds 8
 ENEMY_ARCHETYPE_STATE = 8           # ... plus 8 of Archetype_State. A planning value until task 10.2 gives each Archetype its size (R6.20)
 SPAWN_QUEUE_BYTES = 8               # R6.12
 SPAWN_FLAG_BITS = 8                 # one spawn-state bit per Enemy_Placement (R6.35; ram-budget.md: 4 bytes for 32, 32 for 256)
@@ -39,7 +40,7 @@ EFFECT_STREAMS = 2                  # the Sound_Engine's configured sound-effect
 # that table. The rows that depend on the Game_Project are computed in `ram_items`: Enemy_Pool and the spawn-state flags.
 ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Zero page: cc65 runtime", 26, "ram-budget.md"),
-    ("Zero page: Engine hot variables", 110, "ram-budget.md"),
+    ("Zero page: Engine hot variables", 114, "ram-budget.md"),
     ("Hardware stack", 64, "ram-budget.md"),
     ("OAM_Shadow_Buffer", 256, "ram-budget.md, R6.10"),
     ("cc65 software stack", 128, "ram-budget.md"),
@@ -51,10 +52,13 @@ ENGINE_RAM: tuple[tuple[str, int, str], ...] = (
     ("Combat state", 10, "ram-budget.md, task 10.1"),
     ("Player and Enemy projectiles", 80, "ram-budget.md, task 10.1, task 10.8 decision 37"),
     ("Boss_Slot", 64, "ram-budget.md, R6.25 (planning value: 24 shared, 32 Boss_State, 8 building-block state)"),
+    ("Boss bar and title card bits", 2, "task 11.1 (boss_bar as drawn, the card-active byte: boss_seen); from the reserve, plan question 5"),
+    ("Boss audio hook bytes", 4, "task 11.1 (boss_mu_req, boss_mu_seq, boss_mu_song, boss_victory_seq); from the reserve"),
+    ("Per-Boss title card seen bits", 4, "task 11.1 (boss_seen_flags: one bit per Defeated_Flag index, 32 Bosses); from the reserve"),
     ("Spawn_Queue", SPAWN_QUEUE_BYTES, "ram-budget.md, R6.12"),
     ("Spawn scan window", 2, "ram-budget.md, task 10.4 (sp_lo, sp_hi)"),
     ("Room override list", 28, "ram-budget.md, R6.33"),
-    ("Drops and Items", 44, "ram-budget.md, R6.12"),
+    ("Drops and Items", 108, "ram-budget.md, R6.12, task 11.3 (44 before; from the reserve)"),
     ("PPU update buffer", 128, "ram-budget.md"),
     ("Palette buffer", 0, "ram-budget.md, task 10.1, DR6 option B"),
     ("HUD shadow state", 24, "ram-budget.md"),
@@ -188,10 +192,22 @@ def _count_row(errors: ErrorList, group: str, name: str, used: int, maximum: int
     return Row(group, name, used, maximum, note)
 
 
+def block_state_rows(models: Mapping[str, Any]) -> list[Row]:
+    """R33.10 (task 11.2 part A): one line for the Archetype_State bytes of each building block that a Phase_Runner phase uses, out of the 8 bytes of building-block state of the Boss_Slot."""
+    used = sorted({ph["attack"]["archetype"] for b in _records(models, "bosses", "bosses") if b.get("archetype") == "Phase_Runner"
+                   for ph in (b.get("params") or {}).get("phases", ()) if ph.get("attack") and ph["attack"].get("archetype") in BLOCK_ARCHETYPE_STATE})
+    return [Row("Boss building blocks", f"Archetype_State bytes of {a}", BLOCK_ARCHETYPE_STATE[a], ENEMY_ARCHETYPE_STATE, "Phase_Runner building block (R33.10, design 5.16)") for a in used]
+def gate_twin_count(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom]) -> int:
+    """R1.34 (task 11.4 part B): the twin Metatile_Table entries of the Ability_Gates (the combat build with Items), one per Metatile index inside a gate rectangle."""
+    from .abilities import read_gates, twin_sources
+    if "items.yaml" not in models or not any(p.kind == "Ability_Gate" for r in rooms.values() for p in r.placements):
+        return 0
+    return len(twin_sources(rooms, {n: read_gates(models, r) for n, r in rooms.items()}))
 def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors: ErrorList) -> list[Row]:
     g = "Counts"
     bosses = len(_records(models, "bosses", "bosses"))
     hud = models.get("hud.yaml") or {}
+    twins = gate_twin_count(models, rooms)
     override = max((sum(p.kind in OVERRIDE_KINDS for p in r.placements) for r in rooms.values()), default=0)
     return [
         _count_row(errors, g, "Rooms", len(rooms), MAX_ROOMS, "Rooms"),
@@ -199,8 +215,8 @@ def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors
         _count_row(errors, g, "Abilities", len(_records(models, "abilities", "abilities")), MAX_ABILITIES, "Abilities"),
         _count_row(errors, g, "Enemy definitions", len(_records(models, "enemies", "enemies")), MAX_ENEMY_DEFS, "Enemy definitions"),
         _count_row(errors, g, "Boss definitions", bosses, MAX_BOSS_DEFS, "Boss definitions"),
-        _count_row(errors, g, "Metatile_Table entries", len(_records(models, "metatiles", "metatiles")), MAX_METATILES, "Metatile_Table entries",
-                   "dynamic twins of override-region Metatiles are added by task 8 (R6.34)"),
+        _count_row(errors, g, "Metatile_Table entries", len(_records(models, "metatiles", "metatiles")) + twins, MAX_METATILES, "Metatile_Table entries",
+                   f"including {twins} dynamic twins of the Metatiles inside Ability_Gate rectangles (R1.34)"),
         Row(g, "HUD elements", len(hud.get("elements", ()) or ()) + len(hud.get("icons", ()) or ()), None,
             "elements plus icons; the spec names no maximum (open decision)"),
         Row(g, "Enemy_Archetypes", None, 24, pending="task 10.3: the Archetype registry, built-in plus custom (R6.23)"),
@@ -209,7 +225,7 @@ def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors
         Row(g, "Custom_Boss_Archetypes", None, 8, pending="task 7.6: the hooks stage"),
         _count_row(errors, g, "Override regions in the busiest Room", override, MAX_OVERRIDES_PER_ROOM, "override regions per Room (R6.33)",
                    "counted as Ability_Gate and Hazard_Marker placements"),
-    ]
+    ] + block_state_rows(models)
 
 
 def rom_rows(result: PackResult | None, plan: Plan) -> list[Row]:

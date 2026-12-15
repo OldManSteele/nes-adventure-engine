@@ -1,0 +1,5 @@
+items:
+  - name: heart
+    effect: restore_health
+    amount: 10
+    sprite: spark

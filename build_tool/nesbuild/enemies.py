@@ -32,12 +32,27 @@ def _fixed(value: float) -> int:
 def knockback_frames(distance: int, speed_16ths: int) -> int:
     """ceil(distance / speed) with the distance in pixels and the speed in 1/16 px/frame, clamped to one byte."""
     return min(MAX_FRAMES, -(-distance * 16 // speed_16ths))
+def archetype_slots() -> list[str | None]:
+    """The built-in Archetype ids in order, None for a reserved id (a removed Archetype keeps its place, feature-removals.md decision 20)."""
+    info = load_schemas().schemas["enemies"].builtins["enemy_archetype"]
+    live, reserved = iter(info["names"]), info["reserved"]
+    out: list[str | None] = []
+    while True:
+        if len(out) in reserved:
+            out.append(None)
+            continue
+        n = next(live, None)
+        if n is None:
+            return out
+        out.append(n)
+def reserved_archetypes() -> dict[int, str]:
+    return dict(load_schemas().schemas["enemies"].builtins["enemy_archetype"]["reserved"])
 def enemy_names(models: Mapping[str, Any]) -> list[str]:
     return sorted(_by_name(models, "enemies", "enemies"))
 def emit_enemy_table(models: Mapping[str, Any]) -> bytes:
     physics = resolve_physics(dict(models.get("physics.yaml") or {}))
     archetypes = load_schemas().table("enemy_archetypes", "enemies")
-    arch_index = {n: i + 1 for i, n in enumerate(archetypes)}
+    arch_index = {n: i + 1 for i, n in enumerate(archetype_slots()) if n}
     sprites = {d.name: d for d in read_sprite_defs(models)}
     sounds = [s["name"] for _f, data in _files(models, "audio") for s in data.get("sounds", ())]
     enemies = _by_name(models, "enemies", "enemies")

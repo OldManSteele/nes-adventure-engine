@@ -103,8 +103,8 @@ def tiled_file(objects_by_layer: list[list[dict]]) -> str:
 def fixture_project(tmp_path: Path, name: str, areas_rooms: str = "[start, hall]") -> Path:
     project = tmp_path / name
     shutil.copytree(VALID, project)
-    (project / "maps" / "start.json").write_text(tiled_file([[obj("Item", "heart", 32), obj("Item", "gem", 64)], [obj("Enemy", "bat", 96)]]))
-    (project / "maps" / "hall.json").write_text(tiled_file([[obj("Item", "gem", 32), obj("Boss", "stone_giant", 96)]]))
+    (project / "maps" / "start.json").write_text(tiled_file([[obj("Item", "heart", 32), obj("Item", "gem", 64), obj("Item", "gem", 128)], [obj("Enemy", "bat", 96)]]))
+    (project / "maps" / "hall.json").write_text(tiled_file([[obj("Boss", "stone_giant", 96)]]))      # R32.9: a Room with a Boss holds no Item, Enemy or Checkpoint
     (project / "config" / "areas.yaml").write_text((VALID / "config" / "areas.yaml").read_text().replace("rooms: [start, hall]", f"rooms: {areas_rooms}"))
     (project / "config" / "connections.yaml").write_text("connections: []\n")
     return project
@@ -126,7 +126,7 @@ def test_fixture_project_values_and_the_listing_order_does_not_change_them(tmp_p
     table, order = load(fixture_project(tmp_path, "p1"))
     assert order == ["start", "hall"]
     assert [(e.flag_index, e.kind, e.room, e.name) for e in table.flags] == [
-        (0, "Item", "start", "heart"), (1, "Item", "start", "gem"), (2, "Item", "hall", "gem"), (3, "Boss reward", "hall", "stone_giant")]
+        (0, "Item", "start", "heart"), (1, "Item", "start", "gem"), (2, "Item", "start", "gem"), (3, "Boss reward", "hall", "stone_giant")]
     assert [(e.defeated_index, e.room, e.name) for e in table.defeated] == [(0, "hall", "stone_giant")]
     again, _ = load(fixture_project(tmp_path, "p2"), reverse=True)
     assert again == table
@@ -137,4 +137,4 @@ def test_fixture_project_values_and_the_listing_order_does_not_change_them(tmp_p
 def test_declaring_the_rooms_in_the_other_order_in_areas_yaml_renumbers_the_flags(tmp_path):
     table, order = load(fixture_project(tmp_path, "p3", "[hall, start]"))
     assert order == ["hall", "start"]
-    assert [(e.flag_index, e.room, e.name) for e in table.flags] == [(0, "hall", "gem"), (1, "hall", "stone_giant"), (2, "start", "heart"), (3, "start", "gem")]
+    assert [(e.flag_index, e.room, e.name) for e in table.flags] == [(0, "hall", "stone_giant"), (1, "start", "heart"), (2, "start", "gem"), (3, "start", "gem")]

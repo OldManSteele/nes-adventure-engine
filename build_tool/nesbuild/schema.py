@@ -116,7 +116,7 @@ class SchemaSet:
         builtins: dict[str, dict] = {}
         for kind, info in (raw.get("builtins") or {}).items():
             names = list(info["names"]) if "names" in info else list(self.table(info["table"], stem))
-            builtins[kind] = {"names": names, "custom": info.get("custom", "")}
+            builtins[kind] = {"names": names, "custom": info.get("custom", ""), "reserved": {int(i): str(n) for n, i in (info.get("reserved") or {}).items()}}
         return Schema(stem, bool(raw.get("split", False)), str(raw.get("description", "")), root, tables, builtins,
                       dict(raw.get("kinds") or {}))
 

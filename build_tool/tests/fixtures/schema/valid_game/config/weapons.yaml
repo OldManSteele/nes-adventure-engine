@@ -35,7 +35,7 @@ special_items:
     item_ammo_max: 9
     item_ammo_start: 3
   - name: pickaxe
-    ability: Wall_Climb
+    ability: Triple_Jump
     weapon:
       kind: melee
       damage: 4

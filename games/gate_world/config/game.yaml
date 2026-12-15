@@ -1,0 +1,5 @@
+# Task 11.4 part C test ROM: games/boss_world plus two Ability_Gates in hub (lasso_gate guards the Doorway east, dynamite_gate guards the new Door vault to grapple). `nesbuild build games/gate_world --combat-world --boss-probe` builds build/gate_world-boss/gate_world-boss.nes (test_gate_world.py).
+id: gate_world
+config_version: 1
+title: Boss World
+player_sprite: hero

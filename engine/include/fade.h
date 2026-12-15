@@ -68,6 +68,10 @@ extern unsigned int  fd_intro;      /* the Area_Intro time in frames (60 to 600,
 #define MU_STOP     1       /* the playfield is black: stop the outgoing music */
 #define MU_JINGLE   2       /* the Area intro jingle begins */
 #define MU_AREA     3       /* the first fade-in frame: start the music of Area mu_area */
+#define MU_READY    4       /* task 12.4: the ready jingle begins (the Ready_Screen) */
+#define MU_OVER     5       /* task 12.4: the game over jingle begins (the Game Over screen) */
+#define MU_DEATH    6       /* task 12.4: the death sound */
+#define MU_TITLE    7       /* task 12.4 part B: the title music begins (once for the title and the Story_Scroll, flow.c) */
 extern unsigned char mu_req;
 extern unsigned char mu_area;
 extern unsigned char mu_seq;

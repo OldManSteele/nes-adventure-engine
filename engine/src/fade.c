@@ -22,6 +22,17 @@
 #pragma code-name(push, "BANK2")
 #pragma rodata-name(push, "BANK2")
 #include "fade.h"
+#ifdef ITEMS
+#include "item.h"
+#endif
+#ifdef FLOW
+#include "flow.h"
+#define ready_screen_step flow_ready_step       /* task 12.4: the real Ready_Screen and Game Over screen (flow.c, code bank 6) */
+#endif
+#ifdef BOSS
+#include "boss.h"
+#undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir (_room_count), as in rload.c */
+#endif
 #include "rload.h"
 #include "room.h"
 #include "split.h"
@@ -69,6 +80,24 @@ unsigned char mu_area;
 unsigned char mu_seq;
 unsigned char rs_room;
 unsigned int  rs_x, rs_y;
+#ifdef CHECKPOINTS
+#define HEADER_CHECKPOINTS  21      /* the count of the Checkpoint section (rooms.py, emit_room_blob): 4 bytes a Checkpoint, x u16 and y u16, just before the Metatile_Map */
+#define HEADER_MAP_OFFSET   36
+unsigned char rl_cp;
+/* Task 12.2 (R44.6, R44.30, design 5.21): a Room that holds a Checkpoint records it as the Respawn_Location when it is opened (room_load, a Transition_Scroll, a Fade_Transition or a respawn);
+ * a Room without one leaves the record as it was. The respawn Direct_Load of the Room whose Checkpoint is the record writes the same value again. */
+void checkpoint_load(void)
+{
+    const unsigned char *p = rl_blob;
+    rl_cp = p[HEADER_CHECKPOINTS] != 0;
+    if (rl_cp) {
+        p += (p[HEADER_MAP_OFFSET] | ((unsigned int)p[HEADER_MAP_OFFSET + 1] << 8)) - 4;
+        rs_room = rl_index;
+        rs_x = p[0] | ((unsigned int)p[1] << 8);
+        rs_y = p[2] | ((unsigned int)p[3] << 8);
+    }
+}
+#endif
 
 /* Open a PPU buffer entry of `len` data bytes for `addr`: returns the buffer index of its first data byte, or $FF when it does not fit. The entry is published by
  * `ppu_tail = t` once the bytes are in (the NMI never sees half an entry). */
@@ -236,6 +265,12 @@ static void open_destination(void)
 #ifdef COMBAT
     room_enter_enemies(fd_dest);                        /* R14.12, R29.24, R27.9, R29.13, R29.31: the Room change takes effect here, while the playfield is black (R14.3 froze the pool until now): reseed, clear the pool and the Enemy shots, spawn the entry wave */
 #endif
+#ifdef BOSS
+    boss_room_load(fd_dest);                            /* task 11.1 part F (R32.1, R32.4 to R32.7, R14.12): the Boss and the seal of a Boss Room, while the playfield is black, as room_load does for a Direct_Load */
+#endif
+#ifdef ITEMS
+    item_room_load(fd_dest);                            /* task 11.3 part F (R43.2, R43.5, R43.15): the Placed_Items and the Boss reward of the destination, while the playfield is black */
+#endif
 }
 
 unsigned char fade_step(void)
@@ -323,7 +358,11 @@ unsigned char fade_step(void)
     if (++fd_t < f) {
         return 1;
     }
+#ifdef CHECKPOINTS
+    if ((fd_flags & FD_CHECK) && !rl_cp) {              /* task 12.2: the Checkpoint of the destination Room, recorded when it was opened, is the more specific record and stays (R44.6, R44.30) */
+#else
     if (fd_flags & FD_CHECK) {                          /* the entry to an Area is its own Checkpoint (R13.8); RAM only */
+#endif
         rs_room = fd_dest;
         rs_x = fd_ex;
         rs_y = fd_ey;

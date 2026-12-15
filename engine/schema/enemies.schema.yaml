@@ -11,6 +11,8 @@ builtins:
   enemy_archetype:
     table: enemy_archetypes
     custom: a Custom_Enemy_Archetype registered in archetypes.yaml
+    # Archetype ids keep their place (feature-removals.md, decision 20): the Archetype index is the position here, 0-based, and a removed one is reserved.
+    reserved: {Charger: 4, Chaser: 7}
 tables:
   enemy_archetypes:
     Patrol:
@@ -38,13 +40,6 @@ tables:
         interval: {type: int, min: 15, max: 255, default: 60}
         horizontal_speed: {type: int, min: 0, max: 64, default: 16}
         toward_player: {type: bool, default: false}
-    Charger:
-      movement: {default: grounded, allowed: [grounded]}
-      weapon: not_ranged
-      fields:
-        detection_range: {type: int, min: 1, max: 32, default: 8}
-        charge_speed: {type: int, min: 16, max: 96, default: 48}
-        recovery_frames: {type: int, min: 1, max: 255, default: 45}
     Dropper:
       movement: {default: flying, allowed: [grounded, flying]}
       weapon: not_ranged
@@ -62,11 +57,6 @@ tables:
           type: str
           choices: [left, right, up, down, up-left, up-right, down-left, down-right]
           default: left
-    Chaser:
-      movement: {default: flying, allowed: [flying]}
-      weapon: not_ranged
-      fields:
-        turn_rate: {type: int, min: 1, max: 16, default: 2}
 defs:
   enemy_weapon:
     type: mapping

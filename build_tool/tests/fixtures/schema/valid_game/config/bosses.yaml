@@ -7,8 +7,8 @@ bosses:
           speed: 16
         - health_threshold: 10
           attack:
-            archetype: Charger
-            params: {charge_speed: 64}
+            archetype: Hopper
+            params: {jump_height: 48}
           speed: 24
     health: 20
     contact_damage: 8

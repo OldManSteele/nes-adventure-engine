@@ -69,7 +69,7 @@ def logical_project(draw):
     hall_cells = draw(st.lists(sky, min_size=16 * 6, max_size=16 * 6))
     return {"width": width, "start_cells": start_cells, "hall_cells": hall_cells,
             "start_items": draw(st.lists(st.sampled_from(["heart", "gem"]), max_size=3)), "enemies": draw(st.integers(0, 2)),
-            "hall_items": draw(st.lists(st.sampled_from(["heart", "gem"]), max_size=2)), "boss": draw(st.booleans()),
+            "hall_items": draw(st.lists(st.sampled_from(["heart", "gem"]), max_size=2)), "boss": draw(st.booleans()),   # a Boss Room holds no Item (R32.9): see below
             "tiles": draw(st.binary(min_size=64, max_size=64 * 6).map(lambda b: b[:len(b) // 64 * 64])),
             "backdrop": draw(st.integers(0, 63)), "color": draw(st.integers(0, 63))}
 
@@ -86,7 +86,7 @@ def project_files(spec) -> dict[str, object]:
     doors_hall = [tiled_object("Doorway", "west", 0, 160, 16, 32, (16 * w - 48, 160), "left", 1), tiled_object("Door", "out", 96, 160, 16, 32, (128, 160), None, 2)]
     start_place = [tiled_object("Item", n, 32 + 32 * i, 16, 16, 16, ident=10 + i) for i, n in enumerate(spec["start_items"])]
     start_place += [tiled_object("Enemy", "bat", 200 + 32 * i, 16, 16, 16, ident=20 + i) for i in range(spec["enemies"])]
-    hall_place = [tiled_object("Item", n, 32 + 32 * i, 16, 16, 16, ident=30 + i) for i, n in enumerate(spec["hall_items"])]
+    hall_place = [tiled_object("Item", n, 32 + 32 * i, 16, 16, 16, ident=30 + i) for i, n in enumerate(() if spec["boss"] else spec["hall_items"])]     # R32.9
     if spec["boss"]:
         hall_place.append(tiled_object("Boss", "stone_giant", 160, 16, 16, 16, ident=40))
     areas = yaml.safe_load((VALID / "config" / "areas.yaml").read_text())

@@ -5,7 +5,7 @@ Counts:
   Abilities                                                            5 /       16   31.3%
   Enemy definitions                                                    3 /       32    9.4%
   Boss definitions                                                     1 /       16    6.3%
-  Metatile_Table entries                                               4 /      256    1.6%  dynamic twins of override-region Metatiles are added by task 8 (R6.34)
+  Metatile_Table entries                                               4 /      256    1.6%  including 0 dynamic twins of the Metatiles inside Ability_Gate rectangles (R1.34)
   HUD elements                                                         6  elements plus icons; the spec names no maximum (open decision)
   Enemy_Archetypes                                              not yet available (task 10.3: the Archetype registry, built-in plus custom (R6.23))
   Boss_Archetypes                                               not yet available (task 11.2: the Archetype registry, built-in plus custom (R6.26))
@@ -23,13 +23,13 @@ Flags:
   Bosses placed (Max_Defeated_Flags)                                   0 /       32    0.0%
   Flag_Bitfield RAM (bytes)                                           36 /       36  100.0%  32 Collected_Flags plus 4 Defeated_Flags
 RAM:
-  RAM total (bytes)                                                 1562 /     2048   76.3%  the rows of the RAM table below
+  RAM total (bytes)                                                 1640 /     2048   80.1%  the rows of the RAM table below
   Per-Enemy entry size (bytes)                                        25  17 shared plus 8 Archetype_State (planning value; the largest Archetype_State comes with task 10.2)
   Enemy_Pool (bytes)                                                 125  Max_Active_Enemies 5
-  Unallocated reserve (bytes)                                        292 /     2048   14.3%  target at least 205
+  Unallocated reserve (bytes)                                        214 /     2048   10.4%  target at least 205
   RAM table (bytes, percent of 2048):
     Zero page: cc65 runtime                                         26    1.3%  ram-budget.md
-    Zero page: Engine hot variables                                110    5.4%  ram-budget.md
+    Zero page: Engine hot variables                                114    5.6%  ram-budget.md
     Hardware stack                                                  64    3.1%  ram-budget.md
     OAM_Shadow_Buffer                                              256   12.5%  ram-budget.md, R6.10
     cc65 software stack                                            128    6.3%  ram-budget.md
@@ -41,10 +41,13 @@ RAM:
     Combat state                                                    10    0.5%  ram-budget.md, task 10.1
     Player and Enemy projectiles                                    80    3.9%  ram-budget.md, task 10.1, task 10.8 decision 37
     Boss_Slot                                                       64    3.1%  ram-budget.md, R6.25 (planning value: 24 shared, 32 Boss_State, 8 building-block state)
+    Boss bar and title card bits                                     2    0.1%  task 11.1 (boss_bar as drawn, the card-active byte: boss_seen); from the reserve, plan question 5
+    Boss audio hook bytes                                            4    0.2%  task 11.1 (boss_mu_req, boss_mu_seq, boss_mu_song, boss_victory_seq); from the reserve
+    Per-Boss title card seen bits                                    4    0.2%  task 11.1 (boss_seen_flags: one bit per Defeated_Flag index, 32 Bosses); from the reserve
     Spawn_Queue                                                      8    0.4%  ram-budget.md, R6.12
     Spawn scan window                                                2    0.1%  ram-budget.md, task 10.4 (sp_lo, sp_hi)
     Room override list                                              28    1.4%  ram-budget.md, R6.33
-    Drops and Items                                                 44    2.1%  ram-budget.md, R6.12
+    Drops and Items                                                108    5.3%  ram-budget.md, R6.12, task 11.3 (44 before; from the reserve)
     PPU update buffer                                              128    6.3%  ram-budget.md
     Palette buffer                                                   0    0.0%  ram-budget.md, task 10.1, DR6 option B
     HUD shadow state                                                24    1.2%  ram-budget.md

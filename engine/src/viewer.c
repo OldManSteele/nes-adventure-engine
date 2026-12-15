@@ -39,16 +39,22 @@ unsigned char viewer_probe;         /* the harness sets it to 1 to run the Metat
                                      * (physics_probe.s, task 8.2) instead of the tour */
 unsigned char viewer_paused;        /* 1 while START has paused the tour */
 unsigned char viewer_phase;         /* PHASE_* of a scrolling Room */
+#ifndef FLOW
 static unsigned int hold;           /* frames spent in the current phase */
+#endif
 
 void lookup_probe(void);            /* lookup_probe.c: never returns */
 #ifdef WORLD
 void world_probe(void);             /* world_probe.c (task 9.1): never returns */
 #endif
 
+#ifdef FLOW
+void flow_demo(void);               /* world_probe.c (task 12.4 part B): the free-running game flow; returns when the harness sets viewer_probe */
+#endif
 #ifdef COMBAT
 void combat_probe(void);            /* combat_probe.c (task 10.1 part B): never returns */
 #endif
+#ifndef FLOW
 static void next_room(void)
 {
     unsigned char next = rl_index + 1;
@@ -82,16 +88,23 @@ static void tour_step(void)
     }
 }
 
+#endif
 void main(void)
 {
+#ifndef FLOW
     unsigned char pad;
     unsigned char last = 0;
     unsigned char pressed;
+#endif
 
     ppu_mask = 0;                       /* rendering stays off until the picture is ready */
     wait_frame();
     room_load(0);
     viewer_state = 1;
+#ifdef FLOW
+    flow_demo();                        /* task 12.4 part B: the --flow ROM runs the game flow (title, Ready_Screen, play, death) with the controller until the harness sets viewer_probe (world_probe.c), */
+    world_probe();                      /* then the harness probe; the tour and the other probes are left out of this ROM (its fixed bank is full) */
+#else
     for (;;) {
         if (viewer_probe == 1) {
             lookup_probe();
@@ -122,5 +135,6 @@ void main(void)
         wait_frame();
         ++viewer_frames;
     }
+#endif
 }
 #endif /* VIEWER */

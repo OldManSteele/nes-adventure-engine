@@ -67,7 +67,7 @@ Speeds in this requirement are stated in sixteenths of a pixel per frame (writte
 5. WHILE an Enemy has the Movement_Class grounded, THE Engine SHALL apply the Enemy's gravity to the Enemy and limit the Enemy's fall velocity to the Enemy's terminal fall velocity, which are the Gravity and the terminal fall velocity of the Game_Config physics file unless the Enemy overrides them as specified in criterion 21.
 6. WHILE an Enemy has the Movement_Class flying, THE Engine SHALL apply no gravity to the Enemy.
 7. WHILE an Enemy's Solid_Collision_Flag is true, THE Collision_System SHALL stop the Enemy at solid Metatiles and SHALL leave the Enemy's bounding box outside every solid Metatile.
-8. IF an Enemy definition selects the Movement_Class flying for the Patrol, Hopper, or Charger archetype, or the Movement_Class grounded for the Sine_Flyer or Chaser archetype, THEN THE Build_Tool SHALL emit a Config_Error naming the Enemy file, the Movement_Class field, and the permitted value.
+8. IF an Enemy definition selects the Movement_Class flying for the Patrol or Hopper archetype, or the Movement_Class grounded for the Sine_Flyer archetype, THEN THE Build_Tool SHALL emit a Config_Error naming the Enemy file, the Movement_Class field, and the permitted value.
 9. WHEN an Enemy definition references an Enemy_Archetype, THE Build_Tool SHALL verify that the definition supplies every required Shared_Enemy_Parameter and every required archetype parameter, SHALL apply the documented default to each omitted optional parameter, and SHALL emit a Config_Error naming the Enemy file and the field path for each missing or out-of-range value, as specified in Requirement 7, criteria 7 and 8.
 10. IF an Enemy definition supplies a parameter that the selected Enemy_Archetype does not declare, THEN THE Build_Tool SHALL emit a Config_Error naming the Enemy file, the field path, and the Enemy_Archetype.
 11. THE Game_Config SHALL define for every Enemy the optional Shared_Enemy_Parameters armor level (Armor_Level, 0 to 3, default 0) and weapon (the Enemy_Weapon, default none).
@@ -88,7 +88,7 @@ Speeds in this requirement are stated in sixteenths of a pixel per frame (writte
 
 ### Requirement 25: Built-In Enemy_Archetypes
 
-**User Story:** As a game designer, I want eight built-in Enemy_Archetypes with documented parameters and testable behavior, so that I can build varied Enemies from configuration alone.
+**User Story:** As a game designer, I want six built-in Enemy_Archetypes with documented parameters and testable behavior, so that I can build varied Enemies from configuration alone.
 
 In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16 px/frame"), distances in pixels unless stated as Tiles (8 pixels) or Metatiles (16 pixels), and times in frames. "Same vertical level" means that the vertical extent of the Player's bounding box overlaps the vertical extent of the Enemy's bounding box.
 
@@ -111,13 +111,13 @@ In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16
 15. WHEN a Hopper Enemy jumps, THE Hopper Enemy SHALL rise to an apex of the jump height, within a tolerance of 1 pixel when no solid Metatile obstructs the jump, and SHALL move horizontally at its horizontal speed in an arc until the Hopper Enemy lands on a supporting Metatile.
 16. WHERE a Hopper Enemy has the toward-player flag set to true, THE Hopper Enemy SHALL jump toward the Player's horizontal side at jump start; WHERE the flag is false, THE Hopper Enemy SHALL choose the horizontal direction of each jump from Enemy_Random.
 17. WHEN a solid Metatile blocks the horizontal motion of a jumping Hopper Enemy, THE Hopper Enemy SHALL set its horizontal motion to zero for the remainder of the jump.
-18. THE Charger archetype SHALL have the default Movement_Class grounded and the parameters detection range (1 to 32 Tiles, default 8), charge speed (16 to 96 in 1/16 px/frame, default 48), and recovery frames (1 to 255, default 45).
-19. WHILE a Charger Enemy is in its idle state, THE Charger Enemy SHALL remain stationary and face the Player.
-20. WHEN the Player lies horizontally within the Charger Enemy's detection range and at the same vertical level while the Charger Enemy is idle, THE Charger Enemy SHALL start a charge in the direction of the Player's horizontal side at that frame.
-21. WHILE a Charger Enemy charges, THE Charger Enemy SHALL move in a straight horizontal line at its charge speed in the direction fixed at the charge start.
-22. WHEN a charging Charger Enemy reaches a solid Metatile, a platform edge with no supporting Metatile ahead, or the Room bound, THE Charger Enemy SHALL end the charge and remain stationary for the recovery frames.
-23. WHEN the recovery frames of a Charger Enemy elapse, THE Charger Enemy SHALL return to its idle state.
-24. FOR ALL Charger Enemies, the horizontal direction of motion SHALL remain unchanged from the first frame to the last frame of each charge, regardless of the Player's position (invariant property).
+18. (Removed: the Charger and Chaser were dropped from the project.)
+19. (Removed: the Charger and Chaser were dropped from the project.)
+20. (Removed: the Charger and Chaser were dropped from the project.)
+21. (Removed: the Charger and Chaser were dropped from the project.)
+22. (Removed: the Charger and Chaser were dropped from the project.)
+23. (Removed: the Charger and Chaser were dropped from the project.)
+24. (Removed: the Charger and Chaser were dropped from the project.)
 25. THE Dropper archetype SHALL have the default Movement_Class flying and the parameters trigger width (8 to 128 pixels, default 32) and fall speed (8 to 96 in 1/16 px/frame, default 32).
 26. WHILE a Dropper Enemy is hanging, THE Dropper Enemy SHALL remain at its spawn position.
 27. WHEN the horizontal extent of the Player's bounding box overlaps the trigger width centered on the Dropper Enemy and the Player lies below the Dropper Enemy, THE Dropper Enemy SHALL fall vertically at its fall speed.
@@ -125,10 +125,10 @@ In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16
 29. THE Turret archetype SHALL have the default Movement_Class grounded, the default Hit_Reaction none, and the parameters interval (15 to 255 frames, default 90), aim mode (aimed or fixed, default aimed), fixed direction (one of left, right, up, down, up-left, up-right, down-left, down-right, default left, used only when the aim mode is fixed), and an Enemy_Weapon of Weapon_Kind ranged (required, Requirement 24, criterion 13).
 30. WHILE a Turret Enemy is active, THE Turret Enemy SHALL remain at its spawn position.
 31. WHEN interval frames have elapsed since the Turret Enemy's previous shot and its Spawn_Grace (Requirement 29, criterion 32) has elapsed, THE Turret Enemy SHALL fire the projectile of its ranged Enemy_Weapon as specified in Requirement 27, criterion 1, in the fixed direction when the aim mode is fixed, and in the direction nearest to the line toward the Player's center among the eight directions when the aim mode is aimed.
-32. THE Chaser archetype SHALL have the default Movement_Class flying and the parameters speed and turn rate (1 to 16 steps per frame of a 64-step full circle, default 2).
-33. WHILE a Chaser Enemy is active and not suspended by a Hit_Reaction, THE Chaser Enemy SHALL, on every frame, rotate its heading toward the bearing to the Player's center by the shorter rotation direction and by at most the turn rate, and SHALL then move along its heading at its speed with no sinusoidal offset.
-34. FOR ALL Chaser Enemies and all frames, the heading change from one frame to the next SHALL be at most the turn rate (invariant property).
-35. THE Engine documentation SHALL list, for each Built_In_Enemy_Archetype, the observable behavior of criteria 1 to 34, the default Movement_Class, the default Hit_Reaction, and each parameter's type, range, and default.
+32. (Removed: the Charger and Chaser were dropped from the project.)
+33. (Removed: the Charger and Chaser were dropped from the project.)
+34. (Removed: the Charger and Chaser were dropped from the project.)
+35. THE Engine documentation SHALL list, for each Built_In_Enemy_Archetype, the observable behavior of criteria 1 to 17 and 25 to 31, the default Movement_Class, the default Hit_Reaction, and each parameter's type, range, and default.
 36. THE Build_Tool SHALL compute the initial jump velocity of each Hopper Enemy from its jump height and the Enemy's gravity by simulating the Enemy's per-frame vertical step (add gravity, then move), SHALL choose the smallest Fixed_Point_8_8 velocity whose simulated apex is at least the jump height, and IF that velocity exceeds 16 pixels per frame or the simulated apex exceeds the jump height by more than 1 pixel, THEN THE Build_Tool SHALL emit a Config_Error naming the Enemy file, the jump height field, the Enemy's gravity, and the simulated apex.
 
 ---
@@ -199,7 +199,7 @@ In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16
 1. THE Engine SHALL define the Archetype_Interface in its public C header and document it, consisting of an init function called once when an Enemy of the archetype spawns, an update function called once per gameplay frame while the Enemy is not suspended by a Hit_Reaction, an on-hit function called once for each hit that damages the Enemy and does not defeat it, and a state size declaration of 0 to 8 bytes.
 2. THE Game_Project SHALL register each Custom_Enemy_Archetype in an Archetypes_File in the Game_Config directory, giving the archetype's unique name (1 to 32 characters of lowercase letters, digits, and underscores, beginning with a letter), its declared parameters, its state size, and the C function names of its init, update, and on-hit functions.
 3. THE Archetypes_File SHALL declare each parameter with a name, a type (unsigned 8-bit integer, signed 8-bit integer, boolean, or enumeration), a minimum and a maximum value, a default value, and a required flag, with at most 8 parameters per archetype, each stored in one byte.
-4. THE Engine SHALL support at least 8 built-in Enemy_Archetypes and at least 8 Custom_Enemy_Archetypes per Game_Project, with a documented maximum of 24 Enemy_Archetypes in total (8 built-in and up to 16 custom). Requirement 37 adds a separate limit for Boss_Archetypes and leaves the Enemy_Archetype limits unchanged.
+4. THE Engine SHALL support the six Built_In_Enemy_Archetypes and at least 8 Custom_Enemy_Archetypes per Game_Project, with a documented maximum of 24 Enemy_Archetype indices in total (8 built-in indices, of which 6 are Archetypes and 2 are reserved for the removed Charger and Chaser, and up to 16 custom). Requirement 37 adds a separate limit for Boss_Archetypes and leaves the Enemy_Archetype limits unchanged.
 5. IF a Game_Project registers more than 16 Custom_Enemy_Archetypes, THEN THE Build_Tool SHALL emit a Config_Error naming the Archetypes_File, the count, and the maximum of 16.
 6. IF the name of a Custom_Enemy_Archetype equals the name of a Built_In_Enemy_Archetype or a Built_In_Boss_Archetype, THEN THE Build_Tool SHALL emit a Config_Error naming the Archetypes_File, the name, and the built-in collision.
 7. IF two Custom_Enemy_Archetypes share one name, THEN THE Build_Tool SHALL emit a Config_Error as specified in Requirement 4, criterion 5.
@@ -216,7 +216,7 @@ In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16
 18. WHILE an Enemy uses a Custom_Enemy_Archetype, THE Engine SHALL apply to the Enemy the Shared_Enemy_Parameters, the Hit_Reaction rules of Requirement 26, the spawn and despawn rules of Requirement 29, the Enemies category of the Sprite_Budget, and the Flicker_Policy of Requirement 30, exactly as for a Built_In_Enemy_Archetype.
 19. WHEN a Custom_Enemy_Archetype fires a projectile through the public C header, THE Engine SHALL apply the enemy projectile rule of Requirement 27, criterion 2.
 20. WHERE a Game_Project registers a custom Projectile_Archetype or Ability_Effect_Archetype, THE Build_Tool SHALL register it through the hooks mechanism of Requirement 8, criterion 7, and THE Build_Tool SHALL apply the Enemy_Archetype section of the Archetypes_File of this requirement to Enemy_Archetypes only, and SHALL apply the boss section of the Archetypes_File as specified in Requirement 37 (assumption stated for review).
-21. THE Content_Pipeline SHALL assign each Custom_Enemy_Archetype an Archetype index after the eight built-in indices, in order of declaration in the Archetypes_File, and SHALL resolve each Enemy definition's Archetype name to that index as specified in Requirement 5, criterion 7.
+21. THE Content_Pipeline SHALL assign each Custom_Enemy_Archetype an Archetype index after the eight built-in indices (the six Built_In_Enemy_Archetypes and the two ids reserved for the removed Charger and Chaser), in order of declaration in the Archetypes_File, and SHALL resolve each Enemy definition's Archetype name to that index as specified in Requirement 5, criterion 7.
 22. THE Engine documentation SHALL include the Archetype_Interface, the Archetypes_File Schema, the bank and callable constraints of criteria 14 and 15, and a worked example of a Custom_Enemy_Archetype with its Archetypes_File entry and C source.
 23. FOR ALL valid Archetypes_Files, parsing, then writing back to YAML, then parsing SHALL produce an equivalent data structure (round-trip property).
 24. FOR ALL Game_Projects, the Enemy_Pool RAM reported in the Limit_Report SHALL equal Max_Active_Enemies multiplied by the sum of the documented shared Enemy runtime field bytes and the largest Archetype_State size among the referenced Enemy_Archetypes (invariant property).

@@ -38,7 +38,7 @@ def load_errors(proj) -> list[str]:
 
 
 # ------------------------------------------------------------------------------------------------ table bytes
-# Projectile indexes of the fixture (sorted names): bullet 0, grenade 1, zap 2. Abilities: Wall_Climb 1, Dynamite 3, Lasso 4.
+# Projectile indexes of the fixture (sorted names): bullet 0, grenade 1, zap 2. Abilities: Triple_Jump 1, Dynamite 3, Lasso 4.
 # The only shot pattern with more than one shot is buckshot's 3 shots of bullet, so it is pattern 1 of bullet.
 PISTOL = [0, 2, 0, N, 0, 0, 3, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 0]
 DYNAMITE = [0, 8, 1, 3, 1, 0, 1, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [9, 3]
@@ -120,12 +120,19 @@ def test_a_rebuild_gives_the_same_bytes(project):
 
 def test_the_combat_tables_are_not_in_the_tables_of_an_existing_build(project):
     sb, _e, _ = build(project)
-    assert not {"weapon_table", "temp_weapon_table", "projectile_box_table", "enemy_table", "enemy_param_table", "sine_table", "enemy_grace_table"} & {t.name for t in sb.tables()}
-    assert [(t.name, t.data) for t in sb.combat_tables()] == [("weapon_table", sb.weapon_table), ("temp_weapon_table", sb.temp_weapon_table),
+    assert not {"weapon_table", "temp_weapon_table", "projectile_box_table", "enemy_table", "enemy_param_table", "sine_table", "enemy_grace_table", "boss_table"} & {t.name for t in sb.tables()}
+    assert [(t.name, t.data) for t in sb.combat_tables()] == ([("weapon_table", sb.weapon_table), ("temp_weapon_table", sb.temp_weapon_table),
                                                               ("projectile_box_table", sb.projectile_box_table),       # part C added the hitbox table of the projectiles
                                                               ("enemy_table", sb.enemy_table),            # task 10.2 part A
                                                                   ("enemy_param_table", sb.enemy_param_table), ("sine_table", sb.sine_table),     # task 10.3 part A
                                                               ("enemy_grace_table", sb.enemy_grace_table)]     # task 10.8a item 15
+                                                              + ([("boss_table", sb.boss_table)] if sb.boss_table else [])  # task 11.1 part A: only a project with a Boss
+                                                              + ([("boss_phase_table", sb.boss_phase_table)] if sb.boss_table else [])     # task 11.2 part A: with a Boss
+                                                              + ([("boss_param_pool", sb.boss_param_pool)] if sb.boss_table else [])     # task 11.2 part A: with a Boss (empty without a phase)
+                                                                  + ([("boss_block_table", sb.boss_block_table)] if sb.boss_table else [])      # task 11.2 part C
+                                                                  + ([("item_table", sb.item_table)] if sb.item_table else [])      # task 11.3 part A: only with Items
+                                                                  + ([("enemy_drop_table", sb.enemy_drop_table)] if sb.enemy_drop_table else [])   # task 11.3 part A: only with a drop
+                                                                  + ([("ability_table", sb.ability_table)] if sb.ability_table else []))   # task 11.4 part A: only with Items
 
 
 # ------------------------------------------------------------------------------------------------ round trip over generated Weapons

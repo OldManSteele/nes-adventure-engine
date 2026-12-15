@@ -16,6 +16,8 @@ silences the R45.24 warning; it is not in the ROM table (the 7 icon bytes have n
 Health bar Tiles (task 13.1 part C2, decision 16): one Tile a segment, `segment_size` Health a segment. The full segment is the element's `tile`, the empty segment is `tile + 1` (the next Tile
 of the HUD bank; the art is the user's), and a bar position past `ceil(max_health / segment_size)` is the space Tile 0. A segment that holds any Health counts as full: the full segments are
 `ceil(health / segment_size)` (health 1 to segment_size = 1 segment, 0 = none). Weapon_Meter `tile` is the first of 11 (digits 0 to 9, infinity).
+Boss bar (task 11.1 part F, R45.8): the `boss_health_bar` element; `boss_bar_table` gives its x, y, width and tile as the 4 byte `hud_boss_table` of the `--hud --boss-probe` ROM only (full Tile `tile`, empty `tile + 1`,
+the bar is proportional to the Boss's Health); the `hud` table below does not carry it. No element means width 0 and no bar.
 ROM `hud` table: 24 header bytes, then 7 bytes for each icon (icons in the order of hud.yaml). 0xFF in a Tile byte means "none". A field of an element that the
 file does not define is 0.
   0  flags: bit 0 reserved (0; was player_name), bit 1 health_bar, bit 2 weapon_meter, bit 3 message_line (1 = defined)
@@ -243,6 +245,13 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
 
 TEXT_FILE = "config/text.yaml"
 MESSAGE_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ")      # the characters that the HUD font draws (hud.png: digits, capital letters and the space; Tile = ASCII code - 32)
+def boss_bar_table(models: Mapping[str, Any]) -> bytes:
+    """The ROM `hud_boss_table` of the `--hud --boss-probe` ROM (task 11.1 part F; R45.8): 4 bytes, the `boss_health_bar` element's x, y, width and tile (full Tile; `tile + 1` is the empty one,
+    as the Health bar). Width 0 (and the other bytes 0) when hud.yaml defines no `boss_health_bar`: the Engine draws no Boss bar. No other ROM has this table, and `hud_table` is unchanged."""
+    bar = ((models.get("hud.yaml") or {}).get("elements") or {}).get("boss_health_bar")
+    if bar is None:
+        return bytes(4)
+    return bytes((bar["x"], bar["y"], bar["width"], bar.get("tile", NO_TILE)))
 def message_line_width(models: Mapping[str, Any]) -> int | None:
     """The width in Tiles of the HUD_Message_Line of hud.yaml (the default 28 for `message_line: {}`), None without that element."""
     msg = ((models.get("hud.yaml") or {}).get("elements") or {}).get("message_line")

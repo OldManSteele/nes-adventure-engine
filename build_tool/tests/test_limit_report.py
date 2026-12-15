@@ -43,7 +43,7 @@ def test_the_report_is_the_same_every_time():
 def test_the_plan_of_ram_budget_md_gives_its_reserve_of_207_bytes():
     items = ram_items(5, 32)                    # the Reference_Game plan: 5 Enemies, 32 placements in the largest Room
     total = sum(i.bytes for i in items)
-    assert total == 1566 and ram_reserve(total) == 288      # 1591 and 263 before game saves and the player name were removed (the 16-byte Save work area and 9 name bytes); 1623 and 231 before the Explored-Room bitmask (32 bytes) was dropped; 1618 and 236 before task 10.8a item 15 added the Spawn_Grace byte of each Enemy_Pool entry (5 bytes for 5 Enemies); 1650 and 204 before task 10.8 decision 37 cut the Enemy projectiles from 8 to 4 slots (32 bytes); 1649 and 205 before task 10.6 added the Grapple_Point index byte (the R9.26 warning is printed); 1647 and 207 before task 10.4 added the 2-byte scan window; 1630 and 224 before task 10.1 added 17 bytes (ram-budget.md)
+    assert total == 1644 and ram_reserve(total) == 210      # 1576 and 278 before task 11.3 raised the Drops and Items row to 108 and the hot variables by 4; 1568 and 286 before the Boss audio hook bytes (4) and the per-Boss title card seen bits (4) of task 11.1; 1566 and 288 before the Boss bar and title card bit of task 11.1 (2 bytes); 1591 and 263 before game saves and the player name were removed (the 16-byte Save work area and 9 name bytes); 1623 and 231 before the Explored-Room bitmask (32 bytes) was dropped; 1618 and 236 before task 10.8a item 15 added the Spawn_Grace byte of each Enemy_Pool entry (5 bytes for 5 Enemies); 1650 and 204 before task 10.8 decision 37 cut the Enemy projectiles from 8 to 4 slots (32 bytes); 1649 and 205 before task 10.6 added the Grapple_Point index byte (the R9.26 warning is printed); 1647 and 207 before task 10.4 added the 2-byte scan window; 1630 and 224 before task 10.1 added 17 bytes (ram-budget.md)
 
 
 def test_ram_over_2048_is_a_config_error_naming_the_largest_contributors():
@@ -61,7 +61,7 @@ def test_a_game_that_raises_max_active_enemies_gets_a_warning_for_the_reserve_no
     models = {"physics.yaml": {"max_active_enemies": 12}}
     rep = compute_report(models, {})
     assert not rep.errors.errors
-    assert rep.ram_total == 1562 - 125 + 12 * 25        # 1587 before the Save work area (16) and the player name (9) were removed
+    assert rep.ram_total == 1640 - 125 + 12 * 25        # 1572 before task 11.3 (68 bytes); 1587 before the Save work area (16) and the player name (9) were removed
     assert rep.ram_total and rep.ram_reserve < 205
     assert "unallocated RAM reserve of at least 205 bytes" in rep.errors.warnings[0].format()
     assert any(i.name.startswith("Enemy_Pool (12 x 25") for i in rep.ram)

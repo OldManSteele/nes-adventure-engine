@@ -4,7 +4,7 @@ enemies:
   - {name: grunt, archetype: Patrol, health: 3, contact_damage: 2, sprite: spark, hit_reaction: knockback, knockback_distance: 8, knockback_speed: 32}
   - {name: bat, archetype: Sine_Flyer, health: 2, contact_damage: 1, speed: 24, sprite: spark, hit_reaction: knockback, knockback_distance: 6, knockback_speed: 16}
   - {name: dazed, archetype: Patrol, health: 3, contact_damage: 2, sprite: spark, hit_reaction: stun, stun_frames: 40}
-  - {name: bruiser, archetype: Charger, health: 5, contact_damage: 3, sprite: spark, hit_reaction: both, stun_frames: 30, knockback_distance: 10, knockback_speed: 24}
+  - {name: bruiser, archetype: Hopper, health: 5, contact_damage: 3, sprite: spark, hit_reaction: both, stun_frames: 30, knockback_distance: 10, knockback_speed: 24}
   - {name: sentry, archetype: Hopper, health: 4, contact_damage: 2, sprite: spark, hit_reaction: none, gravity: 0.5, terminal_fall_velocity: 6.0}
   - {name: plated, archetype: Patrol, health: 6, contact_damage: 2, sprite: spark, armor: 2}
   - {name: ghost, archetype: Patrol, health: 1, contact_damage: 1, sprite: spark, invulnerable: true, hit_reaction: none}

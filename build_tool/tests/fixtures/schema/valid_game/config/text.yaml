@@ -3,11 +3,13 @@ story: |
   Long ago, a stranger rode into town.
 ready: GET READY
 game_over: GAME OVER
+continue: CONTINUE
+end: END
 areas:
   Frontier Town: FRONTIER TOWN
 strings:
   msg.double_jump: DOUBLE JUMP
-  msg.wall_climb: WALL CLIMB
+  msg.triple_jump: TRIPLE JUMP
   msg.torch: TORCH
   msg.dynamite: DYNAMITE
   msg.lasso: LASSO

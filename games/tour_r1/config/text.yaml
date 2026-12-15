@@ -1,6 +1,8 @@
 title: TOUR R1
 ready: GET READY
 game_over: GAME OVER
+continue: CONTINUE
+end: END
 areas:
   Dusk: DUSK
   Meadow: MEADOW

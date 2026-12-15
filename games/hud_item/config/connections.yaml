@@ -1,0 +1,8 @@
+# The Door `gate` joins yard and cellar both ways (R11.12, R11.27): a Fade_Transition with the Area_Intro, because the Areas differ (R11.8).
+# The Doorways yard.east and annex.west join yard and annex both ways: a Transition_Scroll (the same Area, both Rooms Non_Scrolling; part G).
+connections:
+  - {room: yard, doorway: east, to_room: annex, to_doorway: west}
+  - {room: annex, doorway: west, to_room: yard, to_doorway: east}
+doors:
+  - {room: yard, door: gate, to_room: cellar, to_door: gate}
+  - {room: cellar, door: gate, to_room: yard, to_door: gate}

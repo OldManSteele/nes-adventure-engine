@@ -1,0 +1,5 @@
+# Task 12.2 test ROM: games/gate_world (items, Boss, Ability_Gates) without the Enemy placements of hub and climb, plus a Checkpoint in hub (Room 1, 64/152) and in climb (Room 2, 64/584). `nesbuild build games/checkpoint_world --combat-world --boss-probe` builds build/checkpoint_world-boss/checkpoint_world-boss.nes (test_checkpoint.py).
+id: checkpoint_world
+config_version: 1
+title: Boss World
+player_sprite: hero

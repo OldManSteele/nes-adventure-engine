@@ -19,7 +19,7 @@ The Player runs as a state machine driven by one State_Byte (R22.1, design 5.4).
 | 8 | IN_TRANSITION | A Room_Transition is in progress (R14). | no | task 9 |
 | 9 | GRAPPLING | The pull of the grapple (R23.39): input and gravity are ignored, the pull velocity moves the Player in a straight line. | yes (the pull only) | task 10.6 (`grapple.s`, from GROUNDED or AIRBORNE) |
 
-Task 10.6 added GRAPPLING as value 9 and the 10 by 10 matrix (`ST_COUNT` is 10). The table was built for that: each row is 16 bits wide, so a new state is a new row, a new bit in the rows that may enter it and a new entry of `ph_mask`; `ST_COUNT` rises by one. Detailed sub-states (idle, walking, landing, wall-grab) are animation values derived from the state, the flags and the counters, not State_Bytes (design 5.4). The landing animation is on while `ph_land` is above 0.
+Task 10.6 added GRAPPLING as value 9 and the 10 by 10 matrix (`ST_COUNT` is 10). The table was built for that: each row is 16 bits wide, so a new state is a new row, a new bit in the rows that may enter it and a new entry of `ph_mask`; `ST_COUNT` rises by one. Detailed sub-states (idle, walking, landing) are animation values derived from the state, the flags and the counters, not State_Bytes (design 5.4). The landing animation is on while `ph_land` is above 0.
 
 ## The State_Transition_Table (R22.3, R22.4)
 

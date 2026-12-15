@@ -1,6 +1,8 @@
 title: TOUR R3
 ready: GET READY
 game_over: GAME OVER
+continue: CONTINUE
+end: END
 areas:
   Cave: CAVE
   Canyon: CANYON

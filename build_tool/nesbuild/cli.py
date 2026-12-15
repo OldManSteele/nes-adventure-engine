@@ -31,7 +31,7 @@ def cmd_build_spike(args: argparse.Namespace) -> int:
 
 def cmd_build(args: argparse.Namespace) -> int:
     from .build import build_project
-    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour, combat=args.combat_probe, combat_world=args.combat_world, arena=args.arena, hud=args.hud)
+    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour, combat=args.combat_probe, combat_world=args.combat_world, arena=args.arena, hud=args.hud, boss=args.boss_probe, flow=args.flow)
 
 
 def cmd_build_demo(args: argparse.Namespace) -> int:
@@ -98,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="build the task 9 test ROM (the Camera and the Doorway and Door triggers with their probe, task 9.1) instead of the view-only ROM; output goes to build/<project>-world/")
     b.add_argument("--tour", action="store_true",
                    help="build the tour of task 9.6 (a playable walk through six Rooms in two Areas, `games/tour`) instead of the view-only ROM; output goes to build/<project>-tour/")
+    b.add_argument("--boss-probe", action="store_true",
+                   help="build the task 11.1 Boss test ROM (the combat ROM plus boss.c with -D BOSS and the Boss probe operations, `games/boss_probe`); output goes to build/<project>-boss/")
     b.add_argument("--combat-probe", action="store_true",
                    help="build the task 10.1 test ROM (the weapon runtime with its probe, `games/combat_probe`) instead of the view-only ROM; output goes to build/<project>-combat/")
     b.add_argument("--combat-world", action="store_true",
@@ -106,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="build the task 10.7 arena demo (the tour loop with the combat code, tour_run and playtest.c and spawn.s in code bank 6, `games/arena`) instead of the view-only ROM; output goes to build/<project>-arena/")
     b.add_argument("--hud", action="store_true",
                    help="build the task 13.1 HUD demo (the tour code base with -D HUD and the `hud` table, `games/hud_demo`) instead of the view-only ROM; output goes to build/<project>-hud/")
+    b.add_argument("--flow", action="store_true",
+                   help="build the task 12.4 game flow test ROM (the combined combat world ROM with the Boss and Items code plus flow.c with -D FLOW, lives, death sequence, Ready_Screen, Game Over and Continue; a project with items.yaml, `games/checkpoint_world`); output goes to build/<project>-flow/")
     b.set_defaults(func=cmd_build)
     bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
     bs.add_argument("--out", default="build/spike", help="output directory")

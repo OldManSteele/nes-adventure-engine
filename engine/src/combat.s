@@ -28,8 +28,7 @@
 .export _apply_player_damage_to_target, _swing_step, _proj_hit_targets, _combat_frame
 .export deflect_done, apply_hit_reaction            ; test hooks: the harness counts the deflected hits at deflect_done (pj_b = the target) and reads the Hit_Source (cb_srcx) at apply_hit_reaction
 .export cache_alloc, cache_free
-.export hit_slot, detonate_slot, any_target, bearing, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx
-.export _heading_dir                                ; the 64-step heading table (the Chaser of task 17.1 reuses it)
+.export hit_slot, detonate_slot, any_target, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx
 .export _enemy_row_lo, _enemy_row_hi                ; the row address table (enemy_a.s reads it too, task 10.2 part F1b)
 .import _wpn_row, _wpn_swing_phase, _wpn_swing_timer, _wpn_fire_id, _proj_spawn_swing, _proj_spawn, _proj_update, _wpn_frame, _wpn_try_fire, popa, pusha
 .import _proj_kind, _proj_age, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _proj_vx, _proj_vy, _proj_owner, set_row, box_x, box_y
@@ -39,6 +38,21 @@
 .import _enemy_pool_size, _enemy_pool_last
 .import _enemy_on_hit, _call_bank, _audio_sfx_req, _audio_sfx_stream
 .import _tgt_boss_vuln
+.ifdef ITEMS
+.import _drop_roll
+.endif
+.ifdef BOSS
+.import _boss_state, _boss_flags, _boss_health, _boss_bar_value, _boss_armor, _boss_def, _boss_x, _boss_y, _boss_hit, _boss_table, _boss_on_hit, _boss_reserve
+BF_VULNERABLE = $01                                 ; boss.h
+BF_SWUNG     = $02                                  ; hit by this Swing (boss_flags; cleared on the first active frame)
+BR_DEFLECT   = 5
+BR_HB_W      = 9                                    ; boss.h: the hitbox and the Hit_Reaction of the table row (task 11.2 part D)
+BR_HB_H      = 10
+BR_HIT_MODE  = 11
+BR_HIT_FRAMES = 12
+BRS_DIR      = 2                                    ; boss.h: the Boss's facing, and BRS_KBDIR the Knockback direction
+BRS_KBDIR    = 14
+.endif
 .import _cam_x, _vcam_y
 .import _mt_pal_ram
 .export _cp_map                                     ; test alias (task 10.2 part B): the probe's 16 x 6 Room map shares the 256 bytes of mt_pal_ram, which only a loaded Room uses (the combat ROM loads none)
@@ -406,6 +420,12 @@ apply_core:
     lda (ptr1),y
     sta tmp4                                        ; Armor_Piercing_Level
     ldx pj_b
+.ifdef BOSS
+    cpx _enemy_pool_size                            ; target TGT_BOSS: the Boss_Slot
+    bcc :+
+    jmp apply_boss_t
+:
+.endif
     TGT_LIVE
     bcs @none                                       ; R31.12: spawning, dying and free entries take no damage
     ROW_PTR                                         ; ptr2 = the Enemy's row (kept to the end)
@@ -415,7 +435,12 @@ apply_core:
     lda _enemy_flags,x
     and #EF_BOSS
     beq @armor
+.ifdef BOSS
+    lda _boss_flags                                 ; the Boss_Slot's bit replaces the stand-in
+    and #BF_VULNERABLE
+.else
     lda _tgt_boss_vuln                              ; R32.8: the Boss_Vulnerable_Flag clear
+.endif
     beq @deflect
 @armor:
     ldy #ER_ARMOR
@@ -444,6 +469,17 @@ apply_core:
     and #$1F
     ora #LC_DYING_S
     sta _enemy_state,x
+.ifdef ITEMS
+    txa                                             ; task 11.3 part E (R42.1, R42.21): drop_roll(entry), item.c in bank 6, through the bank trampoline; the clobbers of the on-hit call
+    ldx #0
+    ldy #6
+    sty tmp4
+    ldy #<_drop_roll
+    sty ptr4
+    ldy #>_drop_roll
+    sty ptr4+1
+    jsr _call_bank
+.endif
     lda #HIT_KILL
     rts
 @none:
@@ -583,6 +619,16 @@ any_target:
     bcc @yes
     dex
     bpl :-
+.ifdef BOSS
+    lda _boss_state
+    sec
+    sbc #LC_ACTIVE_S
+    cmp #$60
+    bcs :+
+    lda #1
+    rts
+:
+.endif
     lda #0
     rts
 @yes:
@@ -639,8 +685,12 @@ hit_slot:
     inx
     cpx _enemy_pool_size
     bne @loop
+.ifdef BOSS
+    jmp boss_hit_slot
+.else
     clc
     rts
+.endif
 ; ---- void proj_hit_targets(void): the hit pass alone, over every live Player slot (proj_update runs the same hit_slot for each slot before its wall test; this entry is for tests and for a caller
 ; that moved the projectiles itself).
 _proj_hit_targets:
@@ -756,157 +806,14 @@ detonate_slot:
     lda pj_a
     cmp _enemy_pool_size
     bcc @target
+.ifdef BOSS
+    jsr boss_detonate
+.endif
     ldx pj_i
     lda #0
     sta _proj_kind,x
     rts
 bit_t: .byte 1, 2, 4, 8, 16, 32, 64, 128
-; ---- The 64-step circle (R23.24; design 5.5). Step k is the angle k x 360 / 64 degrees counterclockwise from the right with y up: 0 right, 16 up, 32 left, 48 down.
-; heading_dir[k] = round(127 x sin(k x 2 pi / 64)); the cosine is heading_dir[(k + 16) & 63]. atan_t[q] = round(atan(q / 32) x 64 / 2 pi), q = 0 to 31 (the angle of a vector whose short side is
-; q / 32 of the long side, in steps; 0 to 8).
-; (task 10.2 part G: the constant tables below are in the fixed bank, segment FIXTBL; bank 0 code reads them with plain absolute indexed loads)
-.segment "FIXTBL"
-_heading_dir:
-    .byte 0, 12, 25, 37, 49, 60, 71, 81, 90, 98, 106, 112, 117, 122, 125, 126
-    .byte 127, 126, 125, 122, 117, 112, 106, 98, 90, 81, 71, 60, 49, 37, 25, 12
-    .byte 0, <-12, <-25, <-37, <-49, <-60, <-71, <-81, <-90, <-98, <-106, <-112, <-117, <-122, <-125, <-126
-    .byte <-127, <-126, <-125, <-122, <-117, <-112, <-106, <-98, <-90, <-81, <-71, <-60, <-49, <-37, <-25, <-12
-atan_t:
-    .byte 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 4
-    .byte 5, 5, 5, 5, 6, 6, 6, 6, 7, 7, 7, 7, 7, 7, 8, 8
-.segment "BANK0"
-.macro NEG16 v                                      ; v (16 bit) = -v
-    lda #0
-    sec
-    sbc v
-    sta v
-    lda #0
-    sbc v+1
-    sta v+1
-.endmacro
-.macro ABSCLAMP v, dst                              ; dst = min(|v|, 255)
-    lda v+1
-    bpl :+
-    NEG16 v
-:   lda v+1
-    beq :+
-    lda #255
-    bne :++
-:   lda v
-:   sta dst
-.endmacro
-; ---- bearing: ptr1 = ex, ptr2 = ey (signed 16 bit, y up). A = the heading of the vector in steps (0 to 63), C clear; C set when both are 0. Both are scaled down together (by 2) until they fit
-; a byte, then the angle in the first octant is the atan table at 5 bits of the ratio short / long, mirrored into the quadrant. Clobbers A, X, Y, ptr1, ptr2, tmp1 to tmp4.
-bearing:
-    lda #0
-    sta tmp3
-    lda ptr1+1
-    bpl @xa
-    lda #$80
-    sta tmp3                                        ; bit 7: ex negative, bit 6: ey negative, bit 0: ex short (swapped)
-    NEG16 ptr1
-@xa:
-    lda ptr2+1
-    bpl @ya
-    lda tmp3
-    ora #$40
-    sta tmp3
-    NEG16 ptr2
-@ya:
-    lda ptr1+1
-    ora ptr2+1
-    beq @fits
-    lsr ptr1+1
-    ror ptr1
-    lsr ptr2+1
-    ror ptr2
-    jmp @ya
-@fits:
-    lda ptr1
-    ora ptr2
-    bne @nz
-    sec
-    rts
-@nz:
-    lda ptr1
-    cmp ptr2
-    bcc @swap
-    sta tmp2                                        ; long = |ex|
-    lda ptr2
-    sta tmp1
-    jmp @div
-@swap:
-    lda ptr2
-    sta tmp2
-    lda ptr1
-    sta tmp1
-    lda tmp3
-    ora #1
-    sta tmp3
-@div:
-    lda #0
-    sta tmp4
-    lda tmp1
-    ldy #5                                          ; 5 bits of short / long
-@d:
-    asl a
-    bcs @one
-    cmp tmp2
-    bcc @zero
-@one:
-    sbc tmp2
-    sec
-    rol tmp4
-    dey
-    bne @d
-    jmp @q
-@zero:
-    clc
-    rol tmp4
-    dey
-    bne @d
-@q:
-    ldy tmp4
-    lda atan_t,y
-    sta tmp1
-    lda tmp3
-    lsr a
-    bcc @ns
-    lda #16                                         ; |ey| is the long side: 16 minus the angle from the vertical
-    sec
-    sbc tmp1
-    sta tmp1
-@ns:
-    lda tmp3
-    and #$C0
-    beq @q1
-    cmp #$80
-    beq @q2
-    cmp #$C0
-    beq @q3
-    lda #0                                          ; ex >= 0, ey < 0: 64 - angle
-    sec
-    sbc tmp1
-    and #63
-    clc
-    rts
-@q1:
-    lda tmp1
-    clc
-    rts
-@q2:
-    lda #32
-    sec
-    sbc tmp1
-    clc
-    rts
-@q3:
-    lda tmp1
-    clc
-    adc #32
-    and #63
-    clc
-    rts
 ; ---- unsigned int combat_frame(unsigned char pad, unsigned char press): the whole combat frame of the main loop, in one call (design 3.1: one trampoline call per frame), once in each frame in which
 ; a Physics_Step ran (R23.30). The fixed order: wpn_frame (the timers and the Swing phases); when press is not 0 the attack press: wpn_try_fire(pad) and, for a shot, proj_spawn(wpn_fire_id, the
 ; Aim_Direction); swing_step (the Melee_Hitbox and the swing projectile); proj_update (every Player projectile: move, targets, wall, fuse, lifetime, detonation). Returns what
@@ -1112,6 +1019,11 @@ _swing_step:
     sta _enemy_flags,x
     dex
     bpl :-
+.ifdef BOSS
+    lda _boss_flags
+    and #<~BF_SWUNG
+    sta _boss_flags
+.endif
     lda _wpn_fire_id                                ; the swing projectile of a hybrid Weapon, once (R23.36)
     jsr _proj_spawn_swing
     lda _wpn_fire_id
@@ -1154,4 +1066,231 @@ _swing_step:
     lda pj_a
     cmp _enemy_pool_size
     bcc @target
+.ifdef BOSS
+    jsr boss_swing
+.endif
     jmp cache_free
+.ifdef BOSS
+; ---- The Boss_Slot as target TGT_BOSS (task 11.1 part C; R31.11, R31.12, R31.15, R33.1 to R33.4). The hitbox is the Sprite_Definition origin (boss_x, boss_y) with the hb_w x hb_h of its table row (BR_HB_W, BR_HB_H). The Boss is the
+; last target: a pool target that overlaps is hit first. The Boss takes no cache entry (it is tested directly). Everything here links only with -D BOSS.
+; boss_live: C clear when the Boss_Slot is active, stunned or knocked_back. Clobbers A.
+.macro BOSS_LIVE
+    lda _boss_state
+    sec
+    sbc #LC_ACTIVE_S
+    cmp #$60
+.endmacro
+; boss_kb_dir: the Knockback direction of the Boss (BRS_KBDIR). Clobbers A, Y, tmp1, tmp2.
+boss_kb_dir:
+    jsr boss_row                                    ; the Knockback direction: away from the Hit_Source, from the center of the hitbox (as the Enemy's, apply_hit_reaction)
+    lda _boss_table+1+BR_HB_W,y
+    lsr a
+    clc
+    adc _boss_x
+    sta tmp1
+    lda _boss_x+1
+    adc #0
+    sta tmp2
+    lda tmp1
+    sec
+    sbc cb_srcx
+    sta tmp1
+    lda tmp2
+    sbc cb_srcx+1
+    bmi @bkleft
+    ora tmp1
+    bne @bkright
+    lda _boss_reserve+BRS_DIR                       ; equal centers: to the right when the Boss faces left, else to the left
+    bne @bkright
+@bkleft:
+    lda #1
+    bne @bkset
+@bkright:
+    lda #0
+@bkset:
+    sta _boss_reserve+BRS_KBDIR
+    rts
+; boss_row: Y = 16 x boss_def, the offset of the Boss's table row (BR_SIZE). Clobbers A.
+boss_row:
+    lda _boss_def
+    asl a
+    asl a
+    asl a
+    asl a
+    tay
+    rts
+bov_x:
+    jsr boss_row
+    lda _boss_x
+    sta tmp3
+    lda _boss_x+1
+    sta tmp4
+    lda _boss_table+1+BR_HB_W,y                     ; the hitbox width of the table row (task 11.2 part D)
+    sta tmp2
+    AXIS cb_x0, cb_xs
+bov_y:
+    jsr boss_row
+    lda _boss_y
+    sta tmp3
+    lda _boss_y+1
+    sta tmp4
+    lda _boss_table+1+BR_HB_H,y
+    sta tmp2
+    AXIS cb_y0, cb_ys
+; boss_hit_slot: the end of hit_slot's pool loop: the box on x (box_x) is built. C set: the slot was consumed.
+boss_hit_slot:
+    BOSS_LIVE
+    bcs @no
+    jsr bov_x
+    bcc @no
+    bit pj_n
+    bmi :+
+    ldx pj_i
+    jsr box_y
+:   jsr bov_y
+    bcc @no
+    ldy #R_RADIUS
+    lda (pj_ptr),y
+    bne @det
+    ldx pj_i
+    lda _proj_owner,x
+    jsr apply_boss
+    ldx pj_i
+    lda #0
+    sta _proj_kind,x                                ; a projectile that hits is destroyed, also when the hit is deflected (R23.4, R23.37)
+    sec
+    rts
+@det:
+    jsr detonate_slot
+    sec
+    rts
+@no:
+    clc
+    rts
+; boss_detonate: the Boss against the box of a detonation (cb_x0 to cb_ys), the Hit_Source in cb_srcx; pj_i = the slot.
+boss_detonate:
+    BOSS_LIVE
+    bcs @no
+    jsr bov_x
+    bcc @no
+    jsr bov_y
+    bcc @no
+    ldx pj_i
+    lda _proj_owner,x
+    jmp apply_boss
+@no:
+    rts
+; boss_swing: the Boss against the Melee_Hitbox (cb_*), once per Swing (BF_SWUNG).
+boss_swing:
+    lda _boss_flags
+    and #BF_SWUNG
+    bne @no
+    BOSS_LIVE
+    bcs @no
+    jsr bov_x
+    bcc @no
+    jsr bov_y
+    bcc @no
+    lda _boss_flags
+    ora #BF_SWUNG
+    sta _boss_flags
+    lda _wpn_fire_id
+    jmp apply_boss
+@no:
+    rts
+; apply_boss: A = the Weapon id. Result in A (HIT_*). apply_boss_t: tmp3 = the damage, tmp4 = the Armor_Piercing_Level (apply_core read the row). Not live (spawning, dying, free): HIT_NONE, nothing
+; changes (R31.12). Boss_Vulnerable_Flag clear, or the Armor_Level above the piercing level: HIT_DEFLECT, Health unchanged, no reaction, the deflect sound of the Boss table (R31.15, R33.1, R33.2).
+; Health reaching 0: dying with no on-hit call and no Hit_Reaction (R26.10, R31.11); otherwise the Hit_Reaction of the table row (BR_HIT_MODE, BR_HIT_FRAMES; task 11.2 part D): only an active Boss
+; starts one (R26.9: no restart, no extension), knockback (1) is knocked_back, stun (2) and both (3) are stunned, for BR_HIT_FRAMES frames in boss_hit (0 frames or mode 0: none). The Boss_Slot has
+; the Knockback motion is boss_knock's (boss_a.s). Then the on-hit function (boss_on_hit: the Phase_Runner re-checks the phase).
+apply_boss:
+    jsr _wpn_row
+    ldy #1
+    lda (ptr1),y
+    sta tmp3
+    iny
+    lda (ptr1),y
+    sta tmp4
+apply_boss_t:
+    BOSS_LIVE
+    bcs @none
+    lda _boss_flags
+    and #BF_VULNERABLE
+    beq @deflect
+    lda tmp4
+    cmp _boss_armor
+    bcc @deflect
+    lda _boss_health
+    sec
+    sbc tmp3
+    bcs :+
+    lda #0
+:   sta _boss_health
+    sta _boss_bar_value                             ; the Boss bar reads this byte (task 11.1 part F); Segmented fills it with the part sum from 11.2 on
+    beq @kill
+    lda _boss_state                                 ; the Hit_Reaction of the table row (R26.3 to R26.9): only an active Boss starts one (no restart, no extension)
+    and #$E0
+    cmp #LC_ACTIVE_S
+    bne @hook
+    jsr boss_row
+    lda _boss_table+1+BR_HIT_MODE,y
+    beq @hook                                       ; none
+    lda _boss_table+1+BR_HIT_FRAMES,y
+    beq @hook                                       ; no frames: no reaction
+    sta _boss_hit
+    lda _boss_table+1+BR_HIT_MODE,y
+    ldy #LC_STUN_S
+    cmp #1
+    bne :+
+    ldy #LC_KNOCK_S                                 ; kind 1: knocked_back; 2 and 3: stunned
+:   sty tmp1
+    lda _boss_state
+    and #$1F
+    ora tmp1
+    sta _boss_state
+    lda tmp1
+    cmp #LC_KNOCK_S
+    bne @hook
+    jsr boss_kb_dir
+@hook:
+    ldy #4                                          ; the on-hit function (bank 4), as apply_hit_reaction calls the Enemy's
+    sty tmp4
+    ldy #<_boss_on_hit
+    sty ptr4
+    ldy #>_boss_on_hit
+    sty ptr4+1
+    ldx #0
+    jsr _call_bank
+    lda #HIT_DAMAGE
+    rts
+@kill:
+    lda #0
+    sta _boss_hit
+    lda _boss_state
+    and #$1F
+    ora #LC_DYING_S
+    sta _boss_state
+    lda #HIT_KILL
+    rts
+@none:
+    lda #HIT_NONE
+    rts
+@deflect:
+    lda _enemy_pool_size                            ; the target for the harness hook at deflect_done (pj_b)
+    sta pj_b
+    lda _boss_def                                   ; the table row: boss_table + 1 + 16 x def (BR_SIZE)
+    asl a
+    asl a
+    asl a
+    asl a
+    tay
+    lda _boss_table+1+BR_DEFLECT,y
+    cmp #$FF
+    beq :+
+    clc
+    adc #1
+    sta _audio_sfx_req
+    lda #0
+    sta _audio_sfx_stream
+:   jmp deflect_done
+.endif

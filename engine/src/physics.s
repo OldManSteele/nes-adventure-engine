@@ -57,6 +57,9 @@
 .export _ph_xleft, _ph_xmax, _ph_xvel
 .export _ph_inv, _ph_kb, _ph_health, _damage_player, ph_damage
 .import col_find, _mt_props
+.ifdef GATES
+.import col_ov_props, col_dyn_mask
+.endif
 .import _phys_cfg, _phys_cfg_drop, _phys_cfg_coyote, _phys_cfg_buffer, _phys_cfg_land
 .import _phys_cfg_kbx, _phys_cfg_kby, _phys_cfg_kbframes, _phys_cfg_inv
 .import incsp2
@@ -1193,6 +1196,12 @@ ph_scan:
     bcs @advance
     tay
     lda _mt_props,y
+.ifdef GATES
+    bit col_dyn_mask                                ; task 11.4 part B: a dynamic Metatile (a gate) asks the override list (6 cycles for the others)
+    beq @plain
+    jsr col_ov_props                                ; clobbers X and Y, as col_find does
+@plain:
+.endif
     and #COL_TYPE_MASK
     cmp #COL_SOLID
     bne @not_solid

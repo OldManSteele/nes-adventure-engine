@@ -23,6 +23,13 @@
 .importzp sp, ptr1, ptr2, ptr3, tmp1
 .importzp _stream_map, _stream_w
 .import _mt_props                                   ; props array of the Metatile_Table (bits 0 to 2: Collision_Type, 3 and 4: palette, 5: dynamic)
+.ifdef GATES
+.export _ov_list, col_ov_props, col_dyn_mask        ; task 11.4 part B: the override list of the Room (design 5.3) and its lookup
+.export ov_bits                                     ; task 11.4 part D: stream.s gate_patch tests the Ability with the same bit table
+.import _ability_mask
+OV_ENTRIES = 4                                      ; Max_Overrides_Per_Room (R1.33)
+OV_SIZE = 7                                         ; x, y, w, h (Metatiles), replacement Metatile index, condition (Ability id, $FF = unused entry), state (part C)
+.endif
 
 COL_TABLE_ROWS = 13                                 ; rows of a Room that is not 16 wide (R10.10)
 
@@ -32,6 +39,9 @@ _col_wlim:   .res 1                                 ; width - 1, low byte (the l
 _col_mode:   .res 1                                 ; 1: width 16, row * 16; 0: the table of row pointers
 _col_rowlo:  .res COL_TABLE_ROWS                    ; address of the first Metatile of each row: low bytes
 _col_rowhi:  .res COL_TABLE_ROWS                    ;   and high bytes
+.ifdef GATES
+_ov_list:    .res OV_ENTRIES * OV_SIZE              ; filled by item_room_load (item.c) from the gates section, cleared on unload; 28 bytes (design 5.3)
+.endif
 
 .segment "CODE"
 
@@ -207,10 +217,103 @@ _props_at:
     bcs @outside                                    ; outside the Room: 0 (collision type empty), not the props of Metatile 0
     tay
     lda _mt_props,y
+.ifdef GATES
+    bit col_dyn_mask                                ; only a Metatile with the dynamic bit consults the override list (6 cycles for the others)
+    bne props_at_dyn
+.endif
 @outside:
     ldx #0
 props_at_rts:
     rts
+.ifdef GATES
+props_at_dyn:
+    jmp col_ov_props                                ; returns to props_at's caller with X = 0
+.segment "LOWCODE"                                  ; the $E000 bank: the $C000 code area of the Boss test ROM is full
+; ---- col_ov_props (task 11.4 part B; R1.33, R1.34, R39.5, R39.6): the props byte of a dynamic Metatile at the pixel of the last col_find.
+; In: A = props byte (dynamic bit set), ptr1 = y pixel, ptr2 = x pixel (col_find keeps both). Out: A = props, X = 0. Clobbers Y, ptr3, tmp1.
+; The first entry of the override list whose rectangle holds the cell decides: its Ability held gives the props of the replacement Metatile (empty); not held gives the
+; Collision_Type solid with the other bits of the twin. A dynamic Metatile that no entry covers keeps its props.
+col_dyn_mask:
+    .byte $20
+ov_bits:
+    .byte 1, 2, 4, 8, 16, 32, 64, 128
+col_ov_props:
+    sta tmp1
+    lda ptr2                                        ; column = x / 16
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta ptr3
+    lda ptr2+1
+    asl a
+    asl a
+    asl a
+    asl a
+    ora ptr3
+    sta ptr3
+    lda ptr1                                        ; row = y / 16
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta ptr3+1
+    lda ptr1+1
+    asl a
+    asl a
+    asl a
+    asl a
+    ora ptr3+1
+    sta ptr3+1
+    ldx #0
+@next:
+    lda _ov_list+5,x
+    bmi @skip                                       ; $FF: unused entry (an Ability id is 0 to 15)
+    lda ptr3
+    sec
+    sbc _ov_list,x
+    cmp _ov_list+2,x
+    bcs @skip                                       ; column outside x .. x + w - 1 (a column left of x wraps to a large number)
+    lda ptr3+1
+    sec
+    sbc _ov_list+1,x
+    cmp _ov_list+3,x
+    bcs @skip
+    lda _ov_list+5,x                                ; the Ability id
+    tay
+    and #7
+    sta ptr3+1
+    tya
+    lsr a
+    lsr a
+    lsr a
+    tay
+    lda _ability_mask,y
+    ldy ptr3+1
+    and ov_bits,y
+    beq @locked
+    ldy _ov_list+4,x
+    lda _mt_props,y                                 ; held: the props of the replacement Metatile
+    ldx #0
+    rts
+@locked:
+    lda tmp1
+    and #$F8
+    ora #1                                          ; missing: Collision_Type solid, the other bits of the twin
+    ldx #0
+    rts
+@skip:
+    txa
+    clc
+    adc #OV_SIZE
+    tax
+    cpx #OV_ENTRIES * OV_SIZE
+    bcc @next
+    lda tmp1                                        ; no entry covers the cell: the twin's own props
+    ldx #0
+    rts
+.segment "CODE"
+.endif
 .ifdef PLAYTEST
 ; ---- The hazard test of the stand-in loops (playtest.c, the 8.7 demo and the tour; task 9.7). Only in builds with -D PLAYTEST, so the view-only and task 9 test ROMs do not change.
 ;   unsigned char col_hazard_box(void)   1 when a cell under the box holds a hazard Metatile (Collision_Type 3), else 0

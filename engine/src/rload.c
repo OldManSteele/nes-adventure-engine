@@ -41,6 +41,12 @@
 #ifdef COMBAT
 #include "enemy.h"
 #endif
+#ifdef ITEMS
+#include "item.h"
+#endif
+#ifdef BOSS
+#include "boss.h"                /* also in the --hud --boss-probe ROM, which has no COMBAT (task 11.1 part F) */
+#endif
 #ifdef WORLD
 #include "world.h"
 #endif
@@ -77,7 +83,13 @@ unsigned int  rl_cam;
 unsigned int  rl_cam_max;
 #endif
 unsigned char rl_loads;
-unsigned char mt_pal_ram[256];      /* viewer_mt.s exports it as mt_pal */
+#ifdef ITEMS
+#define MT_PAL_SIZE 128     /* the Items zero-page move after task 11.4: the Items test ROMs (boss_probe, hud_boss, boss_world, gate_world, hud_item) have fewer than 20 Metatiles with their twins; half the table frees the
+                               128 bytes of test RAM that the Items pool needs now that it left zero page. cp_map (combat.s, 96 bytes) still fits */
+#else
+#define MT_PAL_SIZE 256
+#endif
+unsigned char mt_pal_ram[MT_PAL_SIZE];      /* viewer_mt.s exports it as mt_pal */
 
 static const unsigned char *rl_map;     /* the Metatile_Map, in the data window */
 #ifndef WORLD
@@ -105,8 +117,12 @@ static unsigned char slot_partner(unsigned char s)
 
 static void mt_pal_init(void)
 {
+#ifdef ITEMS
+    unsigned char i;        /* 0 to 127: a byte counter keeps the fixed-bank code of the Items ROMs the same size */
+#else
     unsigned int i;
-    for (i = 0; i < 256; ++i) {
+#endif
+    for (i = 0; i < MT_PAL_SIZE; ++i) {
         mt_pal_ram[i] = (metatile_table[METATILE_PROPS + i] >> PROP_PALETTE_SHIFT) & 3;
     }
     mt_pal_ready = 1;
@@ -123,6 +139,9 @@ static void open_room(unsigned char index)
     rl_blob = blob;
 #endif
     rl_index = index;
+#if defined(CHECKPOINTS) && defined(WORLD)
+    checkpoint_load();                  /* (fade.c, code bank 2) task 12.2: the Checkpoint of the Room, if it has one, becomes the Respawn_Location */
+#endif
     rl_type = blob[HEADER_TYPE];
     rl_area = blob[HEADER_AREA];
     rl_w = blob[HEADER_WIDTH] | ((unsigned int)blob[HEADER_WIDTH + 1] << 8);
@@ -305,6 +324,9 @@ void room_load(unsigned char index)
     stream_map = rl_map;
     stream_w = rl_w;
     col_set_room((unsigned char)rl_h);  /* the Metatile lookup of the Collision_System reads the same map (task 8.1) */
+#if defined(GATES) && defined(WORLD)
+    gate_room_open();                   /* (item.c) task 11.4 part D: the override list of this Room, so that the columns or rows below draw an open gate open */
+#endif
     write_palettes();
     draw_nametables(vertical ? 0x28 : 0x24);
 #ifdef WORLD
@@ -370,6 +392,12 @@ void room_load(unsigned char index)
 #ifdef COMBAT
     room_enter_enemies(index);          /* (enemy.c) design 5.19, R27.9, R29.13: the Enemies of the old Room are gone, the new Room's placements are armed */
 #endif
+#ifdef BOSS
+    boss_room_load(index);              /* (boss.c) task 11.1 part D: the Boss and the seal of a Boss Room whose Defeated_Flag is clear */
+#endif
+#ifdef ITEMS
+    item_room_load(index);              /* (item.c) task 11.3 part F: the Placed_Items whose Collected_Flag is clear and the Boss reward (R43.2, R43.5, R43.15) */
+#endif
 }
 
 #ifdef WORLD
@@ -382,6 +410,9 @@ void room_open_for_transition(unsigned char index)
     stream_map = rl_map;
     stream_w = rl_w;
     col_set_room((unsigned char)rl_h);
+#if defined(GATES) && defined(WORLD)
+    gate_room_open();                   /* task 11.4 part D: the Transition_Scroll streams the Room in, the fade draws it: both draw its open gates open */
+#endif
 }
 
 /* The Room_Type of Room `index`, read through the data window, which is left as it was (task 9.2: the Transition_Scroll checks the destination before it opens it). */

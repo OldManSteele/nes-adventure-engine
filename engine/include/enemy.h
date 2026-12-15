@@ -11,6 +11,11 @@
 #include "config_generated.h"
 #include "mmc3.h"
 #define ENEMY_COUNT     MAX_ACTIVE_ENEMIES
+#ifdef BOSS
+#define ENEMY_SLOTS     (ENEMY_COUNT + 1)   /* task 11.2 part C: the pool arrays have one more entry, index ENEMY_COUNT, the Boss's scratch entry (boss_a.s boss_block; 17 + 8 bytes, never spawned, no loop reaches it) */
+#else
+#define ENEMY_SLOTS     ENEMY_COUNT         /* the array size: the pool only, the same bytes as before */
+#endif
 #define ENEMY_NONE      0xFF    /* enemy_spawn: no free entry, or no such Enemy definition */
 #define ASTATE_SIZE     8       /* Archetype_State bytes of an entry (limits.py ENEMY_ARCHETYPE_STATE) */
 /* Lifecycle_State: the upper 3 bits of enemy_state; the Behavior_State is the lower 5 bits (R31.2). 0 is a free entry. */
@@ -55,25 +60,25 @@
 #define ARCH_NONE   0       /* the test Archetype: update does nothing; init sets astate byte 1 to ARCH_NONE_MARK; on-hit counts calls in astate byte 0 */
 #define ARCH_NONE_MARK 0x5A
 extern const unsigned char enemy_table[];
-extern unsigned char enemy_def[ENEMY_COUNT];
-extern unsigned char enemy_state[ENEMY_COUNT];
-extern unsigned char enemy_timer[ENEMY_COUNT];      /* spawning and dying: frames left */
-extern unsigned char enemy_xf[ENEMY_COUNT];
-extern unsigned char enemy_xl[ENEMY_COUNT];
-extern unsigned char enemy_xyhi[ENEMY_COUNT];
-extern unsigned char enemy_yf[ENEMY_COUNT];
-extern unsigned char enemy_yl[ENEMY_COUNT];
-extern unsigned char enemy_vyl[ENEMY_COUNT];        /* vertical velocity, 8.8 signed */
-extern unsigned char enemy_vyh[ENEMY_COUNT];
-extern unsigned char enemy_health[ENEMY_COUNT];
-extern unsigned char enemy_flags[ENEMY_COUNT];
-extern unsigned char enemy_place[ENEMY_COUNT];
-extern unsigned char enemy_hit[ENEMY_COUNT];        /* Stun and Knockback frames left (part C): stunned = stun frames, stunned = the stun frames (also for a Hit_Reaction of both) (the Knockback moves the Enemy in the first ER_KB_FRAMES of them) */
-extern unsigned char enemy_aphase[ENEMY_COUNT];
-extern unsigned char enemy_atimer[ENEMY_COUNT];
-extern unsigned char enemy_grace[ENEMY_COUNT];      /* Spawn_Grace frames left (R29.32, task 10.8a item 15): above 0 the Enemy starts no attack and fires no shot; 0 = the grace is over (the custom API's enemy_grace_over, task 17.7) */
+extern unsigned char enemy_def[ENEMY_SLOTS];
+extern unsigned char enemy_state[ENEMY_SLOTS];
+extern unsigned char enemy_timer[ENEMY_SLOTS];      /* spawning and dying: frames left */
+extern unsigned char enemy_xf[ENEMY_SLOTS];
+extern unsigned char enemy_xl[ENEMY_SLOTS];
+extern unsigned char enemy_xyhi[ENEMY_SLOTS];
+extern unsigned char enemy_yf[ENEMY_SLOTS];
+extern unsigned char enemy_yl[ENEMY_SLOTS];
+extern unsigned char enemy_vyl[ENEMY_SLOTS];        /* vertical velocity, 8.8 signed */
+extern unsigned char enemy_vyh[ENEMY_SLOTS];
+extern unsigned char enemy_health[ENEMY_SLOTS];
+extern unsigned char enemy_flags[ENEMY_SLOTS];
+extern unsigned char enemy_place[ENEMY_SLOTS];
+extern unsigned char enemy_hit[ENEMY_SLOTS];        /* Stun and Knockback frames left (part C): stunned = stun frames, stunned = the stun frames (also for a Hit_Reaction of both) (the Knockback moves the Enemy in the first ER_KB_FRAMES of them) */
+extern unsigned char enemy_aphase[ENEMY_SLOTS];
+extern unsigned char enemy_atimer[ENEMY_SLOTS];
+extern unsigned char enemy_grace[ENEMY_SLOTS];      /* Spawn_Grace frames left (R29.32, task 10.8a item 15): above 0 the Enemy starts no attack and fires no shot; 0 = the grace is over (the custom API's enemy_grace_over, task 17.7) */
 extern const unsigned char enemy_grace_table[];     /* fixed bank (enemies.py): one byte an Enemy definition, the Spawn_Grace in frames */
-extern unsigned char enemy_astate[ENEMY_COUNT * ASTATE_SIZE];   /* entry i: bytes i * ASTATE_SIZE ... */
+extern unsigned char enemy_astate[ENEMY_SLOTS * ASTATE_SIZE];   /* entry i: bytes i * ASTATE_SIZE ... */
 /* bit t of enemy_trans[s] is set when a move from Lifecycle_State s to t is allowed (lifecycle.md). Fixed bank: bank 0 code may read it. */
 extern const unsigned char enemy_trans[LC_COUNT];
 #ifndef IN_BANK4

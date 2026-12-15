@@ -99,8 +99,8 @@ The checklist in `test_harness/hardware/checklist.md` follows R49.13 to R49.15. 
 | Item | Content |
 |---|---|
 | Areas (R48.5, R48.11) | Frontier Town, Desert Canyon, Abandoned Mine, Saloon, Bone Gulch, each with its own tileset, palette set, music |
-| Abilities (R48.6, R48.7, R48.33, R48.34) | Double_Jump, Wall_Climb, Dynamite_Blast, Pickaxe, Rifle, at most 16 in total |
-| Enemies (R48.8, R48.24, R48.25, R48.40, R48.41) | Rattlesnake (Patrol), outlaw (Shooter), vulture (Sine_Flyer), scorpion or jackrabbit (Hopper), bull (Charger), bat (Dropper), cannon (Turret), hornet (Chaser), one Custom_Enemy_Archetype, Armor_Level 1, 2 and 3 examples, a melee Enemy_Weapon |
+| Abilities (R48.6, R48.7, R48.33, R48.34) | Double_Jump, Dynamite_Blast, Pickaxe, Rifle, at most 16 in total |
+| Enemies (R48.8, R48.24, R48.25, R48.40, R48.41) | Rattlesnake (Patrol), outlaw (Shooter), vulture (Sine_Flyer), scorpion or jackrabbit (Hopper), bat (Dropper), cannon (Turret), one Custom_Enemy_Archetype, Armor_Level 1, 2 and 3 examples, a melee Enemy_Weapon |
 | Bosses (R48.9, R48.27, R48.28) | Five Bosses, one per Area: train (Segmented), gunslinger (Duelist), saloon boss (Arena_Hazard), giant rattlesnake (Weak_Point), and one Custom_Boss_Archetype or Phase_Runner Boss with a second phase at 50 percent Health |
 | Minibosses (R48.29) | (Removed: Minibosses were dropped from the project.) |
 | Rooms (R48.10, R48.16) | At least 60, with all three Room_Types and dead-ends that hold Items |

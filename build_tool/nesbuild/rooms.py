@@ -42,7 +42,9 @@ HEADER_SIZE = 38
 DOOR_SIZE = 17
 DOORWAY_SIZE = 19
 GRAPPLE_SIZE = 9                                            # x u16, y u16, landing x u16, landing y u16, Ability index u8 (task 10.6, design 6.2); the landing is computed (engine fix list item 7)
+PLACED_ITEM_SIZE = 6                                        # item u8, x u16, y u16, Collected_Flag u8 (task 11.3 part B)
 GRAPPLE_REACH_X = 16                                        # engine fix list item 7: the Player_Hitbox centre within 1 Metatile of the point in x (grapple.s GP_REACH_X)
+CHECKPOINT_SIZE = 4                                         # x u16, y u16: the Player_Position of the Respawn_Location (task 12.2, design 5.21); at most one per Room
 MAX_GRAPPLE_POINTS = 8                                      # per Room (task 10.6 decision 2)
 MAX_GRAPPLE_RANGE = 128                                     # the largest utility range in pixels (task 10.6 decision 4)
 SECTIONS = ("doors", "doorways", "placements", "items", "gates", "markers", "boss", "map")   # design 6.2, in blob order
@@ -247,6 +249,16 @@ def decode_grapple_points(blob: bytes) -> list[tuple[int, int, int, int, int]]:
     if len(blob) % GRAPPLE_SIZE:
         raise ValueError(f"a Grapple_Point section is a multiple of {GRAPPLE_SIZE} bytes, got {len(blob)}")
     return [struct.unpack_from("<HHHHB", blob, i) for i in range(0, len(blob), GRAPPLE_SIZE)]
+def checkpoints_of(room: TiledRoom) -> list:
+    """The Checkpoint placements of a Room in Tiled order."""
+    return [p for p in room.placements if p.kind == "Checkpoint"]
+def emit_checkpoints(room: TiledRoom) -> bytes:
+    """The Checkpoint section (task 12.2): 4 bytes a Checkpoint, x u16 and y u16, the Player_Position (as an Entry_Position) where a respawn stands the Player."""
+    return b"".join(_u16(p.x, p.y) for p in checkpoints_of(room)[:1])
+def decode_checkpoints(blob: bytes) -> list[tuple[int, int]]:
+    if len(blob) % CHECKPOINT_SIZE:
+        raise ValueError(f"a Checkpoint section is a multiple of {CHECKPOINT_SIZE} bytes, got {len(blob)}")
+    return [struct.unpack_from("<HH", blob, i) for i in range(0, len(blob), CHECKPOINT_SIZE)]
 # ------------------------------------------------------------------------------------------------ geometry
 
 def _overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
@@ -395,6 +407,29 @@ class _Checker:
         return ok
 
     # -- Door
+    def check_checkpoints(self, room: TiledRoom) -> None:
+        """R44.31 and task 12.2: a Checkpoint lies inside the Room, its standing Player_Hitbox overlaps no solid Metatile and no Doorway trigger region, and a Room
+        holds at most one (R44.6 and R44.30 name "the Checkpoint of the Room"). The message names the Tiled_Map file and the Checkpoint."""
+        points = checkpoints_of(room)
+        for i, c in enumerate(points):
+            path = f"placements[{c.name}]" if c.name else "placements[Checkpoint]"
+            label = f"Checkpoint {c.name}" if c.name else f"the Checkpoint at {_position_text(c.x, c.y)}"
+            if i >= 1:
+                self.error(room.file, c.line, path, "at most one Checkpoint in a Room (R44.6, R44.30)", f"{label} is the {i + 1}th Checkpoint of Room {room.name}")
+                continue
+            if not _inside(room, c.x, c.y):
+                pw, ph = _room_pixels(room)
+                self.error(room.file, c.line, f"{path}.position", f"{label} inside Room {room.name} (0 to {pw - 1} across, 0 to {ph - 1} down)", _position_text(c.x, c.y))
+                continue
+            rect = _hitbox_rect(self.w, c.x, c.y)
+            hit = _first_cell_of(room, self.w.table, rect, ("solid",))
+            if hit is not None:
+                self.error(room.file, c.line, f"{path}.position", f"{label} where the standing Player_Hitbox overlaps no solid Metatile (R44.31)",
+                           f"{_position_text(c.x, c.y)} overlaps the solid Metatile at row {hit[0]}, column {hit[1]}")
+            for d in room.doorways:
+                if _overlap(rect, _doorway_region(d)):
+                    self.error(room.file, c.line, f"{path}.position", f"{label} where the standing Player_Hitbox overlaps no Doorway trigger region (R44.31)",
+                               f"{_position_text(c.x, c.y)} overlaps Doorway {d.id}")
     def check_grapple_points(self, room: TiledRoom) -> None:
         """R39.14, R11.22 and task 10.6 decisions 2 and 4: at most 8 per Room, every field present, the landing inside the Room with the
         standing Player_Hitbox on no solid and no ladder Metatile (a one-way platform under it is fine), every `guards` entry a Doorway or Door
@@ -638,6 +673,7 @@ def check_world(world: World, errors: ErrorList) -> RoomChecks:
         for d in room.doors:
             checker.check_door(room, d)
         checker.check_grapple_points(room)
+        checker.check_checkpoints(room)
     checker.check_links()
     if errors.errors:
         checker.result.ok = False
@@ -650,7 +686,8 @@ def _u16(*values: int) -> bytes:
     return b"".join(struct.pack("<H", v) for v in values)
 
 
-def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dict[str, int] | None = None) -> bytes:
+def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dict[str, int] | None = None,
+                   boss_index: dict[str, int] | None = None, reward: bytes = b"", placed: bytes = b"", gates: list | None = None, twins: dict | None = None) -> bytes:
     """The Room blob of one Room (design 6.2): Room_Header, Doors, Doorways, then the Metatile_Map, then the Grapple_Points.
 
     Room_Header (38 bytes, little endian): type u8, area u8, width u16, height u16 (Metatiles), entry_x u16, entry_y u16 (pixels),
@@ -662,11 +699,14 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
     entry_x, entry_y u16, mode u8 (scroll 0, fade 1), flags u8, gate u8. Doors and Doorways are sorted by identifier, and an
     index is the position in that order. Enemy placement (5 bytes): Enemy definition index u8 (the row of `enemy_table`), x u16, y u16 in
     pixels; sorted by x (Horizontal_Scrolling), by y (Vertical_Scrolling) or in Tiled order (Non_Scrolling), the index is the position
-    (R29.21); the header count is the number of placements (at most 255, 0xFF is reserved for Minions). The sections for items, gates, markers and Boss are empty until the tasks
+    (R29.21); the header count is the number of placements (at most 255, 0xFF is reserved for Minions). Boss section (task 11.1): see `bosses.py`, 6 bytes for a Room with a Boss placement, else empty. The sections for items, gates and markers are empty until the tasks
     that define their content (flag indices 7.4, sprites 7.8, Archetypes later) fill them. The Metatile_Map is width by height
     bytes, row-major (R9.10). Grapple_Point (9 bytes, task 10.6): x u16, y u16, landing x u16, landing y u16, Ability index u8; they follow
     the map with no offset of their own, are counted by the header byte "grapple points", and are sorted as the Enemy placements are.
-    A Room with none adds no bytes. The `guards` lists are not in the blob (see `grapple_points_of`)."""
+    A Room with none adds no bytes. Checkpoint section (task 12.2, R44.6, R44.30): 4 bytes a Checkpoint, x u16 and y u16 (the Player_Position of the Respawn_Location),
+    at most one per Room; the header byte "checkpoints" (byte 21) is the count. The section lies between the Boss section and the Metatile_Map, so the Engine finds it at map offset minus 4;
+    a Room with none adds no bytes and its blob is the one it was before (a Boss Room holds none, R32.9, so the map offset minus the Boss offset still measures the Boss section). The `guards` lists are not in the blob (see `grapple_points_of`). Gates section (task 11.4 part A, `abilities.py`): the Ability_Gates of a combat build with Items;
+    the gate byte of a Doorway or Door is the index of the gate that guards it, else NO_GATE."""
     room = world.rooms[name]
     order = {n: i for i, n in enumerate(world.room_order())}
     doorways = sorted(room.doorways, key=lambda d: d.id)
@@ -679,17 +719,20 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
         pool = sorted(d.id for d in (dest.doorways if kind == "doorway" else dest.doors))
         return order[link.to_room], pool.index(link.to_name), link.one_way
 
+    from .abilities import emit_gates, gate_indices, twin_map
+    gates = gates or []
+    gate_of_doorway, gate_of_door = gate_indices(gates)
     door_bytes = bytearray()
     for i, d in enumerate(doors):
         dest_room, dest_index, one_way = target("door", d.id)
         door_bytes += bytes([i]) + _u16(d.x, d.y, d.width, d.height) + bytes([dest_room, dest_index]) + _u16(d.entry_x, d.entry_y)
-        door_bytes += bytes([FLAG_ONE_WAY if one_way else 0, NO_GATE])
+        door_bytes += bytes([FLAG_ONE_WAY if one_way else 0, gate_of_door.get(i, NO_GATE)])
     doorway_bytes = bytearray()
     for i, d in enumerate(doorways):
         dest_room, dest_index, one_way = target("doorway", d.id)
         mode = checks.modes[(name, d.id)].mode
         doorway_bytes += bytes([i]) + _u16(d.x, d.y, d.width, d.height) + bytes([DIRECTION_CODE[d.direction], dest_room, dest_index])
-        doorway_bytes += _u16(d.entry_x, d.entry_y) + bytes([MODE_CODE[mode], FLAG_ONE_WAY if one_way else 0, NO_GATE])
+        doorway_bytes += _u16(d.entry_x, d.entry_y) + bytes([MODE_CODE[mode], FLAG_ONE_WAY if one_way else 0, gate_of_doorway.get(i, NO_GATE)])
     grapple_bytes = emit_grapple_points(room, world.special_abilities, world.hitbox)     # a trailing section after the map: no offset, the header count says how many (task 10.6)
     start = HEADER_SIZE
     doors_at = start
@@ -697,12 +740,23 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
     from .enemies import emit_enemy_placements
     placement_bytes = emit_enemy_placements(room, enemy_index or {}) if enemy_index is not None else b""
     placements_at = doorways_at + len(doorway_bytes)
-    rest_at = placements_at + len(placement_bytes)      # items, gates, markers and Boss sections are empty here
-    offsets = [doors_at, doorways_at, placements_at, rest_at, rest_at, rest_at, rest_at, rest_at]
+    rest_at = placements_at + len(placement_bytes)      # items, gates and markers sections are empty here
+    boss_bytes = b""
+    if boss_index is not None:       # task 11.1 part A: the Boss section (6 bytes) of a Room with a Boss placement; the Defeated_Flag index counts the Rooms with a Boss in Room index order
+        from .bosses import emit_boss_section
+        holders = [n for n in world.room_order() if any(p.kind == "Boss" for p in world.rooms[n].placements)]
+        if name in holders:
+            boss_bytes = emit_boss_section(room, boss_index, holders.index(name), reward)
+    items_at = rest_at      # task 11.3 part B: the items section (6 bytes per Placed_Item: item u8, x u16, y u16, Collected_Flag u8), combat builds with Items only
+    after_items = items_at + len(placed)
+    gate_bytes = emit_gates(gates)       # task 11.4 part A: the gates section follows the items section
+    after_gates = after_items + len(gate_bytes)
+    checkpoint_bytes = emit_checkpoints(room)       # task 12.2: between the Boss section and the map
+    offsets = [doors_at, doorways_at, placements_at, items_at, after_items, after_gates, after_gates, after_gates + len(boss_bytes) + len(checkpoint_bytes)]
     header = bytes([ROOM_TYPE_CODE[room.room_type], world.area_index[world.area_of[name]]]) + _u16(room.width, room.height, room.entry_x, room.entry_y)
-    header += bytes([255, 255]) + bytes([len(doorways), len(doors)]) + _u16(len(placement_bytes) // 5) + bytes([0, 0, 0, len(grapple_bytes) // GRAPPLE_SIZE, 0, 0]) + _u16(*offsets)
+    header += bytes([255, 255]) + bytes([len(doorways), len(doors)]) + _u16(len(placement_bytes) // 5) + bytes([len(placed) // PLACED_ITEM_SIZE, len(gates), 0, len(grapple_bytes) // GRAPPLE_SIZE, 0, len(checkpoint_bytes) // CHECKPOINT_SIZE]) + _u16(*offsets)
     assert len(header) == HEADER_SIZE, len(header)
-    return header + bytes(door_bytes) + bytes(doorway_bytes) + placement_bytes + bytes(room.metatiles) + grapple_bytes
+    return header + bytes(door_bytes) + bytes(doorway_bytes) + placement_bytes + placed + gate_bytes + boss_bytes + checkpoint_bytes + (twin_map(room, gates, twins) if twins and gates else bytes(room.metatiles)) + grapple_bytes
 
 
 @dataclass
@@ -731,18 +785,56 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
     has_enemies = enemy_placements and "enemies.yaml" in models
     if has_enemies:
         check_enemy_placements(models, rooms, errors)
+    from .bosses import boss_names, check_boss_placements
+    if enemy_placements:
+        check_boss_placements(models, rooms, errors)        # task 11.1 part A: only the combat build checks or emits Boss placements; the other ROMs stay byte-identical
     if not checks.ok or errors.errors:
         return None
     enemy_index = {n: i for i, n in enumerate(enemy_names(models))} if has_enemies else None
-    blobs = {name: emit_room_blob(world, name, checks, enemy_index) for name in world.room_order()}
-    return RoomData(emit_metatile_table(world.table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes)
+    boss_index = {n: i for i, n in enumerate(boss_names(models))} if enemy_placements and any(p.kind == "Boss" for r in rooms.values() for p in r.placements) else None
+    rewards: dict[str, bytes] = {}
+    placed_items: dict[str, bytes] = {}
+    room_gates: dict[str, list] = {}
+    if enemy_placements:        # task 11.3 part A: the combat build checks Items and Drops, and extends the Boss section by the reward bytes (items.py)
+        from .flags import assign_flags
+        from .items import check_items, check_room_items, emit_reward_extension, has_items
+        if has_items(models):
+            check_items(models, errors)
+            check_room_items(models, rooms, errors)
+            table = assign_flags(rooms, world.room_order(), ErrorList())
+            if errors.errors or table is None:
+                return None
+            from .abilities import check_abilities, check_double_guard, read_gates
+            check_abilities(models, errors)
+            for n in world.room_order():        # task 11.4 part A: the Ability_Gates of each Room (Config_Errors R39.12, R1.33)
+                room_gates[n] = read_gates(models, rooms[n], errors)
+                check_double_guard(rooms[n], room_gates[n], errors)
+            if errors.errors:
+                return None
+            from .items import emit_placed_items
+            for n in world.room_order():
+                placed_items[n] = emit_placed_items(models, rooms[n], table, n)
+            for n in world.room_order() if boss_index is not None else ():
+                at = [i for i, p in enumerate(rooms[n].placements) if p.kind == "Boss"][:1]
+                if at:
+                    rewards[n] = emit_reward_extension(models, rooms[n], rooms[n].placements[at[0]].name, table.flag_of(n, at[0], reward=True))
+    table, twins = world.table, {}
+    if any(room_gates.values()):        # task 11.4 part B (R1.34): a twin Metatile_Table entry for every Metatile inside a gate rectangle
+        from .abilities import check_gate_table, twin_sources, with_twins
+        sources = twin_sources(rooms, room_gates)
+        check_gate_table(table, sources, errors)
+        if errors.errors:
+            return None
+        table, twins = with_twins(table, sources)
+    blobs = {name: emit_room_blob(world, name, checks, enemy_index, boss_index, rewards.get(name, b""), placed_items.get(name, b""), room_gates.get(name), twins) for name in world.room_order()}
+    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes)
 
 
 def decode_room_blob(data: bytes) -> dict:
     """Read a Room blob back (the round trip of R5.10): the header fields, the Doors, the Doorways and the Metatile_Map."""
     u16 = lambda at: struct.unpack_from("<H", data, at)[0]
     head = {"type": data[0], "area": data[1], "width": u16(2), "height": u16(4), "entry_x": u16(6), "entry_y": u16(8),
-            "reserved_x": data[10], "reserved_y": data[11], "doorways": data[12], "doors": data[13], "placements": u16(14), "grapple_points": data[19]}
+            "reserved_x": data[10], "reserved_y": data[11], "doorways": data[12], "doors": data[13], "placements": u16(14), "items": data[16], "gates": data[17], "grapple_points": data[19], "checkpoints": data[21]}
     offsets = dict(zip(SECTIONS, (u16(22 + 2 * i) for i in range(len(SECTIONS)))))
     doors = []
     for i in range(head["doors"]):
@@ -759,7 +851,15 @@ def decode_room_blob(data: bytes) -> dict:
     from .enemies import PLACEMENT_SIZE, decode_enemy_placements
     at = offsets["placements"]
     placements = decode_enemy_placements(bytes(data[at: at + head["placements"] * PLACEMENT_SIZE]))
+    at = offsets["boss"]
+    from .bosses import decode_boss_section
+    boss = decode_boss_section(bytes(data[at: offsets["map"] - head["checkpoints"] * CHECKPOINT_SIZE]))
+    checkpoints = decode_checkpoints(bytes(data[offsets["map"] - head["checkpoints"] * CHECKPOINT_SIZE: offsets["map"]]))
+    from .items import decode_placed_items
+    items = decode_placed_items(bytes(data[offsets["items"]: offsets["gates"]]))
+    from .abilities import decode_gates
+    gates = decode_gates(bytes(data[offsets["gates"]: offsets["markers"]]))
     end = offsets["map"] + size
     grapple = decode_grapple_points(bytes(data[end: end + head["grapple_points"] * GRAPPLE_SIZE]))
-    return {"header": head, "offsets": offsets, "doors": doors, "doorways": doorways, "placements": placements, "map": bytes(data[offsets["map"]: end]),
+    return {"header": head, "offsets": offsets, "doors": doors, "doorways": doorways, "placements": placements, "items": items, "gates": gates, "boss": boss, "checkpoints": checkpoints, "map": bytes(data[offsets["map"]: end]),
             "grapple_points": grapple}

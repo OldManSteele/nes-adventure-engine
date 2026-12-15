@@ -16,25 +16,28 @@
 #include "collide.h"
 #include "physics.h"
 #include "proj.h"
+#ifdef ITEMS
+#include "item.h"
+#endif
 #pragma code-name(push, "BANK4")
-unsigned char enemy_def[ENEMY_COUNT];
-unsigned char enemy_state[ENEMY_COUNT];
-unsigned char enemy_timer[ENEMY_COUNT];
-unsigned char enemy_xf[ENEMY_COUNT];
-unsigned char enemy_xl[ENEMY_COUNT];
-unsigned char enemy_xyhi[ENEMY_COUNT];
-unsigned char enemy_yf[ENEMY_COUNT];
-unsigned char enemy_yl[ENEMY_COUNT];
-unsigned char enemy_vyl[ENEMY_COUNT];
-unsigned char enemy_vyh[ENEMY_COUNT];
-unsigned char enemy_health[ENEMY_COUNT];
-unsigned char enemy_flags[ENEMY_COUNT];
-unsigned char enemy_place[ENEMY_COUNT];
-unsigned char enemy_hit[ENEMY_COUNT];
-unsigned char enemy_aphase[ENEMY_COUNT];
-unsigned char enemy_atimer[ENEMY_COUNT];
-unsigned char enemy_grace[ENEMY_COUNT];            /* Spawn_Grace frames left (task 10.8a item 15, R29.32): loaded at the spawn from enemy_grace_table, counted down from the first frame inside the Camera_View (enemy_a.s grace_tick) */
-unsigned char enemy_astate[ENEMY_COUNT * ASTATE_SIZE];
+unsigned char enemy_def[ENEMY_SLOTS];
+unsigned char enemy_state[ENEMY_SLOTS];
+unsigned char enemy_timer[ENEMY_SLOTS];
+unsigned char enemy_xf[ENEMY_SLOTS];
+unsigned char enemy_xl[ENEMY_SLOTS];
+unsigned char enemy_xyhi[ENEMY_SLOTS];
+unsigned char enemy_yf[ENEMY_SLOTS];
+unsigned char enemy_yl[ENEMY_SLOTS];
+unsigned char enemy_vyl[ENEMY_SLOTS];
+unsigned char enemy_vyh[ENEMY_SLOTS];
+unsigned char enemy_health[ENEMY_SLOTS];
+unsigned char enemy_flags[ENEMY_SLOTS];
+unsigned char enemy_place[ENEMY_SLOTS];
+unsigned char enemy_hit[ENEMY_SLOTS];
+unsigned char enemy_aphase[ENEMY_SLOTS];
+unsigned char enemy_atimer[ENEMY_SLOTS];
+unsigned char enemy_grace[ENEMY_SLOTS];            /* Spawn_Grace frames left (task 10.8a item 15, R29.32): loaded at the spawn from enemy_grace_table, counted down from the first frame inside the Camera_View (enemy_a.s grace_tick) */
+unsigned char enemy_astate[ENEMY_SLOTS * ASTATE_SIZE];
 /* The Lifecycle_State State_Transition_Table (lifecycle.md): row = from, bit = to. */
 const unsigned char enemy_trans[LC_COUNT] = {
     0x02,   /* despawned:    spawning */
@@ -224,6 +227,9 @@ extern unsigned char wp_margin;         /* the combat world probe's Spawn_Margin
 #endif
 void room_enter_enemies(unsigned char index)
 {
+#ifdef ITEMS
+    item_room_unload();                 /* task 11.3 part E (R42.9, R42.18): the Drops and Placed_Items of the old Room are gone */
+#endif
     spawn_room_enter(index);
 #ifdef WORLD
     if (rl_type == 2) {                 /* RL_VERTICAL */

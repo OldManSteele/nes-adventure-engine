@@ -402,7 +402,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Run before starting the next task group
     - Docs: docs/task-guides/task-09/9.7-.md
 
-- [ ] 10. Combat and Enemies for the slice
+- [x] 10. Combat and Enemies for the slice
   - Docs: docs/task-guides/task-10/README.md (overview, updated when the last sub-task completes)
   - [x] 10.1 Implement the Main_Weapon, Temporary_Weapons, Special_Items, projectile motions, Swings, aiming and the Ammo_Warning
     - Include melee Swings and hybrid swing projectiles, the Melee_Hitbox, shot patterns, projectile motions (straight, arc) and detonation, including the full-screen radius; the Temporary_Weapon slot (uses or seconds, same pickup adds, a different pickup replaces, expiry returns the Main_Weapon, death removes it); Special_Items with Item_Ammo; the SELECT cycle with the Main_Weapon as a stop
@@ -481,9 +481,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Decisions: docs/spec-proposals/combat-10-7.md 31 to 36, 41 and 42 (approved; 34 (a): the cellar grapple press allowance; 35: the R23.3, R23.39 and design 04 text, edited)
     - Docs: docs/task-guides/task-10/10.8a-engine-fix-list.md, docs/engineering-notes/task-10/10.8a-engine-fix-list.md, docs/maintainer-notes/task-10/10.8a-plan.md
 
-- [ ] 11. Boss, items and flags for the slice
+- [x] 11. Boss, items and flags for the slice
   - Docs: docs/task-guides/task-11/README.md (overview, updated when the last sub-task completes)
-  - [ ] 11.1 Implement the Boss_Slot, the Boss_Vulnerable_Flag, title card, exit sealing and the defeat sequence
+  - [x] 11.1 Implement the Boss_Slot, the Boss_Vulnerable_Flag, title card, exit sealing and the defeat sequence
     - Add the Boss call to `room_load` (design 5.19) and the Boss presentation on arrival (R14.12)
     - Carried from 13.1 (the user chose to build the HUD first): draw the Boss Health bar (R45.8, design 5.10: drawn only while the Boss_Slot is active; Segmented: sum of part Health, R36.7) in the HUD_Band with the dirty-flag redraw and the PPU queue of task 13.1, and add its harness check (HUD nametable rows after a Boss start; bar length against Boss Health; no bar when no Boss)
     - Connect the Boss_Slot to the shared damage function: target index `MAX_ACTIVE_ENEMIES` and the `TF_BOSS` and `tgt_boss_vuln` seam are reserved in `combat.h` (10.2 connected the Enemy_Pool only); add the Boss_Vulnerable_Flag test on the real slot
@@ -491,12 +491,14 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-11/11.1-.md
     - _Requirements: R31.14 to R31.17, R32.1 to R32.9, R33.1 to R33.4, R33.15, R33.17_
     - _Design: 5.7, 5.21_
-  - [ ] 11.2 Implement the Phase_Runner Boss_Archetype
+  - [x] 11.2 Implement the Phase_Runner Boss_Archetype
+    - Carried from 11.1: replace the 32 x 32 stand-in Boss hitbox (`BOSS_HB_W`/`BOSS_HB_H` in combat.s) with a hitbox from the Boss table; the Archetype starts the Boss Hit_Reaction (11.1 starts none); `boss_on_hit` is a stub that counts calls; `boss_bar_value` stays filled from Health
     - Verify: Harness test: phase changes at each Health threshold and never goes backward.
     - Docs: docs/task-guides/task-11/11.2-.md
     - _Requirements: R34.1 to R34.4_
     - _Design: 5.7_
-  - [ ] 11.3 Implement Items, Drops, Drop_Eviction, Placed_Items and reward persistence
+  - [x] 11.3 Implement Items, Drops, Drop_Eviction, Placed_Items and reward persistence
+    - Carried from 11.1: 11.1 adds only the 4 Defeated_Flag bytes with `flag_get`/`flag_set` in `boss.c`; extend the same array into the full Flag_Bitfield. Fill the stub `boss_reward_hook(boss)` so it creates the reward Item (R32.3) and test it appears once
     - Carried from 10.7: the arena has its own small pickup table (`pickup.c`, `pickups.txt`); Placed_Items replace it with the general Room blob section
     - Add the Placed_Items call to `room_load` (design 5.19)
     - Test drop gating by Ability with real Drops (task 10.1 tests only the Ability check, `ability_has`)
@@ -504,48 +506,52 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-11/11.3-.md
     - _Requirements: R40.3 to R40.8, R41.1 to R41.4, R41.7, R42.1 to R42.18, R43.1 to R43.11_
     - _Design: 5.8, 5.18, 5.21_
-  - [ ] 11.4 Implement the Ability_Mask, Ability pickup and the Ability_Gate
+  - [x] 11.4 Implement the Ability_Mask, Ability pickup and the Ability_Gate
+    - Carried from 11.3: 11.3 `item_apply` for an Ability Item calls `ability_grant(id)` and sets the Collected_Flag; this task adds the Message_Screen freeze, the pickup jingle, the HUD icon test, the Ability_Gate, the same-frame rule (R43.8) and R43.11 (an Item created when the mask already has the Ability); the arena Special_Item grant stays untouched
     - Carried from 13.1 part E (decision 20 of docs/spec-proposals/hud-13-1.md): the real Ability pickup must mark the HUD icons dirty (`hud_dirty |= HUD_D_ICONS`) or the HUD polls the Ability_Mask bytes (about 96 cycles on a steady frame); a write to `ability_mask` that bypasses `ability_grant` is not seen by the icons; add a harness test (icon appears on collect)
     - Carried from 10.7: the arena grants the Ability when a Special_Item is collected (`pickup_collect`, arena only); the real Ability pickup and the Ability_Mask replace it
     - Verify: Harness tests: gate is solid without the Ability and passable with it; Ability pickup sets the bit and the Collected_Flag on the same frame.
     - Docs: docs/task-guides/task-11/11.4-.md
     - _Requirements: R39.1 to R39.6, R39.8, R39.10, R7.4_
     - _Design: 5.3, 5.8_
-  - [ ] 11.5 Write harness tests for flags, rewards and drops
+  - [x] 11.5 Write harness tests for flags, rewards and drops
     - Verify: This task is the test suite for 11.1 to 11.4 and must run in CI.
     - Docs: docs/task-guides/task-11/11.5-.md
     - _Requirements: R42.20 to R42.22, R43.13 to R43.16, R32.5_
     - _Design: 8 (P29 to P31)_
-  - [ ] 11.6 Group check: Boss, items and flags
+  - [x] 11.6 Group check: Boss, items and flags
     - Verify: Run a scripted Boss fight, death and respawn, and check the flags after each step against the expected table (a death leaves the flags unchanged).
     - Run before starting the next task group
     - Docs: docs/task-guides/task-11/11.6-.md
 
-- [ ] 12. Title, lives and Checkpoints
+- [x] 12. Title, lives and Checkpoints
   - Docs: docs/task-guides/task-12/README.md (overview, updated when the last sub-task completes)
   - [ ] 12.1 (Removed: game saves were dropped from the project)
-  - [ ] 12.2 Implement Checkpoints and respawn
+  - [x] 12.2 Implement Checkpoints and respawn
     - Verify: Harness tests: after a death the Player returns to the most recent Checkpoint, or the Room entry position when there is none; a death leaves the flags, Abilities and maxima unchanged; a Checkpoint on a solid Metatile is rejected (R44.31).
     - Docs: docs/task-guides/task-12/12.2-.md
     - _Requirements: R44.6, R44.17, R44.30, R44.31_
     - _Design: 5.21_
   - [ ] 12.3 (Removed: game saves were dropped from the project)
-  - [ ] 12.4 Implement the title screen, Story_Scroll, Ready_Screen, lives, death sequence and Game Over
+  - [x] 12.4 Implement the title screen, Story_Scroll, Ready_Screen, lives, death sequence, Game Over and Continue
+    - Carried from 11.3: `player_health_max` and `lives` are bytes in the item module (`-D ITEMS`) for the raise-max-Health and extra-life effects; hand them to the real Player and the lives system
+    - Carried from 11.1: after a death during a Boss fight nothing requests the Area music again; restore it on the respawn or the fade
     - Replace the `ready_screen_step()` stand-in of task 9.3 with the real Ready_Screen; it must not use the playfield nametable before the load
     - Place the text of the title, Story_Scroll, Ready_Screen and Game Over screens inside the Title_Safe_Area (R45.25)
     - Title with the game title and "PRESS START" (START begins a new game), a 900 frame idle time to the Story_Scroll with the title music playing on, any button back to the title
-    - Ready_Screen with ready jingle and lives, lives byte, extra life Item, death animation, one life lost, Health full, the Temporary_Weapon removed and Item_Ammo unchanged on respawn, Game Over after the last life and return to the title
-    - Verify: Harness tests: boot to the title, idle 900 frames and see the scroll, a button returns to the title and the music did not restart; START goes Ready then PLAY; three deaths give Game Over and the title; after a death Health is full, the Temporary_Weapon is gone, Item_Ammo and flags are unchanged; lives decrease by one per death and Game Over happens only at zero (R51.14).
+    - Ready_Screen with ready jingle and lives, lives byte, extra life Item, death animation, one life lost, Health full, the Temporary_Weapon removed and Item_Ammo unchanged on respawn, Game Over after the last life
+    - Continue on the Game Over screen (R51.19 to R51.22): CONTINUE and END with CONTINUE selected, Up and Down, START confirms; CONTINUE restarts at the last Checkpoint (or the Room entry position) with the starting lives, full Health, no Temporary_Weapon and every Ability, Item_Ammo, maximum and Collected_Flag and Defeated_Flag kept; END returns to the title; any number of Continues; RAM only
+    - Verify: Harness tests: boot to the title, idle 900 frames and see the scroll, a button returns to the title and the music did not restart; START goes Ready then PLAY; three deaths give Game Over and the CONTINUE and END choice; END gives the title; CONTINUE gives the Ready_Screen with the starting lives at the last Checkpoint with the flags, Abilities, Item_Ammo and maxima of the death (R51.22), and a later New Game resets them; after a death Health is full, the Temporary_Weapon is gone, Item_Ammo and flags are unchanged; lives decrease by one per death and Game Over happens only at zero (R51.14).
     - Docs: docs/task-guides/task-12/12.4-.md
-    - _Requirements: R51.1 to R51.14, R51.16, R40.1, R40.2, R41.3, R44.17, R47.4_
+    - _Requirements: R51.1 to R51.14, R51.16, R51.19 to R51.22, R40.1, R40.2, R41.3, R44.17, R47.4_
     - _Design: 5.21, 3.4_
-  - [ ] 12.5 Group check: lives and Checkpoints
-    - Verify: Run the Checkpoint respawn tests and the lives and Game Over tests of 12.2 and 12.4 together.
+  - [x] 12.5 Group check: lives and Checkpoints
+    - Verify: Run the Checkpoint respawn tests and the lives, Game Over and Continue tests of 12.2 and 12.4 together.
     - Run before starting the next task group
     - Docs: docs/task-guides/task-12/12.5-.md
 - [ ] 13. Presentation for the slice
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
-  - [ ] 13.1 Implement the HUD rows, dirty-flag redraw, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight and the meter flash (the Boss bar moved to 11.1)
+  - [x] 13.1 Implement the HUD rows, dirty-flag redraw, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight and the meter flash (the Boss bar moved to 11.1)
     - Decisions: docs/spec-proposals/hud-13-1.md (approved); plan: docs/maintainer-notes/task-13/13.1-plan.md; the real HUD is shown in a new ROM `games/hud_demo` (`--hud`) and the tour, playtest and arena keep their diagnostic lines until the next bullet
     - Carried from 10.7: after the HUD ROM passes, replace the arena status-line weapon field (`playtest.c`, arena only: name, count, seconds, NO AMMO) with the real Weapon_Meter, as a separate small step (the arena pin changes once)
     - Carried from 10.8: build the Weapon_Meter redraw the way 10.8 made the arena field fast (`pt_draw_hud`, assembler in `arena_draw_a.s`, arena only; a queued field 3,880 to 4,343 cycles before, at most 1,017 after, 80 on a pass that only checks): assembler for the per-frame path, digits from a table with no division or multiply, direct writes to the PPU queue, redraw only on change. Measure it against the HUD row of design 3.4
@@ -565,6 +571,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Carried from 10.7: replace the arena stand-ins `enemy_draw`, `swing_draw` and the pickup Sprites (`arena_draw*.c/.s`, `pickup*.c/.s`, OAM entries 24 to 47) and clear the four sprites-per-scanline warnings of the arena Rooms (range 10 of 8, tower 9, cellar 14, lasso 9)
     - Carried from 10.8: build the OAM builder the way 10.8 made the arena draws fast (arena-only versions in `arena_draw_a.s` and bank 6 of `proj.s` under `.ifdef ARENA`; the other ROMs keep the bank-0 `proj_draw`): one Swing 2,756 to 2,948 cycles before, 1,379 after; `proj_draw` with 4 shots 2,550 before, 1,334 after; `proj_draw_enemy` 2,547 before, 1,330 after. Methods: assembler, the Camera subtracted once per call, the Sprite lookup cached per projectile kind, a short path for one-Sprite kinds, no trampoline and no per-Sprite function call, the bank switched only when a shot is live. `enemy_draw` (1,700 cycles for 5 Enemies) was not optimised
     - Carried from the engine fix list (item 1, 2 by 2 projectiles): replace the arena's projectile stand-in, Tile $05 of `chr.s` (`.ifdef ARENA`) that `proj.s` draws for every projectile (`PROJ_STANDIN_TILE`), with the `spark` Sprite from the `sprite_table` and the Shared_Sprite_Bank; `test_arena_shots.py` then checks the `sprite_table` tile instead of $05
+    - Carried from 12.5: draw the Player death animation (R51.10) from the `sprite_table` during the 60-frame death phase of `flow.c` (task 12.4 times the phase and requests `MU_DEATH`, but draws nothing); add a harness check that the death Sprites appear for the phase and stop at the fade
     - Replace the stand-in box of tasks 9.2, 9.3 and 9.6: draw the Player Sprite at the Transition_Scroll position, hide it at the black frames of a Fade_Transition and draw it again at the Entry_Position
     - Draw each object from its `sprite_table` entry: palette bits from the Sprite_Palette (R30.25), left-facing objects mirrored with the flip bit and reversed columns (R30.26), the Animation step counter and the Animation chosen by the Player_State or the Lifecycle_State and Behavior_State (R3.11, R3.12)
     - Verify: Harness test with maximum sprites: Player entries first, each category within budget, every sprite appears exactly once (P20), no Playfield sprite row above the Playfield top; a facing-left object has the flip bit set and its columns reversed with the origin offset applied in the drawn frame; an Animation that is not defined plays `idle`; a looping Animation restarts and a non-looping one holds its last step.
@@ -575,6 +582,10 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - _Requirements: R30.1 to R30.17, R30.20 to R30.26, R3.10 to R3.12, R9.4_
     - _Design: 5.11, 6.6_
   - [ ] 13.4 Implement audio events, priorities, jingles and music switching
+    - Carried from 12.4: play the game flow's music requests (`MU_TITLE` on the title and through the Story_Scroll without a restart, `MU_READY`, `MU_OVER`, `MU_DEATH`; fade.h) in a ROM with the Sound_Engine; the `--flow` ROM of `games/checkpoint_world` only requests them
+    - Carried from 11.4: replace the empty stub `blocked_sound()` (locked Door, R11.25)
+    - Carried from 11.4: replace the empty stub `ability_jingle` (called by the Ability pickup in `item_apply`) with the Item's pickup jingle (`jingle` field of the Item; the `item_table` row has no jingle byte yet, so the row grows from 6 to 7 bytes)
+    - Carried from 11.1: turn the Boss hook variables (`boss_mu_req`, `boss_mu_seq`, `boss_mu_song`, `boss_victory_seq` in boss.c) into `AUDIO_PLAY_MUSIC`, `AUDIO_STOP_MUSIC` and the victory effect in the main loop
     - Play the insufficient-Ammo sound on `WF_WARNING` (the Ammo_Warning request of task 10.1, R23.14)
     - Replace the stand-in Area_Intro jingle (Blip, which loops about 5.6 times in 3 s) with the real jingle, played once (R46.1)
     - Carried from 10.8a: replace the arena's placeholder sound effects (`shot`, `hurt`, `lasso_hit`, `lasso_miss`, `swing`, written by `make_arena.py` `sound_files`, one flat note per channel for DR9) and the arena's ad hoc effect requests in `tour.c` with the real event table of R46.1 and the priorities of R46.9
@@ -583,6 +594,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - _Requirements: R46.1 to R46.6, R46.9, R46.11, R46.12_
     - _Design: 5.12, 5.21_
   - [ ] 13.5 Implement text conversion, the character map and the message screen
+    - Carried from 11.4: replace the empty stub `ability_message` (called by the Ability pickup) with the full-screen Ability acquisition message, freezing the Player (R3.8, R39.4)
+    - Carried from 11.1: draw the Boss title card text `BR_CARD` while `boss_seen & BS_CARD` is set and `boss_timer` counts down
     - Keep the text of every full-screen display inside the Title_Safe_Area and reject a string that is wider (R45.25)
     - Carried from 13.1 (decisions 27 and 28 of docs/spec-proposals/hud-13-1.md): move the `hud_messages` of `text.yaml` (A to Z, 0 to 9 and space, the HUD font) onto the character map of R47.2 and R47.3, and make the locked-Door message (R11.25) and the Ability messages call `hud_message` with an id of `hud_messages`; add a harness test of each
     - Verify: Host test rejects unmapped characters; harness test compares the drawn message tiles with the expected tiles.
@@ -595,10 +608,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-13/13.6-.md
     - _Requirements: R8.1 to R8.8, R8.10_
     - _Design: 5.14_
-  - [ ] 13.7 Build the overscan test ROM and its hardware checklist item
+  - [x] 13.7 Build the overscan test ROM and its hardware checklist item
     - Only if the overscan test ROM of task 5 does not already cover it: keep the ROM in the repository, documented, built by one command, and listed in the Hardware_Test_Checklist (R49.19, R49.20)
     - Verify: A host test builds the ROM twice with one hash; a harness test checks that the rulers are drawn at the expected positions; the checklist names the item and the results template has the four numbers and the television model.
-    - Docs: docs/task-guides/task-13/13.7-.md
+    - Covered by the overscan test ROM of task 5: nothing new built (see the engineering notes)
+    - Docs: docs/task-guides/task-13/13.7-overscan-rom.md, docs/engineering-notes/task-13/13.7-overscan-rom.md
     - _Requirements: R49.19, R49.20_
   - [ ] 13.8 Load each Area's own tileset CHR banks on a Room load and a Fade_Transition into another Area
     - Today the Room loader uses the CHR banks of Area 0; read the Area of the destination Room from `area_table` and set the background and sprite CHR banks of that Area (R10.2, R10.5)
@@ -615,11 +629,13 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
 - [ ] 14. Template Game_Project and slice content
   - Docs: docs/task-guides/task-14/README.md (overview, updated when the last sub-task completes)
   - [ ] 14.1 Create the template Game_Project that boots to a playable Room
+    - Carried from 11.4: the real game loop calls `gate_blocked()` on `TR_LOCKED` (only the probe does today) and defines the `locked_door` HUD message so `locked_door_message(gate)` shows it (the gate's own message key is not stored in the blob yet); calls `item_frame`, `boss_frame` and `gate_update` each frame (11.1 to 11.4 only run them through probe ops)
     - Verify: The template builds with no warnings and the harness boots it, walks and jumps for 600 frames.
     - Docs: docs/task-guides/task-14/14.1-.md
     - _Requirements: R2.2, R2.5_
     - _Design: 5.20_
   - [ ] 14.2 Create the Reference_Game slice with the content listed in R50.3
+    - Carried from 11.3: retire the arena's own `pickup.c`/`pickups.txt` (`-D ARENA`) when a real game uses the general Items (`-D ITEMS`); this changes the arena ROM pin on purpose
     - Include a dead-end Room that holds an Item
     - Verify: The slice builds with no Config_Errors; the Limit_Report is checked against the R50.3 minimums by a script.
     - Docs: docs/task-guides/task-14/14.2-.md
@@ -627,6 +643,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - _Design: 5.20_
 
 - [ ] 15. Checkpoint: slice gate
+  - Carried from 11.6: once the main loop calls `boss_frame`, `item_frame` and `gate_update`, run one scenario that combines them with real transitions (11.6 ran two scenarios, one on `boss_probe` with the frame loop and one on `boss_world` with transitions); `hud_boss` has only 4 bytes free in the fixed bank
+  - Carried from 11.3 and 11.4: measure `item_frame` (about 1,700 cycles with 2 live entries against the 150 per entry of the plan) and the open-gate column build (about 5,000 extra cycles against 150); test a gate in a Vertical_Scrolling Room (the row path of `gate_patch` is untested; no project has one)
   - Carried from 13.1 (decision 24 of docs/spec-proposals/hud-13-1.md): the `--hud` ROM's whole Health bar redraw measures 807 cycles and a seconds redraw 821 against the 800 HUD row of design 3.4, and in the arena a weapon change in the cellar with 4 Enemies costs one `hud_update` of 859 cycles (decision 35); shorten those paths or set the row to 830, and re-measure the HUD row on the full frame
   - Re-measure the Camera and trigger row of design 3.4 (700 cycles approved; Camera frame 2,275 and triggers 1,819 measured in 9.1) and the Camera frame with the NMI (29,701 of 29,780 in 9.6, 26,581 after the 9.7 hazard scan); confirm that the real frame loop runs gameplay only on `TF_GAMEPLAY` frames (R14.3, R14.4)
   - Every applicable harness test passes
@@ -711,12 +729,11 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 
 - [ ] 17. Remaining Enemy and Boss behavior
   - Docs: docs/task-guides/task-17/README.md (overview, updated when the last sub-task completes)
-  - [ ] 17.1 Implement the Hopper, Charger, Dropper, Turret and Chaser Archetypes
-    - The Chaser uses the 64-step heading table that task 10.1 built
+  - [ ] 17.1 Implement the Hopper, Dropper and Turret Archetypes
     - Carried from 10.8a item 15 (decision 46 of docs/spec-proposals/combat-10-7.md): the Turret reads `enemy_grace[i]` (0 means the Spawn_Grace is over) before its first shot (R25.31); add a harness test
-    - Verify: Per-Archetype harness tests with scripted Player tracks (Hopper apex within 1 pixel with the physics Gravity and with an Enemy gravity override, Charger direction fixed, Dropper return, Turret 8 directions, Chaser turn limit).
+    - Verify: Per-Archetype harness tests with scripted Player tracks (Hopper apex within 1 pixel with the physics Gravity and with an Enemy gravity override, Dropper return, Turret 8 directions).
     - Docs: docs/task-guides/task-17/17.1-.md
-    - _Requirements: R25.13 to R25.34, R25.36_
+    - _Requirements: R25.13 to R25.17, R25.25 to R25.31, R25.36_
     - _Design: 5.16_
   - [ ] 17.2 Implement Enemy melee Weapons, armor, Invulnerable_Flag and the Enemy projectile rules
     - Carried from 10.8a item 15 (decision 46): a melee Enemy starts no attack while `enemy_grace[i]` is above 0 (R24.16); add a harness test
@@ -725,17 +742,20 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R24.11 to R24.20, R26.11 to R26.14, R26.23, R27.1, R27.2, R31.27, R31.28_
     - _Design: 5.17_
   - [ ] 17.3 Implement building-block attacks for Bosses and the Duelist
+    - Carried from 11.2: 11.2 runs only Shooter blocks, through the scratch Enemy entry `ENEMY_COUNT` in `boss_a.s` (`boss_block`, `BLOCK_ARCHETYPES`). Add Turret, Hopper and Dropper once 17.1 gives them an update, and Sine_Flyer (needs an init with the centre line at the Boss y, a horizontal speed source, and the speed-0 rule); the 11.2 limit of 32 Enemies plus block rows (row address table) may need raising; Patrol as an attack has no row; a standing Shooter turns the Boss to face the Player
     - Verify: Harness test P23: a Boss using an Enemy_Archetype matches an Enemy with the same parameters frame by frame; Duelist timing P27.
     - Docs: docs/task-guides/task-17/17.3-.md
     - _Requirements: R7.10, R33.7 to R33.12, R33.16, R34.5 to R34.10, R34.12_
     - _Design: 5.7_
   - [ ] 17.4 Implement the Arena_Hazard and Weak_Point Archetypes with the override list
+    - Carried from 11.4: Enemies, projectiles and Enemy shots do their own cell lookups and do not read the override list (`col_ov_props`), so they see the gate twin's own Collision_Type; make them read it; an open gate always becomes Metatile 0 (add a per-gate `replacement` property if a game needs another)
     - Add the override list call to `room_load` (design 5.19)
     - Verify: Harness tests: Arena_Hazard has at most one active hazard (P28) and restores the Metatiles; Weak_Point health changes only when exposed (P24).
     - Docs: docs/task-guides/task-17/17.4-.md
     - _Requirements: R35.1 to R35.15, R6.33_
     - _Design: 5.3, 5.7_
   - [ ] 17.5 Implement the Segmented and Summoner Archetypes
+    - Carried from 11.1: the Boss bar reads one byte `boss_bar_value` that 11.1 fills from Health; Segmented fills it with the sum of part Health (R36.7) and adds the harness check for it
     - Verify: Harness tests: Segmented part Health and defeat condition (P25); Summoner vulnerability and Max_Active_Enemies limit (P26).
     - Docs: docs/task-guides/task-17/17.5-.md
     - _Requirements: R36.1 to R36.19_
@@ -751,16 +771,12 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
   - [ ] 17.8 Write harness tests for the remaining Enemy and Boss properties
     - Verify: This task is the test suite for 17.1 to 17.7 and must run in CI.
     - Docs: docs/task-guides/task-17/17.8-.md
-    - _Requirements: R25.4, R25.9, R25.12, R25.24, R25.34, R31.26, R33.11, R34.12, R35.9, R35.15, R36.9, R36.19, R37.20_
+    - _Requirements: R25.4, R25.9, R25.12, R31.26, R33.11, R34.12, R35.9, R35.15, R36.9, R36.19, R37.20_
     - _Design: 8 (P13, P23 to P28, P31)_
 
 - [ ] 18. Remaining Player movement
   - Docs: docs/task-guides/task-18/README.md (overview, updated when the last sub-task completes)
-  - [ ] 18.1 Implement wall grab and wall leap
-    - Verify: Harness tests: wall slide speed, leap velocity.
-    - Docs: docs/task-guides/task-18/18.1-.md
-    - _Requirements: R18.3, R18.4, R23.17_
-    - _Design: 5.15_
+  - [ ] 18.1 (Removed: wall grab and wall leap were dropped from the project)
   - [ ] 18.2 Implement hazards and the Bottomless_Pit
     - The Bottomless_Pit kills the Player within a few frames of leaving the bottom of the Room, before the 16-bit Y position can wrap (the 8.6 reproduction wraps at step 2,055 with a terminal velocity of 16; see docs/engineering-notes/task-08/8.6-movement-and-collision-properties.md). The engine's Y handling stays as it is (no clamp)
     - Arena_Hazard and dynamic override cases: the hazard support check of R10.24 (task 16.7) reads the static Metatile_Map only, so a dynamic Metatile that becomes a hazard (an Arena_Hazard rising floor hazard or an override) must keep a solid Metatile below it
@@ -868,8 +884,8 @@ Goal: the full content of R48, built and played through on real hardware.
     - Docs: docs/task-guides/task-23/23.1-.md
     - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R48.46, R48.47, R48.48, R47.1_
     - _Design: 5.20, 6.5_
-  - [ ] 23.2 Define the five Abilities and place their gates
-    - Double_Jump, Wall_Climb, Dynamite_Blast, Pickaxe, Rifle
+  - [ ] 23.2 Define the four Abilities and place their gates
+    - Double_Jump, Dynamite_Blast, Pickaxe, Rifle
     - Verify: Harness test: each gate blocks without its Ability and opens with it.
     - Docs: docs/task-guides/task-23/23.2-.md
     - _Requirements: R48.6, R48.7, R48.33, R48.34_
@@ -894,7 +910,7 @@ Goal: the full content of R48, built and played through on real hardware.
 
 - [ ] 25. Enemies and Bosses
   - Docs: docs/task-guides/task-25/README.md (overview, updated when the last sub-task completes)
-  - [ ] 25.1 Define the eight western Enemies, armor examples, a melee Enemy_Weapon and the Custom_Enemy_Archetype
+  - [ ] 25.1 Define the six western Enemies, armor examples, a melee Enemy_Weapon and the Custom_Enemy_Archetype
     - Verify: Per-Enemy harness check that each behaves per its Archetype in its Room; the armor progression check prints no warning.
     - Docs: docs/task-guides/task-25/25.1-.md
     - _Requirements: R48.8, R48.24, R48.25, R48.40, R48.41, R48.26_

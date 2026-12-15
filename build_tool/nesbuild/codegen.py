@@ -18,6 +18,7 @@ from .diagnostics import ErrorList
 from .limits import (DEFAULT_MAX_ACTIVE_ENEMIES, ENEMY_ARCHETYPE_STATE, ENEMY_ENTRY_SHARED, _records, enemy_entry_size,
                      spawn_flag_bytes)
 from .physics import FIELDS, PhysicsParams, resolve_physics, to_fixed
+from .enemies import archetype_slots, reserved_archetypes
 from .schema import load_schemas
 from .tiledload import TiledRoom
 
@@ -25,6 +26,7 @@ BOSS_STATE_BYTES = 32           # design 5.7: Boss_State is up to 32 bytes. Task
 BOSS_SLOT_BYTES = 64            # design 5.7, ram-budget.md
 SPRITE_BUDGET_FIELDS = ("player", "player_projectiles", "bosses", "enemies", "enemy_projectiles", "drops_items", "effects")
 HEADER_NAME, DISPATCH_NAME, HOOK_NAME, AREA_NAMES_NAME = "config_generated.h", "archetype_dispatch.c", "hook_table.c", "area_names.c"
+FLOW_ROWS_NAME = "flow_rows.s"
 INCLUDE_CONSTS = ("START_MAIN_WEAPON",)
 INCLUDE_NAME = "config_generated.inc"      # the constants of the assembler sources (task 10.7 part B2: START_MAIN_WEAPON for weapon.s under -D ARENA)
 AREA_NAME_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ")      # the characters of the HUD font (hud.png: digits, capital letters and the space)
@@ -102,6 +104,23 @@ def player_constants(models: Mapping[str, Any]) -> list[Const]:
     health = (models.get("starting_state.yaml") or {}).get("max_health")
     if isinstance(health, int) and not isinstance(health, bool):
         out.append(Const("START_MAX_HEALTH", health, "starting_state.yaml max_health (R19.1)"))
+    lives = (models.get("starting_state.yaml") or {}).get("lives", 3)
+    if isinstance(lives, int) and not isinstance(lives, bool):
+        out.append(Const("START_LIVES", lives, "starting_state.yaml lives (R51.7, 1 to 9, default 3)"))
+    start = models.get("starting_state.yaml") or {}
+    order = [r for a in (models.get("areas.yaml") or {}).get("areas") or [] for r in (a.get("rooms") or [])]
+    if start.get("room") in order and all(isinstance(start.get(k), int) for k in ("entry_x", "entry_y")):
+        out.append(Const("START_ROOM", order.index(start["room"]), "Room index of the Starting_State (task 12.4 part B: the title's START)"))
+        out.append(Const("START_X", start["entry_x"], "Entry_Position x of the Starting_State (task 12.4 part B)"))
+        out.append(Const("START_Y", start["entry_y"], "Entry_Position y of the Starting_State (task 12.4 part B)"))
+    ids = {}
+    try:
+        from .abilities import ability_ids
+        ids = ability_ids(models)
+    except Exception:       # a project without a usable abilities.yaml has no Starting_State Abilities to emit
+        ids = {}
+    given = (models.get("starting_state.yaml") or {}).get("abilities") or []
+    out.append(Const("START_ABILITIES", sum(1 << ids[a] for a in given if a in ids), "Ability_Mask of the Starting_State (starting_state.yaml abilities, task 12.4)"))
     row = main_weapon_row(models)
     if row is not None:
         out.append(Const("START_MAIN_WEAPON", row, "weapon_table row of the Starting_State's main_weapon (task 10.7 part B2)"))
@@ -145,7 +164,7 @@ def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], 
         Const("ABILITY_COUNT", count("abilities", "abilities"), "Abilities"),
         Const("ENEMY_DEF_COUNT", count("enemies", "enemies"), "Enemy definitions"),
         Const("BOSS_DEF_COUNT", count("bosses", "bosses"), "Boss definitions"),
-        Const("ARCH_ENEMY_BUILTIN_COUNT", len(builtin_enemy_archetypes()), "built-in Enemy_Archetypes (the Schema table enemy_archetypes)"),
+        Const("ARCH_ENEMY_BUILTIN_COUNT", len(builtin_enemy_archetypes()), "Archetype ids of the built-in Enemy_Archetypes, reserved ones included (the Schema table enemy_archetypes)"),
         Const("ARCH_ENEMY_CUSTOM_COUNT", custom_enemy_archetypes, "Custom_Enemy_Archetypes (R28.21)",
               "task 17.7: the Archetypes_File stage" if not custom_enemy_archetypes else ""),
         Const("MAX_ACTIVE_ENEMIES", max_active, "Enemy_Pool entries (R29.1)"),
@@ -160,6 +179,10 @@ def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], 
     budget = sprite_budget(physics)
     c += [Const(f"SPRITE_BUDGET_{n.upper()}", v, "Sprite_Budget category (R30.1)") for n, v in budget]
     c.append(Const("SPRITE_BUDGET_TOTAL", sum(v for _, v in budget), "sum of the categories (R30.2)"))
+    if count("items", "items"):         # task 11.3 part A: the Drop timing (R42.6), only with Items so that the header of a project without Items is unchanged
+        from .items import drop_timing
+        life, blink = drop_timing(models)
+        c += [Const("DROP_LIFETIME", life, "Drop_Lifetime in frames (R42.6)"), Const("DROP_BLINK", blink, "Drop_Blink_Period in frames (R42.6)")]
     c += [
         Const("PRG_BANK_COUNT", plan.prg_banks, "8 KB PRG banks in the ROM (R9.5)"),
         Const("BANK_FIXED_FIRST", plan.fixed_bank, "first of the two fixed banks"),
@@ -168,6 +191,7 @@ def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], 
         Const("CHR_BYTES", plan.chr_bytes, "CHR-ROM size in bytes (R9.5)"),
     ]
     c += player_constants(models)
+    c += flow_constants(models)
     c += hud_constants(models)
     phys, missing = physics_constants(physics)
     return c + phys, missing
@@ -207,12 +231,19 @@ class Archetype:
     update: str
     on_hit: str
     custom: bool = False
+    reserved: bool = False   # a removed built-in Archetype: its index is kept, nothing is dispatched
 
 
 def builtin_enemy_archetypes() -> list[Archetype]:
     """The built-in Enemy_Archetypes, in the order of the Schema table (the order of the file is the index, R5.8)."""
-    names = list(load_schemas().table("enemy_archetypes", "enemies"))
-    return [Archetype(n, f"ARCH_{c_const(n)}", f"{c_name(n)}_init", f"{c_name(n)}_update", f"{c_name(n)}_on_hit") for n in names]
+    out = []
+    for i, n in enumerate(archetype_slots()):
+        if n is None:
+            r = reserved_archetypes()[i]
+            out.append(Archetype(r, f"ARCH_{c_const(r)}_RESERVED", "", "", "", reserved=True))
+        else:
+            out.append(Archetype(n, f"ARCH_{c_const(n)}", f"{c_name(n)}_init", f"{c_name(n)}_update", f"{c_name(n)}_on_hit"))
+    return out
 
 
 def custom_enemy_archetype(name: str, init: str, update: str, on_hit: str) -> Archetype:
@@ -227,6 +258,8 @@ def format_archetype_dispatch(archetypes: Sequence[Archetype]) -> str:
            "#include <stdint.h>", '#include "config_generated.h"', "", "extern uint8_t enemy_arch[MAX_ACTIVE_ENEMIES];", ""]
     seen: set[str] = set()
     for a in archetypes:
+        if a.reserved:
+            continue
         for _, role in ROLES:
             fn = getattr(a, role)
             if fn not in seen:
@@ -235,7 +268,8 @@ def format_archetype_dispatch(archetypes: Sequence[Archetype]) -> str:
     for _, role in ROLES:
         out += ["", f"void arch_enemy_{role}(uint8_t idx)", "{", "    switch (enemy_arch[idx]) {"]
         for a in archetypes:
-            out.append(f"    case {a.const}: {getattr(a, role)}(idx); break;")
+            if not a.reserved:
+                out.append(f"    case {a.const}: {getattr(a, role)}(idx); break;")
         out += ["    default: break;", "    }", "}"]
     out.append("")
     return "\n".join(out)
@@ -351,6 +385,93 @@ def format_area_names(names: Sequence[str]) -> str:
     return "\n".join(out)
 
 
+# ------------------------------------------------------------------------------------------------ flow_rows.s
+FLOW_TEXT_WIDTH = 28            # the Title_Safe_Area is 224 pixels wide: 28 Tiles (R45.25)
+FLOW_MENU_WIDTH = 24            # a menu label has the cursor and a blank in front of it and stays in the same 28 columns (flow.c)
+FLOW_LABEL_WIDTH = 20           # the lives label, a blank and one digit
+# (text.yaml field, id in flow.h, screen, the widest text it may have)
+FLOW_TEXTS = (("title", "the title screen", FLOW_TEXT_WIDTH), ("ready", "the Ready_Screen", FLOW_TEXT_WIDTH), ("game_over", "the Game Over screen", FLOW_TEXT_WIDTH),
+              ("continue", "the Game Over screen", FLOW_MENU_WIDTH), ("end", "the Game Over screen", FLOW_MENU_WIDTH), ("lives", "the Ready_Screen", FLOW_LABEL_WIDTH))
+FLOW_DEFAULTS = {"lives": "LIVES"}
+FLOW_CURSOR_TILE = 30           # the font Tile of ">" (ASCII 62 - 32); the cursor stands two columns before the menu labels
+FLOW_PRESS = "PRESS START"      # the title's second line (task 12.4 part B); an Engine text, not a text.yaml key
+FLOW_STORY_MAX = 30             # lines of the story: the ring of the Story_Scroll holds 30 rows besides the 26 rows of the title picture (flow.c)
+FLOW_FONT_CHARS = AREA_NAME_CHARS
+def flow_texts(models: Mapping[str, Any], errors: ErrorList | None = None) -> dict[str, str]:
+    """The texts of the flow screens by text.yaml key: title, ready, game_over, continue, end and the lives label. A text wider than the Title_Safe_Area of its screen (R45.25), or with a character
+    that the HUD font does not draw, is a Config_Error naming the text key and the screen when `errors` is given (task 12.4). The story is checked by `flow_story`."""
+    text = models.get("text.yaml") or {}
+    out: dict[str, str] = {}
+    for key, screen, width in FLOW_TEXTS:
+        value = str(text.get(key, FLOW_DEFAULTS.get(key, "")))
+        bad = sorted({c for c in value if c not in AREA_NAME_CHARS})
+        if errors is not None and key in text and (bad or len(value) > width):
+            errors.add_text("config/text.yaml", getattr(text, "key_lines", {}).get(key, 1), key,
+                            f"a text for {screen} of at most {width} digits, capital letters and spaces (the HUD font, inside the Title_Safe_Area)",
+                            f'"{value}" ({len(value)} characters' + (f", not in the font: {' '.join(bad)}" if bad else "") + ")")
+        out[key] = value
+    return out
+def flow_story(models: Mapping[str, Any], errors: ErrorList | None = None) -> list[str]:
+    """The lines of the Story_Scroll (text.yaml `story`, optional, R51.3, R51.4): the string split at its line breaks (trailing blank lines dropped). No `story` gives no lines and the Story_Scroll never begins.
+    A line wider than the Title_Safe_Area (28 characters, R45.25) or with a character that the HUD font does not draw, or more than FLOW_STORY_MAX lines, is a Config_Error naming the key and the screen."""
+    text = models.get("text.yaml") or {}
+    raw = text.get("story")
+    if not isinstance(raw, str) or not raw.strip():
+        return []
+    lines = raw.rstrip().split("\n")
+    line_no = getattr(text, "key_lines", {}).get("story", 1)
+    for n, line in enumerate(lines, 1):
+        bad = sorted({c for c in line if c not in AREA_NAME_CHARS})
+        if errors is not None and (bad or len(line) > FLOW_TEXT_WIDTH):
+            errors.add_text("config/text.yaml", line_no, "story",
+                            f"line {n} of the story for the Story_Scroll of at most {FLOW_TEXT_WIDTH} digits, capital letters and spaces (the HUD font, inside the Title_Safe_Area)",
+                            f'"{line}" ({len(line)} characters' + (f", not in the font: {' '.join(bad)}" if bad else "") + ")")
+    if errors is not None and len(lines) > FLOW_STORY_MAX:
+        errors.add_text("config/text.yaml", line_no, "story", f"at most {FLOW_STORY_MAX} lines for the Story_Scroll", f"{len(lines)} lines")
+    return lines
+def flow_rows(texts: Mapping[str, str]) -> tuple[list[bytes], int]:
+    """The rows of `flow_rows` (FR_* of flow.h) as 32 font Tiles each (the Tile is the ASCII code minus 32), and the column of the lives digit."""
+    def row(s: str, col: int | None = None) -> bytearray:
+        r = bytearray(32)
+        c = (32 - len(s)) // 2 if col is None else col
+        for i, ch in enumerate(s):
+            if 0 <= c + i < 32:
+                r[c + i] = max(ord(ch) - 32, 0)
+        return r
+    lives = f"{texts['lives']} 0"
+    menu = (32 - max(len(texts["continue"]), len(texts["end"]))) // 2
+    def item(s: str, on: bool) -> bytes:
+        r = row(s, menu)
+        if on and menu >= 2:
+            r[menu - 2] = FLOW_CURSOR_TILE
+        return bytes(r)
+    rows = [bytes(32), bytes(row(texts["ready"])), bytes(row(texts["game_over"])), bytes(row(lives)), item(texts["continue"], False), item(texts["continue"], True),
+            item(texts["end"], False), item(texts["end"], True), bytes(row(texts["title"])), b"\xff" * 8 + bytes(24), bytes(row(FLOW_PRESS))]
+    return rows, (32 - len(lives)) // 2 + len(lives) - 1
+def flow_constants(models: Mapping[str, Any]) -> list[Const]:
+    """`FLOW_LIVES_COL`: the tile column of the lives digit on the Ready_Screen (flow_screen.c patches the digit in), and `FLOW_STORY_LINES`: the lines of the story (0: no Story_Scroll, task 12.4 part B). Only when text.yaml gives the texts."""
+    if not (models.get("text.yaml") or {}).get("ready"):
+        return []
+    return [Const("FLOW_LIVES_COL", flow_rows(flow_texts(models))[1], "tile column of the lives digit on the Ready_Screen (task 12.4)"),
+            Const("FLOW_STORY_LINES", len(flow_story(models)[:FLOW_STORY_MAX]), "lines of the story text of the Story_Scroll, 0 for none (task 12.4 part B)")]
+def format_flow_rows(texts: Mapping[str, str], story: Sequence[str] = ()) -> str:
+    """`flow_rows` (flow.h) as an assembler file, like hud_msgs.s: the rows of 32 bytes of the title, Ready_Screen and Game Over screens (font Tiles, and the attribute bytes of the band), one array in code bank 2 with flow_screen.c
+    (the generated C has no initialised array, R31.18), and `flow_story`: the story lines as rows of 32 Tiles in the data bank 1 ($A000 window, read by flow_screen.c with R7 switched). Only the `--flow` ROM assembles and links it."""
+    rows, _ = flow_rows(texts)
+    out = ["; flow_rows.s: generated by the Build_Tool (task 12.4). Do not edit. The rows of the blank, ready, game over, lives, CONTINUE, END, title and PRESS START texts of config/text.yaml (FR_* in flow.h), 32 bytes each.",
+           ".export _flow_rows, _flow_story", '.segment "BANK2"', "_flow_rows:"]
+    out += ["    .byte " + ", ".join(str(x) for x in r) for r in rows]
+    out += ["; flow_story: the 8 attribute bytes of the Story_Scroll (palette 3) in a row of 32, then one row of 32 Tiles for each line of the story (FR_STORY + n), centred as every flow text.", '.segment "BANK1"', "_flow_story:",
+            "    .byte " + ", ".join(["255"] * 8 + ["0"] * 24)]
+    for line in story[:FLOW_STORY_MAX]:
+        r = bytearray(32)
+        c = (32 - len(line)) // 2
+        for i, ch in enumerate(line):
+            if 0 <= c + i < 32:
+                r[c + i] = max(ord(ch) - 32, 0)
+        out.append("    .byte " + ", ".join(str(x) for x in r))
+    out.append("")
+    return "\n".join(out)
 # ------------------------------------------------------------------------------------------------ all four
 def generate(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], hooks: Sequence[Hook] = (),
              custom_archetypes: Sequence[Archetype] = (), plan: Plan | None = None, errors: ErrorList | None = None) -> dict[str, str]:
@@ -361,7 +482,8 @@ def generate(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], hooks: S
             INCLUDE_NAME: format_include(consts),
             DISPATCH_NAME: format_archetype_dispatch(archetypes),
             HOOK_NAME: format_hook_table(hooks),
-            AREA_NAMES_NAME: format_area_names(area_names(models, errors))}
+            AREA_NAMES_NAME: format_area_names(area_names(models, errors)),
+            FLOW_ROWS_NAME: format_flow_rows(flow_texts(models, errors), flow_story(models))}     # the story is checked by a --flow build only (build.py): the other ROMs never draw it
 
 
 def write_generated(directory, files: Mapping[str, str]) -> None:

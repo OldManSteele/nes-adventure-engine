@@ -42,6 +42,28 @@
  *  37  enemy_random_room(cp_x, cp_a)                                  (the seed and the Room index of R27.9)
  *  38  (cp_b = 1: room_load(cp_a) first, the real load path of task 10.4 part E, which arms the placements itself; cp_b = 0: spawn_room_load() instead) map the Room blob of Room cp_a in the data window (cp_blob, cp_pbank); spawn_room_load() arms every placement   (task 10.4 part C1; cp_r = the placement count)
  *  39  cp_r = spawn_frame(cp_a, cp_b, cp_blob)                  (Spawn_Margin in Metatiles, Max_Spawns_Per_Frame; with cp_b = 0 spawn_frame runs spawn_despawn(cp_a, blob) instead, task 10.4 part D: cp_a the Despawn_Margin, cp_r the Enemies despawned; the view is cam_x, vcam_y and rl_type, written by the harness)
+ * With -D BOSS (task 11.1 part B, the --boss-probe ROM) these operations exist as well (boss.c; cp_a, cp_b, cp_x, cp_y are the arguments):
+ *  40  boss_new_game()
+ *  41  cp_r = boss_spawn(cp_a, cp_x, cp_y, cp_b)                    (Boss definition, origin, Defeated_Flag index; BOSS_NONE when refused)
+ *  42  boss_frame()
+ *  43  cp_r = flag_get(cp_a)
+ *  44  flag_set(cp_a)
+ *  45  boss_defeat()
+ *  46  cp_r = boss_card_seen(cp_a)
+ *  47  boss_card_mark(cp_a)
+ * With -D ITEMS as well (task 11.3 part B, item.c; the boss probe ROMs of a project with items.yaml):
+ *  48  cp_r = cflag_get(cp_a)                                        (Collected_Flag index 0 to 255)
+ *  49  cflag_set(cp_a)
+ *  50  cflag_clear_all()
+ * Task 11.3 part C (the Items pool, item.c and item_a.s; the Player_Hitbox, cam_x and vcam_y are written by the harness):
+ *  51  cp_r = item_create(cp_a, cp_x, cp_y, cp_b)                    (item id, origin, IF_* flags; ITEM_NONE when refused; the harness writes item_cf[cp_r] of a flagged Item after the step)
+ *  52  item_apply(cp_a)
+ *  53  item_frame()
+ *  (item_new_game runs in op 40, boss_new_game.)
+ *  The pool and its timers (item_id, item_fl, item_cf, item_x*, item_y*, item_ord, item_t*, RAM) are read by the harness directly after each step, so no read operation is needed.
+ * With -D GATES as well (task 11.4 part B, collide.s; a boss probe ROM of a project with an Ability_Gate in a Room; the override list ov_list is read by the harness directly):
+ *  54  cp_r = props_at(cp_x, cp_y)                                   (the props byte of the Metatile at the pixel, the gate lookup included)
+ *  55  cp_a frames of physics_step(cp_b)                             (cp_b = the buttons; the Player position, hitbox and state are written by the harness)
  * wpn_main (the Main_Weapon row, weapon.h) is defined here: in a game build it is the Starting_State's constant.
  * proj_active adds the stand-in count of part B, cp_proj[id], to the real count of part C (proj_count); the part B tests write cp_proj, the part C tests leave it 0.
  * Everything here is test code: variables in TESTBSS, code in TESTCODE, so the Engine figures of ram-budget.md leave it out. */
@@ -55,6 +77,12 @@
 #include "combat.h"
 #include "enemy.h"
 #include "mmc3.h"
+#ifdef BOSS
+#include "boss.h"
+#endif
+#ifdef ITEMS
+#include "item.h"
+#endif
 void room_load(unsigned char index);       /* rload.c (rload.h cannot be included here: its macros clash with combat.h) */
 unsigned char cp_op;
 unsigned char cp_a;
@@ -68,7 +96,13 @@ unsigned int cp_x;                  /* the origin of op 27 */
 unsigned int cp_y;
 unsigned int cp_src;                /* the Hit_Source x of op 20 */
 unsigned char cp_n;                 /* the number of projectiles that op 15 or 19 created */
+#ifdef GATES
+unsigned char cp_proj[8];           /* task 11.4 part B: 8 entries in the gate ROM (6 Weapons in the boss_probe project; no boss test writes it), which frees 24 bytes of RAM for the override list */
+#define CP_PROJ_MASK 7
+#else
 unsigned char cp_proj[32];
+#define CP_PROJ_MASK 31
+#endif
 const unsigned char *cp_blob;
 /* op 38: the Room blob (in the data window) and its PRG bank */
 unsigned char cp_pbank;
@@ -84,7 +118,7 @@ unsigned char tgt_boss_vuln;
 unsigned char __fastcall__ proj_count_direct(unsigned char id);
 unsigned char __fastcall__ proj_active(unsigned char id)
 {
-    return (unsigned char)(cp_proj[id & 31] + proj_count_direct(id));
+    return (unsigned char)(cp_proj[id & CP_PROJ_MASK] + proj_count_direct(id));
 }
 void cp_before(void)
 {
@@ -228,6 +262,32 @@ void combat_probe(void)
         } else if (cp_op == 39) {
             mmc3_set_r7(cp_pbank);
             cp_r = spawn_frame(cp_a, cp_b, cp_blob);
+#ifdef BOSS
+        } else if (cp_op == 40) {
+            boss_new_game();
+        } else if (cp_op == 41) {
+            cp_r = boss_spawn(cp_a, cp_x, cp_y, cp_b);
+        } else if (cp_op == 42) {
+            boss_frame();
+        } else if (cp_op == 43) {
+            cp_r = flag_get(cp_a);
+        } else if (cp_op == 44) {
+            flag_set(cp_a);
+        } else if (cp_op == 45) {
+            boss_defeat();
+        } else if (cp_op == 46) {
+            cp_r = boss_card_seen(cp_a);
+        } else if (cp_op == 47) {
+            boss_card_mark(cp_a);
+#endif
+#ifdef ITEMS
+#ifdef GATES
+        } else if (cp_op >= 48 && cp_op <= 55) {
+#else
+        } else if (cp_op >= 48 && cp_op <= 53) {
+#endif
+            item_probe_op();                                    /* task 11.3 part E: one banked call for the six Items operations (item.c, bank 6; with -D GATES also 54 and 55), which saves five stubs of the full fixed bank */
+#endif
         }
         cp_op = 0;
         cp_after();

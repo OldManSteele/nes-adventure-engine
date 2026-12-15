@@ -41,6 +41,7 @@ class Metatile:
 class MetatileTable:
     entries: tuple[Metatile, ...]
     file: str = "config/metatiles.yaml"
+    dynamic: frozenset = frozenset()    # indices of the twin entries (R1.34, task 11.4 part B): same graphics and collision, props bit 5 set
 
     def __len__(self) -> int:
         return len(self.entries)
@@ -69,7 +70,7 @@ def emit_metatile_table(table: MetatileTable) -> bytes:
     for i, entry in enumerate(table.entries):
         for corner in range(4):
             arrays[corner][i] = entry.tiles[corner]
-        arrays[4][i] = props_byte(entry)
+        arrays[4][i] = props_byte(entry, i in table.dynamic)
     return b"".join(bytes(a) for a in arrays)
 
 

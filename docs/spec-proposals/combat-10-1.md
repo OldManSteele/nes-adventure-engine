@@ -6,7 +6,7 @@ The planning pass of task 10.1 (docs/maintainer-notes/task-10/10.1-plan.md) foun
 4. A 2-byte stand-in Ability_Mask until task 11.4 (design 5.5).
 5. One fire timer shared by all Weapons, so SELECT does not fire sooner (R23.3).
 6. One owning-Weapon byte per Player projectile slot, 4 bytes (design 5.5, ram-budget.md).
-7. The 64-step heading table is built in 10.1 and reused by the Chaser of 17.1 (design 5.5, tasks.md 17.1).
+7. The 64-step heading table was built in 10.1 for the Chaser of 17.1; the Chaser was removed, and so were the table and `bearing` (decision 20 of feature-removals.md).
 8. A shot starts at the front edge of the Player_Hitbox at mid-height; the melee box is offset from the hitbox center and mirrored when facing left (design 5.5).
 9. Picking up a Temporary_Weapon while a Special_Item is selected equips the Temporary_Weapon (R23.41).
 10. The Ammo_Warning equips the Main_Weapon as R23.13 says and changes no ammo or projectile state (design 5.5).
