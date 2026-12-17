@@ -20,6 +20,10 @@
 -- frame; the variable irq_phase is 0 in the first and 1 in the second), irq_window_start, irq_window_end, irq2_window_start,
 -- irq2_window_end (second write in the second IRQ), irqd1_window_start, irqd1_window_end (second write of distance 1, done
 -- by the first handler).
+-- Task 13.8: the Area CHR banks of the Room that is loaded, from the ROM's area_chr_table (2 bytes per Area: the background R0 bank; R1 is R0 + 2) and the Engine's rl_area. cfg.area_r0 and
+-- cfg.area_r1 can be these functions (area_r0 = rom_area_r0) in a run that changes Area; a number still means one fixed pair (the spike and the single-Area ROMs).
+function rom_area_r0() return emu.read(sym("area_chr_table") + 2 * rd8("rl_area"), emu.memType.nesMemory) end
+function rom_area_r1() return rom_area_r0() + 2 end
 function scroll_check(cfg)
   local SC = { errors = {}, nerr = 0, stats = { frames = 0, first = 0, second_irq = 0, second_d1 = 0, no_second = 0,
                                                first_dot_min = 9999, first_dot_max = -1, second_dot_min = 9999,
@@ -51,13 +55,25 @@ function scroll_check(cfg)
     end
   end
 
+  -- the expected Area banks; a function gives the pair of the Room that is loaded. The Engine writes area_r0 and area_r1 in the main loop; the IRQ copies area_r0 into R0 in the same frame
+  -- and the NMI copies area_r1 into R1 in the next one (while the Playfield is black), and rl_area changes a little before area_r1 does, so R1 may still hold the previous Area's
+  -- value: `prev1` is the expected R1 before the last change of the expected R1 (nil until it has changed)
+  local prev1, cur1 = nil, nil
+  local function want()
+    local a0, a1 = cfg.area_r0, cfg.area_r1
+    if type(a0) == "function" then a0 = a0() end
+    if type(a1) == "function" then a1 = a1() end
+    if a1 ~= cur1 then prev1, cur1 = cur1, a1 end
+    return a0, a1, prev1
+  end
   on_exec("split_nmi_done", function()
     local st = emu.getState()
     -- HUD: scroll (0, 0), HUD bank in R0, Area bank in R1, IRQ armed
     if st["ppu.tmpVideoRamAddr"] ~= 0 or st["ppu.xScroll"] ~= 0 then
       bad("HUD scroll is (0,0) after the NMI", string.format("t=%04X x=%d", st["ppu.tmpVideoRamAddr"], st["ppu.xScroll"]))
     end
-    if st["mapper.registers0"] ~= cfg.hud_r0 or st["mapper.registers1"] ~= cfg.area_r1 then
+    local w0, w1, old1 = want()
+    if st["mapper.registers0"] ~= cfg.hud_r0 or (st["mapper.registers1"] ~= w1 and st["mapper.registers1"] ~= old1) then
       bad("HUD CHR banks set by the NMI", st["mapper.registers0"] .. "," .. st["mapper.registers1"])
     end
     if not st["mapper.irqEnabled"] then bad("IRQ enabled by the NMI", "irqEnabled false") end
@@ -86,7 +102,8 @@ function scroll_check(cfg)
       if st["ppu.tmpVideoRamAddr"] ~= 0 or st["ppu.xScroll"] ~= 0 then
         bad("HUD scroll is (0,0) while the HUD is drawn", string.format("t=%04X x=%d", st["ppu.tmpVideoRamAddr"], st["ppu.xScroll"]))
       end
-      if st["mapper.registers0"] ~= cfg.hud_r0 or st["mapper.registers1"] ~= cfg.area_r1 then
+      local w0, w1, old1 = want()
+      if st["mapper.registers0"] ~= cfg.hud_r0 or (st["mapper.registers1"] ~= w1 and st["mapper.registers1"] ~= old1) then
         bad("HUD CHR banks while the HUD is drawn", st["mapper.registers0"] .. "," .. st["mapper.registers1"])
       end
     end
@@ -118,7 +135,8 @@ function scroll_check(cfg)
     if st["ppu.xScroll"] ~= (exp.x & 7) then
       bad("Playfield fine X equals the Camera", "x=" .. st["ppu.xScroll"] .. " want " .. (exp.x & 7))
     end
-    if st["mapper.registers0"] ~= cfg.area_r0 or st["mapper.registers1"] ~= cfg.area_r1 then
+    local w0, w1, old1 = want()
+    if st["mapper.registers0"] ~= w0 or (st["mapper.registers1"] ~= w1 and st["mapper.registers1"] ~= old1) then
       bad("Area CHR banks after the split", st["mapper.registers0"] .. "," .. st["mapper.registers1"])
     end
   end)

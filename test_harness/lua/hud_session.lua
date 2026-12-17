@@ -6,7 +6,7 @@ local FIELDS = { "pad", "room", "area", "state", "x", "y", "cam", "camx", "camy"
                  "mon", "msid", "mst", "mtm", "dirty", "fl", "act", "ring", "units", "nmibytes", "pal1", "pal2", "pal3", "lag", "cycles", "nmicycles" }
 local function s16(a) local v = rd16(a) if v >= 32768 then v = v - 65536 end return v end
 local function pos(name) return s16(sym(name) + 1) end
-local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = AREA_R0, area_r1 = AREA_R1 }
+local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1 }
 -- The Camera is read at the end of every NMI. The Area_Intro (fd_phase 2) shows the HUD bank in the Playfield on purpose, so the Playfield part of the check is off then (SC.reset); the HUD part
 -- (scroll (0, 0), the HUD bank in R0 at the NMI) is checked on every frame from the 30th (R45.14).
 on_exec("split_nmi_done", function()

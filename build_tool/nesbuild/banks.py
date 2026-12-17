@@ -32,6 +32,8 @@ BANK_SIZE = 0x2000
 DATA_BASE = 0xA000              # a data bank is mapped at $A000 during gameplay (design 3.1 rule 1)
 FIXED_BASE = 0xC000
 CHR_ALIGN = 1024
+AREA_CHR_ALIGN = 2048           # task 13.8: R0 and R1 are 2 KB banks, so each area<i>_chr starts on an even 1 KB bank number
+AREA_CHR_TABLE = "area_chr_table"   # 2 bytes per Area: the background R0 bank number and the sprite window base (the area<i>_sprite_chr bank), made by the packer from the CHR placement
 MAX_PRG_BANKS = 32              # R9.5: up to 256 KB of PRG-ROM
 MAX_CHR_BYTES = 128 * 1024      # R9.5: up to 128 KB of CHR-ROM
 SPIKE_FIXED_CODE_BYTES = 3584   # DR5: the Engine's share of the $C000 bank in the spike, a planning figure until 7.9 reads the link map
@@ -95,6 +97,7 @@ class PackResult:
     used: dict[int, int] = field(default_factory=dict)      # PRG bank -> bytes used by tables (the fixed bank excludes the code)
     chr_used: int = 0
     room_dir: bytes = b""
+    area_chr_table: bytes = b""     # task 13.8: made from the CHR placement
 
     def find(self, name: str) -> Placed:
         return next(p for p in self.placed if p.name == name)
@@ -166,7 +169,8 @@ def pack(tables: Sequence[Table], plan: Plan, errors: ErrorList) -> PackResult |
     offset = plan.chr_base
     for t in sorted((t for t in tables if t.region == "chr"), key=lambda t: t.name):
         size = len(t.data)
-        start = -(-offset // CHR_ALIGN) * CHR_ALIGN
+        align = AREA_CHR_ALIGN if re.fullmatch(r"area\d+_chr", t.name) else CHR_ALIGN
+        start = -(-offset // align) * align
         if start + size > plan.chr_bytes:
             _space_error(errors, t, "CHR-ROM", size, max(plan.chr_bytes - start, 0), start + size - plan.chr_bytes,
                          f"the {plan.chr_bytes} bytes of CHR-ROM")
@@ -174,6 +178,15 @@ def pack(tables: Sequence[Table], plan: Plan, errors: ErrorList) -> PackResult |
         result.placed.append(Placed(t.name, "CHR", start // CHR_ALIGN, start, size, t.source))
         offset = start + size
     result.chr_used = offset
+    table = next((t for t in tables if t.name == AREA_CHR_TABLE), None)
+    if table is not None:
+        # the placeholder has 2 bytes per Area; the real bytes come from the placement (a missing tileset or sprite table gives 0)
+        rows = bytearray()
+        for i in range(len(table.data) // 2):
+            bg = next((p for p in result.placed if p.name == f"area{i}_chr"), None)
+            sp = next((p for p in result.placed if p.name == f"area{i}_sprite_chr"), None)
+            rows += bytes([bg.bank if bg else 0, sp.bank if sp else 0])
+        result.area_chr_table = bytes(rows)
 
     if len(errors.errors) != before:
         return None
@@ -201,6 +214,8 @@ def tables_from_pipeline(data: RoomData, areas: Sequence[AreaPalettes], area_chr
     if areas:
         out.append(Table("area_table", b"".join(emit_area_palettes(a) for a in areas), "fixed", "config/areas.yaml"))
     out += [Table(f"area{i}_chr", chr_bytes, "chr", "config/areas.yaml") for i, chr_bytes in enumerate(area_chr) if chr_bytes]
+    if areas and area_chr:
+        out.append(Table(AREA_CHR_TABLE, bytes(2 * len(area_chr)), "fixed", "config/areas.yaml"))     # task 13.8: the size is final, the bytes are made by pack() from the CHR placement
     return out
 
 

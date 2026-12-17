@@ -21,7 +21,7 @@
  * Task 9.1 (-D WORLD, the task 9 test ROM): the Camera state is in world.s, room_load records the Room blob (rl_blob) for the Doorway and Door triggers, calls
  * camera_start (the Player centred, clamped) and draws the columns or rows around that Camera. Without -D WORLD this file is as it was in 7.9 and 8.1.
  *
- * Limits of this part: the Area CHR banks are those of Area 0 (the first tileset after the Engine's 8 KB, see AREA_R0), the HUD text is the Room index. */
+ * Limits of this part: the Area CHR banks are the destination Area's (area_chr_table, task 13.8), the HUD text is the Room index. */
 #ifdef VIEWER
 #pragma bss-name(push, "TESTBSS")
 #pragma code-name(push, "TESTCODE")
@@ -65,14 +65,14 @@ void oam_flicker_reset(void);
 #define AREA_SPRITE         16
 #define METATILE_PROPS      1024    /* props array inside metatile_table */
 #define PROP_PALETTE_SHIFT  3
-#define AREA_R0             8       /* Area 0 tileset: CHR offset $2000 (VIEWER_CHR_BASE, rom.py) in 1 KB units, R0 covers Tiles 0 to 127 */
-#define AREA_R1             10      /*   and R1 Tiles 128 to 255 */
+#define AREA_CHR_RECORD     2       /* bytes of one area_chr_table record: the Area's background R0 bank in 1 KB units (R0 covers Tiles 0 to 127, R1 = R0 + 2 Tiles 128 to 255), the sprite window base */
 #define HUD_STRIPE_TILE     0x7E    /* chr.s: the last two Tiles of the HUD bank are the stripes */
 #define HUD_TEXT_ADDR       0x2042  /* tile row 2, column 2: inside the HUD_Safe_Area (rows 2 and 3, columns 1 to 30, R45.24) */
 #define FONT_TILE(c)        ((c) - 32)  /* hud.png: Tile n is the character with ASCII code n + 32 */
 
 extern const unsigned char room_dir[];
 extern const unsigned char area_table[];
+extern const unsigned char area_chr_table[];   /* task 13.8: made by the Build_Tool from the CHR placement */
 extern const unsigned char metatile_table[];
 
 unsigned char rl_index;
@@ -300,6 +300,20 @@ static void queue_row(unsigned int r)
     ++stream_queued;
 }
 
+/* Task 13.8 (R10.2, R13.3): the background CHR banks of the Area rl_area, from area_chr_table, and the count of the load in rl_loads. Only the two shadow bytes change; the NMI and IRQ write them at the next frame
+ * (the HUD bank is a constant of split.s). Called with rendering off (room_load) or while the playfield is black (room_open_for_fade). */
+static void set_area_banks(void)
+{
+    __asm__("lda %v", rl_area);         /* assembler: the C version (a 16 bit pointer sum) is 21 bytes and the reserved fixed-bank code area of the boss ROMs has no room for it */
+    __asm__("asl a");
+    __asm__("tay");
+    __asm__("lda %v,y", area_chr_table);
+    __asm__("sta %v", area_r0);
+    __asm__("clc");
+    __asm__("adc #2");
+    __asm__("sta %v", area_r1);
+    __asm__("inc %v", rl_loads);        /* both callers count the load: three bytes less than two `++rl_loads` */
+}
 /* Direct_Load (R14.20): the Room is drawn from its start with rendering and the NMI off, mirroring and scroll set for its Room_Type before the first
  * frame (R12.12), then the split and the picture come on. Call from the main loop only. */
 void room_load(unsigned char index)
@@ -390,11 +404,9 @@ void room_load(unsigned char index)
     (void)PPU_STATUS;                   /* clear a pending vblank flag so that the NMI does not fire at once */
     ppu_ctrl = PPUCTRL_ENGINE & 0x7F;   /* split_start writes the shadow to PPUCTRL: keep the NMI off until the Area CHR banks are set */
     split_start();
-    area_r0 = AREA_R0;
-    area_r1 = AREA_R1;
+    set_area_banks();                   /* also counts the load in rl_loads */
     ppu_ctrl = PPUCTRL_ENGINE;
     PPU_CTRL = PPUCTRL_ENGINE;
-    ++rl_loads;
 #ifdef COMBAT
     room_enter_enemies(index);          /* (enemy.c) design 5.19, R27.9, R29.13: the Enemies of the old Room are gone, the new Room's placements are armed */
 #endif
@@ -449,15 +461,13 @@ unsigned char room_peek_area(unsigned char index)
 
 /* Task 9.3: open Room `index` for a Fade_Transition or a Direct_Load while the playfield is black (R13.3): the Room state and the Metatile lookup as for a Transition_Scroll,
  * the mirroring and the second split of its Room_Type (the NMI writes stream_mirror with the staged Camera, so nothing here touches the PPU), and the Area CHR banks (the
- * loader has one tileset, Area 0's, see AREA_R0). The Camera and the picture are the caller's (fade.c). */
+ * destination Area's, see set_area_banks). The Camera and the picture are the caller's (fade.c). */
 void room_open_for_fade(unsigned char index)
 {
     room_open_for_transition(index);
     stream_mirror = (rl_type == RL_VERTICAL);
     split_vertical = stream_mirror;
-    area_r0 = AREA_R0;
-    area_r1 = AREA_R1;
-    ++rl_loads;
+    set_area_banks();                   /* also counts the load in rl_loads */
 }
 #endif
 

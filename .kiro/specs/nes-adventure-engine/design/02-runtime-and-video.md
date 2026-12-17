@@ -105,7 +105,7 @@ A `game_mode` State_Byte dispatched by `switch` controls the outer loop.
 
 | Mode | HUD_Band | Notes |
 |---|---|---|
-| BOOT, TITLE | No | Title music. The title shows the game title and "PRESS START"; START begins a new game (R51.5). An idle counter of 900 frames starts the STORY mode (R51.3). |
+| BOOT, TITLE | No | Title music. The title shows the game title and the menu NEW GAME and CONTINUE (R52.2, R52.6); CONTINUE is offered only when a valid Save_Record exists, and NEW GAME over a valid Save_Record asks for a confirmation with NO selected first (R52.6). NEW GAME begins a new game (R51.5). An idle counter of 900 frames starts the STORY mode (R51.3). |
 | AREA_INTRO | Yes | Part of a Fade_Transition between Areas: black playfield, the Area name centered, the Area intro jingle for the Area_Intro time (default 180 frames), then fade in with the Area music (R13.6, R13.7). |
 | STORY | No | Story_Scroll over the title background. Title music keeps playing. Any button returns to TITLE (R51.4). |
 | NAME_ENTRY | No | Reserved (Removed: name entry was dropped from the project.) The mode value stays so the values after it do not move. |

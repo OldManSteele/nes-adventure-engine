@@ -64,6 +64,7 @@
 .import _phys_cfg_kbx, _phys_cfg_kby, _phys_cfg_kbframes, _phys_cfg_inv
 .import incsp2
 .include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
+.include "hook_asm.inc"                             ; HOOK_ASM (task 13.6; moved unchanged from here): empty without -D HOOKS
 .importzp sp, ptr1, ptr2, ptr4, tmp2, tmp3, tmp4, sreg
 .importzp _stream_w
 
@@ -427,6 +428,8 @@ ph_dmg_kill:
     SOUND_EVENT AEV_DEATH                           ; the only way into DEAD (R46.1 death); a fatal hit plays no damage sound
     lda #ST_DEAD
     jsr ph_request
+    HOOK_ASM 7, tmp2, #0                            ; task 13.6: player_damaged(amount, 0) then player_death, once per death, after the state is DEAD (decision 8)
+    HOOK_ASM 8, #0, #0
     ldx #0
     lda #DAMAGE_KILLED
     rts
@@ -540,6 +543,7 @@ ph_damage:                                          ; the core: ptr1 = source_x,
     lda #ST_KNOCKED_BACK
     jsr ph_request
 @hit:
+    HOOK_ASM 7, tmp2, _ph_health                  ; task 13.6: player_damaged(amount, Health left), after Health went down and the invincibility started
     ldx #0
     lda #DAMAGE_HIT
     rts

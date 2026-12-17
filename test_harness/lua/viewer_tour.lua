@@ -8,7 +8,7 @@
 --   (nametables: the 4,096 PPU bytes $2000 to $2FFF as hex; palettes: the 32 bytes $3F00 to $3F1F)
 -- and it fails on its own: a frame in which the Camera is not +1 pixel in the scrolling phase, a Camera in the PPU registers that differs from
 -- rl_cam, any lag frame, and any error of the PPU scroll check (HUD unscrolled, Playfield scroll = Camera, CHR banks, IRQ timing).
-local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 8, area_r1 = 10, camera = "symbols",
+local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1, camera = "symbols",
                          active = function() return rd8("viewer_state") == 1 end }
 on_exec("room_load", function() SC.reset() end)       -- a Direct_Load runs with the NMI off: the frame in progress has no split to check
 
@@ -28,6 +28,12 @@ end
 
 local loads_seen, first_due, end_frames, last_done = 0, nil, 0, false
 local last_cam = nil
+-- viewer_frames at the write of rl_loads (the write callback runs before the Engine's own write): the Room load can finish after the
+-- end-of-frame read and before the NMI that adds 1, so the value read at the end of the frame can be 1 short.
+local frames_at_write = {}
+emu.addMemoryCallback(function(_, value)
+  frames_at_write[value] = rd16("viewer_frames")      -- keyed by the value written: rl_loads is also cleared at boot
+end, emu.callbackType.write, sym("rl_loads"))
 local speed_bad, speed_first, cam_bad, cam_first = 0, "", 0, ""
 local scroll_frames, scroll_frames_paused = 0, 0
 
@@ -35,7 +41,7 @@ on_frame(function(f)
   local loads = rd8("rl_loads")
   if loads ~= loads_seen then
     loads_seen = loads
-    info("load" .. loads, table.concat({ f, rd16("viewer_frames"), rd8("rl_index"), rd8("rl_type"), rd16("rl_w"), rd16("rl_h"), rd8("lag_count") }, "|"))
+    info("load" .. loads, table.concat({ f, frames_at_write[loads] or rd16("viewer_frames"), rd8("rl_index"), rd8("rl_type"), rd16("rl_w"), rd16("rl_h"), rd8("lag_count") }, "|"))
     first_due, end_frames, last_done, last_cam = f + 10, 0, false, nil
   end
   if first_due and f >= first_due then

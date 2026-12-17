@@ -23,7 +23,7 @@ TEMPLATE = REPO_ROOT / "games" / "template"
 MAKE_HUD_DEMO = REPO_ROOT / "build_tool" / "scripts" / "make_hud_demo.py"
 RAM_LIMIT = 1152            # the bytes of DATA, BSS and TESTBSS that the tour and the arena tests allow
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the HUD demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-HUD_SHA256_PREFIX = "cd05412c"      # saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
+HUD_SHA256_PREFIX = "a90e0471"      # task 13.8 part C (set_area_banks in rload.c): was ccc56e70, now a90e0471; part B (area_chr_table in the fixed bank, nothing else changed): was cd05412c, now ccc56e70; saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
 def segment_sizes(map_file) -> dict:
     text = map_file.read_text()
     return {m.group(1): int(m.group(4), 16) for m in re.finditer(r"^(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+\d+$", text, re.M)}

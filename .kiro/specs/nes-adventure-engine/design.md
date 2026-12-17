@@ -32,7 +32,7 @@ The system has two halves.
 
 1. Controller mapping: A is jump, B is attack, Select cycles Weapons (R23.16), Start pauses. R14.7 implies a pause button but no requirement defines the pause behavior. Pause freezes gameplay, keeps music and HUD running, and shows a configurable text string.
 2. Player Health, maximum Health, the remaining uses of a Temporary_Weapon and Item_Ammo are unsigned 8-bit values. Config_Error above 255. The requirements do not state a width.
-3. NES 2.0 or iNES 1.0 header: mapper 4, no battery bit and no PRG-RAM.
+3. NES 2.0 or iNES 1.0 header: mapper 4, battery bit set and 8 KB of PRG-RAM at `$6000` to `$7FFF` that hold only the Save_Record (R1.5, R52.1).
 4. Modes without a HUD are the title screen and the boot sequence only. Every other mode keeps the HUD_Band (R45.2).
 
 ---
@@ -61,7 +61,7 @@ The requirement changes that resolve these issues are listed in the Resolution c
 | 1 | HUD and vertical scrolling cannot share a 2 KB nametable ring. | R45.11 limits the fixed scanline to the first split. R45.17 adds the second scroll write. | Resolved: proved on hardware 2026-12-04 (test_harness/hardware/results/2026-12-04-d79789682553.md; FPGA mapper core only). |
 | 2 | Segmented Boss history exceeds the 32-byte Boss_State. | R36.20 limits `(part_count - 1) x follow_lag` to 24. | Resolved |
 | 3 | Placement flag array sized for 32 but R29.27 allows 256. | R6.36, R29.29. | Resolved |
-| 4 | Saved_Flag_State shadow and override list were not counted, which put the RAM reserve at 188 bytes against 205. | R6.35 removes the shadow (Continue re-reads SRAM; a death does not). R48.19 fixes Max_Active_Enemies at 5. ram-budget.md estimated 336 bytes of reserve; task 5 measured the spike and the estimate is now 224 bytes (DR6). | Resolved. M2 re-measures (R50.5). |
+| 4 | Saved_Flag_State shadow and override list were not counted, which put the RAM reserve at 188 bytes against 205. | R6.35 removes the shadow (a Game Over Continue and a death read RAM only, R52.7; the title CONTINUE reads the Save_Record, R52.6). R48.19 fixes Max_Active_Enemies at 5. ram-budget.md estimated 336 bytes of reserve; task 5 measured the spike and the estimate is now 224 bytes (DR6). | Resolved. M2 re-measures (R50.5). |
 | 5 | (Removed: the Minimap was dropped from the project.) | | Removed |
 | 6 | HUD palette and Ammo flash. | R45.12, R45.15 reserve background palette 3. | Resolved |
 | 7 | Dynamic Metatiles needed a limit. | R6.33, R6.34. | Resolved |

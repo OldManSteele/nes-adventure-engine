@@ -41,7 +41,7 @@ This is a hand estimate for the 2048-byte CPU RAM of the NES, written before any
 | RAM | HUD shadow state | 24 |
 | RAM | FamiStudio Sound_Engine state and sound-effect state (task 3.1: 174 with the spike configuration, 22 more for the optional music features; 191 since task 9.1: the largest measured real song, Mercury, is 191, see below; 5 bytes went to the Camera row) | 191 |
 | RAM | Enemy_Random state (2) and miscellaneous Engine variables (7 since task 8.5: 2 went to the Player physics and Player state rows; 9 since task 8.1: 15 went to the Metatile lookup state; measured 0 in RAM) | 7 |
-| RAM | Game_Hook scratch bytes (11 since task 9.1: 21 bytes went to the Camera row; nothing is measured yet) | 11 |
+| RAM | Game_Hook scratch bytes (11 since task 9.1: 21 bytes went to the Camera row; measured in task 13.6: the Engine itself needs 0 RAM bytes for hooks, the registered-event mask is 2 ROM bytes (`hook_mask`); the hook demo (`--hooks`) uses 50 bytes of TESTBSS for its log, test only (`hook_n`, `hook_frames`, `hook_log[48]`), so the 11 are still free) | 11 |
 | RAM | Streaming entry buffer (DR7, sized for a row: 2 address, 64 Tiles, 8 attribute bytes) | 74 |
 | RAM | cc65 library data (`condes`, the `initlib` code in `DATA`): 37 before the `initlib` call is removed (DR6), 0 after | 0 |
 

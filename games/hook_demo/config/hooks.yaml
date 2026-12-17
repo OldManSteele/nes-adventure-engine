@@ -1,0 +1,21 @@
+# Task 13.6: the Game_Hooks of the hook demo (R8.3). One function per event, defined in hooks/hooks.c. All nine events are registered.
+# Part D of task 13.6 tests the frame overrun report with hook_slow_frame (hooks/hooks.c): it builds a copy of this project whose frame_update entry names hook_slow_frame.
+hooks:
+  - event: game_start
+    function: hook_game_start
+  - event: room_enter
+    function: hook_room_enter
+  - event: room_exit
+    function: hook_room_exit
+  - event: frame_update
+    function: hook_frame_update
+  - event: enemy_defeated
+    function: hook_enemy_defeated
+  - event: item_collected
+    function: hook_item_collected
+  - event: ability_acquired
+    function: hook_ability_acquired
+  - event: player_damaged
+    function: hook_player_damaged
+  - event: player_death
+    function: hook_player_death

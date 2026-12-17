@@ -9,7 +9,7 @@ emu.addEventCallback(function()
   emu.setInput({ a = m & 0x80 ~= 0, b = m & 0x40 ~= 0, select = m & 0x20 ~= 0, start = m & 0x10 ~= 0,
                  up = m & 0x08 ~= 0, down = m & 0x04 ~= 0, left = m & 0x02 ~= 0, right = m & 0x01 ~= 0 }, 0)
 end, emu.eventType.inputPolled)
-local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = AREA_R0, area_r1 = AREA_R1 }
+local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1 }
 local intro_frames = 0
 on_exec("split_nmi_done", function()
   if frame_number() < 30 then SC.reset(); return end

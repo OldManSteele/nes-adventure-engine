@@ -4,6 +4,7 @@
 #ifdef ITEMS
 #define IN_BANK6
 #include "item.h"
+#include "hooks.h"              /* task 13.6: HOOK_FIRE is ((void)0) without -D HOOKS */
 #ifdef GATES
 #include "collide.h"
 #endif
@@ -400,6 +401,12 @@ void __fastcall__ item_apply(unsigned char item)
         item_sound(item, AEV_EXTRA_LIFE);
     } else if (r[0] != IE_ABILITY) {
         item_sound(item, AEV_ITEM_COLLECT);
+    }
+#endif
+#ifdef HOOKS
+    HOOK_FIRE(HK_ITEM_COLLECTED, item, r[0], 0);    /* task 13.6: once per collected Item, after its effect; an Ability Item then fires ability_acquired (hooks.h order rules) */
+    if (r[0] == IE_ABILITY) {
+        HOOK_FIRE(HK_ABILITY_ACQUIRED, r[1], 0, 0);
     }
 #endif
 }

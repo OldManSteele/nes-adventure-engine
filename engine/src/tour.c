@@ -159,11 +159,13 @@ static void hud_test_action(unsigned char pad);
 #define T(c) ((unsigned char)((c) - 32))            /* hud.png: Tile n is the character with ASCII code n + 32 */
 
 /* Stand-in for the Game_Hooks of task 13.6: the tour's project has none. */
+#ifndef HOOKS                                       /* a --hooks ROM: rules.h maps hook_fire to the real dispatcher (hooks.h) */
 void hook_fire(unsigned char event, unsigned char room)
 {
     (void)event;
     (void)room;
 }
+#endif
 
 /* Stand-in for the Ready_Screen of task 12.4: none, so the respawn goes straight on. */
 unsigned char ready_screen_step(void)
@@ -585,6 +587,7 @@ void tour_run(void)
 #elif !defined(HUD)
     row3_init();
 #endif
+    HOOK_FIRE(HK_GAME_START, 0, 0, 0);  /* task 13.6: the loop of the tours has no New Game screen (flow_new_game fires it in the flow ROMs); the start of the loop is the start of the game, before any room_enter */
     for (;;) {
         pad = pad_read_stable();
         playtest_pad = pad;
@@ -698,6 +701,7 @@ void tour_run(void)
         tour_draw_row3();
 #endif
 #ifdef ARENA
+        HOOK_FIRE(HK_FRAME_UPDATE, 0, 0, 0);            /* task 13.6: after all game logic, before the OAM is built (decision 8) */
         oam_build(&ar_blast);                           /* after all game logic of the frame (R30); the arena draws every Sprite here (parts F1 and F2): the Player, the Player projectiles and the Swing, the Enemies, the Enemy projectiles, the pickups, the rings and the explosion */
 #elif defined(SPRITES)
 #ifdef BOSS_SPRITES
@@ -707,7 +711,10 @@ void tour_run(void)
         tour_boss_music();                              /* task 13.4 part E: after boss_frame, so a defeat of this frame and a Room load of this frame are requests of this frame (R46.3); the NMI at the end of the frame starts the song */
 #endif
 #endif
+        HOOK_FIRE(HK_FRAME_UPDATE, 0, 0, 0);            /* task 13.6: after boss_frame and item_frame, before the OAM is built (decision 8) */
         oam_build();                                    /* after all game logic of the frame (R30) */
+#else
+        HOOK_FIRE(HK_FRAME_UPDATE, 0, 0, 0);            /* task 13.6: the ROMs without the OAM builder (the --hud ROMs): after the HUD update, the last of the frame's logic */
 #endif
         wait_frame();
         ++playtest_frames;

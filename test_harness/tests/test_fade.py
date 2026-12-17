@@ -12,6 +12,7 @@ so a Fade_Transition can go into another Area and stay inside one. The steps of 
     Area music on the first fade-in frame; none for a Door within an Area;
   - the Respawn_Location (RAM only; no write to $6000 to $7FFF during any fade) and the Direct_Load: Room, Camera, Player standing with zero velocity, nametables.
 One chain of fades covers a Door within an Area, a Doorway fade into another Area, a Door within the new Area, a respawn, and a Door back into the first Area."""
+import re
 import shutil
 
 import pytest
@@ -66,7 +67,7 @@ AREAS = """areas:
 SCALARS = [("wp_result", 0, 1), ("fd_phase", 0, 1), ("fd_t", 0, 2), ("fd_flags", 0, 1), ("mu_req", 0, 1), ("mu_area", 0, 1), ("mu_seq", 0, 1), ("rs_room", 0, 1),
            ("rs_x", 0, 2), ("rs_y", 0, 2), ("rl_index", 0, 1), ("rl_area", 0, 1), ("rl_type", 0, 1), ("rl_cam", 0, 2), ("rl_ring", 0, 2), ("rl_orig", 0, 1),
            ("ph_x", 1, 2), ("ph_y", 1, 2), ("ph_vx", 0, 2), ("ph_vy", 0, 2), ("ph_state", 0, 1), ("ph_coyote", 0, 1), ("ph_buffer", 0, 1), ("ph_drop", 0, 1),
-           ("ph_land", 0, 1), ("lag_count", 0, 1), ("stream_mirror", 0, 1), ("camera_x", 0, 1), ("camera_nt", 0, 1), ("camera_y", 0, 1), ("area_r0", 0, 1),
+           ("ph_land", 0, 1), ("lag_count", 0, 1), ("stream_mirror", 0, 1), ("camera_x", 0, 1), ("camera_nt", 0, 1), ("camera_y", 0, 1), ("area_r0", 0, 1), ("area_r1", 0, 1),
            ("split_vertical", 0, 1), ("wp_ready_calls", 0, 1), ("rl_loads", 0, 1), ("stream_queued", 0, 1), ("stream_flushed", 0, 1), ("ppu_mask", 0, 1)]
 PALETTE = [("@ppu", 0x3F00 + i, 1) for i in range(32)]
 FADE_READS = SCALARS + PALETTE
@@ -87,6 +88,9 @@ class Built2(Built):
         table = (self.out / "data" / "area_table.bin").read_bytes()
         self.area_rows = [list(table[i * AREA_RECORD:(i + 1) * AREA_RECORD]) for i in range(len(areas))]
         self.area_of = [i for i, a in enumerate(areas) for _ in a["rooms"]]
+        # task 13.8: the background R0 bank of each Area (1 KB units) from the build's tables.map; R1 is R0 + 2
+        placed = {m.group(1): int(m.group(2), 16) // 1024 for m in re.finditer(r"^table (\S+) CHR\d+ \$([0-9A-F]+) \d+$", (self.out / "tables.map").read_text(), re.M)}
+        self.area_r0 = [placed[f"area{i}_chr"] for i in range(len(areas))]
 
 
 @pytest.fixture(scope="module")
@@ -283,7 +287,7 @@ def check_fade(b, rooms, recs, f, ctx):
     assert at_load["rl_loads"] == prev["rl_loads"] + 1 and at_load["rl_area"] == dst_area
     assert (at_load["rl_cam"], at_load["rl_type"], at_load["rl_orig"]) == (cam, dst.type, 0), (at_load["rl_cam"], cam)
     assert at_load["stream_mirror"] == int(dst.type == VERTICAL) and at_load["split_vertical"] == int(dst.type == VERTICAL)       # R13.3, R14.20
-    assert at_load["area_r0"] == 8
+    assert (at_load["area_r0"], at_load["area_r1"]) == (b.area_r0[dst_area], b.area_r0[dst_area] + 2)       # task 13.8: the destination Area's banks (was the constant 8 of Area 0)
     vertical = dst.type == VERTICAL
     win = cam % ring.RING_PIXELS if vertical else cam
     assert (at_load["camera_x"], at_load["camera_nt"], at_load["camera_y"]) == scroll_of(win, vertical), at_load       # R13.3, R14.17: the Camera of the destination
@@ -437,7 +441,7 @@ def test_the_area_intro_and_the_loaded_room_are_in_the_nametables_inside_the_tit
         nt, mirror = nametables(result, n_end)
         dst = rooms[ctx["dest"]]
         check_room_picture(two, rooms, nt, mirror, dst, camera_for(dst, ctx["entry"]))
-        assert recs[f["calls"][k_end - 1] + 1]["area_r0"] == 8                      # the Area CHR bank is back for the playfield
+        assert recs[f["calls"][k_end - 1] + 1]["area_r0"] == two.area_r0[two.area_of[ctx["dest"]]]       # the destination Area's CHR bank is back for the playfield
 
 
 @emulator

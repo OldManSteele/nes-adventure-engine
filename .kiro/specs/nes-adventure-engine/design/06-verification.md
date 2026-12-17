@@ -41,9 +41,9 @@ Each property is tested where noted. "Host" means Python tests with Hypothesis. 
 | P29 | Drops: sprite use ≤ budget, evictions follow spawn order, expiry equals `Drop_Lifetime`, Protected_Items persist until collected or Room unload. | R42.20 to R42.22 | Emu |
 | P30 | At most one reward instance per Boss. A reward is collected at most once between New Game or flag revert. A collected flag means zero instances on load. Loading N times keeps one instance of an uncollected Placed_Item. | R43.13 to R43.16 | Emu |
 | P31 | A defeated Boss is never recreated. | R32.5 | Emu |
-| P32 | (Removed: game saves were dropped from the project.) | R44.10 | Emu |
-| P33 | Flag persistence: collect, die, and the Item stays collected. | R44.17 | Emu |
-| P34 | (Removed: game saves were dropped from the project.) | R44.29 | Emu |
+| P32 | Save round trip: after a write, reading restores the Flag_Bitfield, Ability_Mask, Item_Ammo, maximum values and Respawn_Location unchanged; of two valid Save_Records the newer Sequence_Counter wins, and a wrong checksum is ignored. | R52.9, R52.2 | Emu |
+| P33 | Flag persistence: collect, die, and the Item stays collected (the Game Over CONTINUE state is RAM only; the title CONTINUE restores it from the Save_Record). | R44.17, R51.21, R52.6 | Emu |
+| P34 | Power loss: cutting a Save_Record write after any byte leaves one valid Save_Record, and CONTINUE restores the older or the newer state. | R52.8 | Emu |
 | P35 | Transition_Scroll final Player screen position equals the Doorway Entry_Position on the Transition_Axis and the exit position, clamped into the span, on the other axis; velocity and state are kept. | R12.17 | Emu |
 | P36 | HUD_Band stays unscrolled and the Playfield carries the Camera scroll on every frame of a recorded session, for each Room_Type, including both transition kinds. | R45.14 | Emu |
 
@@ -61,7 +61,7 @@ Each property is tested where noted. "Host" means Python tests with Hypothesis. 
 - **Input.** A recording is a text file with one line of button states per frame (R49.3). Generated sequences for the property tests use a seeded generator.
 - **State access.** Lua reads and writes RAM by symbol using the `.dbg` or `.sym` file that the Build_Tool writes (R49.4).
 - **Measurement.** Every run records CPU cycles per frame, peak hardware stack and peak software stack, and fails on overrun or on a 16-byte stack margin (R49.8, R49.9).
-- **Save power loss.** (Removed: game saves were dropped from the project.)
+- **Save power loss (R52.8).** The Lua runner cuts a Save_Record write after every byte (it stops the write routine and resets), then reads the Save_Slot. It also corrupts one byte of a record and checks that the record is ignored and the other is used, and it measures that a write adds at most one frame (R52.5).
 - **PPU checks.** A frame callback reads PPU scroll and nametable state to check the HUD split (P36).
 - **CI.** Run on every commit to main. A failing test rejects the commit (R49.10).
 
@@ -109,7 +109,7 @@ The checklist in `test_harness/hardware/checklist.md` follows R49.13 to R49.15. 
 | Limits (R48.19 to R48.23, R48.30, R48.35, R48.37) | `Max_Active_Enemies` 4, Drop_Lifetime 480, Drop_Blink_Period 120, Boss rotation exemption true, flag counts within 256 and 32, at least 205 bytes of RAM reserve |
 
 - **Rebuild test (R48.18).** The harness changes the Ability, Enemy and Area definitions of a copy of the Reference_Game and checks that the rebuilt ROM reflects them with no Engine source change.
-- **Build_Tool-only checks.** `validate/` implements the R4, R6, R7.7, R7.8, R11.12 to R11.19, R11.21, R11.27 to R11.30, R12.2, R12.3, R13.5, R15, R18.11, R24, R26.15 to R26.18, R28.5 to R28.9, R29.2, R29.3, R30.2 to R30.5, R33.5 to R33.9, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R37, R39.7, R39.11 to R39.13, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R46.7, R46.12 and R47.3 checks, each with a host test that asserts the exact Config_Error text.
+- **Build_Tool-only checks.** `validate/` implements the R4, R6, R7.7, R7.8, R11.12 to R11.19, R11.21, R11.27 to R11.30, R12.2, R12.3, R13.5, R15, R18.11, R24, R26.15 to R26.18, R28.5 to R28.9, R29.2, R29.3, R30.2 to R30.5, R33.5 to R33.9, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R37, R39.7, R39.11 to R39.13, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R45.22, R45.27, R45.29, R46.7, R46.12 and R47.3 checks, the roll low-passage Config_Error (R18.16), the Weak_Point reachability warning (R35.16), the HUD Tile bank limit of 128 (R45.22), the environment validation (R10.26: unknown Ability_ID, unknown palette, value out of range), the key item validation (R39.15), the message-line and `hud_messages` Config_Error (R45.27), and the title text keys including the erase confirmation (R51.13), each with a host test that asserts the exact Config_Error text.
 - **Documentation.** The documents of Appendix A are generated or checked in CI so that no Archetype or field lacks documentation (R1.6, R7.6).
 
 

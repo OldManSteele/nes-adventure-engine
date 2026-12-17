@@ -1,0 +1,5 @@
+# Task 13.6 Game_Hooks test ROM: the --hud --boss-probe code base of games/hud_item with hooks/hooks.c registered in config/hooks.yaml. `nesbuild build games/hook_demo --hooks` builds build/hook_demo-hooks/hook_demo-hooks.nes.
+id: hook_demo
+config_version: 1
+title: Hook Demo
+player_sprite: hero

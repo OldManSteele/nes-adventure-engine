@@ -27,19 +27,18 @@ SCROLL_CHECK = (HARNESS_DIR / "lua" / "scroll_check.lua").read_text()
 # The scroll check: the HUD_Band on scanlines 0 to 31 (the IRQ on scanline 30), HUD bank in R0, the Area bank in R1. camera = "symbols" reads camera_x, camera_y,
 # camera_nt and spl_d at the end of every NMI of the ROM, the values that the transition driver stages.
 CHECK_HEAD = """
--- area_r0 is the CHR bank of the current Area: the check compares it with the MMC3 register of the PPU, and test_fade.py checks area_r0 against the Area table.
-local CFG = { irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r1 = @R1@, camera = "symbols", active = function() return rd8("ppu_mask") == 0x1E end }
-setmetatable(CFG, { __index = function(t, key) if key == "area_r0" then return rd8("area_r0") end end })
+-- Task 13.8: the Area banks are the pair of the loaded Area's entry in the ROM's area_chr_table (rom_area_r0 / rom_area_r1 of scroll_check.lua): the check compares them with the MMC3 registers of the PPU.
+local CFG = { irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1, camera = "symbols", active = function() return rd8("ppu_mask") == 0x1E end }
 local SC = scroll_check(CFG)
 """
 REPORT = 'SC.report(expect_true); info("sc_frames", SC.stats.frames); info("sc_second", SC.stats.second_irq + SC.stats.second_d1); info("sc_none", SC.stats.no_second)\n    expect_eq("steps played", k, #STEPS)'
 
 
-def with_scroll_check(steps, reads, r1=10):
+def with_scroll_check(steps, reads):
     """The step player of test_world.py with the shared scroll check in front of it and its report at the end of the run."""
     body = lua_steps(steps, reads)
     assert body.count('expect_eq("steps played", k, #STEPS)') == 1
-    return SCROLL_CHECK + CHECK_HEAD.replace("@R1@", str(r1)) + body.replace('expect_eq("steps played", k, #STEPS)', REPORT)
+    return SCROLL_CHECK + CHECK_HEAD + body.replace('expect_eq("steps played", k, #STEPS)', REPORT)
 
 
 @pytest.fixture(scope="module")

@@ -124,7 +124,8 @@ unsigned char ready_screen_step(void)
     return 0;
 }
 
-/* Stand-in for the Game_Hooks of task 13.6: records the call order */
+/* Stand-in for the Game_Hooks of task 13.6: records the call order (not in a --hooks ROM: rules.h maps hook_fire to the real dispatcher) */
+#ifndef HOOKS
 void hook_fire(unsigned char event, unsigned char room)
 {
     if (wp_hook_n < 8) {
@@ -134,6 +135,7 @@ void hook_fire(unsigned char event, unsigned char room)
     ++wp_hook_n;
 }
 
+#endif
 #ifdef FLOW
 /* Task 12.4 part B: the free-running --flow ROM (Mesen and the cartridge; viewer.c calls it before world_probe). Until the harness sets viewer_probe: 9 frames of the Room that viewer.c loaded, then the title
  * (flow_title), then once a frame flow_frame with the controller. While the flow plays (FL_PLAY) the frame is the gameplay frame of the tour without combat: transition_frame, the Physics_Step, the Camera

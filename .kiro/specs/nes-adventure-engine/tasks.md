@@ -549,7 +549,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Verify: Run the Checkpoint respawn tests and the lives, Game Over and Continue tests of 12.2 and 12.4 together.
     - Run before starting the next task group
     - Docs: docs/task-guides/task-12/12.5-.md
-- [ ] 13. Presentation for the slice
+- [x] 13. Presentation for the slice
   - Docs: docs/task-guides/task-13/README.md (overview, updated when the last sub-task completes)
   - [x] 13.1 Implement the HUD rows, dirty-flag redraw, Health bar, Weapon_Meter (infinity symbol, uses, seconds), item icons with highlight and the meter flash (the Boss bar moved to 11.1)
     - Decisions: docs/spec-proposals/hud-13-1.md (approved); plan: docs/maintainer-notes/task-13/13.1-plan.md; the real HUD is shown in a new ROM `games/hud_demo` (`--hud`) and the tour, playtest and arena keep their diagnostic lines until the next bullet
@@ -605,10 +605,11 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-13/13.5-text.md
     - _Requirements: R47.1 to R47.3, R39.4, R22.8_
     - _Design: 5.13, 3.5_
-  - [ ] 13.6 Implement the Game_Hooks mechanism and the hook events
+  - [x] 13.6 Implement the Game_Hooks mechanism and the hook events
     - Replace the `hook_fire` stand-in of task 9.4 with the real exit and enter hooks (R14.20); record that the enter hook fires for a respawn after `arrive`
     - Verify: Harness test: each hook event fires with the documented arguments in the documented order; a hook that overruns the frame is reported by name; unregistered events do nothing.
-    - Docs: docs/task-guides/task-13/13.6-.md
+    - Decisions: docs/spec-proposals/hooks-13-6.md (taken on the user's instruction to follow the recommendations; decisions 1, 2, 3 and 10 differ from design 5.14 and are for the user to overrule); plan: docs/maintainer-notes/task-13/13.6-plan.md. The mechanism is shown in the new ROM `games/hook_demo` (`--hooks`); every other ROM keeps its pin.
+    - Docs: docs/task-guides/task-13/13.6-hooks.md, docs/engineering-notes/task-13/13.6-hooks.md
     - _Requirements: R8.1 to R8.8, R8.10_
     - _Design: 5.14_
   - [x] 13.7 Build the overscan test ROM and its hardware checklist item
@@ -617,25 +618,121 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Covered by the overscan test ROM of task 5: nothing new built (see the engineering notes)
     - Docs: docs/task-guides/task-13/13.7-overscan-rom.md, docs/engineering-notes/task-13/13.7-overscan-rom.md
     - _Requirements: R49.19, R49.20_
-  - [ ] 13.8 Load each Area's own tileset CHR banks on a Room load and a Fade_Transition into another Area
+  - [x] 13.8 Load each Area's own tileset CHR banks on a Room load and a Fade_Transition into another Area
     - Today the Room loader uses the CHR banks of Area 0; read the Area of the destination Room from `area_table` and set the background and sprite CHR banks of that Area (R10.2, R10.5)
     - Set the banks while the Playfield is black on a Fade_Transition or Direct_Load into another Area; keep them for a Transition_Scroll or any change inside one Area; never change the HUD bank
     - Verify: Harness test with two Areas that use different tilesets: after each Area change the Playfield shows the Tiles of the new Area (compare the pattern table bank registers and the drawn Tiles); a scroll within one Area keeps the banks; the HUD bank is unchanged throughout.
-    - Docs: docs/task-guides/task-13/13.8-.md
+    - Decisions: docs/spec-proposals/chr-13-8.md (taken on the user's instruction to follow the recommendations; decision 3, background banks only, and decision 5, one deliberate pin change for every ROM that links `rload.c`, are for the user to overrule); plan: docs/maintainer-notes/task-13/13.8-plan.md
+    - Docs: docs/task-guides/task-13/13.8-chr-banks.md, docs/engineering-notes/task-13/13.8-chr-banks.md
     - _Requirements: R10.2, R10.5, R13.3_
     - _Design: 3.1, 4.6_
-  - [ ] 13.9 Group check: presentation
+  - [x] 13.9 Group check: presentation
     - Verify: Run a full-feature recording (HUD, sprites at the budget limit, audio events) and require zero lag frames and the full harness suite green.
     - Run before starting the next task group
-    - Docs: docs/task-guides/task-13/13.9-.md
+    - Decisions: docs/spec-proposals/group-13-9.md; plan: docs/maintainer-notes/task-13/13.9-plan.md
+    - Docs: docs/task-guides/task-13/13.9-group-check.md, docs/engineering-notes/task-13/13.9-group-check.md
 
+- [ ] 13A. Slice rework: centred Camera, aim without diagonals, short-range default weapon, saves
+  - Added at the user's request before the template ROM (task 14). Proposals with the exact requirement wording, awaiting the user's approval: docs/spec-proposals/slice-rework-13a.md. A sub-task applies the requirement edit it needs only after the user approves it. Every sub-task moves pins on purpose: report old and new.
+  - Docs: docs/task-guides/task-13a/README.md (overview, updated when the last sub-task completes)
+  - [ ] 13A.1 Keep the Player at the centre of the screen while a Room scrolls
+    - Horizontal: the Camera follows so the Player_Position centre stays at pixel 128; vertical: the vertical centre of the Player_Hitbox stays at the centre of the 208-scanline Playfield; the Camera still clamps at the Room bounds (R2.15 to R2.17) and the Player moves off-centre only there; after a Room_Transition or Direct_Load the Camera is set so the Player is centred where the bounds allow (R14.17)
+    - Streaming, the Scroll_Split, the Transition_Scroll and the Message_Screen redraw keep working with a Camera that moves every frame the Player moves
+    - Verify: Harness test: in a Horizontal_Scrolling and in a Vertical_Scrolling Room the Player sits on the centre on every frame between the two clamps, and off-centre only inside a clamp; no lag frame; the existing scroll, streaming and transition tests are updated to the new expected Camera values without loosening an assertion; the 50-sequence Room tests pass.
+    - Docs: docs/task-guides/task-13a/13A.1-camera.md, docs/engineering-notes/task-13a/13A.1-camera.md
+    - _Requirements: R2.13 to R2.17, R14.17 (amended)_
+  - [ ] 13A.2 Aim the Player's shots up or forward only
+    - Up held (alone or with left or right): up; otherwise forward in the facing direction; no diagonal and no downward Aim_Direction (R4.8, R4.21); remove the diagonal rows from the Build_Tool velocity tables and the Engine's aim code; Enemy aimed shots and shot-pattern fans keep their own aim
+    - Verify: Harness test: every direction-pad combination fires up or forward as listed, never diagonally; a host test shows the Player aim table has two entries; the invariant of R4.21 holds on all Aim_Directions and ranged Weapons (property test, 200 examples).
+    - Docs: docs/task-guides/task-13a/13A.2-aim.md, docs/engineering-notes/task-13a/13A.2-aim.md
+    - _Requirements: R4.8, R4.21 (amended)_
+  - [ ] 13A.3 Make the whip the starting Main_Weapon, add the lasso upgrade and the Grapple_Point rule
+    - Decided: docs/spec-proposals/catalog-13b.md ("Melee and the whip", "Decided after the whip question"). The Player starts with the whip as the Main_Weapon (melee, forward in the facing direction); there is no starting gun and no `range_upgrade` Item (the short-range gun of the first proposal is dropped)
+    - New Item effect `upgrade_main_weapon` (names the replacement Main_Weapon): collecting the lasso replaces the whip by the lasso, which hits longer; permanent; survives a death, a Checkpoint respawn, a Continue and a save (the flag is part of the Save_Record); the Items schema, validation and tables
+    - Grapple_Point rule: when the equipped Main_Weapon has the `grapple` property and a Grapple_Point meets the conditions of R23.39 on the attack press, the press performs the grapple as today (the Player is pulled to the landing position) and starts no swing; in every other case it swings. The Lasso Special_Item and its Ability (id 4, reserved) are removed; R23.39 is amended to a Main_Weapon property
+    - A Player may swing while airborne (a swing in the air reaches higher hitboxes); a swing is blocked while climbing and rolling; the HUD has no Weapon_Meter for the whip or the lasso
+    - Verify: Host tests: schema and Config_Error fixtures for `upgrade_main_weapon` and the `grapple` property; Harness test: the Player starts with the whip and its swing hits at the whip reach; after the lasso Item the swing hits at the longer reach; near a Grapple_Point the attack press grapples and starts no swing, away from it the press swings; the lasso survives a death and a Continue; an air swing hits a target higher than a ground swing reaches.
+    - Docs: docs/task-guides/task-13a/13A.3-whip-lasso.md, docs/engineering-notes/task-13a/13A.3-whip-lasso.md
+    - _Requirements: R4.22, R23.39 (amended), R48.6, R48.14 (amended after approval)_
+  - [ ] 13A.4 Save and load: the Save_Record, the PRG-RAM header and the write and read code
+    - The iNES header sets the battery bit and 8 KB of PRG-RAM; one Save_Slot with two alternating Save_Records (Sequence_Counter, checksum); content, when to write and the rules of the proposal section 4; the Build_Tool sizes the record from the Game_Config; no RAM is used outside the record's buffer
+    - Verify: Host test: record layout, checksum and Sequence_Counter round trip; Harness test: write then load restores flags, Abilities, Item_Ammo, maxima and Respawn_Location (lives are not saved: CONTINUE gives the starting lives); a corrupt record is ignored; a power cut at every byte of a write leaves the older record usable; a write takes at most one frame of added time.
+    - Docs: docs/task-guides/task-13a/13A.4-save.md, docs/engineering-notes/task-13a/13A.4-save.md
+    - _Requirements: the new Saves requirement of the proposal, R1 criterion 5 (amended)_
+  - [ ] 13A.5 Title menu NEW GAME and CONTINUE, the automatic save points and the erase confirmation
+    - Write a Save_Record whenever a Checkpoint is recorded (an Area-change entry or a Room Checkpoint) and at a Boss defeat; the title offers NEW GAME and CONTINUE (CONTINUE first when a valid record exists); CONTINUE loads the record, gives the starting lives and does the Direct_Load of the Respawn_Location; NEW GAME with a record asks for a confirmation (NO selected by default); the Game Over CONTINUE stays as it is (R51.19 to R51.22)
+    - Verify: Harness test: play, change Area, reset, CONTINUE returns to the saved Respawn_Location with the saved state; NEW GAME with a record needs the confirmation and then erases it; no record gives NEW GAME only; the Game Over CONTINUE is unchanged.
+    - Docs: docs/task-guides/task-13a/13A.5-save-menu.md, docs/engineering-notes/task-13a/13A.5-save-menu.md
+    - _Requirements: the new Saves requirement, R51.1 to R51.5, R51.19 to R51.22_
+  - [ ] 13A.6 Add the save item to the hardware checklist
+    - One item for the Everdrive N8 Pro in `test_harness/hardware/checklist.md`: save, power off, power on, CONTINUE; no item depends on a number of televisions (R49.19, R49.20 rules)
+    - Verify: A host test finds the item in the checklist and its results template.
+    - Docs: docs/task-guides/task-13a/13A.6-save-hardware.md, docs/engineering-notes/task-13a/13A.6-save-hardware.md
+    - _Requirements: R49.19, R49.20_
+  - [ ] 13A.7 Remove buckshot, the pickaxe, the flare, the Lasso Special_Item, the sword and the spear; make rapid fire a rounds weapon
+    - Decided by the user in docs/spec-proposals/catalog-13b.md section 3 and "Melee and the whip". Remove the Temporary_Weapon buckshot, the Special_Items pickaxe, flare and lasso, the Abilities Pickaxe_Skill (id 5), Torch (id 6) and Lasso (id 4), and the demo sword and spear (the whip and the lasso of 13A.3 are the melee weapons; the spear stays only if the user asks for a melee ammo upgrade) from the Engine tables, the schemas' examples, the demos and the fixtures (14 projects); the ids stay reserved and every table keeps its numbering; update the Ability_Gates of gate_world and the message demo that used the removed Abilities
+    - Rapid fire uses a use limit (`uses`) instead of `seconds`: a default number of rounds, lost at zero and looted again; a second pickup while active adds the rounds up to the cap (30 rounds a pickup, at most 60: approved defaults of docs/spec-proposals/catalog-13b.md section 6)
+    - Verify: Host tests: a weapons file that names a removed item or Ability is a Config_Error naming the file and the key; Harness test: rapid fire counts its rounds down by one a shot, the HUD meter shows the rounds, it is removed at zero and the whip is equipped again, a second pickup adds the rounds up to the cap; every earlier test that used the removed items is updated without loosening an assertion; every pin moves once on purpose (old and new reported).
+    - Docs: docs/task-guides/task-13a/13A.7-weapon-removals.md, docs/engineering-notes/task-13a/13A.7-weapon-removals.md
+    - _Requirements: R23 (examples), R48.6, R48.40, R48.47 (amended after approval)_
+  - [ ] 13A.8 Ammo upgrades: maximum-range guns, armor-piercing ammo and the loss of ammo at death
+    - Decided: guns exist only as ammo upgrades (Temporary_Weapons: rapid fire, armor-piercing ammo, later types) with maximum range (the projectile ends at the Room edge or its long lifetime; no short-range rule); ammo upgrades are lost on death (R51.11) and are not saved; the first armor-piercing ammo has Armor_Piercing_Level 2 (dynamite 1), level 3 comes later
+    - Verify: Harness test: an ammo upgrade is picked up, fires to the Room edge, counts its rounds down, is lost at zero and at death and is not in the Save_Record; armor-piercing ammo damages an Armor_Level 2 Enemy that dynamite and rapid fire cannot; the Weapon_Meter shows the rounds.
+    - Docs: docs/task-guides/task-13a/13A.8-ammo.md, docs/engineering-notes/task-13a/13A.8-ammo.md
+    - _Requirements: R23 criteria 15, 29, 37, R51.11 (amended after approval)_
+  - [ ] 13A.9 Add the roll Ability
+    - Decided and recommended details: docs/spec-proposals/catalog-13b.md ("Roll: proposal for the open details", confirmed by the user). A new Ability (an Ability effect `roll`): holding Down and running (a horizontal direction held), then B, rolls in the running direction for about 16 frames and about 40 pixels; no invincibility; the hitbox is 10 x 12 while rolling (10 x 24 standing, bottom edge kept); no roll in the air, on a ladder or during an attack; no attack or item during a roll; a roll off a ledge becomes a fall; at the end, if the standing hitbox would overlap a solid Metatile the roll goes on until the Player can stand, and a Player stopped by a wall while low can only roll back; the Build_Tool rejects a low passage longer than the roll distance; the Camera follows the standing Player_Position (13A.1); Down with no horizontal direction plus B is a normal attack; the roll animation; the Player state and the second hitbox in the physics code and the Physics_Report
+    - Verify: Harness test: every start condition and every blocked case; the roll distance and duration; the smaller hitbox passes a one-Metatile gap and the standing hitbox does not; the roll continues under a low ceiling until the Player can stand; contact damage and hazards apply during a roll; Doorways, ladders and Transition_Scrolls behave as before; no lag frame; host test: a low passage longer than the roll distance is a Config_Error naming the Room and the passage; a property test (200 examples) that the Player_Hitbox never overlaps a solid Metatile after a Physics_Step.
+    - Docs: docs/task-guides/task-13a/13A.9-roll.md, docs/engineering-notes/task-13a/13A.9-roll.md
+    - _Requirements: new Ability criterion (proposed in catalog-13b.md), R3 criteria 8 to 16 (hitbox), R2.14 (Camera)_
+  - [ ] 13A.10 Add key items (inventory flags) and the environment hazard
+    - Proposal and open questions: docs/spec-proposals/catalog-13b.md section 4 (key items). A key item is a flag the Player holds or does not hold (for example a canteen); it uses the Ability_Mask through a new Ability effect `key` (no parameters, no new RAM); it can be required by an Ability_Gate (permanent coloured keys: each colour is its own key item, not consumed) and by an Area or Room `environment` of two kinds: `drain` (for example `desert`: without the required key item the Player loses Health at the configured rate and can die of it) and `dark` (for example a mine: without the lantern the Room uses a dimmed palette set); there is no warning message (another way to alert the Player is decided later); a key item pickup shows the full-screen Ability message; the Save_Record and the HUD icon of the key item come with the existing Ability code
+    - Verify: Host tests: schema and Config_Error fixtures for `key` and `environment` at each boundary; Harness test: without the canteen the Player loses the configured Health every interval in a desert Room and dies by it; with the canteen it does not; the canteen survives death and a Continue; an Ability_Gate that requires a key item blocks without it and opens with it.
+    - Docs: docs/task-guides/task-13a/13A.10-key-items.md, docs/engineering-notes/task-13a/13A.10-key-items.md
+    - _Requirements: new key item and environment criteria (proposed in catalog-13b.md), R39 (Ability_Gate)_
+  - [ ] 13A.11 Remove the one-line HUD message feature
+    - Decided by the user: drop the HUD_Message_Line. Remove `hud_message`, the `hud_messages` of `text.yaml` and their character-map and Title_Safe checks, the HUD_Message_Line element of `hud.yaml` and its schema keys, the locked-Door message (a locked Door gives the blocked sound only), the message row of the HUD layouts and the message tests and Lua routes; keep the character map and the full-screen strings (Ability messages, Boss title card); fix the demos and fixtures; pins move once on purpose
+    - Verify: Host tests: a `hud.yaml` with a message line or a `text.yaml` with `hud_messages` is a Config_Error naming the file and key; Harness tests: up at a locked Door plays the blocked sound, the Door stays shut and no HUD row changes; every earlier test that used the message line is removed or updated without loosening an assertion; the full-screen messages are unchanged.
+    - Docs: docs/task-guides/task-13a/13A.11-message-line-removal.md, docs/engineering-notes/task-13a/13A.11-message-line-removal.md
+    - _Requirements: R45.27, R11.25 (message part), R47 (HUD_Message_Line) and the glossary (amended after approval)_
+  - [ ] 13A.12 Redesign the HUD
+    - Decided and recommended layout: docs/spec-proposals/catalog-13b.md section 5 and its revision. HUD_Safe_Area rows 2 and 3, columns 1 to 30: the weapon icon (a Metatile, 2 x 2 Tiles, one graphic per weapon; the selected Special_Item overrides it; the whip by default) at columns 1 to 2; the rounds or ammo of the equipped item as two digits at columns 3 to 4 of row 3 (blank for the whip and the lasso); the word PLAYER and the Health bar in row 2 and the word BOSS and the Boss bar in row 3 (drawn only while a Boss is active), columns 6 to 21; inventory icons (key items) at columns 23 to 30 of both rows, 1 x 1 Tile each, drawn once held; no Special_Item row, no lives counter (lives are on the Ready_Screen) and no message line; the HUD Tile bank holds the font, the bars and every icon (the Build_Tool reports the Tile count against 128)
+    - Verify: Harness test: the HUD Tiles of each row match the layout; the weapon icon changes with the equipped weapon, the picked-up ammo and the selected Special_Item; the digits follow the rounds; an inventory icon appears when its key item is collected and stays after a death; the Boss bar and the BOSS label appear only during a Boss fight; no lag frame; host tests for the new `hud.yaml` keys at each boundary and for a HUD Tile bank over 128 Tiles.
+    - Docs: docs/task-guides/task-13a/13A.12-hud.md, docs/engineering-notes/task-13a/13A.12-hud.md
+    - _Requirements: R45.1 to R45.8, R45.22, R45.24, R51.9 (amended after approval)_
+  - [ ] 13A.13 Group check: slice rework
+    - Verify: Run the tests of 13A.1 to 13A.12 together with the HUD, sprite and transition tests (no lag frame in the full-feature recording of 13.9) and the full harness suite green.
+    - Run before starting the next task group
+    - Docs: docs/task-guides/task-13a/13A.13-group-check.md, docs/engineering-notes/task-13a/13A.13-group-check.md
+- [ ] 13B. Finalize the content catalog
+  - A design session with the user before the template ROM (task 14): decide the Enemy Archetypes, Boss Archetypes, weapon types, item types, Abilities, flags and options. Output: docs/spec-proposals/catalog-13b.md, then the requirement and design edits the user approves, then the new build tasks, which 13B.5 adds to this file.
+  - Docs: docs/task-guides/task-13b/README.md (overview, updated when the last sub-task completes)
+  - [ ] 13B.1 Decide the Abilities, flags and options (including the roll of 13A.9 and the key items of 13A.10)
+    - Verify: The user has approved the list in docs/spec-proposals/catalog-13b.md; every entry has its fields, limits and the requirement it changes.
+    - Docs: docs/task-guides/task-13b/13B.1-abilities.md
+  - [x] 13B.2 Decide the weapon types and the item types
+    - Decided: docs/spec-proposals/catalog-13b.md sections 3 and 6 (whip, lasso upgrade, ammo upgrades, Dynamite, removals, default numbers)
+    - Verify: As 13B.1, for the Main_Weapon, the Temporary_Weapons, the Special_Items and every Item effect.
+    - Docs: docs/task-guides/task-13b/13B.2-weapons-items.md
+  - [x] 13B.3 Decide the Enemy Archetypes
+    - Decided: docs/spec-proposals/catalog-13b.md sections 1 and 6
+    - Verify: As 13B.1, with Behavior_State_Count, parameters, Movement_Class and Hit_Reaction per Archetype and the Sprite_Budget cost.
+    - Docs: docs/task-guides/task-13b/13B.3-enemies.md
+  - [ ] 13B.4 Decide the Boss Archetypes
+    - Verify: As 13B.1, with the phases, parts, music and the reward of each Boss.
+    - Docs: docs/task-guides/task-13b/13B.4-bosses.md
+  - [ ] 13B.5 Apply the approved edits to the requirements and design, and add the build tasks
+    - Verify: Every approved decision is in the requirements and design, each new build task is in this file with its Verify line, and the carried bullets of 14.1 and 14.2 are re-checked against the catalog.
+    - Docs: docs/task-guides/task-13b/13B.5-catalog-applied.md
 - [ ] 14. Template Game_Project and slice content
   - Docs: docs/task-guides/task-14/README.md (overview, updated when the last sub-task completes)
   - [ ] 14.1 Create the template Game_Project that boots to a playable Room
     - Carried from 13.5 (Part F result of docs/maintainer-notes/task-13/13.5-plan.md): the Message_Screen (`message.c`, the Ability message and the Boss title card) freezes the Player in a Vertical_Scrolling Room but does not draw the text there; draw and restore it for vertical Rooms and add a harness check
-    - Carried from 13.5 (decision 5 of docs/spec-proposals/text-13-5.md): the per-gate message override of R11.25 (the gate record gets a byte for the `hud_messages` id; today `gate_blocked()` shows the `locked_door` message only); this moves the pins of the four gate ROMs
+    - Carried from 13.5 (decision 5 of docs/spec-proposals/text-13-5.md): the per-gate message override of R11.25 (the gate record gets a byte for the `hud_messages` id; today `gate_blocked()` shows the `locked_door` message only); this moves the pins of the four gate ROMs SUPERSEDED by 13A.11: the one-line HUD message feature is removed, so there is no per-gate message; a locked Door gives the blocked sound only (decide another cue in 13B if wanted)
+    - Carried from 13.8 (decision 3 of docs/spec-proposals/chr-13-8.md): map the Area's sprite CHR window (R3 to R5, the sprite base byte of `area_chr_table`) on a Room load and a Fade_Transition into another Area, while the Playfield is black, once the real game loop shows sprite tiles per Area (the arena still uses R3 for stand-in Tiles); add a harness check
+    - Carried from 13.6 (Deferred list of docs/engineering-notes/task-13/13.6-hooks.md): in the real game loop with hooks, (1) add a harness test of the Enemy `enemy_defeated` site of `combat.s` (build test only today); (2) fire the Boss `enemy_defeated` at the killing hit in `combat.s` (bank 0) so it also works under `-D COMBAT` (today `boss.c` fires it at the despawn and it is compiled out under COMBAT, bank 4 is full); (3) guard the `game_start` site of `tour.c` with `#ifndef FLOW` (a ROM with both would fire it twice); (4) wire `ability_acquired` at the arena pickup (`pickup.c`) if the game uses it; (5) measure the first and last frame of a transition with a real hook call and update `engine/docs/cpu-budget.md`
     - Carried from 13.3: the real game loop calls `oam_build` once per frame (the template has no game loop yet; the ROMs of 13.3 call it from the tour loop), draws the Player death animation during the 60-frame death phase of `flow.c` (the builder already draws the `death` Animation for `PH_ST_DEAD`; the flow ROMs' loops still draw boxes) and keeps the HUD, the Transition_Scroll entries and the Fade_Transition hide rules of the sprites ROM; add a harness check that the death Sprites show for the phase and stop at the fade
-    - Carried from 11.4: the real game loop calls `gate_blocked()` on `TR_LOCKED` (only the probe does today) and defines the `locked_door` HUD message so `locked_door_message(gate)` shows it (the gate's own message key is not stored in the blob yet); calls `item_frame`, `boss_frame` and `gate_update` each frame (11.1 to 11.4 only run them through probe ops)
+    - Carried from 11.4: the real game loop calls `gate_blocked()` on `TR_LOCKED` (only the probe does today) and defines the `locked_door` HUD message so `locked_door_message(gate)` shows it (the gate's own message key is not stored in the blob yet); calls `item_frame`, `boss_frame` and `gate_update` each frame (11.1 to 11.4 only run them through probe ops) SUPERSEDED in part by 13A.11: no `locked_door` HUD message any more; the real game loop still calls `gate_blocked()` for the blocked sound
     - Verify: The template builds with no warnings and the harness boots it, walks and jumps for 600 frames.
     - Docs: docs/task-guides/task-14/14.1-.md
     - _Requirements: R2.2, R2.5_
@@ -657,6 +754,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
   - The full Hardware_Test_Checklist passes on real hardware and the results file is committed
   - Re-measure RAM and cycles against the budgets (R50.5)
   - Fill the Limit_Report line "ROM size and banks" for a real build and measure the bytes per screen of the Room maps; re-check the world size estimate (about 400 to 550 screens over at most 256 Rooms and 16 Areas, uncompressed one-byte Metatile maps, 256 KB PRG) and record the options to grow it (compressed Room maps, 512 KB PRG, a 2-byte Room index) for the user's decision
+  - Carried from 13.9 (Part B result of docs/maintainer-notes/task-13/13.9-plan.md): the 13.9 recording ran on `--boss-sprites` with 22 of 62 Sprite entries (no Enemy, projectile or effect Sprites there; zero lag, worst frame 18,220 of 29,780); once the real game loop has the HUD, a Boss and music with every Sprite category at its Sprite_Budget row (62 of 64), run the same recording with zero lag frames (`test_harness/tests/test_group_presentation.py` is the model)
   - Measure the full frame with combat (task 10.2 figures in `docs/maintainer-notes/task-10/10.2-tables.md`: 5 resting Enemies 5,260, typical `combat_frame` 4,454, 4 detonations 11,218, against the 8.7 hub frame of 17,873 of 23,980); fall back to 3 Player projectiles if the worst frame does not fit, and decide whether the Enemy_Pool and projectile rows of design 3.4 are re-set
   - Carried from 10.8 (decision 38 of docs/spec-proposals/combat-10-7.md): (1) move the arena-only savings of `weapon.s` (`row_ptr`, `trow_ptr`: 8-bit multiply for a row index of 12 or less, about 65 cycles a call) and `proj.s` (the unrolled shift in `spawn_common`, about 20) out of `.ifdef ARENA` into every combat ROM once code bank 0 has room (the combat probe ROM was 96 bytes short); (2) the remaining arena cellar lag (5 Enemies, the narrow allowance in `test_arena_cycles.py` and `test_arena_session.py`): the passes are 1,600 to 3,500 cycles over, spread over `enemy_frame` (8.7k to 13.4k; about 6.4k to 7.5k in its own code and `enemy_overlap`), `enemy_sine_v` (about 1,000), `enemy_draw` (1,700), `hit_slot` (2,300 to 3,800), `eproj_update` with shots (2,200 to 3,400) and Mars rows of the music tick (up to 3,500, under DR9); `enemy_on_hit` is a banked call of 349 cycles per hit that the arena Archetypes do not use. Optimise or accept it with the full frame and remove the allowance; figures in `docs/maintainer-notes/task-10/10.8-plan.md`
   - Re-measure the Input row's worst case with a corrupted controller read (609 cycles measured in task 8.4 against the 460-cycle row) once the full frame exists, and record whether the frame still fits
@@ -699,6 +797,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Design: 5.20_
   - [ ] 16.4 Implement custom Archetype registration, validation and code generation
     - Enemy and boss sections of the Archetypes_File, link checks, bank placement, index assignment, limits and Behavior_State_Count
+    - Carried from 13.6: the link check must assert `HOOK_BANK = 0` (`rom.py`), because `physics.s` and `combat.s` call `hook_call` directly without `call_bank`
     - Verify: Fixtures for each Archetypes_File error; a build with a custom Archetype links and calls it; a hook that calls into another switchable bank fails at link time.
     - Docs: docs/task-guides/task-16/16.4-.md
     - _Requirements: R7.11, R28.1 to R28.21, R37.1 to R37.17, R31.19 to R31.25, R8.7_

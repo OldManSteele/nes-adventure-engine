@@ -170,7 +170,7 @@ def test_the_generated_link_configuration_keeps_the_spike_layout_for_everything_
 def test_chr_tables_start_after_the_engines_own_chr():
     plan = Plan(prg_banks=16, reserved_banks=tuple(range(8)), chr_base=0x2000)
     result = pack([Table("area0_chr", bytes(100), "chr", "config/areas.yaml"), Table("area1_chr", bytes(1500), "chr", "config/areas.yaml")], plan, ErrorList())
-    assert [(p.name, p.address, p.bank) for p in result.placed] == [("area0_chr", 0x2000, 8), ("area1_chr", 0x2400, 9)]
+    assert [(p.name, p.address, p.bank) for p in result.placed] == [("area0_chr", 0x2000, 8), ("area1_chr", 0x2800, 10)]     # task 13.8: area<i>_chr starts on a 2 KB boundary (R0 and R1 are 2 KB banks)
 
 
 def test_chr_base_must_be_a_multiple_of_1024_inside_the_chr_size():

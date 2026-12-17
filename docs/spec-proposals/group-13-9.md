@@ -1,0 +1,8 @@
+# Decisions for task 13.9 (group check, presentation)
+Status: decided by the orchestrator on the user's standing instruction to go with the recommendations. Source: `docs/maintainer-notes/task-13/13.9-plan.md`, Part A result section 6. Decision 4 is the one most likely to need the user. No spec file was edited.
+1. **Carrier.** The full-feature recording runs on the `--boss-sprites` ROM (the one ROM with the full HUD, the sprite builder, sound events, music and jingles). A new test `test_harness/tests/test_group_presentation.py` and a new Lua route; no ROM change, no new pin, no bank or RAM cost.
+2. **"Sprites at the budget limit"** means every category at its Sprite_Budget row in one frame (the "all budgets full" condition of the 13.3 cycle test), held for the length of the route. Not above the budget (the flicker tests cover that).
+3. **Both:** the group's existing test files run together in one pytest call for green, plus the one new test. The long tests are the user's full run.
+4. **Zero lag** is asserted in the new test with `allow_lag=False` over the steady-state frames (after the Room load frames, which lag by design). Existing 13.x tests are not changed. If the run lags, the worker stops and reports the measured frame and its three costs (builder, HUD, music tick); nothing is loosened and `allow_lag` is not added. The orchestrator then asks the user whether the fix is in 13.9 or task 15, because Definition of done 6 says a budget breach fails the task.
+5. **Length:** about 3,600 frames plus the Boss fight and jingles; under 5 minutes.
+6. **Docs:** guide `docs/task-guides/task-13/13.9-group-check.md`, notes `docs/engineering-notes/task-13/13.9-group-check.md`, and the two task 13 READMEs (created in the last part), copied from task 12.

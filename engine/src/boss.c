@@ -9,6 +9,8 @@
 #include "audio_events.h"
 #endif
 #include "physics.h"
+#include "enemy.h"               /* ENEMY_COUNT: the Boss_Slot index of enemy_defeated (task 13.6) */
+#include "hooks.h"               /* task 13.6: HOOK_FIRE is ((void)0) without -D HOOKS */
 #ifdef ITEMS
 #include "item.h"
 #endif
@@ -186,6 +188,9 @@ void boss_defeat(void)
 #endif
         boss_mu_req = BM_AREA;                          /* task 13.4 part E: with the Sound_Engine one request, BM_AREA: a song start replaces the Boss song, and a consumer that reads boss_mu_seq once a frame would see only the last of two writes */
         ++boss_mu_seq;
+#if !defined(COMBAT)                              /* a --combat-world --hooks ROM has no room in bank 4 for this site (it overflows by 40 bytes, part C2 result): the Boss site is hud-base only until it moves to bank 0 */
+        HOOK_FIRE(HK_ENEMY_DEFEATED, ENEMY_COUNT, 0x80 | boss_def, 0);   /* task 13.6: the Boss_Slot (the index after the pool) and the Boss id with the high bit set; before the reward's item_collected */
+#endif
         boss_reward_hook(boss_def);                     /* once: the slot is free from here on */
     }
 }

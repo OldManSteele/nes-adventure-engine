@@ -38,6 +38,7 @@
 .import _enemy_pool_size, _enemy_pool_last
 .import _enemy_on_hit, _call_bank, _audio_sfx_req, _audio_sfx_stream
 .import _tgt_boss_vuln
+.include "hook_asm.inc"                             ; HOOK_ASM (task 13.6): empty without -D HOOKS
 .ifdef ITEMS
 .import _drop_roll
 .endif
@@ -398,6 +399,16 @@ cov_y:
 cov_no:
     clc
     rts
+.ifdef HOOKS
+; hk_enemy_defeated (task 13.6): enemy_defeated(slot, Archetype index) of the Enemy pj_b that was just killed (slot < the pool size, bit 7 of the Archetype index clear; the Boss gives the Boss_Slot and bit 7 set, boss.c). Before the drop's
+; item_collected, which comes when the Player takes the drop. Clobbers A, X, Y, tmp1, the C scratch of the hook call; apply_core's caller keeps pj_i and pj_a, which the hook does not touch.
+hk_enemy_defeated:
+    ldx pj_b
+    lda _enemy_def,x
+    sta tmp1
+    HOOK_ASM 4, pj_b, tmp1
+    rts
+.endif
 ; after_hit: A = the result of apply_core for the target pj_a. A defeated target is out of play for the rest of the pass. Clobbers X, Y; keeps A.
 after_hit:
     cmp #HIT_KILL
@@ -479,6 +490,9 @@ apply_core:
     ldy #>_drop_roll
     sty ptr4+1
     jsr _call_bank
+.endif
+.ifdef HOOKS
+    jsr hk_enemy_defeated                           ; task 13.6: enemy_defeated for an Enemy (the Boss fires from boss_defeat); a subroutine so that the branches over @kill stay in range
 .endif
     lda #HIT_KILL
     rts

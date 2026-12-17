@@ -92,6 +92,7 @@ In this requirement, speeds are stated in sixteenths of a pixel per frame ("1/16
 13. WHILE the Weak_Point_Box is exposed, THE Weak_Point SHALL set the Boss_Vulnerable_Flag and SHALL reduce the Boss's Health by the damage of each hit that overlaps the Weak_Point_Box; WHILE the Weak_Point_Box is not exposed, THE Weak_Point SHALL clear the Boss_Vulnerable_Flag.
 14. WHEN a hit lands outside the exposed Weak_Point_Box, or lands while the Weak_Point_Box is not exposed, THE Weak_Point SHALL reject the hit with the deflect feedback of Requirement 32, criterion 8.
 15. FOR ALL sequences of hits, the Health of a Weak_Point Boss SHALL decrease only on frames in which the Weak_Point_Box is exposed and the hit overlaps the Weak_Point_Box, and the Health after a sequence of hits that all land outside the exposed Weak_Point_Box SHALL equal the Health before the sequence (invariant property).
+16. IF the Weak_Point_Box of a Weak_Point Boss, at its position in the exposed phase, cannot be reached by the Melee_Hitbox of a forward swing of the Main_Weapon from the ground of the Boss Room or from the top of a Full_Jump without Double_Jump (the jump height is the Full_Jump height of the Physics_Report, Requirement 15, criterion 11), THEN THE Build_Tool SHALL emit a warning naming the Boss file, the Boss Room, the Weak_Point_Box offset and the Full_Jump height.
 
 ---
 

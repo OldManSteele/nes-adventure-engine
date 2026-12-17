@@ -14,6 +14,7 @@
 #include "weapon.h"
 #include "boss.h"
 #include "frame.h"
+#include "hooks.h"
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir, as in rload.c */
 #include "rload.h"
 #ifndef START_LIVES
@@ -135,6 +136,7 @@ void flow_new_game(void)
     fl_mode = FM_READY;
     fl_t = 0;
     fl_dirty = 0;
+    HOOK_FIRE(HK_GAME_START, 0, 0, 0);  /* task 13.6: a New Game, before the first room_enter (the respawn fade of flow_start_game) */
 }
 unsigned char flow_start_game(void)
 {

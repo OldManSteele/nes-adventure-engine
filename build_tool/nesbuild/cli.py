@@ -31,7 +31,7 @@ def cmd_build_spike(args: argparse.Namespace) -> int:
 
 def cmd_build(args: argparse.Namespace) -> int:
     from .build import build_project
-    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour, combat=args.combat_probe, combat_world=args.combat_world, arena=args.arena, hud=args.hud, sprites=args.sprites, sound=args.sound, boss=args.boss_probe, flow=args.flow, boss_sprites=args.boss_sprites, flow_sound=args.flow_sound, message=args.message)
+    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour, combat=args.combat_probe, combat_world=args.combat_world, arena=args.arena, hud=args.hud, sprites=args.sprites, sound=args.sound, boss=args.boss_probe, flow=args.flow, boss_sprites=args.boss_sprites, flow_sound=args.flow_sound, message=args.message, hooks=args.hooks)
 
 
 def cmd_build_demo(args: argparse.Namespace) -> int:
@@ -114,6 +114,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="build the task 13.4 part C sound demo (the tour code base with -D SOUND_EVENTS: the sound events with priorities, jingles and the low-health loop of engine/src/sound.inc, `games/sound_demo`) instead of the view-only ROM; output goes to build/<project>-sound/")
     b.add_argument("--boss-sprites", action="store_true",
                    help="build the task 13.3 part E2 boss sprite demo (the --hud --boss-probe code base plus the OAM builder oam_build.s with the Bosses and the drops and Items categories, `games/boss_sprites`); output goes to build/<project>-bosssprites/")
+    b.add_argument("--hooks", action="store_true",
+                   help="build the task 13.6 Game_Hooks demo (the --hud --boss-probe code base with -D HOOKS, config/hooks.yaml, hooks/*.c in one code bank and the generated hook_table.c and hook_table.h, `games/hook_demo`); output goes to build/<project>-hooks/")
     b.add_argument("--message", action="store_true",
                    help="build the task 13.5 part D message demo (the --hud --boss-probe code base with -D MESSAGES and the generated message_text.s of `strings`, `games/message_demo`); output goes to build/<project>-message/")
     b.add_argument("--flow-sound", action="store_true",

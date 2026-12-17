@@ -1,0 +1,15 @@
+title: HUD DEMO
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Meadow: MEADOW
+  Canyon: CANYON
+strings:
+  msg.dynamite: DYNAMITE
+  msg.torch: TORCH
+  msg.boots: BOOTS
+hud_messages:
+  hud.door_locked: DOOR LOCKED
+  hud.full_line: THE DOOR IS LOCKED USE A KEY

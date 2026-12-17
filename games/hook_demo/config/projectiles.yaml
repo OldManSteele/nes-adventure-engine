@@ -1,0 +1,3 @@
+projectiles:
+  - {name: bullet, motion: straight, speed: 48, sprite: spark}
+  - {name: grenade, motion: arc, speed: 48, sprite: spark, gravity: 4, lift: 48, detonation: {fuse: 60, radius: 2}}

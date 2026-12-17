@@ -432,3 +432,16 @@ The hooks are `SOUND_EVENT(AEV_*)` calls at the source sites: `item_apply` (Item
 | Music bank 5 | 210 to 408 bytes (4 tracks, 5 effects) | same |
 | ROM pin | `f696ebf8` to `ea6ef74a` | `test_boss_sprites_build.py` |
 | `-D GATES` in this ROM | does not fit: the fixed bank overflows by 430 bytes and RAM by 18 bytes (cause not analysed: the gate code of collide.s, physics.s and stream.s), so the locked Door sound is checked by compiling `item.c` with both macros (`test_sound_items_build.py`) | trial link, not kept |
+
+## Game_Hooks (task 13.6 part D)
+Measured in Mesen 2.1.1 with `hook_demo --hooks` (the `--hud --boss-probe` base, nine events registered; `test_harness/tests/test_hooks.py`, `test_hook_overrun.py`). Only a `-D HOOKS` ROM has any of these costs; every other ROM compiles the call sites to nothing and is unchanged.
+
+| What | Cost | Limit | Test / source |
+|---|---|---|---|
+| One unregistered `HOOK_FIRE` site, C (`lda hook_mask`, `ldx #0`, `and #bit`, taken `beq`) | 11 cycles, 9 bytes | 29,780 (frame) | part C1 report, read from `obj/tour.s` |
+| One unregistered site in assembly (`HOOK_ASM`, event bit test only) | 9 cycles, 7 bytes | same | part C1 report |
+| A registered `frame_update` site, whole cost (argument pushes, `call_bank`, the `hook_call` switch and `hook_frame_update`) | 527 cycles a frame (10,928 vs 10,401 mean main-loop cycles over 387 frames; the hook function alone 187 mean, 372 max) | same | part C1 report |
+| `hook_frame_update` entry to return, worst of 137 calls | 372 cycles | same | `test_hook_overrun.py::test_the_normal_demo_build_does_not_overrun` |
+| `hook_slow_frame` (the overrun test hook, a counted loop) entry to return, worst | 192,732 cycles, an NMI or more inside it; 19 lag frames in 150 | 29,780: reported by function name by `harness.hook_overrun.hook_overruns` (R8.9) | `test_hook_overrun.py::test_an_overrunning_frame_update_hook_is_reported_by_its_function_name` |
+| Transition first and last frame with a real hook call | not measured: the transition figures above (task 9.4) are measured without hooks. A `room_exit` and `room_enter` call adds one `hook_call` (about the 340 cycles of the frame_update site outside its function) once per transition | same | estimate, not measured |
+

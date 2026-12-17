@@ -7,7 +7,7 @@ emu.addEventCallback(function()
   emu.setInput({ a = m & 0x80 ~= 0, b = m & 0x40 ~= 0, select = m & 0x20 ~= 0, start = m & 0x10 ~= 0,
                  up = m & 0x08 ~= 0, down = m & 0x04 ~= 0, left = m & 0x02 ~= 0, right = m & 0x01 ~= 0 }, 0)
 end, emu.eventType.inputPolled)
-local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = AREA_R0, area_r1 = AREA_R1 }
+local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1 }
 -- The Camera is read at the end of every NMI. The Area_Intro (fd_phase 2) shows the HUD bank in the Playfield on purpose, so the Playfield part of the check is off then (SC.reset);
 -- the HUD part (scroll (0, 0), the HUD bank in R0 at the NMI) is checked on every frame from the 30th.
 local intro_frames = 0

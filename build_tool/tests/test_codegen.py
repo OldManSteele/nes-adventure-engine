@@ -10,9 +10,10 @@ from hypothesis import given, settings, strategies as st
 
 from nesbuild.banks import Plan
 from nesbuild.build import BuildContext, stage_load
-from nesbuild.codegen import (DISPATCH_NAME, HEADER_NAME, HOOK_EVENTS, HOOK_NAME, Archetype, Hook, builtin_enemy_archetypes,
+from nesbuild.codegen import (DISPATCH_NAME, HEADER_NAME, HOOK_ARGS, HOOK_EVENTS, HOOK_HEADER_NAME, HOOK_NAME, format_hook_header, hook_mask, Archetype, Hook, builtin_enemy_archetypes,
                               check_hook_functions, config_constants, SPRITE_BUDGET_FILE, SPRITE_BUDGET_NAMES, INCLUDE_NAME, custom_enemy_archetype, defines_function, format_archetype_dispatch,
                               format_hook_table, generate, parse_hooks, write_generated)
+from nesbuild.tools import REPO_ROOT
 from nesbuild.diagnostics import ErrorList, LDict, LList
 from nesbuild.schema import load_schemas
 
@@ -170,14 +171,41 @@ def test_an_undefined_hook_function_is_a_config_error_naming_file_event_and_func
         'config/hooks.yaml:5: hooks.player_death.function: expected a function that the hook sources define, found "gone" (not defined)']
 
 
-def test_hook_table_has_one_switch_per_function_and_default_does_nothing():
-    text = format_hook_table([Hook("player_death", "died"), Hook("room_enter", "entered")])
-    assert text.count("switch (event)") == 2
-    assert "case HOOK_EVENT_ROOM_ENTER: entered(); break;" in text and "default: break;" in text
-    assert text.index("HOOK_EVENT_ROOM_ENTER") < text.index("HOOK_EVENT_PLAYER_DEATH")      # sorted by event number, not by file order
-    assert "case" not in format_hook_table([]).replace("default", "")
-
-
+def test_hook_table_has_one_switch_calls_each_function_with_the_arguments_of_its_event_and_default_does_nothing():
+    text = format_hook_table([Hook("player_death", "died"), Hook("player_damaged", "hurt"), Hook("room_enter", "entered")])
+    assert text.count("switch (event)") == 1 and "hook_registered" not in text
+    assert "void __fastcall__ hook_call(uint8_t event, uint8_t a0, uint8_t a1, uint8_t a2)" in text
+    assert "case HOOK_EVENT_ROOM_ENTER: entered(a0); break;" in text
+    assert "case HOOK_EVENT_PLAYER_DAMAGED: hurt(a0, a1); break;" in text
+    assert "case HOOK_EVENT_PLAYER_DEATH: died(); break;" in text and "default: break;" in text
+    assert "void __fastcall__ entered(uint8_t a0);" in text and "void __fastcall__ hurt(uint8_t a0, uint8_t a1);" in text and "void __fastcall__ died(void);" in text
+    assert text.index("HOOK_EVENT_ROOM_ENTER") < text.index("HOOK_EVENT_PLAYER_DAMAGED") < text.index("HOOK_EVENT_PLAYER_DEATH")      # sorted by event number, not by file order
+def test_the_number_of_arguments_of_each_event_is_the_one_of_hooks_h():
+    assert HOOK_ARGS == {"room_enter": 1, "room_exit": 1, "enemy_defeated": 2, "item_collected": 2, "ability_acquired": 1, "player_damaged": 2}
+    text = "".join(line for line in (REPO_ROOT / "engine" / "include" / "hooks.h").read_text().splitlines(True) if "void " in line and "(" in line and line.startswith(" *"))
+    for event in HOOK_EVENTS:
+        m = re.search(rf"void {event}\(([^)]*)\)", text)
+        assert m, event
+        assert (0 if m.group(1) == "void" else m.group(1).count("uint8_t")) == HOOK_ARGS.get(event, 0), event
+def test_hooks_h_numbers_are_the_hook_event_numbers_of_config_generated_h():
+    text = (REPO_ROOT / "engine" / "include" / "hooks.h").read_text()
+    for number, event in enumerate(HOOK_EVENTS):
+        assert re.search(rf"#define HK_{event.upper()}\s+{number}\b", text), event
+    assert "#define HK_ROOM_ENTER" not in (REPO_ROOT / "engine" / "include" / "rules.h").read_text()      # an alias through the include of hooks.h, not a second number
+def test_a_project_with_no_hooks_has_a_table_that_does_nothing_and_an_empty_mask():
+    text = format_hook_table([])
+    assert "case HOOK_EVENT" not in text and "default: break;" in text and "hook_call(uint8_t event" in text
+    assert "#define HOOK_MASK 0x0000u" in format_hook_header([], 0) and "const uint16_t hook_mask = 0x0000;" in text
+def test_the_registered_mask_has_one_bit_per_registered_event_number():
+    assert hook_mask([]) == 0
+    assert hook_mask([Hook("room_enter", "a"), Hook("player_death", "b")]) == (1 << 1) | (1 << 8)
+    assert hook_mask([Hook(e, "f") for e in HOOK_EVENTS]) == 0x01FF
+    header = format_hook_header([Hook("room_exit", "a")], 4)
+    assert "#define HOOK_MASK 0x0004u" in header and "#pragma wrapped-call(push, call_bank, 4)" in header and "#define HOOK_BANK 4" in header
+def test_generate_writes_the_hook_header_only_for_a_hooks_build(fixture_game):
+    assert HOOK_HEADER_NAME not in generate(fixture_game.models, fixture_game.rooms, [Hook("room_enter", "f")])
+    files = generate(fixture_game.models, fixture_game.rooms, [Hook("room_enter", "f")], hook_bank=0)
+    assert "#define HOOK_MASK 0x0002u" in files[HOOK_HEADER_NAME] and "f(a0)" in files[HOOK_NAME] and "const uint16_t hook_mask = 0x0002;" in files[HOOK_NAME]
 # ---------------------------------------------------------------------------------------------- no function pointers (R31.18)
 FUNCTION_POINTER = [r"\(\s*\*", r"\)\s*\(", r"=\s*\{", r"\btypedef\b", r"\bstruct\b"]
 
@@ -201,12 +229,12 @@ def stubs(archetypes: list[Archetype], hooks: list[Hook]) -> str:
     fns = {f for a in archetypes for f in (a.init, a.update, a.on_hit)}
     out = ["#include <stdint.h>", '#include "config_generated.h"', "uint8_t enemy_arch[MAX_ACTIVE_ENEMIES];", "uint8_t hits;"]
     out += [f"void {f}(uint8_t idx) {{ hits += idx; }}" for f in sorted(fns)]
-    out += [f"void {h}(void) {{ hits += 1; }}" for h in sorted({h.function for h in hooks})]
+    out += [f"void __fastcall__ {h.function}({', '.join(f'uint8_t a{i}' for i in range(HOOK_ARGS.get(h.event, 0))) or 'void'}) {{ hits += 1{''.join(f' + a{i}' for i in range(HOOK_ARGS.get(h.event, 0)))}; }}" for h in sorted(hooks, key=lambda h: h.function)]
     out += ["void arch_enemy_init(uint8_t idx);", "void arch_enemy_update(uint8_t idx);", "void arch_enemy_on_hit(uint8_t idx);",
-            "void hook_call(uint8_t event);", "uint8_t hook_registered(uint8_t event);",
+            "void __fastcall__ hook_call(uint8_t event, uint8_t a0, uint8_t a1, uint8_t a2);",
             "int main(void) {", "    uint8_t i;", "    for (i = 0; i < MAX_ACTIVE_ENEMIES; ++i) { enemy_arch[i] = ARCH_ENEMY_COUNT - 1;",
             "        arch_enemy_init(i); arch_enemy_update(i); arch_enemy_on_hit(i); }",
-            "    for (i = 0; i < HOOK_EVENT_COUNT; ++i) { if (hook_registered(i)) hook_call(i); }", "    return hits;", "}", ""]
+            "    for (i = 0; i < HOOK_EVENT_COUNT; ++i) { hook_call(i, 1, 2, 3); }", "    return hits;", "}", ""]
     return "\n".join(out)
 
 

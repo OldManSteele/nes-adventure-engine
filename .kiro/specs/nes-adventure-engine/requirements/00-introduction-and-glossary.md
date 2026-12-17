@@ -40,19 +40,19 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Stun**: A Hit_Reaction effect that suspends the Enemy's Enemy_Archetype update for the configured number of frames.
 - **Invulnerable_Flag**: The Enemy parameter that, when true, makes the Enemy take no damage from any weapon.
 - **Weapon**: The Main_Weapon, a Temporary_Weapon, or the attack of a Special_Item, defined in Game_Config with a Weapon_Kind, a damage value, an Armor_Piercing_Level, and the fields of its kind.
-- **Main_Weapon**: The one Weapon that the Player always has and that never runs out (a sidearm in a western game); it is ranged or melee as the game defines it.
-- **Temporary_Weapon**: A Weapon that a pickup gives for a limited number of uses or seconds and that replaces the Main_Weapon until it expires; the Player holds at most one, and a death removes it.
+- **Main_Weapon**: The one Weapon that the Player always has and that never runs out (the whip in a western game); it is melee.
+- **Temporary_Weapon**: A ranged Weapon (a gun) that a pickup gives for a limited number of uses (rounds) and that replaces the Main_Weapon until the rounds run out; the Player holds at most one, and a death removes it.
 - **Special_Item**: An Ability, usually a Boss reward, that gives a selectable Weapon or utility action with an icon on the HUD; it may have Item_Ammo.
 - **Passive_Item**: An Ability with no Weapon or action, shown on the HUD as an icon when held.
 - **Item_Ammo**: The count of uses that a Special_Item has left, or infinite when the Special_Item defines no Item_Ammo maximum.
-- **Weapon_Meter**: The HUD element that shows the infinity symbol, the remaining uses, or the remaining seconds of the equipped Weapon.
+- **Weapon_Meter**: The HUD element that shows the remaining rounds, the remaining seconds, or the Item_Ammo of the equipped Weapon as two digits, and is blank for a Weapon that never runs out.
 - **Grapple_Point**: A Tiled_Map placement on the edge of a ledge that a grapple Special_Item can pull the Player to; the Player lands standing on the ledge, centered on the point.
 - **Weapon_Kind**: The value ranged (the weapon fires a projectile) or melee (the weapon swings a Melee_Hitbox and may also launch a swing projectile).
 - **Melee_Hitbox**: The rectangle, defined by width, height, and offset from the attacker's position in the attacker's facing direction, that damages a target it overlaps during the active frames of a melee attack.
 - **Swing**: One execution of a melee Weapon by the Player, consisting of the startup, active, and recovery phases.
 - **Armor_Level**: The Enemy or Boss parameter, 0 to 3, that gives the minimum Armor_Piercing_Level a weapon needs to damage the Enemy or Boss. The value 0 means the Enemy has no armor.
 - **Armor_Piercing_Level**: The Weapon parameter, 0 to 3, that gives the highest Armor_Level the weapon can damage.
-- **Aim_Direction**: The direction in which a ranged Weapon fires, one of forward (the facing direction), up-forward, up, and down-forward. The Engine provides no straight-down Aim_Direction.
+- **Aim_Direction**: The direction in which a ranged Weapon of the Player fires, one of forward (the facing direction) and up. The Engine provides no diagonal and no straight-down Aim_Direction for the Player.
 - **Ammo_Warning**: The feedback that the Engine gives when the Player presses attack with a Special_Item that has no Item_Ammo left: a flash of the Weapon_Meter and an assigned sound effect.
 - **Enemy_Weapon**: The single optional attack of an Enemy definition, of Weapon_Kind melee or ranged, with its own damage value. Contact damage is the Enemy's body damage and is not an Enemy_Weapon.
 - **Hit_Source**: The entity or detonation (a Player projectile, a Melee_Hitbox, an area-damage detonation, or another damaging effect) whose center position determines the Knockback direction.
@@ -121,16 +121,16 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Ammo**: The uses that a Temporary_Weapon or a Special_Item has left (the remaining uses and the Item_Ammo).
 - **Item**: A collectible object defined in Game_Config that restores or increases Health, gives a Temporary_Weapon or Item_Ammo, grants an Ability, or adds a life.
 - **Starting_State**: The Game_Config record listing the Player's initial Room, entry position, maximum Health, held Abilities, starting lives, and Main_Weapon.
-- **HUD**: The on-screen display whose elements (Health bar, Weapon_Meter, Ability icons, lives counter, and Boss Health bar) and positions within the HUD_Band are defined in Game_Config.
+- **HUD**: The on-screen display whose elements (the weapon icon, the Weapon_Meter digits, the Health bar with the label PLAYER, the Boss Health bar with the label BOSS, and the inventory icons) and positions within the HUD_Band are defined in Game_Config.
 - **HUD_Band**: The fixed 32-pixel (2 Metatile) tall, 256-pixel wide strip at the top of the screen that holds the HUD. The Engine keeps the HUD_Band unscrolled and visible in every gameplay mode, using a mid-frame scroll split generated by the MMC3 scanline IRQ.
-- **HUD_Message_Line**: A one-line text element of the HUD, inside the HUD_Safe_Area, in which the Engine briefly shows a short message string (for example the locked-Door message) with the font of the HUD bank, without pausing or interrupting gameplay.
+- **HUD_Message_Line**: (Removed: the one-line HUD message was dropped from the project.)
 - **Overscan**: The part of the 256 by 240 picture that a television hides behind its bezel or border.
 - **Action_Safe_Margin**: The left 8, right 8, top 16, and bottom 11 pixels that some televisions hide; nothing essential is placed in them.
 - **HUD_Safe_Area**: Tile rows 2 and 3 of the HUD_Band (pixels 16 to 31) and tile columns 1 to 30 (pixels 8 to 247), where essential HUD elements are placed.
 - **Title_Safe_Area**: The area from pixel 16 to 239 across and 24 to 215 down (224 by 192), in which the text of full-screen displays is placed.
 - **Playfield**: The 256×208 pixel (16×13 Metatile) screen area below the HUD_Band in which Rooms, Sprites, and Room transitions are shown.
 - **Scroll_Split**: The MMC3 scanline IRQ event that, at the bottom edge of the HUD_Band, switches the PPU scroll registers from the fixed HUD values to the Camera values.
-- **Checkpoint**: A respawn location, placed at the start of certain Rooms in the Tiled_Map, that the Engine records in RAM when the Player enters the Room. After a death the Player returns to the most recent Checkpoint, or the Room entry position when there is none. A Checkpoint does not persist across power cycles.
+- **Checkpoint**: A respawn location, placed at the start of certain Rooms in the Tiled_Map, that the Engine records in RAM when the Player enters the Room. After a death the Player returns to the most recent Checkpoint, or the Room entry position when there is none. A Checkpoint persists across power cycles only through the Respawn_Location of a Save_Record (Requirement 52).
 - **Collision_System**: The Engine subsystem responsible for detecting and resolving physical interactions between entities and the tile-based world.
 - **Collision_Type**: The Metatile_Table field that gives a Metatile exactly one of the values empty (passable), solid (blocks movement from every direction), platform (Platform_Metatile, blocks movement only from above), hazard (damages the Player and does not block movement), or ladder (Ladder Metatile, which does not block movement except for the Ladder_Top rule of Requirement 20, criterion 1). The Collision_Type value for water is reserved.
 - **Ladder_Top**: A Metatile whose Collision_Type is ladder and whose Metatile directly above is not a Metatile whose Collision_Type is ladder.
@@ -145,7 +145,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Release_Gravity_Multiplier**: The factor, from 1.0 to 8.0, by which the Engine multiplies Gravity while the Player is rising and the jump button is not held.
 - **Full_Jump**: A jump during which the jump button stays held until the Player's vertical velocity is no longer upward.
 - **Tap_Jump**: A jump during which the jump button is held for exactly one frame, the frame on which the jump starts.
-- **Player_Hitbox**: The rectangle, defined as the hitbox of the Player's Sprite_Definition (the one that `player_sprite` names) by width, height, and offset from the Player's position, that the Collision_System uses for the Player in the standing state.
+- **Player_Hitbox**: The rectangle, defined as the hitbox of the Player's Sprite_Definition (the one that `player_sprite` names) by width, height, and offset from the Player's position, that the Collision_System uses for the Player in the standing state (the rolling state uses the smaller hitbox of Requirement 18, criterion 13).
 - **Coyote_Time**: The number of frames after the Player loses ground support without jumping during which a jump is still allowed.
 - **Jump_Buffer**: The number of frames before landing during which a jump press that could not execute is remembered and executed on landing.
 - **Drop_Through**: The action in which the Player, standing on a Platform_Metatile, presses down together with jump to pass downward through the Platform_Metatile.
@@ -184,7 +184,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Collected_Flag**: A one-bit flag, one per Placed_Item, and one per Boss reward, that is set when the Player collects that Item and is clear until then.
 - **Defeated_Flag**: A one-bit flag, one per Boss, that is set when the Player defeats that Boss.
 - **Flag_Index**: The build-time number that identifies one Collected_Flag within the Collected_Flag portion of the Flag_Bitfield. Each Placed_Item, and each Boss reward has exactly one Flag_Index.
-- **Flag_Bitfield**: The bitfield that holds every Collected_Flag and every Defeated_Flag. The Flag_Bitfield resides in RAM.
+- **Flag_Bitfield**: The bitfield that holds every Collected_Flag and every Defeated_Flag. The Flag_Bitfield resides in RAM. A copy is stored in each Save_Record.
 - **Max_Flagged_Items**: The Engine_Limit on the number of Placed_Items plus Boss rewards, with the value 256.
 - **Reward_Position**: The Game_Config field of a Boss that gives the screen position at which the reward Item of that Boss is created.
 - **Lives**: The number of deaths the Player can still suffer before Game Over, one byte from 0 to 9, set from the Starting_State at New Game.
@@ -194,6 +194,9 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Continue**: The Game_Over choice that resumes play at the active Respawn_Location with the starting lives and everything collected so far (Abilities, Item_Ammo, maximum values, Flag_Bitfield). It is held in RAM only.
 - **Area_Intro**: The part of a Fade_Transition, shown while the playfield is black, that displays the name of the Area the Player enters and plays the Area intro jingle for the Area_Intro time.
 - **Respawn_Location**: The Room and position where the Engine places the Player after New Game, a death or a Continue: the Starting_State or the most recent Checkpoint.
+- **Save_Slot**: The one battery-backed area of 8 KB PRG-RAM at $6000 to $7FFF that holds two alternating Save_Records.
+- **Save_Record**: The stored game state of a Save_Slot: a Sequence_Counter, the Flag_Bitfield, the Ability_Mask, the Item_Ammo of every Special_Item, every maximum value, the active Respawn_Location (Room, x, y), and a checksum.
+- **Sequence_Counter**: The number stored in a Save_Record that increases by one at every write, so that of two valid Save_Records the one with the larger Sequence_Counter (allowing for wrap-around) is the newer.
 - **PPU**: The NES Picture Processing Unit responsible for rendering Tiles and Sprites.
 - **APU**: The NES Audio Processing Unit.
 - **Emulator_Test_Harness**: The Engine's host-side test tool that runs a built ROM headlessly in a scriptable emulator, feeds recorded input sequences, and reads and compares RAM and PPU state.

@@ -16,8 +16,8 @@ from test_sprites_build import SPRITES_SHA256_PREFIX
 PROJECT = REPO_ROOT / "games" / "sound_demo"
 TOUR = REPO_ROOT / "games" / "tour"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the sound demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-SOUND_SHA256_PREFIX = "7a2f906b"      # task 13.4 part E (tour.c: the Boss music consumer, sound_intro and the SOUND_JINGLES test controls; the pin was not updated in that part): was d2ec76ee; part D1 (the SOUND_EVENT hooks of physics.s: damage and death; the demo has no weapons): was 2f0c1a58 (part C, the first pin of the ROM)
-TOUR_SHA256_PREFIX = "0f7b490a"  # the tour ROM (games/tour --tour), the same bytes before and after task 13.4 part C (all new code is under -D SOUND_EVENTS)
+SOUND_SHA256_PREFIX = "4fc8df99"      # task 13.8 part C (set_area_banks in rload.c): was 7f0c6ee2, now 4fc8df99; part B (area_chr_table in the fixed bank, nothing else changed): was 7a2f906b, now 7f0c6ee2; task 13.4 part E (tour.c: the Boss music consumer, sound_intro and the SOUND_JINGLES test controls; the pin was not updated in that part): was d2ec76ee; part D1 (the SOUND_EVENT hooks of physics.s: damage and death; the demo has no weapons): was 2f0c1a58 (part C, the first pin of the ROM)
+TOUR_SHA256_PREFIX = "c5d63c5f"      # task 13.8 part C (set_area_banks in rload.c): was 36f12e4a, now c5d63c5f; part B (area_chr_table in the fixed bank, nothing else changed): was 0f7b490a, now 36f12e4a; the tour ROM (games/tour --tour), the same bytes before and after task 13.4 part C (all new code is under -D SOUND_EVENTS)
 NEW = {"_sound_event", "_sound_jingle", "_sound_music", "_sound_frame", "_sound_stop", "sound_nmi", "snd_req", "snd_jt", "audio_event_effect", "audio_jingle_frames"}
 JINGLES = NEW - {"_sound_event", "sound_nmi", "snd_req", "audio_event_effect", "audio_jingle_frames"}      # what only the --sound ROM (-D SOUND_JINGLES) has (the generated table audio_jingle_frames is in every ROM with events: 2 words per track)
 @pytest.fixture(scope="module")

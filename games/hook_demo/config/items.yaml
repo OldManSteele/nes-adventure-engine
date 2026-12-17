@@ -1,0 +1,6 @@
+# task 11.4 part D: games/hud_boss with its one Item changed from `heart` to the Item of the HUD icon test (test_hud_item.py): collecting dynamite_item (row 0) grants Dynamite. The $C000 bank has no room for a second Item.
+items:
+  - name: dynamite_item
+    effect: grant_ability
+    ability: Dynamite
+    sprite: spark

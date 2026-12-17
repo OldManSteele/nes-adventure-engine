@@ -12,7 +12,7 @@ Part of the NES Adventure Engine design. The overview, key decisions, issues, de
 engine/
   src/            C and asm sources (fixed bank, archetype banks, core)
   include/        public C header engine_api.h (the only Game_Hook interface, R8.10)
-  cfg/            ld65 linker config, MMC3 bank map
+  cfg/            ld65 linker config, MMC3 bank map, PRG-RAM segment at $6000 to $7FFF (the Save_Record only, R1.5, R52.1)
   schema/         one Schema per Game_Config file type
   docs/           developer guide, limits, RAM budget, cycle budget, asm routines
   third_party/    FamiStudio sound engine (pinned)
@@ -52,7 +52,7 @@ flowchart LR
 | 3 Graph | Reachability with all Abilities (R4.8). Progression soundness (R4.9, R39.7). Doorway reciprocity and entry checks (R11.12 to R11.19). Doorway trigger depth warning (R11.21). Door checks (R11.27 to R11.30). Fade/Scroll mode assignment (R11.6 to R11.9). Armor progression warning (R39.11). | |
 | 4 Pipeline | Emit ROM_Data_Tables, CHR, audio data, Room blobs, Flag_Index and Defeated_Flag assignments, map file. | R5, R6.14, R6.24 |
 | 5 Limits | Compute every Engine_Limit and RAM figure. Print Limit_Report and Physics_Report. | R6, R15.11, R30.18 |
-| 6 to 8 | Generate C (dispatch switches, hook table, constants). Compile with `cc65`/`ca65`. Link. Write ROM, `.map`, `.dbg` and a symbol file for the harness. | R2.3, R8.4, R49.4 |
+| 6 to 8 | Generate C (dispatch switches, hook table, constants). Compile with `cc65`/`ca65`. Link. Write the ROM (iNES header: mapper 4, battery bit set, 8 KB PRG-RAM at $6000 to $7FFF, R1.5), `.map`, `.dbg` and a symbol file for the harness. | R1.5, R2.3, R8.4, R49.4 |
 
 Stages 1 to 5 must finish with no Config_Error before stage 6 starts. A Config_Error writes no ROM (R4.12).
 
@@ -91,6 +91,7 @@ The Limit_Report prints used, maximum and percent for each row (R6.9). A row ove
 | Counts | Rooms (256), Areas (16), Abilities (16), Enemy definitions (32), Boss definitions (16), Metatile_Table entries including twins (256), HUD elements, Enemy_Archetypes (24), Boss_Archetypes (14), Custom_Enemy_Archetypes (16), Custom_Boss_Archetypes (8), override regions per Room (4) |
 | ROM | Total ROM size, PRG banks, CHR banks, per-bank use, music data size, fixed-bank use |
 | Flags | Placed_Item plus reward count (256), Flag_Bitfield RAM (36) |
+| PRG-RAM | Save_Slot use of the 8 KB at $6000 to $7FFF: two Save_Records (R52.2); nothing else is stored there (R1.5) |
 | RAM | Total against 2048, per-Enemy entry size, Enemy_Pool, Spawn_Queue, placement flags, Boss_Slot, Player physics RAM, OAM_Shadow_Buffer, Enemy_Random, Sound_Engine, unallocated reserve in bytes and percent (warning below 205) |
 | Per Room | Worst-case Sprite count per scanline with its scanline and Camera position (R6.8, R6.11) |
 | Doorways | Each Fade_Transition Doorway with its source Room, destination Room and reason (R11.20) |
@@ -117,7 +118,7 @@ The Physics_Report (R15.11) is printed with it (R6.30).
 | `enemy_table` | fixed | Archetype index, Shared_Enemy_Parameters, armor, weapon, drop, up to 8 archetype parameter bytes. |
 | `boss_table` | fixed | Boss_Archetype index, parameters, gravity and terminal fall velocity (8.8, R33.17), title card, music, rewards, phase list pointer. |
 | `physics_table` | fixed | Every physics value as Fixed_Point_8_8 plus integer settings. |
-| `hud_table` | fixed | Element positions, regions, flash settings. The 24-byte header keeps its name bytes reserved (always 0), so the offsets do not move. |
+| `hud_table` | fixed | Element positions (weapon icon Metatile, digits, PLAYER and BOSS labels with the bars, inventory icons; no lives counter, no Special_Item row, no message line, R45.1, R45.27), regions, flash settings. The 24-byte header keeps its name bytes reserved (always 0), so the offsets do not move. |
 | `sprite_table` | graphics bank | One entry per Sprite_Definition (§6.6): Sprite count, per frame the Tile index and x and y offset of each Sprite, Sprite_Palette index, hitbox (width, height, signed x and y offset from the origin), Animation steps and loop flags. Every sprite reference in the other tables is an index into it. |
 | `text_table` | text bank | Length-prefixed tile strings. |
 | `hook_table` | fixed | Registered event to function indices (consumed by the generated switch). |
@@ -135,7 +136,7 @@ Doorways:     id, region (x, y, w, h), direction, dest_room, dest_doorway,
               entry_x, entry_y, mode (scroll/fade), flags (one-way, gate index)
 Placements:   def, x, y   (sorted along the Scroll_Axis)
 Items:        item, x, y, flag_index
-Gates:        region, ability, replacement metatile, message key, guards (doorways, doors, items)
+Gates:        region, ability, replacement metatile, guards (doorways, doors, items)
 Markers:      index, region
 Boss/Mini:    kind, index, x, y, defeated_flag_index, reward flag_index, reward position
 Metatile_Map: width × height bytes, row-major

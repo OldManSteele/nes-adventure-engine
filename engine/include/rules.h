@@ -66,9 +66,13 @@ extern unsigned char tf_mode;       /* TF_M_* */
 extern unsigned char tf_flags;      /* TF_* */
 extern unsigned char tf_speed;      /* the Transition_Speed in pixels a frame (1, 2, 4 or 8); 0 = 4 (the Game_Config key is task 16.3's) */
 
-/* Hook events, numbered as the HOOK_EVENT_* of the generated config_generated.h (R8.1; design 5.14). Supplied by the game: the Game_Hooks mechanism of task 13.6 replaces
- * the stand-in of the task 9 test ROM (world_probe.c), which records the calls. `room` is the Room index of the outgoing Room (exit) or of the destination Room (enter). */
-#define HK_ROOM_ENTER 1
-#define HK_ROOM_EXIT  2
+/* Hook events (R8.1; design 5.14): the numbers HK_ROOM_ENTER 1 and HK_ROOM_EXIT 2 are those of hooks.h, the public header of the Game_Hooks (task 13.6), which is the one numbering of the HOOK_EVENT_*
+ * constants of config_generated.h. `room` is the Room index of the outgoing Room (exit) or of the destination Room (enter). The enter hook fires after `arrive`, also for a respawn, New Game and Continue; a
+ * respawn fires no exit hook. Without -D HOOKS hook_fire is supplied by the game (the stand-ins of tour.c and of the recording probe world_probe.c); with -D HOOKS (`build --hooks`) it is HOOK_FIRE. */
+#include "hooks.h"
+#ifdef HOOKS
+#define hook_fire(event, room) HOOK_FIRE((event), (room), 0, 0)
+#else
 void hook_fire(unsigned char event, unsigned char room);
+#endif
 #endif
