@@ -228,7 +228,7 @@ def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors
     ] + block_state_rows(models)
 
 
-def rom_rows(result: PackResult | None, plan: Plan) -> list[Row]:
+def rom_rows(result: PackResult | None, plan: Plan, music_bytes: int | None = None) -> list[Row]:
     g = "ROM"
     if result is None:
         return [Row(g, "ROM size and banks", None, pending="the build command's pipeline stage packs the tables and supplies it (task 7.9)")]
@@ -244,8 +244,18 @@ def rom_rows(result: PackResult | None, plan: Plan) -> list[Row]:
         rows.append(Row(g, label, result.used[bank] + extra, BANK_SIZE,
                         f"tables {result.used[bank]} bytes plus {extra} bytes of code" if extra else "tables"))
     rows.append(Row(g, "Fixed-bank use", result.used.get(fixed, 0) + plan.fixed_code_bytes, BANK_SIZE, "tables plus the bytes that the link configuration reserves for Engine code (ld65 fails if the code is larger)"))
-    rows.append(Row(g, "Music data size", None, pending="task 7.9: the audio data pipeline"))
+    rows += music_rows(music_bytes)
     return rows
+MUSIC_BANK_BYTES = BANK_SIZE        # the music and effect data sit in PRG bank 5 ($A000, 8 KB)
+def sound_engine_ram() -> int:
+    return next(b for n, b, _ in ENGINE_RAM if n == "Sound_Engine")
+def music_rows(music_bytes: int | None) -> list[Row]:
+    """R46.11: the Sound_Engine RAM and the size of the converted music and effect data. A build that does not convert the audio has no size."""
+    g = "ROM"
+    ram = Row(g, "Sound_Engine RAM (bytes)", sound_engine_ram(), RAM_TOTAL, "the Sound_Engine row of the RAM table (2 effect streams)")
+    if music_bytes is None:
+        return [ram, Row(g, "Music data size", None, pending="task 7.9: the audio data is converted only in the ROMs that play it (task 13.4)")]
+    return [ram, Row(g, "Music data size", music_bytes, MUSIC_BANK_BYTES, "converted music and sound-effect data in PRG bank 5 (task 13.4, R46.11)")]
 
 
 def flag_rows(flags: FlagTable | None) -> list[Row]:
@@ -364,7 +374,8 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
                    pack: PackResult | None = None, plan: Plan | None = None, measurements: Mapping[str, dict] | None = None,
                    tools: Sequence[tuple[str, str]] | None = None, sprites: Any = None,
                    sprite_pending: str = "the sprite sheets are not all present",
-                   ram_fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM, fade_doorways: Sequence[Any] | None = None) -> LimitReport:
+                   ram_fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM, fade_doorways: Sequence[Any] | None = None,
+                   music_bytes: int | None = None) -> LimitReport:
     """Every figure of the Limit_Report that the Build_Tool can compute now. Errors and warnings go to `report.errors`."""
     rep = LimitReport()
     errors = rep.errors
@@ -378,7 +389,7 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
     line = getattr(physics, "key_lines", {}).get("max_active_enemies", 1)
 
     rep.rows += count_rows(models, rooms, errors)
-    rep.rows += rom_rows(pack, plan)
+    rep.rows += rom_rows(pack, plan, music_bytes)
     rep.rows += flag_rows(flags)
 
     rep.ram = ram_items(max_active, placements, ram_fixed)
@@ -473,3 +484,7 @@ def limit_report_for_project(project: Path, measurements_file: Path | None = Non
     errors.items += sprite_errors.items
     rep.errors.items = errors.items + rep.errors.items
     return rep, format_report(rep)
+
+def with_music_size(rep: LimitReport, music_bytes: int) -> None:
+    """Replace the `Music data size` row of a report by the real size (the audio is converted after the pipeline stage)."""
+    rep.rows = [music_rows(music_bytes)[1] if r.name == "Music data size" else r for r in rep.rows]

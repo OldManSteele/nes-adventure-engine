@@ -27,6 +27,7 @@
 .import _call_bank, _request_state
 .import _ph_x, _ph_vx, _ph_flags, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _ph_state, _ph_kb, _ph_gp_index
 .import _audio_sfx_req, _audio_sfx_stream
+.include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
 .ifdef WORLD
 .import _rl_blob
 .endif
@@ -207,6 +208,10 @@ grapple_start:
     cmp #$FF
     bne @hit
 @miss:
+.ifdef SOUND_EVENTS
+    SOUND_EVENT AEV_GRAPPLE_MISS                    ; task 13.4 part D1: the event table names the miss sound (the weapon row miss_sfx is not used)
+    lda #0
+.else
     ldy #WU_MISS_SFX                                ; the miss sound (decision 6); nothing else changes
     lda (ptr1),y
     clc
@@ -214,9 +219,11 @@ grapple_start:
     sta _audio_sfx_req
     lda #0
     sta _audio_sfx_stream
+.endif
     tax
     rts
 @hit:
+    SOUND_EVENT AEV_GRAPPLE
     sta _ph_gp_index
     sta pj_i
     jsr gp_entry                                    ; ptr2 = the point

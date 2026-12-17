@@ -1,0 +1,16 @@
+# The Boss of the Boss test ROM (task 11.1 part B): one Boss in Room `start` (the only Boss Room, Defeated_Flag index 0).
+bosses:
+  - name: warden
+    archetype: Phase_Runner
+    params:
+      phases:
+        - health_threshold: 20
+          speed: 16
+    health: 20
+    contact_damage: 2
+    sprite: giant
+    music: theme
+    title_card: msg.warden_card
+    title_card_frames: 30
+    armor: 1
+    reward: {item: dynamite_item}

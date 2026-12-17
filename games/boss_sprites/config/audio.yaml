@@ -1,0 +1,25 @@
+# The two tracks of the HUD demo: Theme (the music of both Areas) and Blip (the stand-in Area_Intro jingle), both from the project's own test_harness/fixtures/audio/spike_sample.txt (CC0).
+# Task 13.4 part D2: the two Item jingles (songs 2 and 3), the effects of the Item collection, extra life, Ability acquisition, Boss defeat and locked Door events (R46.1, R11.25) and their priorities
+# (decision 8: boss_defeat 6, ability 4, item and extra life 3; blocked 3 like grapple). Song k = track k, effect k = sound k. The ROM is built with -D SOUND_EVENTS -D SOUND_JINGLES (`--boss-sprites`).
+tracks:
+  - {name: theme, file: audio/theme.txt}
+  - {name: intro, file: audio/intro.txt}
+  - {name: item_jingle, file: audio/item_jingle.txt}
+  - {name: ability_jingle, file: audio/ability_jingle.txt}
+  - {name: boss_theme, file: audio/boss_theme.txt}      # task 13.4 part E: the music of the Boss warden (song 4), the Theme an octave lower in the lead
+sounds:
+  - {name: item, file: audio/item.txt, priority: 3}
+  - {name: extra_life, file: audio/extra_life.txt, priority: 3}
+  - {name: ability, file: audio/ability.txt, priority: 4}
+  - {name: boss_defeat, file: audio/boss_defeat.txt, priority: 6}
+  - {name: blocked, file: audio/blocked.txt, priority: 3}
+events:
+  item_collect: item
+  extra_life: extra_life
+  ability_acquired: ability
+  boss_defeat: boss_defeat
+  blocked: blocked
+title_music: theme
+ready_jingle: theme
+game_over_jingle: theme
+area_intro_jingle: intro

@@ -37,6 +37,10 @@ FAMISTUDIO_USE_FAMITRACKER_TEMPO = 1
 FAMISTUDIO_USE_VOLUME_TRACK      = 1
 .endif
 
+.ifdef FLOW_SOUND                       ; task 13.4 part E: the flow music ROM plays converted tracks like the tour (the Build_Tool reads the TOUR block above)
+FAMISTUDIO_USE_FAMITRACKER_TEMPO = 1
+FAMISTUDIO_USE_VOLUME_TRACK      = 1
+.endif
 .define FAMISTUDIO_CA65_ZP_SEGMENT   ZEROPAGE
 .define FAMISTUDIO_CA65_RAM_SEGMENT  BSS
 .define FAMISTUDIO_CA65_CODE_SEGMENT AUDIO
@@ -119,7 +123,12 @@ audio_nmi:
 @bank_ok:
     lda _audio_music_req
     beq @no_music
-.ifdef TOUR
+.ifdef SOUND_JINGLES
+    ldx #0                  ; task 13.4 part C: any music request ends the jingle count (sound.inc): a new Area song or a stop replaces the jingle
+    stx snd_jt
+    stx snd_jt+1
+.endif
+.if .defined(TOUR) || .defined(SOUND_EVENTS) || .defined(FLOW_SOUND)
     cmp #$FF                ; the tour's stop request (AUDIO_STOP_MUSIC): the outgoing music stops while the screen is black
     bne @play
     jsr famistudio_music_stop
@@ -142,6 +151,9 @@ audio_nmi:
     lda #0
     sta _audio_sfx_req
 @no_sfx:
+.ifdef SOUND_EVENTS
+    jsr sound_nmi           ; task 13.4 part C (sound.inc): the jingle, the priorities, the low-health loop; before the update, so a request is in effect in this tick
+.endif
 audio_update_begin:
     jsr famistudio_update
 audio_update_end:
@@ -156,5 +168,8 @@ audio_update_end:
     sta $8000
 audio_nmi_out:
     rts
+.ifdef SOUND_EVENTS
+.include "sound.inc"            ; task 13.4 part C: the sound event API and its NMI half, in this -D SOUND_EVENTS build only
+.endif
 
 audio_code_end:

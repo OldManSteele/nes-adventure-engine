@@ -1,8 +1,9 @@
 -- Task 10.7 parts C and E1: pickups of the arena ROM. A sequence of steps over frames: the Player is put on a pickup (Room pixels, the top left of the Sprite), a few frames run, and the weapon state,
--- the collected bits (pk_mask) and the OAM entries 40 and 41 are written as `info` lines (step_<name> = type,val,sel,mask,oam40y,oam41y,ammo0,ammo1,room,loads). The Player walks from Room to Room
+-- the collected bits (pk_mask) and the pickup Tiles in the OAM are written as `info` lines (step_<name> = type,val,sel,mask,tiles,ammo0,ammo1,room,loads; tiles = the letter Tiles of the drawn pickups joined by '/'). The Player walks from Room to Room
 -- through the Doorways (put next to the Doorway, direction held) or, for the tower, jumps from plank D of the yard into the hole at column 7. Route: yard, armory (rapid_fire, buckshot, lasso), yard,
 -- armory again (the bits are cleared), yard, range (dynamite_blast), yard, tower (spear, pickaxe). Used by test_arena_pickups.py.
--- Engine fix list item 5: on entering the armory, the range and the tower, `tiles_<step>` = y/tile of OAM entries 40 to 47 (the letter Tile of each drawn pickup).
+-- Engine fix list item 5: on entering the armory, the range and the tower, `tiles_<step>` = y/tile of every OAM entry that is a pickup (task 13.3 part F2: the builder draws them in the drops and Items category,
+-- compact behind the other categories, so they are found by their palette 2 and a letter Tile $41 to $5A).
 local pad_now = 0
 emu.addEventCallback(function()
   local m = pad_now
@@ -13,12 +14,21 @@ local function poke(x, y)
   wr8('ph_x', 0); wr16(sym('ph_x') + 1, x); wr8('ph_y', 0); wr16(sym('ph_y') + 1, y)
   wr16('ph_vx', 0); wr16('ph_vy', 0)
 end
-local function oam_y(n) return emu.read(sym('oam_buf') + n * 4, emu.memType.nesMemory) end
-local function snap(name)
+local function pickups()                               -- the pickup entries (palette 2, a letter Tile) of the whole OAM, in OAM order: y/tile
   local t = {}
-  for n = 40, 47 do t[#t + 1] = oam_y(n) .. '/' .. emu.read(sym('oam_buf') + n * 4 + 1, emu.memType.nesMemory) end
+  for n = 0, 63 do
+    local a = sym('oam_buf') + n * 4
+    local y, tile, attr = emu.read(a, emu.memType.nesMemory), emu.read(a + 1, emu.memType.nesMemory), emu.read(a + 2, emu.memType.nesMemory)
+    if y ~= 0xFF and (attr & 3) == 2 and tile >= 0x41 and tile <= 0x5A then t[#t + 1] = y .. '/' .. tile end
+  end
+  return t
+end
+local function snap(name)
+  local t = pickups()
   info('tiles_' .. name, table.concat(t, ' '))
-  info('step_' .. name, table.concat({ rd8('wpn_tmp_type'), rd16('wpn_tmp_val'), rd8('wpn_sel'), rd8('pk_mask'), oam_y(40), oam_y(41),
+  local tiles = {}
+  for _, e in ipairs(t) do tiles[#tiles + 1] = e:match('/(%d+)') end
+  info('step_' .. name, table.concat({ rd8('wpn_tmp_type'), rd16('wpn_tmp_val'), rd8('wpn_sel'), rd8('pk_mask'), table.concat(tiles, '/'),
     rd8(sym('wpn_ammo')), rd8(sym('wpn_ammo') + 1), rd8('rl_index'), rd8('rl_loads') }, ','))
 end
 local steps = {}

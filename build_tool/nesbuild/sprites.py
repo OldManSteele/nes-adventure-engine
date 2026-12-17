@@ -52,6 +52,7 @@ PLAYFIELD_TOP = 32                      # the HUD_Band height (R30.22): Playfiel
 PLAYFIELD_WIDTH, PLAYFIELD_HEIGHT = 256, 208
 METATILE = 16
 TOTAL_BUDGET = 64                       # R30.2
+ENEMY_PROJECTILE_SLOTS = 4              # R27.2: at most 4 Enemy projectiles are live at once (proj.h: PROJ_SLOTS 8 minus the 4 Player slots)
 
 # Animation ids: the names the Engine itself selects (R3.11, R3.12, design 6.6), then every other name in sorted order.
 BUILT_IN_ANIMATIONS = ("idle", "walk", "jump", "fall", "land", "climb", "hurt", "death", "swing", "attack", "telegraph")
@@ -685,6 +686,14 @@ def check_sprite_budget(models: Mapping[str, Any], defs: Sequence[SpriteDef], er
                 errors.add_text(f"config/{file}", getattr(it, "key_lines", {}).get("sprite", 1), f"items[{it['name']}].sprite",
                                 f"a Sprite count of at most sprite_budget.drops_items ({budget['drops_items']}) (R41.5)", f"{d.name}: {d.sprite_count}")
     projectiles = _by_name(models, "projectiles", "projectiles")
+    for file, data in _files(models, "enemies"):        # R27.2, R30.1: every Enemy projectile slot may be live, each with the Sprite count of the projectile
+        for e in data.get("enemies", ()):
+            shot = (e.get("weapon") or {}).get("projectile")
+            d = by.get(projectiles[shot]["sprite"]) if shot in projectiles else None
+            if d is not None and d.sprite_count * ENEMY_PROJECTILE_SLOTS > budget["enemy_projectiles"]:
+                errors.add_text(f"config/{file}", getattr(e, "key_lines", {}).get("weapon", 1), f"enemies[{e['name']}].weapon.projectile",
+                                f"a projectile Sprite count times the {ENEMY_PROJECTILE_SLOTS} Enemy projectile slots of at most sprite_budget.enemy_projectiles ({budget['enemy_projectiles']}) (R27.2)",
+                                f"{shot}: {d.sprite_count} x {ENEMY_PROJECTILE_SLOTS} = {d.sprite_count * ENEMY_PROJECTILE_SLOTS}")
     for file, path, line, name, _c, _s, mx, _rec in weapon_shots(models):
         if mx is None or name not in projectiles:
             continue
@@ -709,7 +718,7 @@ def room_scanlines(room: TiledRoom, models: Mapping[str, Any], by: Mapping[str, 
 
     Reading used (the spec leaves details open): the Player at its worst position adds its frame width on any scanline it covers;
     Enemy placements whose frame lies in the Camera_View expanded by the Spawn_Margin count up to Max_Active_Enemies of them per
-    scanline (the widest first); a Boss placement counts its frame width times its part count; the Player's projectiles
+    scanline (the widest first); a Boss placement counts its frame width times its part count (all Bosses on a scanline together at most the Bosses category); the Player's projectiles
     (the largest max_projectiles times frame width of any Weapon) and the projectiles of the Room's ranged Enemies (up to Max_Active_Enemies
     of the widest) are added on every scanline, each capped by its Sprite_Budget category. Items and drops are not counted. The Camera is
     tried at every position where the set of placements in the window, or the clipping of one at the screen edge, changes."""
@@ -764,7 +773,7 @@ def room_scanlines(room: TiledRoom, models: Mapping[str, Any], by: Mapping[str, 
             for y in range(max(y0 - shift, 0), min(y1 - shift, PLAYFIELD_HEIGHT)):
                 (rows_enemy[y].append(w) if category == "enemy" else rows_boss.__setitem__(y, rows_boss[y] + w))
         for y in range(PLAYFIELD_HEIGHT):
-            total = constant + rows_boss[y] + sum(sorted(rows_enemy[y], reverse=True)[:max_active])
+            total = constant + min(budget["bosses"], rows_boss[y]) + sum(sorted(rows_enemy[y], reverse=True)[:max_active])
             if total > best.count:
                 best = ScanlineFigure(total, PLAYFIELD_TOP + y, cam)
     return best
@@ -829,7 +838,7 @@ def sheets_present(models: Mapping[str, Any], project: Path) -> bool:
     return all((project / d.sheet).is_file() for d in read_sprite_defs(models))
 
 
-def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors: ErrorList) -> SpriteBuild | None:
+def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors: ErrorList, message: bool = False) -> SpriteBuild | None:
     """Convert every Sprite_Definition, place the Tiles and write the two tables. Adds every Config_Error found; returns None if any."""
     project = Path(project).resolve()
     defs = read_sprite_defs(models)
@@ -865,4 +874,4 @@ def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, 
                        [a[0] for a in areas], emit_weapon_table(models, index), emit_temp_weapon_table(models, index),
                        emit_enemy_table(models) + block_rows, emit_projectile_box_table(models, defs), param_table, sine_table(), emit_enemy_grace_table(models), emit_boss_table(models),
                        *emit_boss_phases(models), block_table,
-                       emit_item_table(models, index), emit_enemy_drop_table(models), emit_ability_table(models) if emit_item_table(models, index) else b"")
+                       emit_item_table(models, index), emit_enemy_drop_table(models), emit_ability_table(models, file_order=message) if emit_item_table(models, index) else b"")

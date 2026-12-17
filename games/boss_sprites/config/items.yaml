@@ -1,0 +1,18 @@
+items:
+  - name: heart
+    effect: restore_health
+    amount: 10
+    sprite: spark
+    jingle: item_jingle     # task 13.4 part D2: the Item jingle (song 2, 36 frames)
+  - name: gem
+    effect: restore_health
+    amount: 5
+    sprite: giant
+  - name: life                # task 13.4 part D2: the extra life Item (event extra_life); the names sort gem, heart, life, relic, so the indexes of gem (0) and heart (1) stay
+    effect: extra_life
+    sprite: spark
+  - name: relic               # the Ability Item (event ability_acquired) with its own jingle
+    effect: grant_ability
+    ability: Boots
+    sprite: spark
+    jingle: ability_jingle

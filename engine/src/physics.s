@@ -63,6 +63,7 @@
 .import _phys_cfg, _phys_cfg_drop, _phys_cfg_coyote, _phys_cfg_buffer, _phys_cfg_land
 .import _phys_cfg_kbx, _phys_cfg_kby, _phys_cfg_kbframes, _phys_cfg_inv
 .import incsp2
+.include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
 .importzp sp, ptr1, ptr2, ptr4, tmp2, tmp3, tmp4, sreg
 .importzp _stream_w
 
@@ -423,6 +424,7 @@ ph_dmg_none:                                        ; (the two exits are above t
 ph_dmg_kill:
     lda #0
     sta _ph_health
+    SOUND_EVENT AEV_DEATH                           ; the only way into DEAD (R46.1 death); a fatal hit plays no damage sound
     lda #ST_DEAD
     jsr ph_request
     ldx #0
@@ -449,6 +451,7 @@ ph_damage:                                          ; the core: ptr1 = source_x,
     bcc ph_dmg_kill                                       ; more damage than Health
     beq ph_dmg_kill
     sta _ph_health
+    SOUND_EVENT AEV_DAMAGE                          ; R46.1 damage, every source (contact, shot, hazard); the registers are kept
     lda _ph_state                                   ; GRAPPLING: Health goes down, the invincibility starts, nothing else (no Knockback, no state change: the pull goes on)
     cmp #ST_GRAPPLING
     bne @not_pull

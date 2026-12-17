@@ -32,13 +32,23 @@
 ; Scratch: ptr1 to ptr3, tmp1 to tmp4 of the cc65 runtime, and the zero page pool pj_* below (12 bytes of the 13 spare in the hot variable row, ram-budget.md). The routines are never
 ; called from the NMI or the IRQ.
 .export _proj_kind, _proj_age, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _proj_vx, _proj_vy, _proj_owner
-.export _proj_full, _proj_init, _proj_spawn, _proj_spawn_swing, _proj_update, _proj_count, _proj_count_direct, _proj_draw, _proj_draw_enemy, set_row, slot_box, box_x, box_y
+.export _proj_full, _proj_init, _proj_spawn, _proj_spawn_swing, _proj_update, _proj_count, _proj_count_direct, set_row, slot_box, box_x, box_y
+.ifndef ARENA
+.export _proj_draw, _proj_draw_enemy              ; the arena has none (task 13.3 part F1: oam_build.s draws the shots)
+.export _eproj_budget_ok, ep_budget
+.endif
 .exportzp pj_i, pj_a, pj_b, pj_f, pj_g, pj_ptr, pj_n  ; the pool is the scratch of combat.s as well (no routine of either runs inside the other)
 .import _projectile_table, _projectile_box_table, _wpn_row, popa, col_find, _mt_props, _col_wlim, _col_ylim
 .import _ph_x, _ph_y, _ph_flags, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .import cache_alloc, cache_free, hit_slot, detonate_slot, any_target, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx
 .import _sprite_table, _oam_buf, _cam_x, _vcam_y, mmc3_set_r7
+.ifndef ARENA
+.include "config_generated.inc"                    ; SPRITE_BUDGET_ENEMY_PROJECTILES (R27.2, task 13.3 part E1)
+.endif
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, _bank_r7, _sprite_table_bank
+.ifndef ARENA
+.importzp sreg                                      ; eproj_budget_ok (the arena imports it below)
+.endif
 
 PLAYER_SLOTS = 4
 ALL_SLOTS    = 8
@@ -1079,370 +1089,99 @@ draw_common:
     jsr mmc3_set_r7
     rts
 .else
-; ---- The arena (task 10.8 part 4): proj_draw and proj_draw_enemy in code bank 6, called with a plain jsr from tour_run (proj.h), the same OAM bytes as the routine above at about half the
-; cycles: the sprite_table entry, the hitbox center and the Sprite count and palette are looked up once for a run of slots with the same projectile kind (the arena's projectiles all use one
-; Sprite_Definition), and the per-Sprite sign extension is inline. Scratch: pj_a the kind looked up (0: none yet), pj_b its Sprite count, pj_d its palette, tmp1 and tmp2 the hitbox center's
-; distance from the origin, sreg its frame 0; ptr1 and ptr3 the slot's center (screen x, OAM y, 16 bit), ptr2 the Sprite, pj_e the Sprites left, regsave+0 and +1 the Sprite's x and y.
-.importzp regsave, sreg
-.segment "BANK6"
-_proj_draw:
-    lda #PLAYER_SLOTS
-    sta ptr4                                        ; the slot after the last to draw
-    lda #(PROJ_OAM_FIRST + PROJ_OAM_COUNT) * 4
-    sta pj_n                                        ; the OAM byte offset after the share
-    lda #0
-    sta pj_i
-    lda #PROJ_OAM_FIRST * 4
-    sta pj_g                                        ; the OAM byte offset of the next entry
-    bne adraw                                       ; always
-_proj_draw_enemy:
-    lda #ALL_SLOTS
-    sta ptr4
-    lda #(EPROJ_OAM_FIRST + EPROJ_OAM_COUNT) * 4
-    sta pj_n
-    lda #PLAYER_SLOTS
-    sta pj_i
-    lda #EPROJ_OAM_FIRST * 4
-    sta pj_g
-adraw:
-    lda #0
-    sta pj_a
-@slot:
-    ldx pj_i
-    lda _proj_kind,x
-    bne :+
-    jmp @next
-:   cmp pj_a
-    bne @new
-    ldy pj_b
-    cpy #1
-    bne :+
-    jmp @fast
-:   jmp @center
-@new:
-    ldx pj_a
-    bne :+
-    pha                                             ; the first kind: R7 is mapped to the sprite_table (and mapped back at the end; no switch in a pass without a live slot)
+; ---- The arena (task 13.3 part F1): no proj_draw and no proj_draw_enemy. The OAM builder (oam_build.s) draws the Player projectiles and the Enemy projectiles from their sprite_table entries
+; (the `spark` Sprite, hitbox center on the projectile center as above), so the two code bank 6 routines of task 10.8 part 4 and the stand-in dot Tile $05 (PROJ_STANDIN_TILE) are gone.
+.segment "BANK0"
+.endif
+.ifndef ARENA                                       ; the arena: task 13.3 part F (eproj_spawn, enemy_a.s)
+.segment "LOWCODE"
+; ---- eproj_budget_ok (task 13.3 part E1, R27.2; called by eproj_spawn, enemy_a.s, code bank 4, once it has a free slot; in the $E000 bank because code banks 0 and 4 and the $C000 code area of the
+; Boss and --flow ROMs have no room for it). In: tmp4 = the projectile index of the shot. Out: Y = 1 when its Sprite count plus those of the live Enemy projectiles (slots 4 to 7) is at most
+; SPRITE_BUDGET_ENEMY_PROJECTILES, else Y = 0. A count is byte 0 of the sprite_table entry of the projectile (projectile_box_table byte 10); R7 maps the sprite_table meanwhile and is restored.
+; Keeps tmp2 to tmp4, regsave, ptr2 and ptr4 (eproj_spawn's); clobbers A, X, ptr1, ptr3, tmp1, sreg.
+_eproj_budget_ok:
     lda _bank_r7
-    sta regsave+2
+    sta sreg
     lda #_sprite_table_bank
     jsr mmc3_set_r7
-    pla
-:   sta pj_a                                        ; a new kind: its projectile_box_table row (set_row), the sprite_table entry, the hitbox center, the count and palette
+    ldx tmp4
+    inx
+    txa                                             ; its kind
+    jsr ep_count
+    sta tmp1                                        ; the sum, the new projectile first
+    ldx #PLAYER_SLOTS
+@live:
+    lda _proj_kind,x
+    beq @next
+    jsr ep_count
+    clc
+    adc tmp1
+    bcs @over
+    sta tmp1
+@next:
+    inx
+    cpx #ALL_SLOTS
+    bcc @live
+    lda tmp1
+    jsr ep_budget
+    ldy #1
+    bcc @done
+@over:
+    ldy #0
+@done:
+    lda sreg
+    jmp mmc3_set_r7                                 ; R7 as it was (keeps Y)
+; Carry clear when A is at most the Enemy projectiles' budget. The operand of the cmp (the byte after ep_budget) is the budget plus 1; test_enemy_proj.py patches it in the ROM image to test the skip,
+; which R27.2 and R30.5 (Sprite count x 4 slots at most the budget) keep a valid configuration from reaching.
+ep_budget:
+    cmp #SPRITE_BUDGET_ENEMY_PROJECTILES+1
+    rts
+; A = the Sprite count of the Enemy projectile of kind A (1 + the projectile index). Keeps X, clobbers Y, ptr1, ptr3.
+ep_count:
     sec
     sbc #1
-    sta tmp1
-    LSR4
+    sta ptr3
+    lsr a
+    lsr a
+    lsr a
+    lsr a
     clc
     adc #>(_projectile_box_table + 1)
-    sta pj_ptr+1
-    lda tmp1
-    ASL4
+    sta ptr1+1
+    lda ptr3
+    asl a
+    asl a
+    asl a
+    asl a
     clc
     adc #<(_projectile_box_table + 1)
-    sta pj_ptr
+    sta ptr1
     bcc :+
-    inc pj_ptr+1
+    inc ptr1+1
 :   ldy #R_SPRITE
-    lda (pj_ptr),y
+    lda (ptr1),y
     asl a
     tay
     lda #0
     rol a
-    sta ptr3+1                                      ; 2 x the sprite index: 0 to 510
+    sta ptr1+1
     tya
     clc
     adc #<(_sprite_table + 1)
     sta ptr1
-    lda ptr3+1
+    lda ptr1+1
     adc #>(_sprite_table + 1)
     sta ptr1+1
     ldy #0
     lda (ptr1),y
     clc
     adc #<_sprite_table
-    sta ptr2
+    sta ptr3
     iny
     lda (ptr1),y
     adc #>_sprite_table
-    sta ptr2+1                                      ; ptr2 = the entry
-    ldy #SPR_HBW
-    lda (ptr2),y
-    lsr a
-    sta tmp1
-    ldy #SPR_HBX
-    lda (ptr2),y
-    clc
-    adc tmp1
-    sta tmp1                                        ; the hitbox offset + w / 2: the center's distance from the origin
-    ldy #SPR_HBH
-    lda (ptr2),y
-    lsr a
-    sta tmp2
-    ldy #SPR_HBY
-    lda (ptr2),y
-    clc
-    adc tmp2
-    sta tmp2
-    ldy #0
-    lda (ptr2),y
-    sta pj_b                                        ; the Sprite count of the definition
-    ldy #SPR_PALETTE
-    lda (ptr2),y
-    and #3
-    sta pj_d
-    lda ptr2
-    clc
-    adc #SPR_FRAME0
-    sta sreg
-    lda ptr2+1
-    adc #0
-    sta sreg+1
-    lda pj_b
-    cmp #1
-    beq :+
-    jmp @center
-:   ldy #SPR_FRAME0 + 2                             ; one Sprite (every arena projectile): sreg = its y offset from the center (s8) minus vcam_y plus the Playfield's OAM y, tmp1:tmp2 = its
-    lda (ptr2),y                                    ; x offset minus cam_x (16 bit); then a slot costs one 16 bit add per axis (the same sums as below, in another order)
-    sec
-    sbc tmp2
-    ldx #0
-    cmp #$80
-    bcc :+
-    dex
-:   sec
-    sbc _vcam_y
-    sta sreg
-    txa
-    sbc _vcam_y+1
-    sta sreg+1
-    lda sreg
-    clc
-    adc #PLAYFIELD_TOP - 1
-    sta sreg
-    bcc :+
-    inc sreg+1
-:   dey
-    lda (ptr2),y
-    sec
-    sbc tmp1
-    ldx #0
-    cmp #$80
-    bcc :+
-    dex
-:   sec
-    sbc _cam_x
-    sta tmp1
-    txa
-    sbc _cam_x+1
-    sta tmp2
-@fast:
-    lda pj_g
-    cmp pj_n
-    bcc :+
-    jmp @done                                       ; the share is full
-:   ldx pj_i
-    lda _proj_xhi,x                                 ; x: the pixel (16 bit) + tmp1:tmp2
-    LSR4
-    sta pj_f+1
-    lda _proj_xlo,x
-    LSR4
-    sta pj_f
-    lda _proj_xhi,x
-    ASL4
-    ora pj_f
-    clc
-    adc tmp1
-    sta regsave
-    lda pj_f+1
-    adc tmp2
-    bne @fnext                                      ; outside 0 to 255
-    lda _proj_yhi,x                                 ; y: the pixel + sreg
-    LSR4
-    sta pj_f+1
-    lda _proj_ylo,x
-    LSR4
-    sta pj_f
-    lda _proj_yhi,x
-    ASL4
-    ora pj_f
-    clc
-    adc sreg
-    sta regsave+1
-    lda pj_f+1
-    adc sreg+1
-    bne @fnext
-    lda regsave+1
-    cmp #PLAYFIELD_TOP - 1
-    bcc @fnext
-    cmp #239
-    bcs @fnext
-    ldy pj_g
-    sta _oam_buf,y
-    lda #PROJ_STANDIN_TILE
-    sta _oam_buf+1,y
-    lda pj_d
-    sta _oam_buf+2,y
-    lda regsave
-    sta _oam_buf+3,y
-    tya
-    clc
-    adc #4
-    sta pj_g
-@fnext:
-    inx
-    stx pj_i
-    cpx ptr4
-    bcc :+
-    jmp @done
-:   lda _proj_kind,x                                ; the next live slot of the same kind takes the short way again
-    beq @fnext
-    cmp pj_a
-    bne :+
-    jmp @fast
-:   jmp @slot
-@center:
-    ldx pj_i                                        ; ptr1 = the screen x of the center, ptr3 = the OAM y of the center (16 bit)
-    lda _proj_xlo,x
-    LSR4
-    sta pj_f
-    lda _proj_xhi,x
-    ASL4
-    ora pj_f
-    sec
-    sbc _cam_x
-    sta ptr1
-    php                                             ; the borrow survives the shifts
-    lda _proj_xhi,x
-    LSR4
-    plp
-    sbc _cam_x+1
-    sta ptr1+1
-    lda _proj_ylo,x
-    LSR4
-    sta pj_f
-    lda _proj_yhi,x
-    ASL4
-    ora pj_f
-    sec
-    sbc _vcam_y
-    sta ptr3
-    php
-    lda _proj_yhi,x
-    LSR4
-    plp
-    sbc _vcam_y+1
     sta ptr3+1
-    lda ptr3
-    clc
-    adc #PLAYFIELD_TOP - 1                          ; the OAM y is the scanline minus 1
-    sta ptr3
-    bcc :+
-    inc ptr3+1
-:   lda sreg
-    sta ptr2
-    lda sreg+1
-    sta ptr2+1
-    lda pj_b
-    sta pj_e
-@sprite:
-    lda pj_e
-    beq @next
-    lda pj_g
-    cmp pj_n
-    bcc :+
-    jmp @done                                       ; the share is full
-:   ldy #1
-    lda (ptr2),y
-    sec
-    sbc tmp1                                        ; the Sprite's offset from the center (8 bit), sign extended into X
-    ldx #0
-    cmp #$80
-    bcc :+
-    dex
-:   clc
-    adc ptr1
-    sta regsave
-    txa
-    adc ptr1+1
-    bne @skip                                       ; outside 0 to 255
-    ldy #2
-    lda (ptr2),y
-    sec
-    sbc tmp2
-    ldx #0
-    cmp #$80
-    bcc :+
-    dex
-:   clc
-    adc ptr3
-    sta regsave+1
-    txa
-    adc ptr3+1
-    bne @skip
-    lda regsave+1
-    cmp #PLAYFIELD_TOP - 1
-    bcc @skip
-    cmp #239
-    bcs @skip
-    ldy pj_g
-    sta _oam_buf,y                                  ; Y
-    lda #PROJ_STANDIN_TILE                          ; the 2 by 2 dot of chr.s (the sprite pattern table is still the stand-in bank until task 13.3)
-    sta _oam_buf+1,y
-    lda pj_d
-    sta _oam_buf+2,y
-    lda regsave
-    sta _oam_buf+3,y
-    tya
-    clc
-    adc #4
-    sta pj_g
-@skip:
-    lda ptr2
-    clc
-    adc #3
-    sta ptr2
-    bcc :+
-    inc ptr2+1
-:   dec pj_e
-    jmp @sprite
-@next:
-    ldx pj_i
-    inx
-    stx pj_i
-    cpx ptr4
-    bcs @done
-    jmp @slot
-@done:
-    lda pj_n                                        ; hide the entries that were not used: (pj_n - pj_g) / 4 of them, by a jump into the unrolled stores
-    sec
-    sbc pj_g
-    beq @restore
-    lsr a
-    lsr a
-    sta tmp3
-    asl a
-    adc tmp3                                        ; 3 bytes a store (C clear)
-    sta tmp3
-    lda #<@hide_end
-    sec
-    sbc tmp3
-    sta ptr2
-    lda #>@hide_end
-    sbc #0
-    sta ptr2+1
-    ldy pj_g
-    lda #OAM_HIDDEN
-    jmp (ptr2)
-    .repeat 8, k
-    sta _oam_buf + (7 - k) * 4,y
-    .endrepeat
-@hide_end:
-@restore:
-    lda pj_a
-    beq :+
-    lda regsave+2
-    jmp mmc3_set_r7
-:   rts
-.segment "BANK0"
+    ldy #0
+    lda (ptr3),y
+    rts
 .endif

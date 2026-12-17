@@ -1,0 +1,26 @@
+schema: charmap
+description: >
+  The character map of the Game_Project (R47.2, R47.3, task 13.5 part B): which font Tile draws each character of every text
+  (hud_messages, strings, areas, the flow texts, the story). The file is optional. When it is absent the Build_Tool uses the
+  default map, which is the HUD font of the engine: A to Z at Tiles 33 to 58, 0 to 9 at Tiles 16 to 25 and the space at Tile 0
+  (Tile = ASCII code - 32). A file replaces the default map completely. `characters` maps one character to a Tile;
+  `ranges` maps the characters from `first` to `last` (by character code) to the Tiles that start at `tile`. A character
+  that the map does not contain is a Config_Error in every text that uses it. Write digit keys in quotes.
+root:
+  type: mapping
+  fields:
+    characters:
+      type: map
+      default: {}
+      key_pattern: "."
+      key_expect: a single character
+      values: {type: int, min: 0, max: 255}
+    ranges:
+      type: list
+      default: []
+      items:
+        type: mapping
+        fields:
+          first: {type: str, required: true, pattern: ".", expect: a single character}
+          last: {type: str, required: true, pattern: ".", expect: a single character}
+          tile: {type: int, required: true, min: 0, max: 255}

@@ -12,7 +12,7 @@ REPO = HARNESS_DIR.parent
 ARENA = REPO / "games" / "arena"
 LUA = (HARNESS_DIR / "lua" / "arena_pickups.lua").read_text()
 emulator = pytest.mark.emulator
-FIELDS = "type val sel mask oam40 oam41 ammo0 ammo1 room loads".split()
+FIELDS = "type val sel mask tiles ammo0 ammo1 room loads".split()                 # tiles: the letter Tiles of the drawn pickups, in OAM order, joined by '/' (task 13.3 part F2: the builder draws them behind the other categories)
 ORDER = [r for a in yaml.safe_load((ARENA / "config" / "areas.yaml").read_text())["areas"] for r in a["rooms"]]      # Room index: yard 0, range 1, tower 2, armory 3, cellar 4, lasso 5
 NONE, HIDDEN_Y, TIME_BIT = 0xFF, 0xFF, 0x8000
 WEAPONS = yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())
@@ -29,13 +29,15 @@ def run(tmp_path_factory):
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     return result
 def step(run, name):
-    return dict(zip(FIELDS, (int(v) for v in run.info["step_" + name].split(","))))
+    d = dict(zip(FIELDS, run.info["step_" + name].split(",")))
+    d = {k: (int(v) if k != "tiles" else [int(t) for t in v.split("/") if t]) for k, v in d.items()}
+    return d
 @emulator
 def test_a_time_limited_straight_weapon_is_collected_equipped_and_its_sprite_disappears(run):
     s = step(run, "rapid")
     assert s["room"] == ORDER.index("armory") and s["type"] == TEMP_ROW["rapid_fire"] and s["sel"] == 0 and s["mask"] == 0b001
     assert s["val"] & TIME_BIT and 20 * 60 - 8 <= (s["val"] & ~TIME_BIT) <= 20 * 60       # 20 seconds in frames, a few frames passed
-    assert s["oam40"] == HIDDEN_Y and s["oam41"] != HIDDEN_Y                                # the collected one is hidden, the next one in the Room is drawn
+    assert sorted(s["tiles"]) == sorted(ord(LETTERS[n]) for n in room_pickups("armory")[1:])      # the collected one is not drawn, the other two are (buckshot, lasso)
 @emulator
 @pytest.mark.parametrize("name, weapon, amount, mask", [("buck", "buckshot", 10, 0b011), ("spear", "spear", 5, 0b001)])
 def test_use_limited_weapons_replace_the_temporary_weapon_with_their_uses(run, name, weapon, amount, mask):
@@ -49,12 +51,12 @@ def test_a_collected_pickup_does_nothing_a_second_time(run):
 @emulator
 def test_a_room_load_clears_the_collected_bits_and_the_pickups_are_drawn_again(run):
     y = step(run, "yard_enter")
-    assert y["room"] == ORDER.index("yard") and y["mask"] == 0 and y["oam40"] == HIDDEN_Y     # the yard has no pickup
+    assert y["room"] == ORDER.index("yard") and y["mask"] == 0 and y["tiles"] == []           # the yard has no pickup
     a = step(run, "armory_enter")
-    assert a["room"] == ORDER.index("armory") and a["mask"] == 0 and a["oam40"] != HIDDEN_Y
+    assert a["room"] == ORDER.index("armory") and a["mask"] == 0 and len(a["tiles"]) == 3
     r = step(run, "again_rapid")                                                          # collected again after the re-entry: another type replaces the Temporary_Weapon
     assert r["type"] == TEMP_ROW["rapid_fire"] and r["val"] & TIME_BIT and 20 * 60 - 8 <= (r["val"] & ~TIME_BIT) <= 20 * 60
-    assert r["mask"] == 0b001 and r["oam40"] == HIDDEN_Y
+    assert r["mask"] == 0b001 and len(r["tiles"]) == 2
     assert step(run, "range_enter")["mask"] == 0 and step(run, "tower_enter")["mask"] == 0
 @emulator
 def test_special_items_give_their_item_ammo_start_value(run):
@@ -92,16 +94,12 @@ def room_pickups(room):
 @emulator
 @pytest.mark.parametrize("snap, room", [("armory_first", "armory"), ("range_dyn", "range"), ("tower_mid", "tower")])
 def test_every_drawn_pickup_shows_the_letter_of_its_weapon(run, snap, room):
-    """Engine fix list item 5: OAM entry 40 + n draws the n-th pickup of the Room with the letter Tile of its weapon (the ASCII code of the letter: the arena's stand-in sprite bank holds A to Z there);
-    entries past the Room's pickups are hidden."""
+    """Engine fix list item 5: every uncollected pickup of the Room is drawn with the letter Tile of its weapon (the ASCII code of the letter: the arena's stand-in sprite bank holds A to Z there), palette 2, as an
+    entry of the drops and Items category (task 13.3 part F2: no fixed entry 40 + n; a Tile that is off the screen takes no entry). The entries are the Room's pickups, each once, in some rotation of the flicker order."""
     names = room_pickups(room)
     assert set(names) <= set(LETTERS), names                                               # every pickup weapon has a letter of the list
     entries = [tuple(int(v) for v in e.split("/")) for e in run.info["tiles_" + snap].split()]
-    drawn = 0
-    for n, (y, tile) in enumerate(entries):
-        if n >= len(names):
-            assert y == HIDDEN_Y, (n, y)
-        elif y != HIDDEN_Y:
-            assert tile == ord(LETTERS[names[n]]), (room, n, names[n], tile)
-            drawn += 1
-    assert drawn >= 1, (room, entries)
+    assert 1 <= len(entries) <= len(names), (room, entries)
+    drawn = sorted(tile for _y, tile in entries)
+    assert drawn == sorted(set(drawn)) and set(drawn) <= {ord(LETTERS[n]) for n in names}, (room, names, drawn)
+    assert len(entries) == len(names) or room != "armory"                                   # the armory's three are all on the screen; a Room that scrolls may have one off it

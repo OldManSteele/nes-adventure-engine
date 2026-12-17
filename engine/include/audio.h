@@ -15,7 +15,7 @@ extern unsigned int  audio_ticks;         /* sound updates done; one per NMI, la
 
 #define AUDIO_PLAY_MUSIC(song)        (audio_music_req = (unsigned char)((song) + 1))
 #define AUDIO_PLAY_SFX(effect, stream) (audio_sfx_stream = (unsigned char)(stream), audio_sfx_req = (unsigned char)((effect) + 1))
-/* Stop the music (task 9.6). Only a ROM built with -D TOUR handles this request (engine/src/audio.s): in any other build $FF would start a song that does not exist. */
+/* Stop the music (task 9.6). Only a ROM built with -D TOUR or -D SOUND_EVENTS handles this request (engine/src/audio.s): in any other build $FF would start a song that does not exist. */
 #define AUDIO_STOP_MUSIC()            (audio_music_req = 0xFF)
 #define AUDIO_SFX_STREAM0 0
 #define AUDIO_SFX_STREAM1 15

@@ -1,0 +1,5 @@
+# Task 13.5 part D: the host of the --message ROM (`nesbuild build games/message_demo --message`, build/message_demo-message/message_demo-message.nes). games/hud_item with one Ability_Gate (Dynamite, guarding the Door `gate` of yard), a Boss title card and the `locked_door` HUD message; no behaviour yet (parts E and F).
+id: message_demo
+config_version: 1
+title: Message Demo
+player_sprite: hero

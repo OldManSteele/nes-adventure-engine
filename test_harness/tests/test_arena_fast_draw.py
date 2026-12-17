@@ -1,8 +1,8 @@
 """Task 10.8 part 4: the assembler draws of the arena ROM (`nesbuild build games/arena --arena`) against a model computed here. swing_draw (engine/src/arena_draw_a.s, was arena_draw.c and
-swing_tiles), proj_draw and proj_draw_enemy (engine/src/proj.s, the code bank 6 versions of the arena) and the status line entries of pt_draw_hud (arena_draw_a.s, was playtest.c) were moved to
+swing_tiles; task 13.3 part F2: it leaves the Melee_Hitbox of the frame in ob_swing and the OAM builder draws its Tiles, so the model checks the box and then the Tiles of the same pass), the projectiles (proj_draw and proj_draw_enemy of engine/src/proj.s until task 13.3 part F1; since then the OAM builder, oam_build.s, against its own model below) and the status line entries of pt_draw_hud (arena_draw_a.s, was playtest.c) were moved to
 assembler for the cycle budget; what they draw must not change. One emulator run (test_harness/lua/arena_fast_draw.lua) records every call: its inputs at the entry and the OAM bytes (or the PPU
 queue entries) at its return. Forced cases set the inputs of one call and put the game's values back after it: the Swing of every Weapon row in both facings at screen edges, scrolled, in a
-Vertical_Scrolling Camera and with 8 to 0 free OAM entries; 0 to 4 live projectiles of every kind at the screen edges, with Sprite_Definitions of 0 to 3 Sprites written into the PRG ROM for one
+Vertical_Scrolling Camera; 0 to 4 live projectiles of every kind at the screen edges, with Sprite_Definitions of 0 to 3 Sprites written into the PRG ROM for one
 call (signed offsets at the 8 bit wrap, a full share); the Health, the vertical velocity (at the 16 bit wrap of the tenths), every Player_State and the pause. The natural calls (real Swings of
 the spear and the pickaxe with a pause, pistol shots) are checked by the same model. The model is the rule of the routines' comments, written from the C code they replaced.
 Needs cc65 and Mesen like the other harness tests. Long tests: none (one run, about half a minute)."""
@@ -21,8 +21,8 @@ TEMPS = sorted(WEAPONS["temporary_weapons"], key=lambda w: w["name"])
 N_ROWS = len(MAINS) + len(SPECIALS) + len(TEMPS)
 SPEAR_ROW = [w["name"] for w in TEMPS].index("spear")
 HIDDEN, TOP = 0xFF, 31
-SW_FIRST, SW_COUNT, SW_ATTR, SW_TILE, SW_BAR = 40, 8, 3, 1, 6
-PROJ_TILE, PLAYFIELD_TOP = 5, 32
+SW_ATTR, SW_TILE, SW_BAR = 3, 0x5B, 0x5C      # chr.s, ARENA: Tiles $01 and $06 until task 13.3 part F1 mapped the Shared_Sprite_Bank to Tiles 0 to 63
+PLAYFIELD_TOP = 32
 # ---- the forced cases
 SW_PLACES = [(100, 140, 0, 0), (2, 150, 0, 0), (236, 150, 0, 0), (600, 40, 520, 0), (100, 0, 0, 0), (100, 192, 0, 0), (100, 300, 150, 2), (40, 2, 0, 2), (65530, 100, 0, 0),
              (100, 183, 0, 0), (100, 184, 0, 0), (232, 120, 0, 0), (233, 120, 0, 0), (480, 383, 200, 2), (264, 120, 32, 0), (265, 120, 32, 0)]      # the y limit 200 and the x limit 248
@@ -81,14 +81,16 @@ def records(run, prefix):
     return [run.info[f"{prefix}{i}"] for i in range(1, count + 1)]
 def rows(run):
     return [tuple(int(v) for v in r.split(",")) for r in run.info["rows"].split(";")]
-# ---- the Swing model (arena_draw.c swing_draw and swing_tiles before task 10.8 part 4)
-def swing_model(inp, row, oam):
-    """(the returned frame count, the 32 OAM bytes of entries 40 to 47 after the call) from the inputs and the OAM bytes before it (only the Y bytes matter for the free test)."""
+# ---- the Swing model (arena_draw.c swing_draw and swing_tiles before task 10.8 part 4; part F2 splits it: swing_draw makes the box, the builder the Tiles)
+def clamp(o, size):
+    return o if o + 8 <= size else (size - 8 if size >= 9 else 0)
+def swing_model(inp, row):
+    """(the returned frame count, the box (x, y minus the Camera, 16 bit; width; height) or None when nothing is drawn) from the inputs of swing_draw."""
     after, phase, _wid, px, py, flags, cam, typ, paused, state, hbx, hby, hbw, hbh = inp
     w, h, ox, oy, active = row
     if phase != 2:
         if after == 0 or phase == 1 or state == 6:
-            return 0, oam
+            return 0, None
         if not paused:
             after -= 1
     else:
@@ -97,29 +99,26 @@ def swing_model(inp, row, oam):
     cy = (py + hby + (hbh >> 1) + s8(oy)) & 0xFFFF
     x = (cx - s8(ox) - w if flags & 2 else cx + s8(ox)) & 0xFFFF
     camx, camy = (0, cam) if typ == 2 else (cam, 0)
+    return after, ((x - camx) & 0xFFFF, (cy - camy) & 0xFFFF, w, h)
+def swing_tiles(box):
+    """The Tiles of the builder for a box: row by row, the last Tile of a row or column at the edge of the box; a Tile with y above 200 or x above 248 (16 bit) is not drawn; y, x, Tile of each."""
+    x, y, w, h = box
     tile = SW_BAR if h <= 4 else SW_TILE
-    out = list(oam)
-    ent = SW_FIRST + SW_COUNT - 1
-    def clamp(o, size):
-        return o if o + 8 <= size else (size - 8 if size >= 9 else 0)
+    out = []
     for ro in range(0, h, 8):
-        ty = (y_off := (cy + clamp(ro, h) - camy) & 0xFFFF)
-        on = y_off <= 200
+        ty = (y + clamp(ro, h)) & 0xFFFF
         for co in range(0, w, 8):
-            while ent >= SW_FIRST and out[(ent - SW_FIRST) * 4] != HIDDEN:
-                ent -= 1
-            if ent < SW_FIRST:
-                return after, out
-            e = (ent - SW_FIRST) * 4
-            ent -= 1
-            tx = (x + clamp(co, w) - camx) & 0xFFFF
-            if on and tx <= 248:
-                out[e:e + 4] = [ty + TOP, tile, SW_ATTR, tx]
-    return after, out
+            tx = (x + clamp(co, w)) & 0xFFFF
+            if ty <= 200 and tx <= 248:
+                out.append((ty + TOP, tx, tile))
+    return out
 def parse_sw(rec):
     kind, inp, a, o = rec.split("|")
     vals = [int(v) for v in inp.split(",")]
-    return kind, vals[:14], vals[14:], int(a), [int(v) for v in o.split(",")]
+    box = [int(v) for v in o.split(",")]
+    return kind, vals[:14], int(a), (box[0] | box[1] << 8, box[2] | box[3] << 8, box[4], box[5])
+def tiles_of(run, n):
+    return sorted(tuple(int(v) for v in e.split("/")) for e in run.info[f"swt{n}"].split())
 @emulator
 def test_the_weapon_rows_are_the_melee_hitboxes_of_weapons_yaml(run):
     r = rows(run)
@@ -129,69 +128,68 @@ def test_the_weapon_rows_are_the_melee_hitboxes_of_weapons_yaml(run):
         if box:
             assert r[wid][:4] == (box["width"], box["height"], box["offset_x"] & 255, box["offset_y"] & 255), w["name"]
     assert r[SPEAR_ROW + len(MAINS) + len(SPECIALS)][:2] == (24, 4)
+def check_swing(run, n, rec, row, case=None):
+    kind, inp, a, box = rec
+    want_a, want_box = swing_model(inp, row)
+    assert a == want_a, (case, inp, a, want_a)
+    if want_box is None or want_box[2] == 0 or want_box[3] == 0:
+        assert box[2] == 0 or want_box is None or want_box[3] == 0                             # swing_draw left a width of 0, or a box without area: nothing is drawn
+        assert tiles_of(run, n) == [], (case, inp, tiles_of(run, n))
+        return 0
+    assert box == want_box, (case, inp, box, want_box)
+    want = swing_tiles(want_box)
+    assert tiles_of(run, n) == sorted(want), (case, inp, tiles_of(run, n), want)               # each Tile once (at most 6 of them fit the category's budget of 10 with the 4 shot slots)
+    return len(want)
 @emulator
 def test_every_forced_swing_draws_the_model(run):
-    recs = [parse_sw(r) for r in records(run, "sw")]
-    forced = [r for r in recs if r[0] == "F"]
+    recs = [(n, parse_sw(r)) for n, r in enumerate(records(run, "sw"), 1)]
+    forced = [(n, r) for n, r in recs if r[0] == "F"]
     assert len(forced) == len(SW_CASES)
     r = rows(run)
     drawn = set()
-    for (kind, inp, ys, a, o), case in zip(forced, SW_CASES):
+    for (n, rec), case in zip(forced, SW_CASES):
+        inp = rec[1]
         assert inp[:5] == [case[8], case[7], case[0], case[1], case[2]] and (inp[5] & 2 != 0) == bool(case[3]) and inp[8:10] == [case[9], case[10]], (inp, case)
-        before = [v for y in ys for v in (y, None, None, None)]
-        want_a, want = swing_model(inp, r[case[0]], before)
-        assert a == want_a, (case, a, want_a)
-        for e in range(SW_COUNT):
-            if want[e * 4 + 1] is None:
-                assert o[e * 4] == ys[e], (case, e)                              # not drawn: the Y byte is as it was
-            else:
-                assert o[e * 4:e * 4 + 4] == want[e * 4:e * 4 + 4], (case, e, o, want)
-                drawn.add((case[0], case[3]))
+        if check_swing(run, n, rec, r[case[0]], case):
+            drawn.add((case[0], case[3]))
     assert {(w, f) for w in range(N_ROWS) for f in (0, 1) if r[w][0] and r[w][1]} <= drawn     # every Weapon row with a Melee_Hitbox drew tiles in both facings
 @emulator
 def test_every_natural_swing_call_draws_the_model(run):
-    recs = [parse_sw(r) for r in records(run, "sw") if r.startswith("N")]
+    recs = [(n, parse_sw(r)) for n, r in enumerate(records(run, "sw"), 1) if r.startswith("N")]
     r = rows(run)
     assert len(recs) > 10
-    assert any(inp[1] != 2 and inp[0] > 0 for _, inp, _, _, _ in recs)            # frames after the active phase
-    for kind, inp, ys, a, o in recs:
-        before = [v for y in ys for v in (y, None, None, None)]
-        want_a, want = swing_model(inp, r[inp[2]], before)
-        assert a == want_a, (inp, a, want_a)
-        for e in range(SW_COUNT):
-            if want[e * 4 + 1] is None:
-                assert o[e * 4] == ys[e]
-            else:
-                assert o[e * 4:e * 4 + 4] == want[e * 4:e * 4 + 4], (inp, e)
-# ---- the projectile model (proj.s draw_common, which the other ROMs keep)
-def proj_model(inp, spr, sprites, first_oam_unused=None):
+    assert any(rec[1][1] != 2 and rec[1][0] > 0 for _, rec in recs)            # frames after the active phase
+    assert sum(check_swing(run, n, rec, r[rec[1][2]]) for n, rec in recs) > 10
+# ---- the projectile model: the OAM builder (task 13.3 part F1; it replaces proj_draw and proj_draw_enemy, whose rules were 8 bit offsets around the hitbox center)
+BUILDER_FIRST, BUILDER_END, PLAYFIELD_ROWS = 6, 64, 208      # the Player's 6 entries come first; the builder owns all 64 (part F2)
+BUDGET = {"player": 10, "enemy": 4}                             # games/arena physics.yaml: player_projectiles 10, enemy_projectiles 4
+def proj_model(inp, spr, sprites, counter, budget):
+    """The entries of one projectile category (the other is empty and the Enemy_Pool is empty in a forced build): the live slots in order from the one at `counter mod n` (R30.11), each Sprite of the
+    definition at the projectile's 12 bit pixel (12.4 fixed point >> 4) minus the hitbox center (an 8 bit sum of the hitbox offset and half the width, read as signed) minus the Camera, plus the
+    Sprite's signed offset, all in 16 bits; a Sprite with x outside 0 to 255 or y outside the Playfield rows 0 to 207 takes no entry; the category stops at its budget (R30.8)."""
     cam, vcam = inp[0], inp[1]
     count, pal = spr[0], spr[4] & 3
     hbw, hbh, hbx, hby = spr[6], spr[7], spr[8], spr[9]
-    dcx, dcy = (hbx + (hbw >> 1)) & 255, (hby + (hbh >> 1)) & 255
+    hcx, hcy = s8((hbx + (hbw >> 1)) & 255), s8((hby + (hbh >> 1)) & 255)
+    live = [inp[2 + 3 * k:5 + 3 * k] for k in range(4) if inp[2 + 3 * k]]
     out = []
-    for k in range(4):
-        kind, x16, y16 = inp[2 + 3 * k:5 + 3 * k]
-        if kind == 0:
-            continue
-        cx = ((x16 >> 4) - cam) & 0xFFFF
-        cy = ((y16 >> 4) - vcam + PLAYFIELD_TOP - 1) & 0xFFFF
-        for n in range(count):
-            if len(out) == 8:
+    if not live or count == 0:
+        return out
+    start = counter % len(live)
+    for kind, x16, y16 in live[start:] + live[:start]:
+        ex, ey = (x16 >> 4) - hcx - cam, (y16 >> 4) - hcy - vcam
+        for tile, dx, dy in sprites[:count]:
+            sx, sy = (ex + s8(dx)) & 0xFFFF, (ey + s8(dy)) & 0xFFFF
+            if sx > 255 or sy >= PLAYFIELD_ROWS:
+                continue
+            out.append([sy + PLAYFIELD_TOP - 1, tile, pal, sx])
+            if len(out) == budget:
                 return out
-            _t, dx, dy = sprites[n]
-            sx = (cx + s8((dx - dcx) & 255)) & 0xFFFF
-            if sx > 255:
-                continue
-            sy = (cy + s8((dy - dcy) & 255)) & 0xFFFF
-            if sy > 255 or sy < PLAYFIELD_TOP - 1 or sy >= 239:
-                continue
-            out.append([sy, PROJ_TILE, pal, sx])
     return out
 def parse_pd(rec):
-    name, kind, inp, spr, sp, o = rec.split("|")
+    name, kind, inp, spr, sp, o, counter = rec.split("|")
     sp = [int(v) for v in sp.split(",")] if sp else []
-    return (name, kind, [int(v) for v in inp.split(",")], [int(v) for v in spr.split(",")], [tuple(sp[i:i + 3]) for i in range(0, len(sp), 3)], [int(v) for v in o.split(",")])
+    return (name, kind, [int(v) for v in inp.split(",")], [int(v) for v in spr.split(",")], [tuple(sp[i:i + 3]) for i in range(0, len(sp), 3)], [int(v) for v in o.split(",")], int(counter))
 @emulator
 def test_the_projectile_sprite_definition_is_the_spark_of_sprites_yaml(run):
     spr, box = run.info["spark"].split("|")
@@ -199,23 +197,26 @@ def test_the_projectile_sprite_definition_is_the_spark_of_sprites_yaml(run):
     assert spr[0] == 1 and spr[4] & 3 == 1 and spr[6:10] == [2, 2, 3, 3] and spr[10:13] == [spr[10], 0, 0]
     assert len(set(box.split(","))) == 1                                                        # bullet, grenade and zap use the one definition
 @emulator
-@pytest.mark.parametrize("name", ["proj_draw", "proj_draw_enemy"])
-def test_every_projectile_draw_writes_the_model(run, name):
+@pytest.mark.parametrize("name", ["player", "enemy"])
+def test_every_projectile_build_writes_the_model(run, name):
+    """Every forced case (for the Player projectiles and again for the Enemy projectiles) and every natural build with a Player shot: the builder's entries after the Player's (6 to 39) are the
+    category's entries of the model, and the rest of them are hidden (a natural build: the yard's walker follows; only the shot entries are compared)."""
     recs = [parse_pd(r) for r in records(run, "pd") if r.startswith(name + "|")]
     forced = [r for r in recs if r[1] == "F"]
     assert len(forced) == len(PD_CASES)
-    assert any(r[1] == "N" for r in recs) or name == "proj_draw_enemy"                       # the pistol shots of the route
-    for (_, kind, inp, spr, sprites, o), case in zip(forced + [r for r in recs if r[1] == "N"], PD_CASES + [None] * len(recs)):
+    assert any(r[1] == "N" for r in recs) or name == "enemy"                                  # the pistol shots of the route
+    natural = [r for r in recs if r[1] == "N" and not any(r[5][4 * e + 2] == SW_ATTR and r[5][4 * e + 1] in (SW_TILE, SW_BAR) and r[5][4 * e] != HIDDEN for e in range(BUILDER_END - BUILDER_FIRST))]
+    assert natural or name == "enemy"                                                        # (a build with a Swing too has one more entity in the category: the flicker start is another one; test_sprites_arena.py models that)
+    for (_, kind, inp, spr, sprites, o, counter), case in zip(forced + natural, PD_CASES + [None] * len(recs)):
         if case is not None:
             assert inp[0] == case["cam"] and inp[1] == case["vcam"], case
             assert spr[0] == len(case.get("sprites", [(5, 0, 0)])), case
-        want = proj_model(inp, spr, sprites)
-        for e in range(8):
-            if e < len(want):
-                assert o[e * 4:e * 4 + 4] == want[e], (case, e, o, want)
-            else:
-                assert o[e * 4] == HIDDEN, (case, e)
-    assert any(len(proj_model(r[2], r[3], r[4])) == 8 and sum(1 for k in range(4) if r[2][2 + 3 * k]) * r[3][0] > 8 for r in forced)    # a full share stops the draw
+        want = proj_model(inp, spr, sprites, counter, BUDGET[name])
+        ents = [o[e * 4:e * 4 + 4] for e in range(BUILDER_END - BUILDER_FIRST)]
+        assert ents[:len(want)] == want, (case, counter, ents[:len(want) + 1], want)
+        if case is not None:
+            assert all(e[0] == HIDDEN for e in ents[len(want):]), (case, ents[len(want):])
+    assert any(len(proj_model(r[2], r[3], r[4], r[6], BUDGET[name])) == BUDGET[name] and sum(1 for k in range(4) if r[2][2 + 3 * k]) * r[3][0] > BUDGET[name] for r in forced)    # a full share stops the draw
 # ---- the status line model (playtest.c before task 10.8 part 4)
 STATES = ["GROUND", "AIR", "RSVD2", "CLIMB", "RSVD4", "HURT", "DEAD", "FROZEN", "TRANS", "GRAPPL", "PAUSE"]
 def weapon_field(warn, sel, typ, val, ammo):

@@ -1,0 +1,10 @@
+# The tour's three tracks (task 9.6 part 3). meadow is Mars (SketchyLogic, CC0 1.0), canyon is the Theme of spike_sample.txt, intro is Blip of spike_sample.txt, the
+# stand-in Area_Intro jingle (R46.1, task 13.4). The three files are written by make_template.py (see audio/SOURCE.md); the Build_Tool merges them into one project, song k = track k.
+tracks:
+  - {name: meadow, file: audio/meadow.txt}
+  - {name: canyon, file: audio/canyon.txt}
+  - {name: intro, file: audio/intro.txt}
+title_music: meadow
+ready_jingle: meadow
+game_over_jingle: meadow
+area_intro_jingle: intro

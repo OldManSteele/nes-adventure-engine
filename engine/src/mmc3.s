@@ -47,6 +47,36 @@ _mmc3_set_r7:
 
 ; Wrapper for calls into the $8000 window. Arguments in A and X pass through to the callee.
 ; Return values in A, X (and sreg) survive; the previous bank is restored on return.
+.ifdef ARENA
+; The arena (task 13.3 part F1b, speed): the same call in about 90 cycles instead of about 160 (the arena's loop makes 8 of them a frame): A is kept in tmp3 instead of on the stack, X is never
+; touched (the callee gets it and returns it), the two bank switches are mmc3_set_r6 written in place (the RAM copy first, as there). On return A, X, Y, the carry and sreg are the callee's and the
+; previous bank is mapped; tmp1 holds A, as before (tmp2 is not written).
+_call_bank:
+    sta tmp3                ; original A
+    lda _bank_r6
+    pha                     ; previous bank
+    lda tmp4
+    sta _bank_r6
+    lda #SEL_R6
+    sta _mmc3_select
+    sta MMC3_SELECT
+    lda _bank_r6
+    sta MMC3_DATA
+    lda tmp3
+    jsr @call
+    sta tmp1                ; keep return value
+    pla                     ; previous bank
+    sta _bank_r6
+    lda #SEL_R6
+    sta _mmc3_select
+    sta MMC3_SELECT
+    lda _bank_r6
+    sta MMC3_DATA
+    lda tmp1
+    rts
+@call:
+    jmp (ptr4)
+.else
 _call_bank:
     pha                     ; original A
     txa
@@ -72,3 +102,4 @@ _call_bank:
     rts
 @call:
     jmp (ptr4)
+.endif

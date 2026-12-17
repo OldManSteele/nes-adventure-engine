@@ -102,6 +102,9 @@ axis:
     rts
 ; hide: OAM entry of ia_i gets Y $FF. Preserves X, Y not.
 hide:
+.ifdef BOSS_SPRITES
+    rts                                 ; task 13.3 part E2: the OAM builder (oam_build.s) draws the Items in the boss sprite ROM; item_frame writes no OAM entry there
+.endif
     lda ia_i
     asl a
     asl a
@@ -322,6 +325,9 @@ _item_frame:
     jsr hide
     jmp @next
 @draw:
+.ifdef BOSS_SPRITES
+    jmp @next                           ; nothing is drawn here (oam_build.s draws the whole Sprite_Definition and the blink)
+.endif
     ldx ia_i
     lda _item_fl,x                      ; the blink: an expiring entry at or below item_blink frames left, odd frames hidden
     and #IF_EXPIRE

@@ -1,0 +1,17 @@
+# The weapons of the HUD demo: every kind of Weapon_Meter. Main_Weapon (infinity), a use-limited and a time-limited Temporary_Weapon (uses, seconds),
+# a Special_Item with Item_Ammo (dynamite_blast) and one without (flare, shown as infinity). Ability ids: Dynamite 3, Torch 6.
+main_weapons:
+  - {name: pistol, kind: ranged, damage: 2, projectile: bullet, max_projectiles: 3, fire_interval: 15}
+temporary_weapons:
+  - {name: rapid_fire, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, seconds: 20, max: 60}
+  - {name: buckshot, kind: ranged, damage: 3, projectile: bullet, max_projectiles: 3, fire_interval: 30, shot_pattern: {count: 3, angle_step: 2}, uses: 10, max: 30}
+special_items:
+  - name: dynamite_blast
+    ability: Dynamite
+    action: weapon
+    weapon: {kind: ranged, damage: 8, armor_piercing: 1, projectile: grenade, max_projectiles: 1}
+    item_ammo_max: 9
+    item_ammo_start: 3
+  - name: flare
+    ability: Torch
+    weapon: {kind: ranged, damage: 1, projectile: bullet, max_projectiles: 2, fire_interval: 20}

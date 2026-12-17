@@ -47,8 +47,10 @@ root:
         insufficient_ammo: {type: str, nonempty: true, ref: sound}
         grapple: {type: str, nonempty: true, ref: sound}
         grapple_miss: {type: str, nonempty: true, ref: sound}
+        blocked: {type: str, nonempty: true, ref: sound}      # the locked Door (R11.25; task 13.4 decision 3)
     low_health:
       type: mapping
       fields:
         sound: {type: str, required: true, nonempty: true, ref: sound}
         threshold_percent: {type: int, required: true, min: 1, max: 99}
+        loop_frames: {type: int, min: 1, max: 255, default: 24}      # frames between two restarts of the sound (task 13.4 decision 7)

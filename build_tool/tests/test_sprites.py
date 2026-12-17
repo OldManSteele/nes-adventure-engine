@@ -380,3 +380,21 @@ def test_a_sprite_error_reaches_the_limit_report(project):
     rep, text = limit_report_for_project(project)
     assert [e.field for e in rep.errors.errors] == ["sprites[snake].size"]
     assert any("Shared_Sprite_Bank Tiles" in t and "fix the Config_Errors of the sprites" in t for t in text)
+
+# ------------------------------------------------------------------------------------------------ task 13.3 part B: Enemy projectiles (R27.2) and the Boss category cap (R30.18)
+def test_an_enemy_projectile_sprite_count_times_4_slots_over_the_enemy_projectiles_budget_is_refused(project):
+    edit(project, "physics.yaml", "  enemies: 20\n", "  enemies: 20\n  enemy_projectiles: 3\n")
+    _sb, errs, _ = build(project)
+    assert msgs(errs) == ["config/enemies.yaml:%d: enemies[outlaw].weapon.projectile: expected a projectile Sprite count times the 4 Enemy projectile slots of at most "
+                          "sprite_budget.enemy_projectiles (3) (R27.2), found bullet: 1 x 4 = 4" % errs.errors[0].line]
+def test_an_enemy_projectile_budget_of_4_accepts_a_one_sprite_projectile(project):
+    edit(project, "physics.yaml", "  enemies: 20\n", "  enemies: 20\n  enemy_projectiles: 4\n")
+    _sb, errs, _ = build(project)
+    assert not errs.errors
+def test_bosses_on_one_scanline_count_at_most_the_bosses_category(project):
+    edit(project, "physics.yaml", "  bosses: 12\n", "  bosses: 9\n")     # a Boss of 9 Sprites fits; each is 3 wide
+    add_placements(project, "hall", [("Boss", "stone_giant", 100, 16), ("Boss", "stone_giant", 136, 16), ("Boss", "stone_giant", 172, 16)])
+    sb, errs, ctx = build(project)
+    assert not errs.errors
+    by = {d.name: d for d in sb.defs}
+    assert room_scanlines(ctx.rooms["hall"], ctx.models, by).count == 2 + 5 + 0 + 9        # 4 Bosses x 3 = 12 wide, cut to the category maximum 9 (R30.18)

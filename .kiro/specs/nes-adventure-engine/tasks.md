@@ -567,7 +567,10 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.28_
     - _Design: 5.10_
   - [ ] 13.2 (Removed: the Minimap was dropped from the project)
-  - [ ] 13.3 Implement the Sprite_Budget, the OAM builder, Flicker_Policy and the Playfield offset
+  - [x] 13.3 Implement the Sprite_Budget, the OAM builder, Flicker_Policy and the Playfield offset
+    - Decisions: docs/spec-proposals/sprites-13-3.md (taken on the user's instruction to follow the recommendations; decision 2, the R30.26 mirror reading, is for the user to overrule); plan and part A result: docs/maintainer-notes/task-13/13.3-plan.md. The builder (`oam_build.s`) is shown in the new ROMs `games/sprite_demo` (`--sprites`) and `games/boss_sprites` (`--boss-sprites`) and replaces the stand-ins of the arena ROM (new arena pin). The tour, template playtest and world probe ROMs keep their stand-in boxes as diagnostic ROMs (their pins are unchanged), like the diagnostic status lines of 13.1.
+    - The four arena scanline warnings: the Build_Tool analysis (not the drawing) produces them; after R30.18 was changed to use the budget caps two remain (range 9 of 8, cellar 12 of 8). They are real worst-case bounds of the arena's stress config (many weapons and shooters) and stay as warnings (R30.19); no gameplay config was changed to hide them.
+    - Measured cost of a full-budget build is about 12,100 cycles (design 3.4 row: 3,500); recorded in `engine/docs/cpu-budget.md`; the user decides whether to update the design row.
     - Carried from 10.7: replace the arena stand-ins `enemy_draw`, `swing_draw` and the pickup Sprites (`arena_draw*.c/.s`, `pickup*.c/.s`, OAM entries 24 to 47) and clear the four sprites-per-scanline warnings of the arena Rooms (range 10 of 8, tower 9, cellar 14, lasso 9)
     - Carried from 10.8: build the OAM builder the way 10.8 made the arena draws fast (arena-only versions in `arena_draw_a.s` and bank 6 of `proj.s` under `.ifdef ARENA`; the other ROMs keep the bank-0 `proj_draw`): one Swing 2,756 to 2,948 cycles before, 1,379 after; `proj_draw` with 4 shots 2,550 before, 1,334 after; `proj_draw_enemy` 2,547 before, 1,330 after. Methods: assembler, the Camera subtracted once per call, the Sprite lookup cached per projectile kind, a short path for one-Sprite kinds, no trampoline and no per-Sprite function call, the bank switched only when a shot is live. `enemy_draw` (1,700 cycles for 5 Enemies) was not optimised
     - Carried from the engine fix list (item 1, 2 by 2 projectiles): replace the arena's projectile stand-in, Tile $05 of `chr.s` (`.ifdef ARENA`) that `proj.s` draws for every projectile (`PROJ_STANDIN_TILE`), with the `spark` Sprite from the `sprite_table` and the Shared_Sprite_Bank; `test_arena_shots.py` then checks the `sprite_table` tile instead of $05
@@ -578,29 +581,29 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Apply the sprite-count skip of R27.2 to Enemy spawns and Enemy projectile shots (the sprite count of a definition is in a data bank, so 10.3 limits shots by slot count only)
     - Add the flicker counter and reset it in `room_load` (design 5.19; 10.4 has no flicker counter to reset)
     - Replace `ENEMY_SPRITE_BUDGET_STUB` (8, in `spawn.s`) with the real Enemies budget of the Sprite_Budget
-    - Docs: docs/task-guides/task-13/13.3-.md
+    - Docs: docs/task-guides/task-13/13.3-sprites.md, docs/engineering-notes/task-13/13.3-sprites.md, docs/maintainer-notes/task-13/13.3-plan.md
     - _Requirements: R30.1 to R30.17, R30.20 to R30.26, R3.10 to R3.12, R9.4_
     - _Design: 5.11, 6.6_
-  - [ ] 13.4 Implement audio events, priorities, jingles and music switching
+  - [x] 13.4 Implement audio events, priorities, jingles and music switching
     - Carried from 12.4: play the game flow's music requests (`MU_TITLE` on the title and through the Story_Scroll without a restart, `MU_READY`, `MU_OVER`, `MU_DEATH`; fade.h) in a ROM with the Sound_Engine; the `--flow` ROM of `games/checkpoint_world` only requests them
     - Carried from 11.4: replace the empty stub `blocked_sound()` (locked Door, R11.25)
-    - Carried from 11.4: replace the empty stub `ability_jingle` (called by the Ability pickup in `item_apply`) with the Item's pickup jingle (`jingle` field of the Item; the `item_table` row has no jingle byte yet, so the row grows from 6 to 7 bytes)
+    - Carried from 11.4: replace the empty stub `ability_jingle` (called by the Ability pickup in `item_apply`) with the Item's pickup jingle (`jingle` field of the Item; held in a separate `item_jingle` table, one byte per Item, built only in `SOUND_EVENTS` ROMs, so the 6-byte `item_table` row and its pins stay as they are: decision 5 of docs/spec-proposals/audio-13-4.md)
     - Carried from 11.1: turn the Boss hook variables (`boss_mu_req`, `boss_mu_seq`, `boss_mu_song`, `boss_victory_seq` in boss.c) into `AUDIO_PLAY_MUSIC`, `AUDIO_STOP_MUSIC` and the victory effect in the main loop
     - Play the insufficient-Ammo sound on `WF_WARNING` (the Ammo_Warning request of task 10.1, R23.14)
     - Replace the stand-in Area_Intro jingle (Blip, which loops about 5.6 times in 3 s) with the real jingle, played once (R46.1)
     - Carried from 10.8a: replace the arena's placeholder sound effects (`shot`, `hurt`, `lasso_hit`, `lasso_miss`, `swing`, written by `make_arena.py` `sound_files`, one flat note per channel for DR9) and the arena's ad hoc effect requests in `tour.c` with the real event table of R46.1 and the priorities of R46.9
     - Verify: Harness tests: sound priority (higher wins, equal drops), jingle pauses and resumes the music, Boss music starts within one frame.
-    - Docs: docs/task-guides/task-13/13.4-.md
+    - Docs: docs/task-guides/task-13/13.4-audio.md
     - _Requirements: R46.1 to R46.6, R46.9, R46.11, R46.12_
     - _Design: 5.12, 5.21_
-  - [ ] 13.5 Implement text conversion, the character map and the message screen
-    - Carried from 11.4: replace the empty stub `ability_message` (called by the Ability pickup) with the full-screen Ability acquisition message, freezing the Player (R3.8, R39.4)
+  - [x] 13.5 Implement text conversion, the character map and the message screen
+    - Carried from 11.4: replace the empty stub `ability_message` (called by the Ability pickup) with the full-screen Ability acquisition message, freezing the Player (R22.8, R39.4)
     - Carried from 11.1: draw the Boss title card text `BR_CARD` while `boss_seen & BS_CARD` is set and `boss_timer` counts down
     - Keep the text of every full-screen display inside the Title_Safe_Area and reject a string that is wider (R45.25)
-    - Carried from 13.1 (decisions 27 and 28 of docs/spec-proposals/hud-13-1.md): move the `hud_messages` of `text.yaml` (A to Z, 0 to 9 and space, the HUD font) onto the character map of R47.2 and R47.3, and make the locked-Door message (R11.25) and the Ability messages call `hud_message` with an id of `hud_messages`; add a harness test of each
+    - Carried from 13.1 (decisions 27 and 28 of docs/spec-proposals/hud-13-1.md): move the `hud_messages` of `text.yaml` (A to Z, 0 to 9 and space, the HUD font) onto the character map of R47.2 and R47.3, and make the locked-Door message (R11.25) call `hud_message` with an id of `hud_messages`; the Ability messages and the Boss title card are full-screen from `strings` (decision 1 of docs/spec-proposals/text-13-5.md); add a harness test of each
     - Verify: Host test rejects unmapped characters; harness test compares the drawn message tiles with the expected tiles.
-    - Docs: docs/task-guides/task-13/13.5-.md
-    - _Requirements: R47.1 to R47.3, R39.4_
+    - Docs: docs/task-guides/task-13/13.5-text.md
+    - _Requirements: R47.1 to R47.3, R39.4, R22.8_
     - _Design: 5.13, 3.5_
   - [ ] 13.6 Implement the Game_Hooks mechanism and the hook events
     - Replace the `hook_fire` stand-in of task 9.4 with the real exit and enter hooks (R14.20); record that the enter hook fires for a respawn after `arrive`
@@ -629,6 +632,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
 - [ ] 14. Template Game_Project and slice content
   - Docs: docs/task-guides/task-14/README.md (overview, updated when the last sub-task completes)
   - [ ] 14.1 Create the template Game_Project that boots to a playable Room
+    - Carried from 13.5 (Part F result of docs/maintainer-notes/task-13/13.5-plan.md): the Message_Screen (`message.c`, the Ability message and the Boss title card) freezes the Player in a Vertical_Scrolling Room but does not draw the text there; draw and restore it for vertical Rooms and add a harness check
+    - Carried from 13.5 (decision 5 of docs/spec-proposals/text-13-5.md): the per-gate message override of R11.25 (the gate record gets a byte for the `hud_messages` id; today `gate_blocked()` shows the `locked_door` message only); this moves the pins of the four gate ROMs
+    - Carried from 13.3: the real game loop calls `oam_build` once per frame (the template has no game loop yet; the ROMs of 13.3 call it from the tour loop), draws the Player death animation during the 60-frame death phase of `flow.c` (the builder already draws the `death` Animation for `PH_ST_DEAD`; the flow ROMs' loops still draw boxes) and keeps the HUD, the Transition_Scroll entries and the Fade_Transition hide rules of the sprites ROM; add a harness check that the death Sprites show for the phase and stop at the fade
     - Carried from 11.4: the real game loop calls `gate_blocked()` on `TR_LOCKED` (only the probe does today) and defines the `locked_door` HUD message so `locked_door_message(gate)` shows it (the gate's own message key is not stored in the blob yet); calls `item_frame`, `boss_frame` and `gate_update` each frame (11.1 to 11.4 only run them through probe ops)
     - Verify: The template builds with no warnings and the harness boots it, walks and jumps for 600 frames.
     - Docs: docs/task-guides/task-14/14.1-.md
@@ -755,6 +761,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R35.1 to R35.15, R6.33_
     - _Design: 5.3, 5.7_
   - [ ] 17.5 Implement the Segmented and Summoner Archetypes
+    - Carried from 13.3: the Segmented Archetype writes the part count (`boss_reserve[17]`) and the part origins (`boss_reserve[18..37]`, x u16 and y u16 each, `boss.h`) that the builder's Bosses category draws; add a harness check that every part is drawn
     - Carried from 11.1: the Boss bar reads one byte `boss_bar_value` that 11.1 fills from Health; Segmented fills it with the sum of part Health (R36.7) and adds the harness check for it
     - Verify: Harness tests: Segmented part Health and defeat condition (P25); Summoner vulnerability and Max_Active_Enemies limit (P26).
     - Docs: docs/task-guides/task-17/17.5-.md

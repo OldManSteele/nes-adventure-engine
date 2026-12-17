@@ -259,6 +259,33 @@ def test_free_slots_are_reused_in_order_and_4_live_projectiles_refuse_a_fifth(bu
     assert all(r[fill[-1]]["slots"][i]["kind"] == BULLET for i in range(FIRST, SLOTS))
     assert r[full]["cp_r"] == 0 and r[full]["slots"] == r[fill[-1]]["slots"]            # nothing changes
     assert r[last]["cp_r"] == 1 and r[last]["slots"][6]["age"] == 0 and r[last]["slots"][6]["kind"] == BULLET
+def budget_lua(b, steps, budget):
+    """lua_steps with the operand of `cmp #SPRITE_BUDGET_ENEMY_PROJECTILES+1` in eproj_budget_ok (proj.s, label ep_budget) set to budget + 1 in the ROM image (R27.2: a valid configuration has Sprite count x 4 slots at most
+    the budget, so the skip is out of reach of the generated constant, 8 here)."""
+    rom = b.rom.read_bytes()
+    at = (rom[4] * 2 - 1) * 8192 + (b.sym["ep_budget"] - 0xE000) + 1        # proj.s puts eproj_budget_ok and ep_budget in the $E000 bank, the last 8 KB of PRG
+    assert rom[16 + at] == 8 + 1
+    return lua_steps(steps, b.table_prg) + f"\nemu.write({at}, {budget + 1}, emu.memType.nesPrgRom)\n"
+@emulator
+def test_a_shot_is_skipped_when_the_live_enemy_projectile_sprites_plus_the_new_one_exceed_the_budget_and_fires_below_it(built):
+    """R27.2 (task 13.3 part E1): the bullet has 1 Sprite and the operand of the budget compare is patched to 2 (the generated constant is 8). Two shots fire (1, then 2 Sprites); the third would make 3, so it returns 0 and changes no slot although slots 6 and 7
+    are free; a slot that frees lets the next shot fire (the sum is 1 again), and the next after it is skipped again."""
+    s = S()
+    s.start(built)
+    s.enemy(GUN, 100, 60)
+    one, two, three, four = (s.shot(0) for _ in range(4))
+    s.eslot(4, 0, 0, 0)                                          # slot 4 frees: 1 Sprite live
+    again = s.shot(0)
+    over = s.shot(0)
+    result = run_rom(built.rom, built.sym, budget_lua(built, s.steps, 2), timeout_s=200, allow_lag=True)
+    assert result.ok, (result.failed, result.output[-800:])
+    r = parse(result.info["records"])
+    live = lambda k: [sl["kind"] != 0 for sl in r[k]["slots"][FIRST:]]
+    assert [r[k]["cp_r"] for k in (one, two, three, four)] == [1, 1, 0, 0]
+    assert live(one) == [True, False, False, False] and live(two) == [True, True, False, False]
+    assert r[three]["slots"] == r[two]["slots"] and r[four]["slots"] == r[two]["slots"]
+    assert r[again]["cp_r"] == 1 and live(again) == [True, True, False, False] and r[again]["slots"][0]["age"] == 0
+    assert r[over]["cp_r"] == 0 and r[over]["slots"] == r[again]["slots"]
 # ------------------------------------------------------------------------------------------------ motion, lifetime, Room edge
 @emulator
 def test_a_straight_projectile_moves_by_its_velocity_each_frame_and_ages(built):

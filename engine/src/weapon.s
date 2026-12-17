@@ -22,6 +22,7 @@
 .export _ability_has, _ability_grant, _wpn_new_game, _wpn_death, _wpn_pickup_temp, _wpn_pickup_special, _wpn_select, _wpn_aim, _wpn_try_fire, _wpn_frame
 .export _wpn_seconds, _wpn_row, _wpn_timed
 .import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _proj_active, _proj_full
+.include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
 .ifdef ARENA
 .include "config_generated.inc"                     ; START_MAIN_WEAPON: the Starting_State's Main_Weapon row, a constant of the Build_Tool (task 10.7 part B2, decision 8); no RAM byte
 .else
@@ -653,6 +654,7 @@ _wpn_try_fire:
 .if .defined(HUD) .or .defined(ARENA)
     jsr _hud_warn_hook                              ; the --hud ROM and the arena only (task 13.1 parts E and H, R45.15): the Weapon_Meter flash starts or restarts
 .endif
+    SOUND_EVENT AEV_INSUFFICIENT_AMMO               ; R23.14: the Ammo_Warning sound
     pla
     lda #WF_WARNING
     ldx #0
@@ -680,6 +682,7 @@ _wpn_try_fire:
     ora #ATTACKING
     sta _ph_flags
     jsr spend
+    SOUND_EVENT AEV_MELEE_SWING
     pla
     lda #WF_SWING
     ldx #0
@@ -719,6 +722,7 @@ _wpn_try_fire:
     lda #0
     sta _wpn_since_shot
     jsr spend
+    SOUND_EVENT AEV_WEAPON_FIRE
     pla
     jsr _wpn_aim
     tax

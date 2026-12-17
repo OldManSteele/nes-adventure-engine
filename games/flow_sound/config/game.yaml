@@ -1,0 +1,5 @@
+# Task 13.4 part E: the flow music ROM (`nesbuild build games/flow_sound --flow-sound`): games/checkpoint_world (items, Boss, Checkpoints) with the Sound_Engine tracks of audio.yaml, the ready and game over times of the test (60 frames) and one Item, an extra life (the fixed bank has no room for a second row).
+id: flow_sound
+config_version: 1
+title: Boss World
+player_sprite: hero

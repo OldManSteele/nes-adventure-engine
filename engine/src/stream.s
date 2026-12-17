@@ -841,7 +841,11 @@ slot_of:
 @done:
     rts
 RING_SLOTS = 28
+.ifdef MESSAGES
+.segment "BANK0"                                ; task 13.5 part D: the $C000 code area of the message ROM is full; _gate_redraw runs in code bank 0 (wrapped call from item.c, bank 6)
+.else
 .segment "CODE"                                 ; the rest is only for _gate_redraw: the $C000 code area of this ROM (the $E000 bank is full)
+.endif
 ; gt_alo, gt_ahi = the PPU address of the upper left Tile of cell (gt_c, gt_r): Room column c at ring column (c + rl_orig) mod 32, nametable row 4 + 2 * row; Room row r of a
 ; Vertical_Scrolling Room in slot s: page A $2080 + 64 * s, page B $2800 + 64 * (s - 13), Tile column 2 * c. Clobbers X, Y, gt_t.
 tile_addr:

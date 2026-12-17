@@ -10,6 +10,7 @@ This page lists terms used across several tasks; each task folder has its own gl
 | Bank | One slice of the cartridge's program memory. The NES sees only a few banks at a time, and the game swaps which ones are visible. |
 | Cartridge | The plug-in game board. Here that means a real cartridge or a flash cartridge such as the Everdrive N8 Pro. |
 | CHR | The picture memory on the cartridge. It holds the small graphics squares (Tiles) that the screen and the sprites are drawn from. |
+| Flicker_Policy | What the OAM builder does when a category has more Sprites than its budget: it drops different ones each frame, so each object blinks instead of one object vanishing for good. |
 | Fixed bank | A bank that is always visible. Startup code and the code that swaps the other banks live there. |
 | Fixed_Point_8_8 | A way to store a number with a fraction using whole numbers. Each unit is split into 256 parts, so 0.5 is stored as 128. |
 | Frame | One picture on the screen. The NES draws 60 frames a second, and the game logic runs once per frame. |
@@ -18,13 +19,17 @@ This page lists terms used across several tasks; each task folder has its own gl
 | MMC3 | The mapper chip used here. It swaps banks and can interrupt the screen drawing at a chosen line. |
 | NES | The Nintendo Entertainment System, the console this engine makes games for. |
 | NMI | The signal the NES sends at the start of each frame's blank period. The game runs its screen updates and music in response. |
+| OAM | The 64 entries that tell the PPU which Sprites to draw and where. The game builds them in RAM and the NMI copies them to the PPU every frame. |
+| OAM builder | The engine routine that fills the 64 OAM entries once per frame from the Player, projectiles, Bosses, Enemies, drops and effects. |
 | Overscan | The edge of the picture that some televisions cut off. |
 | Palette | A small set of colours. Tiles and sprites each pick one palette. |
+| Playfield offset | The 32 pixels the Playfield starts below the top of the picture (the HUD band). An OAM entry holds y + 31, so a Sprite shows at y + 32. |
 | PPU | The NES picture chip. It draws the background and sprites on the screen. |
 | RAM | The console's working memory. It is very small, so the engine counts every byte. |
 | ROM | The game file or the fixed program memory it holds. A `.nes` file is a ROM. |
 | Scroll_Split | Changing the scroll position partway down the screen, for example to keep the HUD still while the Playfield moves. |
 | Sprite | A movable picture, such as the Player or an Enemy, drawn on top of the background. |
+| Sprite_Budget | The number of OAM entries each category of objects may use (Player, Bosses, Enemies and so on). The seven budgets add up to at most 64. |
 | Tile | An 8 by 8 pixel graphics square. All pictures are built from Tiles. |
 | Vblank | The short blank period between frames when the screen can be safely updated. |
 | Zero page | The first 256 bytes of RAM. They are faster to use, so the engine keeps its most used variables there. |

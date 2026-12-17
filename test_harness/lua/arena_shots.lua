@@ -1,7 +1,8 @@
 -- Task 10.7 fix pass H1: the shots of the arena ROM are drawn and a forward pistol shot hits a floor Enemy. Controller input only, except the Player's position for the Room changes
 -- (as arena_cycles.lua). Route: the yard (the walker at x 170, walking left, the Player at the start x 96): RIGHT 2 frames, then B (the pistol, forward); every frame from the press
--- until frame + 50 a `y_<n>` line: proj_kind 0, its centre x and y (pixels), cam_x, vcam_y, OAM entry 8 (y, x, tile, attr), the yard walker's pool entry (state, health).
--- Then the cellar (Door) until an Enemy projectile is live: `e_<n>` lines for 30 frames, the live Enemy slots 4 to 7 (kind, centre x, y) and OAM entries 16 to 23 (y, x).
+-- until frame + 50 a `y_<n>` line: proj_kind 0, its centre x and y (pixels), cam_x, vcam_y, the yard walker's pool entry (state, health), rl_index, then every OAM entry of 6 to 39 (the OAM builder's
+-- entries after the Player's, task 13.3 part F1) as y/tile/attr/x.
+-- Then the cellar (Door) until an Enemy projectile is live: `e_<n>` lines for 30 frames, the live Enemy slots 4 to 7 (kind, centre x, y), the flicker counter and the OAM entries 6 to 39.
 -- Then the tower (a Full_Jump from plank D) and back to the yard by the bottom Doorway (the Camera of the tower was not 0), and the same pistol shot again: `t_<n>` lines.
 -- Used by test_arena_shots.py.
 local pad_now = 0
@@ -17,9 +18,14 @@ local function poke(x, y)
   wr16('ph_vx', 0); wr16('ph_vy', 0)
 end
 local function pcoord(name, i) return (rd8(sym(name .. 'lo') + i) | (rd8(sym(name .. 'hi') + i) << 8)) // 16 end
+local function entries()
+  local t = {}
+  for k = 6, 39 do t[#t + 1] = oam(k, 0) .. '/' .. oam(k, 1) .. '/' .. oam(k, 2) .. '/' .. oam(k, 3) end
+  return table.concat(t, ' ')
+end
 local function shot_line(tag, n)
   info(tag .. '_' .. n, table.concat({ rd8(sym('proj_kind')), pcoord('proj_x', 0), pcoord('proj_y', 0), rd16('cam_x'), rd16('vcam_y'),
-    oam(8, 0), oam(8, 3), oam(8, 1), oam(8, 2), rd8(sym('enemy_state')), rd8(sym('enemy_health')), rd8('rl_index') }, ','))
+    rd8(sym('enemy_state')), rd8(sym('enemy_health')), rd8('rl_index') }, ',') .. ';' .. entries())
 end
 local steps = {}
 local function add(wait, fn, cond) steps[#steps + 1] = { wait = wait, fn = fn, cond = cond } end
@@ -57,8 +63,7 @@ add(0, function() end, function()
   wr8('ph_health', 50)
   local t = {}
   for i = 4, 7 do t[#t + 1] = rd8(sym('proj_kind') + i) .. ',' .. pcoord('proj_x', i) .. ',' .. pcoord('proj_y', i) end
-  for k = 16, 23 do t[#t + 1] = oam(k, 0) .. ',' .. oam(k, 3) end
-  info('e_' .. m, rd16('cam_x') .. ',' .. rd16('vcam_y') .. ';' .. table.concat(t, ';'))
+  info('e_' .. m, rd16('cam_x') .. ',' .. rd16('vcam_y') .. ',' .. rd8('oam_flicker') .. ';' .. table.concat(t, ';') .. ';' .. entries())
   m = m + 1
   return m >= 30
 end)

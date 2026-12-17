@@ -1,0 +1,5 @@
+# The sprite demo's identity. `id` names the ROM file (build/sprite_demo-sprites/sprite_demo-sprites.nes, `nesbuild build games/sprite_demo --sprites`).
+id: sprite_demo
+config_version: 1
+title: Sprite Demo
+player_sprite: hero

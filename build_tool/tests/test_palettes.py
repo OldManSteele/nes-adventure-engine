@@ -93,6 +93,8 @@ def test_the_palette_bytes_of_the_fixture_area(tmp_path):
         (project / "config" / f.name).write_text(f.read_text())
     for f in (VALID / "maps").glob("*"):
         (project / "maps" / f.name).write_bytes(f.read_bytes())
+    for f in (VALID / "audio").glob("*"):      # the audio files of config/audio.yaml (R46.7 checks they exist, task 13.4 part B)
+        (project / "audio" / f.name).write_bytes(f.read_bytes())
     ctx = BuildContext(project=project.resolve(), out_dir=tmp_path / "out")
     stage_load(ctx)
     area, = areas_from_models(ctx.models)

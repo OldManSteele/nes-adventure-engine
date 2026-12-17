@@ -1,6 +1,6 @@
-"""Engine fix list item 11: the sound effects of the arena ROM. games/arena/config/audio.yaml lists five effects (shot, hurt, lasso_hit, lasso_miss, swing: effect index 0 to 4), made from
+"""Engine fix list item 11: the sound effects of the arena ROM. games/arena/config/audio.yaml lists seven effects (shot, hurt, lasso_hit, lasso_miss, swing, death, no_ammo: effect index 0 to 6; task 13.4 part D1), made from
 the FamiStudio text files of games/arena/audio by build_tool/scripts/make_arena.py. One emulator run (test_harness/lua/arena_sounds.lua) records every call of famistudio_sfx_play while the
-Player fires the pistol, grapples to a point, presses B with no point near, loses one Health and swings the spear; the build output checks that the five effects are different from each other.
+Player fires the pistol, takes one real hit in the cellar, grapples to a point, presses B with no point near and swings the spear; the build output checks that the five effects are different from each other.
 Needs cc65, FamiStudio and Mesen like the other harness tests."""
 from pathlib import Path
 import pytest
@@ -25,9 +25,9 @@ def built(tmp_path_factory):
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     return result, out
 def test_the_events_map_to_four_different_sounds_in_a_fixed_order():
-    assert NAMES == ["shot", "hurt", "lasso_hit", "lasso_miss", "swing"]
-    assert AUDIO["events"] == {"weapon_fire": "shot", "damage": "hurt", "grapple": "lasso_hit", "grapple_miss": "lasso_miss", "melee_swing": "swing"}
-    assert len({(ARENA / s["file"]).read_text() for s in AUDIO["sounds"]}) == 5                  # five different files
+    assert NAMES == ["shot", "hurt", "lasso_hit", "lasso_miss", "swing", "death", "no_ammo"]
+    assert AUDIO["events"] == {"weapon_fire": "shot", "melee_swing": "swing", "damage": "hurt", "death": "death", "insufficient_ammo": "no_ammo", "grapple": "lasso_hit", "grapple_miss": "lasso_miss"}
+    assert len({(ARENA / s["file"]).read_text() for s in AUDIO["sounds"]}) == 7                  # seven different files
 @emulator
 def test_each_event_requests_its_own_effect_once(built):
     run, out = built
@@ -37,11 +37,13 @@ def test_each_event_requests_its_own_effect_once(built):
     assert effects(m["start"], m["shot"]) == [NAMES.index("shot")]                              # one press of B: one shot, nothing else
     assert effects(m["before_hit"], m["hit"]) == [NAMES.index("lasso_hit")]                      # the pull to the ledge: the hit sound, not the miss sound
     assert effects(m["before_miss"], m["miss"]) == [NAMES.index("lasso_miss")]                   # no point near: the miss sound
-    assert effects(m["miss"], m["hurt"]) == [NAMES.index("hurt")]                                # one Health lost: the hurt sound
-    assert effects(m["hurt"], m["before_swing"]) == []
+    assert effects(m["before_hurt"], m["hurt"]) == [NAMES.index("hurt")]                         # one real hit in the cellar (contact damage): the hurt sound, once
+    assert effects(m["shot"], m["before_hurt"]) == []                                            # the walk to the cellar makes no sound
+    assert effects(m["hurt"], m["before_hit"]) == []                                             # the way back to the yard and on to the lasso Room: no sound
+    assert effects(m["hit"], m["before_swing"]) == [NAMES.index("lasso_miss")]                   # the miss step (above), nothing else between the pull and the swing
     assert effects(m["before_swing"], m["swing"]) == [NAMES.index("swing")]                      # a melee Swing: the swing sound, not the shot sound
 @emulator
-def test_the_four_effects_are_converted_to_four_different_streams(built):
+def test_the_seven_effects_are_converted_to_seven_different_streams(built):
     _, out = built
     import re
     data, cur = {}, None
@@ -53,4 +55,4 @@ def test_the_four_effects_are_converted_to_four_different_streams(built):
         elif cur and line.strip().startswith(".byte"):
             data[cur].append(line.strip())
     assert list(data) == NAMES                                                                   # the effect index is the place in audio.yaml
-    assert all(data.values()) and len({tuple(v) for v in data.values()}) == 5                    # five different byte streams
+    assert all(data.values()) and len({tuple(v) for v in data.values()}) == 7                    # seven different byte streams

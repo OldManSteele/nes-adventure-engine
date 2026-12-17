@@ -59,7 +59,7 @@ void __fastcall__ drop_roll(unsigned char e);                /* task 11.3 part E
 void __fastcall__ item_room_load(unsigned char index);       /* part F (R43.2, R43.5, R43.15): the Placed_Items of Room `index` and the Boss reward, idempotent; after boss_room_load at the three Room-change places */
 void gate_update(void);                                       /* -D GATES (task 11.4 part C): tr_gates bit g and the state of gate g from ability_has; item_room_load and item_apply (IE_ABILITY) call it */
 void gate_room_open(void);                                    /* -D GATES with -D WORLD (task 11.4 part D): ov_list of the Room just opened (rl_index), before it is drawn or streamed in (rload.c) */
-void gate_blocked(void);                                      /* -D GATES (task 11.4 part D, R11.25): the caller of triggers_test calls it on TR_LOCKED: locked_door_message(gate) and blocked_sound(), both empty stubs */
+void gate_blocked(void);                                      /* -D GATES (task 11.4 part D, R11.25): the caller of triggers_test calls it on TR_LOCKED: locked_door_message(gate) (an empty stub) and blocked_sound() (AEV_BLOCKED under -D SOUND_EVENTS, task 13.4 part D2) */
 void item_boss_defeat(void);                                  /* boss_reward_hook: keeps the Boss position of the defeat in the loaded Room (rl_index; Reward_Position 0xFFFF), then item_room_load(rl_index) */
 void item_room_unload(void);                                 /* a Room unloads: every pool entry and pending Item removed, Collected_Flags kept (room_enter_enemies; R42.9, R42.18) */
 void item_probe_op(void);                                    /* the probe operations 48 to 53 (item.c; test code) */

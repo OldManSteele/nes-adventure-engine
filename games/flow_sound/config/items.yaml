@@ -1,0 +1,4 @@
+items:
+  - name: heart
+    effect: extra_life
+    sprite: spark

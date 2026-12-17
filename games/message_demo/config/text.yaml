@@ -1,0 +1,15 @@
+title: MESSAGE DEMO
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Meadow: MEADOW
+  Canyon: CANYON
+strings:
+  msg.dynamite: "YOU FOUND DYNAMITE\nPRESS B TO THROW IT\nIT OPENS THE LOCKED DOOR"
+  msg.boots: BOOTS
+  msg.torch: TORCH
+  msg.warden_card: "THE WARDEN\nGUARD OF THE ANNEX"
+hud_messages:
+  locked_door: DOOR LOCKED

@@ -61,23 +61,21 @@
     .byte $00, $00, $0C, $0C, $00, $00, $00, $00     ; tile $04, bit plane 0: the eye
     .byte $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF     ; tile $04, bit plane 1: the body
 .ifdef ARENA
-    ; The arena only (engine fix list item 1): Tile $05, the projectile stand-in, a 2 by 2 pixel dot of colour 3 at columns 3 and 4, rows 3 and 4 (the middle of the
-    ; Tile, the 2 by 2 hitbox of the `spark` Sprite at offset 3, 3). proj.s draws every projectile with this Tile until task 13.3 draws from the sprite_table.
-    .byte $00, $00, $00, $18, $18, $00, $00, $00     ; tile $05, bit plane 0
-    .byte $00, $00, $00, $18, $18, $00, $00, $00     ; tile $05, bit plane 1
-    ; Tile $06 (engine fix list item 4): the thin Swing stand-in, the top 4 rows of colour 2 (the colour of the solid Tile $01). swing_tiles (arena_draw_a.s) uses it for a Melee_Hitbox
-    ; of height 4 or less, so the spear's 4 pixel box is drawn 4 pixels thick.
-    .byte $00, $00, $00, $00, $00, $00, $00, $00     ; tile $06, bit plane 0
-    .byte $FF, $FF, $FF, $FF, $00, $00, $00, $00     ; tile $06, bit plane 1
-    ; Tile $07 (engine fix list item 6): the Grapple_Point marker, a ring of colour 3 (white) with a 2 by 2 centre of colour 1 (grapple_draw, arena_draw_a.s); white shows on the
-    ; blue sky of Meadow and the orange of Canyon
-    .byte $3C, $42, $81, $99, $99, $81, $42, $3C     ; tile $07, bit plane 0
-    .byte $3C, $42, $81, $81, $81, $81, $42, $3C     ; tile $07, bit plane 1
+    ; The arena only (task 13.3 part F1): R2 maps the Shared_Sprite_Bank (the real Sprites, tile numbers 0 to 63 of the sprite pattern table, crt0.s chr_init), so the stand-in Tiles that the
+    ; arena's own draws still use (until part F2 moves them to the builder) are above 63: Tile $5B the solid colour 2 (the Swing and the explosion; it was Tile $01), $5C the thin Swing
+    ; stand-in, the top 4 rows of colour 2 (engine fix list item 4; was $06; swing_draw uses it for a Melee_Hitbox of height 4 or less), $5D the Grapple_Point marker (engine fix list item 6; was $07),
+    ; a ring of colour 3 (white) with a 2 by 2 centre of colour 1 (grapple_draw; white shows on the blue sky of Meadow and the orange of Canyon).
     ; Tiles $41 to $5A (engine fix list item 5): the pickup letters A to Z at their ASCII codes, a box of colour 1 with the letter in colour 3 from the game's HUD font
     ; (data/pickup_letters.bin, nesbuild/pickups.py letter_chr). pickup_frame draws each pickup with the letter of its record (byte 7).
-    .res $41 * 16 - 128, $00
+    .res $41 * 16 - 80, $00
     .incbin "pickup_letters.bin"
-    .res $800 - $5B * 16, $00
+    .byte $00, $00, $00, $00, $00, $00, $00, $00     ; tile $5B, bit plane 0
+    .byte $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF     ; tile $5B, bit plane 1
+    .byte $00, $00, $00, $00, $00, $00, $00, $00     ; tile $5C, bit plane 0
+    .byte $FF, $FF, $FF, $FF, $00, $00, $00, $00     ; tile $5C, bit plane 1
+    .byte $3C, $42, $81, $99, $99, $81, $42, $3C     ; tile $5D, bit plane 0
+    .byte $3C, $42, $81, $81, $81, $81, $42, $3C     ; tile $5D, bit plane 1
+    .res $800 - $5E * 16, $00
 .else
     .res $800 - 80, $00
 .endif

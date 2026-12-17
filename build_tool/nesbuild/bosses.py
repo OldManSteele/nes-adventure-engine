@@ -148,6 +148,13 @@ def emit_boss_table(models: Mapping[str, Any]) -> bytes:
     return bytes([len(rows)]) + b"".join(rows)
 
 
+def emit_boss_sprite_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) -> bytes:
+    """`boss_sprite_table` (task 13.3 part E2, the boss sprite ROM only): one byte a Boss, in the order of `boss_table`: the index of its Sprite_Definition in `sprite_table` (the boss_table row holds the hitbox,
+    not the Sprite index). The OAM builder draws a Boss and every part of a Segmented Boss from it. No count byte: the table is read with the Boss definition index."""
+    bosses = _by_name(models, "bosses", "bosses")
+    return bytes(sprite_index[bosses[name]["sprite"]] for name in sorted(bosses))
+
+
 def decode_boss_table(blob: bytes) -> list[tuple[int, ...]]:
     if not blob:
         return []

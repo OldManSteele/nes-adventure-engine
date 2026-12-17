@@ -1,7 +1,6 @@
 -- Engine fix list item 13: the dynamite of the arena ROM (thrown further, one at a time, an explosion drawn). Controller input only, except the Player's position, the Dynamite Ability,
 -- the selection of dynamite_blast and its Item_Ammo (RAM writes, as arena_draw.lua gives the spear), and the Enemy_Pool kept empty so that nothing is hit. In the yard the Player stands
--- on the floor facing right and presses B; a second press 5 frames later must be refused. Every pass after the first press, `f_<n>` = Player slots 0 to 3 (kind:x,y), OAM entries
--- 56 to 63 (y/x/tile/attr), the Item_Ammo, cam_x, vcam_y, ph_paused. `brk` counts the IRQ entries made by a BRK (engine fix list item 13: cc65 had put data words at the start of explode_frame, and every shot ran them). Then a second throw, START (pause) on its 3rd explosion pass for 20 passes, START again: `p_<n>` lines.
+-- on the floor facing right and presses B; a second press 5 frames later must be refused. Every pass after the first press, `f_<n>` = Player slots 0 to 3 (kind:x,y), explosion entries (y/x/tile/attr), the Item_Ammo, cam_x, vcam_y, ph_paused. `brk` counts the IRQ entries made by a BRK (engine fix list item 13: cc65 had put data words at the start of explode_frame, and every shot ran them). Then a second throw, START (pause) on its 3rd explosion pass for 20 passes, START again: `p_<n>` lines.
 -- DYN_SEL (the selection of dynamite_blast), DYN_ABILITY (its Ability bit) and KIND (its proj_kind) are prepended by test_arena_blast.py.
 local pad_now = 0
 emu.addEventCallback(function()
@@ -11,6 +10,18 @@ emu.addEventCallback(function()
 end, emu.eventType.inputPolled)
 local CPUMEM = emu.memType.nesMemory
 local function oam(n, k) return emu.read(sym('oam_buf') + n * 4 + k, CPUMEM) end
+-- Task 13.3 part F2: the builder draws the explosion in the effects category, compact behind the other categories and in the order of the flicker start: its entries are the ones with the Tile $5B in
+-- palette 1 (y/x/tile/attr, in OAM order).
+local function ex_entries()
+  local o = {}
+  for k = 0, 63 do
+    local a = sym('oam_buf') + k * 4
+    if emu.read(a, CPUMEM) ~= 255 and emu.read(a + 1, CPUMEM) == 0x5B and (emu.read(a + 2, CPUMEM) & 3) == 1 then
+      o[#o + 1] = emu.read(a, CPUMEM) .. '/' .. emu.read(a + 3, CPUMEM) .. '/' .. emu.read(a + 1, CPUMEM) .. '/' .. emu.read(a + 2, CPUMEM)
+    end
+  end
+  return o
+end
 local function poke(x, y)
   wr8('ph_x', 0); wr16(sym('ph_x') + 1, x); wr8('ph_y', 0); wr16(sym('ph_y') + 1, y)
   wr16('ph_vx', 0); wr16('ph_vy', 0)
@@ -49,11 +60,7 @@ end, emu.callbackType.exec, sym('irq'))
 local function rec(key)
   local s = {}
   for k = 0, 3 do s[#s + 1] = rd8(sym('proj_kind') + k) .. ':' .. ((rd8(sym('proj_xhi') + k) << 4) | (rd8(sym('proj_xlo') + k) >> 4)) .. ',' .. ((rd8(sym('proj_yhi') + k) << 4) | (rd8(sym('proj_ylo') + k) >> 4)) end
-  local o = {}
-  for k = 56, 63 do
-    local a = sym('oam_buf') + k * 4
-    o[#o + 1] = emu.read(a, emu.memType.nesMemory) .. '/' .. emu.read(a + 3, emu.memType.nesMemory) .. '/' .. emu.read(a + 1, emu.memType.nesMemory) .. '/' .. emu.read(a + 2, emu.memType.nesMemory)
-  end
+  local o = ex_entries()
   info(key, table.concat(s, ' ') .. '|' .. table.concat(o, ' ') .. '|' .. rd8(sym('wpn_ammo') + DYN_SEL - 1) .. '|' .. rd16('cam_x') .. ',' .. rd16('vcam_y') .. ',' .. rd8('ph_paused'))
 end
 local function empty() for i = 0, 3 do wr8(sym('enemy_state') + i, 0) end end
@@ -79,7 +86,7 @@ add(0, function() end, function()
   m = m + 1
   empty()
   if m == 2 then pad_now = 0 end
-  if not started and rd8(sym('oam_buf') + 56 * 4) ~= 255 then started = m end
+  if not started and #ex_entries() > 0 then started = m end
   if started and m == started + 2 then pad_now = 0x10 end   -- START on the 3rd explosion pass
   if started and m == started + 3 then pad_now = 0 end
   if started and m == started + 22 then pad_now = 0x10 end  -- START again
@@ -90,7 +97,7 @@ add(0, function() end, function()
 end)
 -- ===== forced detonations (the model test of the drawing: every ring radius, the blast at the Room edges, a scrolled Camera, a Vertical_Scrolling Room, a Room change). Driven per main-loop pass (frame_end),
 -- so that lag does not repeat a record. A stick is thrown, moved to the chosen center (Room pixels; the functions read the Camera of the moment) with speed 0, and its slot freed one pass later: the
--- center copied by explode_frame is then the one read here (`<tag>_c` = x,y,Room), and the 13 passes after it are recorded (`<tag>_<n>` = OAM entries 56 to 63 y/x/tile/attr, cam_x, vcam_y, ph_paused, rl_index, tf_mode).
+-- center copied by explode_frame is then the one read here (`<tag>_c` = x,y,Room), and the 13 passes after it are recorded (`<tag>_<n>` = the explosion entries y/x/tile/attr, cam_x, vcam_y, ph_paused, rl_index, tf_mode).
 -- `<tag>_dead` is set when the stick was gone before it could be freed (the case is then not usable).
 local fa, fi, f_active, forced_done, H0 = {}, 1, false, false, nil
 local function fadd(fn) fa[#fa + 1] = fn end
@@ -109,11 +116,7 @@ local function frec(tag, n, hook)
   fadd(function()
     m = m + 1
     fempty()
-    local o = {}
-    for k = 56, 63 do
-      local a = sym('oam_buf') + k * 4
-      o[#o + 1] = emu.read(a, CPUMEM) .. '/' .. emu.read(a + 3, CPUMEM) .. '/' .. emu.read(a + 1, CPUMEM) .. '/' .. emu.read(a + 2, CPUMEM)
-    end
+    local o = ex_entries()
     info(tag .. '_' .. m, table.concat(o, ' ') .. '|' .. rd16('cam_x') .. ',' .. rd16('vcam_y') .. ',' .. rd8('ph_paused') .. ',' .. rd8('rl_index') .. ',' .. rd8('tf_mode'))
     if hook then hook(m) end
     return m >= n

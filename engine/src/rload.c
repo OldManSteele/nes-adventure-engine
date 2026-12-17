@@ -32,6 +32,9 @@
 #endif
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir (_room_count) */
 #include "rload.h"
+#if defined(SPRITES) || defined(ARENA)
+void oam_flicker_reset(void);
+#endif
 #include "collide.h"
 #include "room.h"
 #include "split.h"
@@ -305,6 +308,9 @@ void room_load(unsigned char index)
     unsigned int last;
     unsigned char vertical;
 
+#if defined(SPRITES) || defined(ARENA)
+    oam_flicker_reset();                /* task 13.3 part C2 (R30.13): the flicker counter is 0 when a Room is loaded; only the --sprites ROM has the builder */
+#endif
     PPU_CTRL = 0;                       /* NMI off: nothing else may touch the PPU address while loading */
     PPU_MASK = 0;
     if (!mt_pal_ready) {

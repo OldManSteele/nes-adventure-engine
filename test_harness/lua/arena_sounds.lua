@@ -30,6 +30,37 @@ add(30, function() poke(96, 152); mark('start') end)
 add(0, function() pad_now = 0x40 end)                 -- the pistol, B
 add(3, function() pad_now = 0; mark('shot') end)
 add(20, function() end)
+-- the hurt sound (task 13.4 part D1): a real hit. Through the yard's Door into the cellar, the Player is put on an Enemy (contact damage, the SOUND_EVENT hook of physics.s), then back out through the Door.
+local function enemy_pos()
+  for i = 0, 3 do
+    if rd8(sym('enemy_state') + i) ~= 0 then
+      local hi = rd8(sym('enemy_xyhi') + i)
+      return rd8(sym('enemy_xl') + i) + (hi & 15) * 256, rd8(sym('enemy_yl') + i) + (hi >> 4) * 256
+    end
+  end
+end
+local nin = 0
+add(0, function() pad_now = 0 end, function()                       -- enter: the Door of the yard (as arena_fight.lua)
+  nin = nin + 1
+  if nin % 8 == 1 then poke(186, 152); pad_now = 0 elseif nin % 8 == 5 then pad_now = 0x08 end
+  return rd8('rl_index') == 4 and rd8('tf_mode') == 0
+end)
+add(30, function() pad_now = 0; mark('before_hurt') end)
+local hp0
+add(0, function() hp0 = rd8('ph_health') end, function()           -- contact: until Health drops (an Enemy is live in the cellar)
+  local x, y = enemy_pos()
+  if x then poke(x, y); wr8('ph_inv', 0) end
+  return rd8('ph_health') < hp0
+end)
+add(0, function() mark('hurt') end)
+local nout = 0
+add(0, function() wr8('ph_health', 255) end, function()           -- leave: the Door of the cellar
+  nout = nout + 1
+  for i = 0, 3 do wr8(sym('enemy_state') + i, 0) end
+  if nout % 8 == 1 then poke(106, 152); pad_now = 0 elseif nout % 8 == 5 then pad_now = 0x08 end
+  return rd8('rl_index') == 0 and rd8('tf_mode') == 0
+end)
+add(10, function() pad_now = 0; poke(96, 152) end)
 go('armory', 3, 232, 152, 0x01)
 add(0, function() poke(152 - 6, 152) end)
 add(8, function() pad_now = 0x20 end)
@@ -50,10 +81,9 @@ free_pool(40)
 add(0, function() mark('before_miss'); pad_now = 0x40 end)
 add(2, function() pad_now = 0; mark('miss') end)
 free_pool(20)
-add(0, function() wr8('ph_inv', 0); wr8('ph_health', rd8('ph_health') - 1) end)
-free_pool(10)
-add(0, function() mark('hurt'); wr8('wpn_tmp_type', SPEAR_ROW); wr16('wpn_tmp_val', 5); wr8('wpn_sel', 0); wr8('wpn_since_shot', 255) end)
-free_pool(80)                                            -- past the invincibility frames of the hurt step
+add(0, function() mark('hurt_done') end)
+add(0, function() wr8('wpn_tmp_type', SPEAR_ROW); wr16('wpn_tmp_val', 5); wr8('wpn_sel', 0); wr8('wpn_since_shot', 255) end)
+free_pool(80)                                            -- past the invincibility frames
 add(0, function() mark('before_swing'); pad_now = 0x40 end)
 add(2, function() pad_now = 0; mark('swing') end)
 free_pool(4)

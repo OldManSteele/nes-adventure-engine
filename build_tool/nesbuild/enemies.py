@@ -81,6 +81,11 @@ def emit_enemy_table(models: Mapping[str, Any]) -> bytes:
         assert len(row) == ROW
         rows.append(bytes(row))
     return bytes([len(rows)]) + b"".join(rows)
+def emit_enemy_sprite_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) -> bytes:
+    """`enemy_sprite_table` (task 13.3 part F1, the arena ROM only): one byte an Enemy, in the order of `enemy_table`: the index of its Sprite_Definition in `sprite_table`. The OAM builder
+    draws an Enemy from it (the `enemy_table` row holds the hitbox, not the Sprite index). No count byte: the table is read with the Enemy definition index."""
+    enemies = _by_name(models, "enemies", "enemies")
+    return bytes(sprite_index[enemies[name]["sprite"]] for name in sorted(enemies))
 DEFAULT_SPAWN_GRACE = 25    # R29.1: the physics.yaml default of Spawn_Grace, in frames
 def emit_enemy_grace_table(models: Mapping[str, Any]) -> bytes:
     """`enemy_grace_table` (task 10.8a item 15; R29.1, R29.3, R29.32): one byte an Enemy definition, in the order of `enemy_table`: the Spawn_Grace in frames, the Enemy's own `spawn_grace`

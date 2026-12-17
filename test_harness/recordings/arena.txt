@@ -185,6 +185,7 @@ Up
 -
 -
 -
+-
 # mark: room_cellar
 # mark: door_in
 -
@@ -723,6 +724,7 @@ Left
 -
 -
 Up
+-
 -
 -
 -
@@ -2235,6 +2237,7 @@ Left
 -
 -
 Up
+-
 -
 -
 -
@@ -4428,6 +4431,7 @@ Up
 -
 -
 -
+-
 Select
 -
 Select
@@ -6104,6 +6108,7 @@ Up
 -
 -
 -
+-
 Select
 -
 Select
@@ -6584,6 +6589,7 @@ Left
 -
 -
 Up
+-
 -
 -
 -
@@ -10635,6 +10641,7 @@ Left
 -
 -
 Up
+-
 -
 -
 -

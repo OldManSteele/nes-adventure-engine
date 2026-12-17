@@ -32,8 +32,8 @@ end
 -- the cost of each loop routine in the dearest pass of a class (the measure of arena_cycles.lua, with explode_frame of bank 2 added): classes dyn (dynamite selected), spawn (the pool grew), other
 local CPUMEM = emu.memType.nesMemory
 local routines = { { 'transition_frame', 2 }, { 'pt_hazard_damage', 6 }, { 'physics_step', 0 }, { 'camera_update', 2 }, { 'triggers_test', 2 }, { 'enemy_frame', 4 }, { 'spawn_frame', 6 },
-                   { 'wpn_select', 0 }, { 'combat_frame', 0 }, { 'proj_draw', 6 }, { 'proj_draw_enemy', 6 }, { 'enemy_draw', 6 }, { 'pickup_frame', 6 }, { 'grapple_draw', 6 }, { 'swing_draw', 6 },
-                   { 'pt_draw_hud', 6 }, { 'pt_draw_box_at', 6 }, { 'pad_read_stable', 0 }, { 'explode_frame', 2 } }
+                   { 'wpn_select', 0 }, { 'combat_frame', 0 }, { 'oam_build', 6 }, { 'pickup_frame', 6 }, { 'swing_draw', 6 },
+                   { 'pt_draw_hud', 6 }, { 'pad_read_stable', 0 }, { 'explode_frame', 2 } }
 local names, cost = {}, {}
 local function measure(name, bank)
   local c = { sum = 0, from = nil, rets = {} }

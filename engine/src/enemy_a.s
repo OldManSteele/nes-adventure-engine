@@ -29,6 +29,13 @@
 .import _enemy_atimer, _enemy_astate, _enemy_param_table, _sine_table, _eproj_update
 .import _enemy_grace, _enemy_grace_table, _rl_type, _cam_x, _vcam_y
 .import _proj_kind, _proj_age, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _proj_vx, _proj_vy, _projectile_table
+.ifndef ARENA
+.import _eproj_budget_ok
+.else
+.import _projectile_box_table, _sprite_table, mmc3_set_r7     ; task 13.3 part F1: the R27.2 check of the arena's Enemy shots (ep_check below)
+.importzp _bank_r7, _sprite_table_bank
+.include "config_generated.inc"     ; SPRITE_BUDGET_ENEMY_PROJECTILES
+.endif
 .import _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _ph_inv, _mt_props
 .import _col_mode, _col_ylim, _col_wlim, _col_rowlo, _col_rowhi
 .importzp _stream_map
@@ -449,6 +456,14 @@ es_none:
     rts
 es_slot:
     stx regsave                 ; the slot
+.ifndef ARENA
+    jsr _eproj_budget_ok        ; R27.2 (task 13.3 part E1): Y = 0 when the Sprites of the live Enemy projectiles plus the new one's are above the Enemy projectiles' Sprite_Budget (proj.s, the $E000 bank;
+    tya                         ; it keeps tmp2 to tmp4, regsave and ptr4)
+    beq es_none                 ; no shot (tried again next frame)
+.else
+    jsr ep_check                ; R27.2 (task 13.3 part F1): the same rule in the arena, with the Sprite count of the last kind looked up kept (ep_check, below)
+    bcs es_none                 ; no shot (tried again next frame)
+.endif
     jsr x0calc                  ; ptr2 = the first pixel x of the hitbox
     jsr ky0                     ; sreg = the first pixel y
     ldy #ER_W
@@ -1739,6 +1754,106 @@ unkx:
 ; ram-budget.md. The state advances only in _enemy_random_next (R27.10).
 ;   void __fastcall__ enemy_random_set(unsigned int state)    sets the state (A = low, X = high byte) to the given value (R27.11); a Room load passes the seed of R27.9 (enemy_random_room, enemy.c).
 ;   unsigned char enemy_random_next(void)                      advances the state once: x ^= x << 7; x ^= x >> 9; x ^= x << 8, and returns the high byte (X = 0). Clobbers tmp1.
+.ifdef ARENA
+; ---- ep_check (task 13.3 part F1, R27.2, the arena): tmp4 = the projectile index of the new Enemy shot. C clear when its Sprite count plus those of the live Enemy projectiles (slots 4 to 7) is at
+; most SPRITE_BUDGET_ENEMY_PROJECTILES, else C set. The Sprite count of a kind is byte 0 of the sprite_table entry of its projectile (projectile_box_table byte 10, as eproj_budget_ok of proj.s reads it);
+; ep_ck and ep_cc keep the last kind looked up and its count, so a shot costs a compare and an add per live slot while the kinds repeat (every arena Shooter fires `bullet`; the table is constant), and
+; R7 is mapped to the sprite_table (and back) only for another kind. Keeps tmp2 to tmp4, regsave, ptr2 and ptr4 (eproj_spawn's); clobbers A, X, Y, ptr1, ptr3, sreg.
+.segment "BSS"
+ep_ck:  .res 1                  ; the kind (1 and up; 0 none yet)
+ep_cc:  .res 1                  ; its Sprite count
+.segment "BANK4"
+ep_check:
+    ldx tmp4
+    inx
+    txa                         ; the new shot's kind
+    jsr ep_cnt
+    sta sreg
+    ldx #PROJ_ENEMY_FIRST
+@live:
+    lda _proj_kind,x
+    beq @next
+    jsr ep_cnt
+    clc
+    adc sreg
+    bcs @over
+    sta sreg
+@next:
+    inx
+    cpx #PROJ_SLOT_END
+    bcc @live
+    lda sreg
+    cmp #SPRITE_BUDGET_ENEMY_PROJECTILES+1      ; C set: above the budget
+    rts
+@over:
+    sec
+    rts
+; A = a kind: A = its Sprite count. Keeps X.
+ep_cnt:
+    cmp ep_ck
+    bne @miss
+    lda ep_cc
+    rts
+@miss:
+    sta ep_ck
+    stx sreg+1
+    lda _bank_r7
+    pha
+    lda #_sprite_table_bank
+    jsr mmc3_set_r7
+    lda ep_ck                   ; the row of the kind in projectile_box_table: + 1 + (kind - 1) * 16
+    sec
+    sbc #1
+    sta ptr3
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #>(_projectile_box_table + 1)
+    sta ptr1+1
+    lda ptr3
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc #<(_projectile_box_table + 1)
+    sta ptr1
+    bcc :+
+    inc ptr1+1
+:   ldy #10                     ; the Sprite_Definition index (proj.s R_SPRITE)
+    lda (ptr1),y
+    asl a
+    tay
+    lda #0
+    rol a
+    sta ptr1+1
+    tya
+    clc
+    adc #<(_sprite_table + 1)
+    sta ptr1
+    lda ptr1+1
+    adc #>(_sprite_table + 1)
+    sta ptr1+1
+    ldy #0
+    lda (ptr1),y
+    clc
+    adc #<_sprite_table
+    sta ptr3
+    iny
+    lda (ptr1),y
+    adc #>_sprite_table
+    sta ptr3+1
+    ldy #0
+    lda (ptr3),y                ; byte 0: the Sprite count
+    sta ep_cc
+    pla
+    jsr mmc3_set_r7
+    ldx sreg+1
+    lda ep_cc
+    rts
+.endif
 .segment "BSS"
 _enemy_rand_state: .res 2
 .segment "BANK4"

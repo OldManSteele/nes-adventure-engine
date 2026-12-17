@@ -7,7 +7,7 @@
 ;    the margin; both move from where they were. A Non_Scrolling Room scans every placement.
 ; 2. Scan: an armed placement of the window whose distance to the view is at most the margin joins the queue and is disarmed (a full queue leaves it armed, R29.22).
 ; 3. Spawns: up to maxsp times the queued placement with the smallest distance (ties: the smaller index) goes to enemy_spawn at its position; a full pool leaves it queued (R29.17), and so does the
-;    Enemies sprite budget (part C2, R29.18): the sprite counts of the live Enemies (enemy_param_table byte 7) plus that of the new one must not be above ENEMY_SPRITE_BUDGET_STUB (task 13.3 replaces it).
+;    Enemies sprite budget (part C2, R29.18): the sprite counts of the live Enemies (enemy_param_table byte 7) plus that of the new one must not be above SPRITE_BUDGET_ENEMIES (R27.2, config_generated.inc).
 ; 4. Off-screen only (task 10.8a, R29.8, R29.31): outside the entry wave the scan queues only placements outside the view and the spawn pick skips a queued placement whose distance is 0 (on screen: it waits
 ;    in the queue). The entry wave is the call with maxsp = 255 (not a game value, R29.3: at most 4), made by the Room load while the Room is not yet visible (rload.c room_enter_enemies, repeated while
 ;    it returns more than 0): the scan and the pick accept distance 0 and maxsp does not limit the call (R29.20), only the pool (Max_Active_Enemies), the Sprite_Budget and the 8 queue slots do. A call that
@@ -15,23 +15,24 @@
 ; Distance: 0 inside the view, else the gap to the nearest edge on the Scroll_Axis (R29.7), the larger gap of the two axes in a Non_Scrolling Room (view 0,0 to 255,207).
 ; The C stack holds, from the top: spawns done (0), the blob (1..2), maxsp (3), margin (4). Zero page (the cc65 scratch): ptr1 the placements, ptr2 a placement, ptr3 and ptr4 the view's edges
 ; on the axis, regsave+0..1 a coordinate, regsave+2..3 the best distance, tmp1 the index, tmp2 the count, tmp3 the best queue slot, tmp4 the best index, sreg the margin in pixels, sreg+1 the slot.
-.export _spawn_frame, _spawn_despawn
+.export _spawn_frame, _spawn_despawn, sp_budget
 .import _sp_queue, _sp_armed, _sp_win, _enemy_flags, _enemy_place, _enemy_spawn, _rl_type, _cam_x, _vcam_y
 .import _call_bank, _enemy_state, _enemy_def, _enemy_param_table, _enemy_pool_size, _enemy_xl, _enemy_xyhi, _enemy_yl
 .import pusha, pushax, incsp5
 .importzp sp, ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, sreg, regsave
 SP_NONE = $FF
-.ifdef ARENA
-ENEMY_SPRITE_BUDGET_STUB = 8    ; the arena: its Enemies are 1 by 2 Tiles, 2 Sprites each, so Max_Active_Enemies 4 need 8
-.else
-ENEMY_SPRITE_BUDGET_STUB = 8    ; Sprites of the live Enemies, a stand-in for the Enemies row of the Sprite_Budget until task 13.3 (the configured budget of 20 cannot be exceeded: R30.5 checks the count times Max_Active_Enemies)
-.endif
+.include "config_generated.inc"     ; SPRITE_BUDGET_ENEMIES: the Enemies row of the Sprite_Budget (R30.1, task 13.3 part E1; it was the stub ENEMY_SPRITE_BUDGET_STUB = 8)
 .ifdef SPAWN_BANK6
 .segment "BANK6"                ; the combined test ROM (task 10.5 part C2a, rom.py): bank 2 is full next to the task 9 code
 .else
 .segment "BANK2"
 .endif
 sp_bits: .byte 1, 2, 4, 8, 16, 32, 64, 128
+; Carry clear when A (the Sprites of the live Enemies plus the new one) is at most the Enemies budget. The operand of the cmp (the byte after sp_budget) is the budget plus 1; test_spawn.py patches it in the ROM image to
+; test the skip, which R30.5 (Sprite count x Max_Active_Enemies at most the budget) keeps a valid configuration from reaching with the 4 Sprite titan.
+sp_budget:
+    cmp #SPRITE_BUDGET_ENEMIES+1
+    rts
 ; A = the Sprite count of Enemy definition A (byte 7 of its parameter row). Clobbers ptr3, Y; keeps X.
 sp_cnt:
     sta ptr3
@@ -464,7 +465,7 @@ _spawn_frame:
 @bn: inx
     bne @b
 @bc: lda sreg
-    cmp #ENEMY_SPRITE_BUDGET_STUB+1
+    jsr sp_budget
     bcc @bo
 @bd: jmp @end                   ; over the budget: the placement stays queued
 @bo:

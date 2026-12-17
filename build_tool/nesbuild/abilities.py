@@ -35,8 +35,10 @@ def _line(rec: Any, key: str) -> int:
     return getattr(rec, "key_lines", {}).get(key, getattr(rec, "line", 1))
 def ability_ids(models: Mapping[str, Any]) -> dict[str, int]:
     return {a["name"]: a["id"] for a in _by_name(models, "abilities", "abilities").values()}
-def message_keys(models: Mapping[str, Any]) -> list[str]:
-    return sorted(((models.get("text.yaml") or {}).get("strings") or {}))
+def message_keys(models: Mapping[str, Any], file_order: bool = False) -> list[str]:
+    """The `strings` keys whose position is the message id: sorted (the rule of 11.4, every existing ROM) or, with `file_order`, the file order (task 13.5 decision 6, the `--message` output only)."""
+    keys = list(((models.get("text.yaml") or {}).get("strings") or {}))
+    return keys if file_order else sorted(keys)
 def check_abilities(models: Mapping[str, Any], errors: ErrorList) -> None:
     """Every Ability_ID is an integer from 0 to 15 and no two Abilities share one (R39.1; the Ability_Mask has 16 bits)."""
     seen: dict[int, str] = {}
@@ -51,11 +53,11 @@ def check_abilities(models: Mapping[str, Any], errors: ErrorList) -> None:
                 seen[i] = a.get("name")
 def has_abilities(models: Mapping[str, Any]) -> bool:
     return bool(_by_name(models, "abilities", "abilities"))
-def emit_ability_table(models: Mapping[str, Any]) -> bytes:
+def emit_ability_table(models: Mapping[str, Any], file_order: bool = False) -> bytes:
     abilities = _by_name(models, "abilities", "abilities")
     if not abilities:
         return b""
-    keys = {k: i for i, k in enumerate(message_keys(models))}
+    keys = {k: i for i, k in enumerate(message_keys(models, file_order))}
     rows = [bytes([a["id"], EFFECTS.index(a["effect"]) if a["effect"] in EFFECTS else NONE, keys.get(a.get("message"), NONE)]) for a in sorted(abilities.values(), key=lambda a: a["id"])]
     return bytes([len(rows)]) + b"".join(rows)
 def decode_ability_table(blob: bytes) -> list[tuple[int, int, int]]:

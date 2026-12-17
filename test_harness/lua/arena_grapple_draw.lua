@@ -1,6 +1,6 @@
--- Engine fix list item 6: the Grapple_Point rings of the arena ROM (grapple_draw, arena_draw_a.s). Route by Player position writes and the Doorways (as arena_shots.lua): the yard, the armory
+-- Engine fix list item 6: the Grapple_Point rings of the arena ROM (task 13.3 part F2: the effects category of oam_build.s; grapple_draw of arena_draw_a.s until then). Route by Player position writes and the Doorways (as arena_shots.lua): the yard, the armory
 -- (no Grapple_Point: `g_armory`), the lasso Room with the Player at x 48 (Camera at 0: `g_lasso_0`), then at x 400 (the Camera scrolled right: `g_lasso_far`). A `g_<name>` line is
--- cam_x;y/tile/attr/x of OAM entries 48 to 55. Used by test_arena_grapple_draw.py.
+-- cam;y/tile/attr/x of the OAM entries that are rings (Tile $5D, palette 1), in OAM order. Used by test_arena_grapple_draw.py.
 local pad_now = 0
 emu.addEventCallback(function()
   local m = pad_now
@@ -14,9 +14,11 @@ local function poke(x, y)
 end
 local function snap(name)
   local t = {}
-  for n = 48, 55 do
+  for n = 0, 63 do
     local a = sym('oam_buf') + n * 4
-    t[#t + 1] = emu.read(a, CPUMEM) .. '/' .. emu.read(a + 1, CPUMEM) .. '/' .. emu.read(a + 2, CPUMEM) .. '/' .. emu.read(a + 3, CPUMEM)
+    if emu.read(a, CPUMEM) ~= 0xFF and emu.read(a + 1, CPUMEM) == 0x5D then
+      t[#t + 1] = emu.read(a, CPUMEM) .. '/' .. emu.read(a + 1, CPUMEM) .. '/' .. emu.read(a + 2, CPUMEM) .. '/' .. emu.read(a + 3, CPUMEM)
+    end
   end
   info('g_' .. name, rd16('rl_cam') .. ';' .. table.concat(t, ' '))
 end

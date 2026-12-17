@@ -23,9 +23,10 @@ from .bosses import check_boss_phases
 from .enemies import check_enemy_archetypes
 from .weapons import check_weapons
 from .hud import check_hud
+from .charmap import check_charmap
 
 # Game_Config files that exist in the spec but have no Schema yet (their tasks come later). They are not reported.
-FILES_WITHOUT_SCHEMA = ("archetypes", "charmap", "hooks")
+FILES_WITHOUT_SCHEMA = ("archetypes", "hooks")
 
 PLAYER_HITBOX = {"width": (4, 16), "height": (8, 32), "offset_x": (0, 16), "offset_y": (0, 32)}   # R3.9
 
@@ -83,6 +84,7 @@ def validate_config(config: dict[str, LDict], rooms: dict[str, TiledRoom], error
         check_boss_phases(models, errors)
         check_physics(models, stems, errors)
         check_hud(models, errors)
+        check_charmap(models, errors)
         _check_area_names(models, stems, errors)
     return models
 

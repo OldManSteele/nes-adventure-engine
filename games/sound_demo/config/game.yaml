@@ -1,0 +1,5 @@
+# The sound demo's identity. `id` names the ROM file (build/sound_demo-sound/sound_demo-sound.nes, `nesbuild build games/sound_demo --sound`).
+id: sound_demo
+config_version: 1
+title: Sound Demo
+player_sprite: hero

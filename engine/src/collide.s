@@ -319,7 +319,10 @@ col_ov_props:
 ;   unsigned char col_hazard_box(void)   1 when a cell under the box holds a hazard Metatile (Collision_Type 3), else 0
 ; In: col_hb_x0, col_hb_y0 = the pixel of the first cell (a multiple of 16, at least 0), col_hb_x1, col_hb_y1 = the last pixel of the box (16 bits each). Out: on a hit, col_hb_x0
 ; is the x pixel of the hazard cell. Each cell goes through col_find, so a cell past the right or the bottom edge is empty: the test works for a Room of any type and size.
-.export _col_hazard_box, _col_hb_x0, _col_hb_y0, _col_hb_x1, _col_hb_y1
+.ifndef ARENA
+.export _col_hazard_box
+.endif
+.export _col_hb_x0, _col_hb_y0, _col_hb_x1, _col_hb_y1
 COL_HAZARD = 3
 .segment "TESTBSS"                                  ; stand-in code: test segments, so the Engine figures of ram-budget.md do not change
 _col_hb_x0:  .res 2
@@ -327,6 +330,214 @@ _col_hb_y0:  .res 2
 _col_hb_x1:  .res 2
 _col_hb_y1:  .res 2
 .segment "TESTCODE"
+.ifdef ARENA                                        ; the arena's hazard test (task 13.3 part F1b): pt_touching_hazard replaces playtest.c's function and col_hazard_box
+.export _pt_touching_hazard
+.import _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
+.importzp tmp2, tmp3, tmp4
+; unsigned char pt_touching_hazard(void) (task 13.3 part F1b, speed; in the fixed bank like col_hazard_box, bank 6 has no room for it: the C function of playtest.c and its scan col_hazard_box, collide.s, in one assembler routine; the same result and the same
+; col_hb_* bytes). The Player_Hitbox: top = y + ph_hby, left = x + ph_hbx, last_x = left + ph_hbw - 1, last_y = top + ph_hbh - 1 (16 bit, signed); 0 when last_x or last_y is negative (col_hb_* not
+; written). Else col_hb_x0 / col_hb_y0 = left / top rounded down to a multiple of 16 (0 when negative), col_hb_x1 / col_hb_y1 = last_x / last_y, and the cells are tested row by row, each row from x0 while
+; the pixel is not past x1 (at least one cell), the rows from y0 while not past y1 (col_hb_y0 steps by 16, as in col_hazard_box). A cell is the one col_find finds (the table of row pointers or the width-16
+; map; a cell outside the Room is empty), but the row is found once per row and the columns once: column c = x / 16 of the cells c0 to c0 + n - 1 is inside the Room when c is at most the last column
+; (col_wlim; 15 for the width-16 map, whose test is x below 256) and below 256 (x below 4096). 1 (and col_hb_x0 = the x pixel of the cell, 16 c) at the first cell whose Collision_Type is 3 (hazard),
+; else 0. Zero page: ptr1 top, ptr2 left, tmp1:tmp2 last_x, tmp3:tmp4 last_y; then tmp1 the cells left in the row, tmp2 n (0: no column inside), tmp3 c0, tmp4 the last column; ptr3 the row.
+; Clobbers A, X, Y, ptr1, ptr2, ptr3, tmp1 to tmp4.
+HZ_HAZARD = 3
+_pt_touching_hazard:
+    lda _ph_y+1                                     ; ptr1 = top
+    clc
+    adc _ph_hby
+    sta ptr1
+    lda _ph_y+2
+    adc #0
+    sta ptr1+1
+    lda ptr1                                        ; tmp3:tmp4 = last_y = top + h - 1
+    clc
+    adc _ph_hbh
+    sta tmp3
+    lda ptr1+1
+    adc #0
+    sta tmp4
+    lda tmp3
+    bne :+
+    dec tmp4
+:   dec tmp3
+    lda _ph_x+1                                     ; ptr2 = left
+    clc
+    adc _ph_hbx
+    sta ptr2
+    lda _ph_x+2
+    adc #0
+    sta ptr2+1
+    lda ptr2                                        ; tmp1:tmp2 = last_x = left + w - 1
+    clc
+    adc _ph_hbw
+    sta tmp1
+    lda ptr2+1
+    adc #0
+    sta tmp2
+    lda tmp1
+    bne :+
+    dec tmp2
+:   dec tmp1
+    lda tmp4
+    ora tmp2
+    bpl :+
+    jmp @no                                         ; wholly above or before the Room
+:   lda ptr2+1
+    bpl :+
+    lda #0                                          ; left < 0: 0
+    sta ptr2
+:   sta _col_hb_x0+1
+    lda ptr2
+    and #$F0
+    sta _col_hb_x0
+    lda ptr1+1
+    bpl :+
+    lda #0
+    sta ptr1
+:   sta _col_hb_y0+1
+    lda ptr1
+    and #$F0
+    sta _col_hb_y0
+    lda tmp1
+    sta _col_hb_x1
+    lda tmp2
+    sta _col_hb_x1+1
+    lda tmp3
+    sta _col_hb_y1
+    lda tmp4
+    sta _col_hb_y1+1
+    lda tmp1                                        ; n = (x1 - x0) / 16 + 1, 1 when x1 < x0 (x1 - x0 is below 16 + 255: a byte after the shift)
+    sec
+    sbc _col_hb_x0
+    sta tmp3
+    lda tmp2
+    sbc _col_hb_x0+1
+    bcc @one
+    lsr a
+    ror tmp3
+    lsr a
+    ror tmp3
+    lsr a
+    ror tmp3
+    lsr a
+    ror tmp3
+    ldx tmp3
+    inx
+    bne @n
+@one:
+    ldx #1
+@n: stx tmp2
+    lda _col_hb_x0+1                                ; c0 = x0 / 16; 256 and more (x0 of 4096 or more): no column is inside
+    cmp #$10
+    bcc :+
+    lda #0
+    sta tmp2
+:   asl a
+    asl a
+    asl a
+    asl a
+    sta tmp3
+    lda _col_hb_x0
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora tmp3
+    sta tmp3
+    lda #15                                         ; the last column: 15 for the width-16 map, col_wlim for the table
+    ldx _col_mode
+    bne :+
+    lda _col_wlim
+:   sta tmp4
+@row:                                               ; ptr3 = the first map byte of the row at y = col_hb_y0, or the row is outside the Room (all its cells are empty)
+    lda _col_mode
+    bne @w16
+    lda _col_hb_y0+1                                ; the table of row pointers: y below 208
+    bne @rnext
+    lda _col_hb_y0
+    cmp _col_ylim
+    bcs @rnext
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tax
+    lda _col_rowlo,x
+    sta ptr3
+    lda _col_rowhi,x
+    sta ptr3+1
+    jmp @cols
+@w16:
+    lda _col_hb_y0+1                                ; width 16: the row is at map + (y & $FFF0)
+    cmp _col_ylim+1
+    bcc :+
+    bne @rnext
+    lda _col_hb_y0
+    cmp _col_ylim
+    bcs @rnext
+:   lda _col_hb_y0
+    and #$F0
+    clc
+    adc _stream_map
+    sta ptr3
+    lda _col_hb_y0+1
+    adc _stream_map+1
+    sta ptr3+1
+@cols:
+    lda tmp2
+    beq @rnext
+    sta tmp1
+    ldy tmp3
+@cell:
+    cpy tmp4                                        ; past the last column: so are the cells after it
+    beq :+
+    bcs @rnext
+:   lda (ptr3),y
+    tax
+    lda _mt_props,x
+    and #$07
+    cmp #HZ_HAZARD
+    beq @hit
+    iny
+    beq @rnext                                      ; column 256: outside
+    dec tmp1
+    bne @cell
+@rnext:
+    lda _col_hb_y0                                  ; the next row
+    clc
+    adc #16
+    sta _col_hb_y0
+    bcc :+
+    inc _col_hb_y0+1
+:   lda _col_hb_y1
+    cmp _col_hb_y0
+    lda _col_hb_y1+1
+    sbc _col_hb_y0+1
+    bcc @no
+    jmp @row
+@no:
+    lda #0
+    tax
+    rts
+@hit:
+    tya                                             ; the cell's x pixel: 16 c
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta _col_hb_x0+1
+    tya
+    asl a
+    asl a
+    asl a
+    asl a
+    sta _col_hb_x0
+    lda #1
+    ldx #0
+    rts
+.else
 _col_hazard_box:
 @row:
     lda _col_hb_x0
@@ -379,4 +590,5 @@ _col_hazard_box:
     lda #1
     ldx #0
     rts
+.endif
 .endif

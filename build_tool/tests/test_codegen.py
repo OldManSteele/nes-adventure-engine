@@ -11,7 +11,7 @@ from hypothesis import given, settings, strategies as st
 from nesbuild.banks import Plan
 from nesbuild.build import BuildContext, stage_load
 from nesbuild.codegen import (DISPATCH_NAME, HEADER_NAME, HOOK_EVENTS, HOOK_NAME, Archetype, Hook, builtin_enemy_archetypes,
-                              check_hook_functions, config_constants, custom_enemy_archetype, defines_function, format_archetype_dispatch,
+                              check_hook_functions, config_constants, SPRITE_BUDGET_FILE, SPRITE_BUDGET_NAMES, INCLUDE_NAME, custom_enemy_archetype, defines_function, format_archetype_dispatch,
                               format_hook_table, generate, parse_hooks, write_generated)
 from nesbuild.diagnostics import ErrorList, LDict, LList
 from nesbuild.schema import load_schemas
@@ -254,7 +254,46 @@ def test_start_main_weapon_is_the_weapon_table_row_of_the_starting_state(tmp_pat
               "weapons.yaml": {"main_weapons": [{"name": "zapper"}, {"name": "pistol"}, {"name": "axe"}]}}
     files = generate(models, {})
     assert defines(files[HEADER_NAME])["START_MAIN_WEAPON"] == 1       # axe, pistol, zapper
-    assert files["config_generated.inc"].splitlines()[1:] == ["START_MAIN_WEAPON = 1"]
+    assert [l for l in files["config_generated.inc"].splitlines()[1:] if l.startswith("START_")] == ["START_MAIN_WEAPON = 1"]
     models["starting_state.yaml"]["main_weapon"] = "nothing"
     files = generate(models, {})
-    assert "START_MAIN_WEAPON" not in files[HEADER_NAME] and files["config_generated.inc"].splitlines()[1:] == []
+    assert "START_MAIN_WEAPON" not in files[HEADER_NAME] and [l for l in files["config_generated.inc"].splitlines()[1:] if l.startswith("START_")] == []
+
+# ---------------------------------------------------------------------------------------------- Sprite_Budget constants, table and assert (task 13.3 part B)
+def test_the_sprite_budget_constants_are_in_the_header_and_the_include_file(fixture_game):
+    files = generate(fixture_game.models, fixture_game.rooms)
+    d = defines(files[HEADER_NAME])
+    inc = dict(re.findall(r"(?m)^(\w+) = (\d+)$", files[INCLUDE_NAME]))
+    for name in (*SPRITE_BUDGET_NAMES, "SPRITE_BUDGET_TOTAL", "CFG_BOSS_ROTATION_EXEMPTION"):
+        assert name in d and inc[name] == str(d[name]), name
+    assert d["CFG_BOSS_ROTATION_EXEMPTION"] == 1                  # the approved default (R30.15)
+    assert sum(d[n] for n in SPRITE_BUDGET_NAMES) == d["SPRITE_BUDGET_TOTAL"]
+def test_the_budget_table_has_the_seven_categories_in_r30_6_order_and_the_exemption(fixture_game):
+    files = generate(fixture_game.models, fixture_game.rooms)
+    d = defines(files[HEADER_NAME])
+    assert SPRITE_BUDGET_NAMES == tuple(f"SPRITE_BUDGET_{n}" for n in ("PLAYER", "PLAYER_PROJECTILES", "BOSSES", "ENEMIES", "ENEMY_PROJECTILES", "DROPS_ITEMS", "EFFECTS"))
+    text = files[SPRITE_BUDGET_FILE]
+    assert ".export _sprite_budget_table" in text
+    row = re.search(r"(?m)^    \.byte (.*)$", text).group(1)
+    assert [int(x) for x in row.split(", ")] == [*(d[n] for n in SPRITE_BUDGET_NAMES), d["CFG_BOSS_ROTATION_EXEMPTION"]]
+def test_the_budget_table_follows_physics_yaml(tmp_path):
+    import shutil
+    proj = tmp_path / "g"
+    shutil.copytree(FIXTURE, proj)
+    p = proj / "config" / "physics.yaml"
+    p.write_text(p.read_text().replace("  enemies: 20\n", "  enemies: 20\n  effects: 2\n") + "boss_rotation_exemption: false\n")
+    ctx = load(proj)
+    row = re.search(r"(?m)^    \.byte (.*)$", generate(ctx.models, ctx.rooms)[SPRITE_BUDGET_FILE]).group(1)
+    assert row.split(", ")[6] == "2" and row.split(", ")[7] == "0"
+def test_the_sum_assert_is_in_phys_cfg_c_and_stops_a_total_over_64(tmp_path, fixture_game):
+    engine = ROOT / "engine"
+    text = generate(fixture_game.models, fixture_game.rooms)[HEADER_NAME]
+    assert "typedef" not in text
+    cc = lambda: subprocess.run(["cc65", "-t", "nes", "-O", "-W", "error", "-I", str(engine / "include"), "-I", str(tmp_path), "-o", str(tmp_path / "phys_cfg.s"),
+                                 str(engine / "src" / "phys_cfg.c")], capture_output=True, text=True, timeout=120)
+    (tmp_path / "config_generated.h").write_text(text)
+    assert cc().returncode == 0
+    assert re.search(r"SPRITE_BUDGET_TOTAL\s+64", text)
+    (tmp_path / "config_generated.h").write_text(re.sub(r"(SPRITE_BUDGET_TOTAL\s+)64", r"\g<1>65", text))
+    bad = cc()
+    assert bad.returncode != 0 and "sprite_budget_total_at_most_64" in bad.stdout + bad.stderr

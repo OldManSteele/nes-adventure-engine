@@ -22,9 +22,9 @@ local function live()
   for i = 0, 3 do if rd8(sym('enemy_state') + i) ~= 0 then n = n + 1 end end
   return n
 end
--- the routines of the loop and the bank that each is in ($8000 window: the banks 0, 2, 4 and 6 share the addresses, so a callback checks bank_r6; the loop itself is in bank 6; proj_draw and proj_draw_enemy are in bank 6 since task 10.8 part 4)
+-- the routines of the loop and the bank that each is in ($8000 window: the banks 0, 2, 4 and 6 share the addresses, so a callback checks bank_r6; the loop itself is in bank 6; oam_build, the OAM builder of task 13.3 part F1, is in bank 6 and replaces proj_draw, proj_draw_enemy, enemy_draw and pt_draw_box_at)
 local routines = { { 'transition_frame', 2 }, { 'pt_hazard_damage', 6 }, { 'physics_step', 0 }, { 'camera_update', 2 }, { 'triggers_test', 2 }, { 'enemy_frame', 4 }, { 'spawn_frame', 6 },
-                   { 'wpn_select', 0 }, { 'combat_frame', 0 }, { 'proj_draw', 6 }, { 'proj_draw_enemy', 6 }, { 'enemy_draw', 6 }, { 'pickup_frame', 6 }, { 'grapple_draw', 6 }, { 'swing_draw', 6 }, { 'pt_draw_hud', 6 }, { 'hud_update', 6 }, { 'pt_draw_box_at', 6 }, { 'pad_read_stable', 0 } }
+                   { 'wpn_select', 0 }, { 'combat_frame', 0 }, { 'oam_build', 6 }, { 'pickup_frame', 6 }, { 'swing_draw', 6 }, { 'pt_draw_hud', 6 }, { 'hud_update', 6 }, { 'pad_read_stable', 0 } }
 local names, cost = {}, {}
 local function measure(name, bank)
   local c = { sum = 0, from = nil, rets = {} }

@@ -1,0 +1,5 @@
+# The default character map written out (the HUD font: Tile = ASCII code - 32).
+ranges:
+  - {first: " ", last: " ", tile: 0}
+  - {first: "0", last: "9", tile: 16}
+  - {first: "A", last: "Z", tile: 33}

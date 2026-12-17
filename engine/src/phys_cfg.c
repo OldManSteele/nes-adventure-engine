@@ -5,6 +5,10 @@
  * acceleration, ground deceleration, air acceleration (task 8.3). The frame counts follow as single bytes: Drop_Through, Coyote_Time, Jump_Buffer,
  * landing-animation duration (task 8.3). Task 8.5 adds the Player_Knockback velocities and duration and the invincibility frames. */
 #include "config_generated.h"
+#include "oam.h"
+#include "pool.h"
+/* R30.3: the Sprite_Budget categories add up to at most the 64 OAM entries. A typedef generates no code; every generated ROM compiles this file. */
+STATIC_ASSERT_LE(SPRITE_BUDGET_TOTAL, OAM_SPRITES, sprite_budget_total_at_most_64);
 #ifndef PHYS_WALKING_SPEED
 #define PHYS_WALKING_SPEED 0
 #define PHYS_TERMINAL_FALL_VELOCITY 0

@@ -132,7 +132,9 @@ unsigned char playtest_hazard;      /* 1 in a frame in which the hitbox touched 
 unsigned char playtest_result;      /* the last damage_player answer (PH_DAMAGE_*) */
 unsigned char playtest_resets;      /* resets since the start (wraps) */
 #endif
+#ifndef ARENA                       /* the arena's hazard test (arena_draw_a.s) leaves the cell in col_hb_x0 */
 static unsigned int haz_x;          /* the horizontal center of the hazard cell found by touching_hazard */
+#endif
 #ifdef ARENA
 unsigned char hud_line[HUD_LINE_LEN];               /* not static: the status line routines of arena_draw_a.s (hud_send, hud_state, hud_hp, hud_velocity) use it */
 #else
@@ -212,6 +214,7 @@ static void reset_player(void)
     PT_DIAG(++playtest_resets;)
 }
 
+#ifndef ARENA                                       /* the arena's readers of the position are in assembler (arena_draw_a.s) */
 static int player_x(void)
 {
     return (int)(ph_x[1] | ((unsigned int)ph_x[2] << 8));
@@ -221,6 +224,7 @@ static int player_y(void)
 {
     return (int)(ph_y[1] | ((unsigned int)ph_y[2] << 8));
 }
+#endif
 
 /* Does the hitbox overlap a hazard Metatile? The cells that the hitbox covers (its first and last pixel divided by 16, as the Physics_Step's scan) are tested by
  * col_hazard_box (collide.s, -D PLAYTEST only), which reads each cell through the Collision_System lookup: a cell outside the Room is empty, so the test works in a Room
@@ -228,6 +232,9 @@ static int player_y(void)
  * one props_at call per cell cost about 550 cycles more on the tour's worst Camera frame). On a hit haz_x is the horizontal center of the cell (the source of the
  * Knockback). The three pt_ functions are not static so that the harness can time them by their labels. */
 extern unsigned int col_hb_x0, col_hb_y0, col_hb_x1, col_hb_y1;
+#ifdef ARENA
+unsigned char pt_touching_hazard(void);             /* arena_draw_a.s (task 13.3 part F1b, speed): the function below and col_hazard_box in one assembler routine, the same result; on a hit col_hb_x0 is the cell */
+#else
 unsigned char col_hazard_box(void);
 unsigned char pt_touching_hazard(void)
 {
@@ -248,6 +255,8 @@ unsigned char pt_touching_hazard(void)
     }
     return 0;
 }
+#endif
+#ifndef ARENA                                       /* task 13.3 part F1: the arena draws the Player with the OAM builder (oam_build.s): no stand-in box, no box RAM */
 /* The stand-in box. Its layout depends only on the hitbox, so it is made once (box_layout): the offset of each Sprite from the top left corner of the hitbox
  * (the last column and the last row are right and bottom aligned, so the box is exactly the hitbox and its Sprites overlap when the size is not a multiple of 8).
  * Sprite 0 is the cell that holds the eye when the Player faces right (top row, last column), Sprite 1 the one for facing left (top row, first column; a box one
@@ -344,6 +353,7 @@ void pt_draw_box(void)
     }
 }
 
+#endif /* !ARENA */
 #ifndef ARENA                                       /* the arena's digits are in arena_draw_a.s (hud_digits3) */
 /* Three decimal digits of v as HUD font Tiles at p. */
 static void put3(unsigned char *p, unsigned char v)
@@ -628,7 +638,9 @@ void tour_init(void)
     ppu_mask = 0;                       /* rendering stays off until the picture is ready */
     wait_frame();
     load_hitbox();
+#ifndef ARENA
     box_layout();
+#endif
     hud_init();
 #ifdef HUD
     hud_new_game();                     /* New Game: the maximum Health, before the first Room draws the HUD (task 13.1 part C2) */
@@ -646,7 +658,11 @@ void pt_hazard_damage(void)
     PT_DIAG(playtest_hazard = 0;)
     if (!ph_paused && ph_inv == 0 && pt_touching_hazard()) {
         PT_DIAG(playtest_hazard = 1;)
+#ifdef ARENA
+        PT_RESULT(damage_player(PHYS_HAZARD_DAMAGE, PH_DMG_HAZARD, (int)(col_hb_x0 + 8)));      /* haz_x of the C test */
+#else
         PT_RESULT(damage_player(PHYS_HAZARD_DAMAGE, PH_DMG_HAZARD, (int)haz_x));
+#endif
     }
 }
 

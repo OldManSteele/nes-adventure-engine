@@ -1,0 +1,2 @@
+main_weapons:
+  - {name: pistol, kind: ranged, damage: 2, projectile: bullet, max_projectiles: 3}

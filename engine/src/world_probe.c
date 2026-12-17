@@ -59,6 +59,11 @@
 #include "flow.h"
 #include "oam.h"
 #include "mmc3.h"
+#ifdef FLOW_SOUND
+#include "audio.h"
+#include "audio_events.h"      /* generated: AUDIO_SONG_TITLE, AUDIO_SONG_READY, AUDIO_SONG_OVER */
+#include "tour_music.h"        /* generated: TOUR_SONG_INTRO, TOUR_SFX_DEATH, tour_area_song() */
+#endif
 #endif
 #ifdef COMBAT
 #include "enemy.h"
@@ -137,6 +142,45 @@ extern const unsigned char sprite_table[];
 extern const unsigned char sprite_table_bank;
 #pragma zpsym("sprite_table_bank")
 extern unsigned char viewer_probe;
+#ifdef FLOW_SOUND
+/* Task 13.4 part E (R51.1 to R51.3, R51.16, R46.1; docs/spec-proposals/audio-13-4.md): the music requests of fade.c and flow.c (fade.h) as Sound_Engine requests, once a frame after flow_frame. MU_TITLE starts the title
+ * song once (flow.c asks once for the title and the Story_Scroll, so it plays on), MU_READY and MU_OVER their jingles, MU_AREA the Area song at the first fade-in frame, MU_STOP the silence of the black screen,
+ * and MU_DEATH the death effect (the sound `death` of audio.yaml on stream 0). The sound events with priorities (-D SOUND_EVENTS, sound.inc and the hooks of physics.s, weapon.s and grapple.s) do not fit this ROM: its banks 0 and 4 have 31 and 13
+ * bytes free and the hooks and the event half need 75 and 11 more, so the effect is a plain request. */
+static unsigned char fm_done;                   /* mu_seq as of the last request handled */
+static void flow_music(void)
+{
+    if (mu_seq == fm_done) {
+        return;
+    }
+    fm_done = mu_seq;
+    switch (mu_req) {
+    case MU_STOP:
+        AUDIO_STOP_MUSIC();
+        break;
+    case MU_JINGLE:
+        AUDIO_PLAY_MUSIC(TOUR_SONG_INTRO);
+        break;
+    case MU_AREA:
+        AUDIO_PLAY_MUSIC(tour_area_song(mu_area));
+        break;
+    case MU_TITLE:
+        AUDIO_PLAY_MUSIC(AUDIO_SONG_TITLE);
+        break;
+    case MU_READY:
+        AUDIO_PLAY_MUSIC(AUDIO_SONG_READY);
+        break;
+    case MU_OVER:
+        AUDIO_PLAY_MUSIC(AUDIO_SONG_OVER);
+        break;
+    case MU_DEATH:
+        AUDIO_PLAY_SFX(TOUR_SFX_DEATH, AUDIO_SFX_STREAM0);
+        break;
+    default:
+        break;
+    }
+}
+#endif
 void flow_demo(void)
 {
     static unsigned char n, pad, i, x, y, ph, sx, sy;     /* static: smaller code in the full fixed bank */
@@ -147,6 +191,9 @@ void flow_demo(void)
     ph_hbh = e[7];
     ph_hbx = e[8];
     ph_hby = e[9];
+#ifdef FLOW_SOUND
+    audio_init();                       /* the converted tracks of audio.yaml (bank 5); song 0 plays until the title music starts */
+#endif
     while (viewer_probe == 0) {
         pad = pad_read();
         if (n < 9) {
@@ -186,6 +233,9 @@ void flow_demo(void)
                 }
             }
         }
+#ifdef FLOW_SOUND
+        flow_music();
+#endif
         wait_frame();
     }
 }

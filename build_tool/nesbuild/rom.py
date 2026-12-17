@@ -54,7 +54,7 @@ COMBAT_ASM_LATE = ["physics", "weapon", "proj", "combat", "enemy_a", "eproj", "s
 # is built into code bank 6 ($8000 window, unused by every other ROM) with -D SPAWN_BANK6 (spawn.s segment, the wrapped-call bank of spawn_frame in enemy.h).
 WORLD_COMBAT_C_SOURCES = [*WORLD_C_SOURCES, "enemy"]
 WORLD_COMBAT_ASM_LATE = ["physics", "weapon", "proj", "combat", "enemy_a", "eproj", "spawn", "grapple", "world"]   # grapple.s: the grapple, bank 4 (task 10.6 part C2)
-ARENA_ASM_LATE = [*WORLD_COMBAT_ASM_LATE, "arena_draw_a", "pickup_a", "explode_a", "hud_a"]   # hud_a.s: the Weapon_Meter and its flash (-D ARENA subset, banks 6 and fixed; task 13.1 part H); arena_draw_a.s, pickup_a.s: enemy_draw and pickup_frame in assembler, code bank 6, the arena only (task 10.7 part D3); explode_a.s: explode_frame, code bank 2
+ARENA_ASM_LATE = [*WORLD_COMBAT_ASM_LATE, "arena_draw_a", "pickup_a", "explode_a", "hud_a", "oam_build"]   # hud_a.s: the Weapon_Meter and its flash (-D ARENA subset, banks 6 and fixed; task 13.1 part H); arena_draw_a.s, pickup_a.s: enemy_draw and pickup_frame in assembler, code bank 6, the arena only (task 10.7 part D3); explode_a.s: explode_frame, code bank 2
 # The Boss test ROM (task 11.1 part B, `-D BOSS` on top of the combat ROM, `nesbuild build games/boss_probe --boss-probe`): the combat probe ROM plus boss.c (code bank 4) and the Boss probe operations 40 and up of
 # combat_probe.c. No other build links boss.c, so every other ROM keeps its bytes (compile_all adds boss.c to the combat sources).
 GENERATED_C = ["archetype_dispatch", "hook_table", "area_names"]   # compiled to prove they build; the viewer has no Enemies or hooks to link (area_names is linked by the tour only)
@@ -80,7 +80,7 @@ WORLD_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1280      # the test code of 
 TOUR_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES               # the tour's own code is in bank 4; only its entry point and the stand-ins (tour.c) and playtest.c's data are in the fixed bank
 COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1760     # the test code of the combat ROM (combat_probe.c, TESTCODE) and the lookup probe (+256 in task 10.4 part B: the Enemy_Random probe ops and banked-call stubs; -16 in part C2: the fixed tables of the probe project outgrew the bank, the code had 32 bytes of slack; -16 in task 10.8a item 15: the Spawn_Grace table of the probe project)
 WORLD_COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1600   # the VIEWER code plus the world probe code and the combat probe ops of part C2c (about 5,070 of code with the 2,824 of tables fit the 8,192 bytes); +64 in task 10.6 part E (probe operation 21)
-ARENA_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES                # task 10.7 part B1: the tour entry point and stand-ins (tour.c), the combat code is in banks 0, 2, 4 and 6; 128 measured (120 too few); re-set after a link measures it
+ARENA_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES + 192          # task 13.3 part F1b: +192 for pt_touching_hazard (arena_draw_a.s, TESTCODE; bank 6 is full), taken from the fixed tables' room; task 10.7 part B1: the tour entry point and stand-ins (tour.c), the combat code is in banks 0, 2, 4 and 6; 128 measured (120 too few); re-set after a link measures it
 HUD_FIXED_CODE_BYTES = TOUR_FIXED_CODE_BYTES + 1152 + 576      # task 13.1 part E (+ 640: the flash and the item icons in hud_a.s) after part D: the --hud ROM only; weapon.s, the Weapon_Meter and the seconds table (hud_a.s, TESTCODE) took 5,932 bytes of the code area, 84 left (the tour size had room for 76 of the C2 code)
 BOSS_FIXED_CODE_BYTES = COMBAT_FIXED_CODE_BYTES + 316           # task 11.1 part B: the Boss probe operations (combat_probe.c under -D BOSS); +48 in part D: the boss_room_load banked-call stub in room_load; +42 in the per-Boss title card bits (banked-call stubs of boss_card_seen and boss_card_mark and probe operations 46 and 47); 128 measured (120 too few); re-set after a link measures it
 
@@ -91,8 +91,10 @@ BOSS_WORLD_FIXED_EXTRA = 64                # task 11.1 part F: `--combat-world -
 BOSS_WORLD_ITEMS_FIXED_EXTRA = 16         # task 11.3 part F: `--combat-world --boss-probe` with -D ITEMS (games/boss_world): the item_room_load banked-call stubs (room_load, the scroll arrival, the fade); 12 measured; 128 measured (120 too few); re-set after a link measures it
 BOSS_WORLD_GATES_FIXED_EXTRA = 560        # task 11.4 part D: `--combat-world --boss-probe` with -D GATES (games/gate_world): _gate_redraw and its helpers (stream.s, CODE: the $E000 bank is full), the gate_room_open stubs (rload.c) and the probe's gate operations (world_probe.c); 128 measured (120 too few); re-set after a link measures it
 FLOW_FIXED_EXTRA = 92                      # task 12.4 part A: a --flow ROM: the banked-call stubs of flow.h (flow_*, called from the probe and fade.c) and the probe operations 30 to 32; re-set after a link measures it
+BOSS_SPRITES_FIXED_DELTA = -48            # task 13.3 part E2: the boss sprite ROM (`--boss-sprites`, the --hud --boss-probe code base plus the builder): the reserved code area is 48 bytes smaller than the --hud --boss-probe ROM's, which had that much slack; the extra fixed tables (boss_sprite_table, sprite_budget_table) and the builder's fixed code (oam_flicker_reset) take it; re-set after a link measures it
+MESSAGE_FIXED_DELTA = -64                  # task 13.5 part D: the message ROM (`--message`): _gate_redraw and its helpers (stream.s) are in code bank 0 under -D MESSAGES, which frees 509 bytes of the code area; the fixed tables (the Torch weapon, the Ability tables) take 64 of them; re-set after a link measures it
 CHECKPOINTS_FIXED_EXTRA = 12         # task 12.2: a world ROM with -D CHECKPOINTS (a Checkpoint in a Room): the banked-call stub of checkpoint_load (fade.c, code bank 2) in open_room (rload.c); 12 measured with --boss-probe (8 too few); re-set after a link measures it
-def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False) -> Plan:
+def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, boss_sprites: bool = False, message: bool = False) -> Plan:
     fixed = WORLD_COMBAT_FIXED_CODE_BYTES + BOSS_WORLD_FIXED_EXTRA if boss and combat_world else BOSS_FIXED_CODE_BYTES if boss and not hud else HUD_FIXED_CODE_BYTES if hud else ARENA_FIXED_CODE_BYTES if arena else WORLD_COMBAT_FIXED_CODE_BYTES if combat_world else COMBAT_FIXED_CODE_BYTES if combat else TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
     if boss and items and not combat_world and not hud:
         fixed += BOSS_ITEMS_FIXED_EXTRA
@@ -106,6 +108,10 @@ def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tou
         fixed += CHECKPOINTS_FIXED_EXTRA
     if flow:
         fixed += FLOW_FIXED_EXTRA
+    if boss_sprites:
+        fixed += BOSS_SPRITES_FIXED_DELTA
+    if message:
+        fixed += MESSAGE_FIXED_DELTA
     return Plan(prg_banks=prg_banks, reserved_banks=VIEWER_RESERVED_BANKS, fixed_code_bytes=fixed, chr_base=VIEWER_CHR_BASE)
 
 
@@ -186,6 +192,8 @@ def game_data_source(result: PackResult, plan: Plan) -> str:
         out += ["", '.segment "GAMECHR"']
         cursor = plan.chr_base
         for p in chr_tables:
+            if p.name == "shared_sprite_chr":       # task 13.3 part F1: crt0.s maps this 1 KB CHR bank as R2 in the arena (the Shared_Sprite_Bank); an absolute symbol, no byte of any ROM changes
+                out += [".export _shared_sprite_chr_bank", f"_shared_sprite_chr_bank = {p.bank}"]
             if p.address > cursor:
                 out.append(f"    .res {p.address - cursor}, $00")
             out.append(f'    .incbin "{_bin_name(p.name)}"')
@@ -245,7 +253,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False) -> st
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -269,8 +277,11 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         c_sources = [*c_sources, "flow", "flow_screen", "flow_title"]
     if hud:         # task 13.1 part C2: the HUD code (hud.c, hud_a.s) is linked into the --hud ROM only
         c_sources = [*c_sources, "hud"]
+    if message:     # task 13.5 part F: the Message_Screen (message.c, code bank 6) is linked into the --message ROM only
+        c_sources = [*c_sources, "message"]
     asm_late = ARENA_ASM_LATE if arena else WORLD_COMBAT_ASM_LATE if combat_world else COMBAT_ASM_LATE if combat else TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
     asm_late = [*asm_late, "weapon", "hud_a"] if hud else asm_late      # task 13.1 part D: weapon.s (code bank 0, as in the combat ROMs) and its stand-ins in hud_a.s
+    asm_late = [*asm_late, "oam_build"] if sprites else asm_late        # task 13.3 part C1: the OAM builder (a stub for now), linked only under --sprites
     asm_late = [*asm_late, "boss_a"] if boss else asm_late              # task 11.2 part B: the Phase_Runner's phase change and patrol (code bank 4, with boss.c)
     asm_late = [*asm_late, "item_a"] if boss and items else asm_late    # task 11.3 part C: item_frame (code bank 6, with item.c; the Items pool is zero page)
     cc_flags = ["-t", "nes", "-O", "-W", "error", "-D", "VIEWER", "-I", str(engine / "include"), "-I", str(generated_dir)]
@@ -296,6 +307,18 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "FLOW"]              # task 12.4 part A: flow.c, the Ready_Screen call in fade.c, the cap of 9 lives in item.c, the flow probe operations in world_probe.c
     if checkpoints:
         cc_flags += ["-D", "CHECKPOINTS"]       # task 12.2: the Checkpoint of a Room is the Respawn_Location (rload.c, fade.c); only a ROM whose Rooms hold a Checkpoint
+    if sprites:
+        cc_flags += ["-D", "SPRITES"]   # task 13.3 part C2: tour.c calls oam_build, room_load resets the flicker counter
+    if boss_sprites:
+        cc_flags += ["-D", "BOSS_SPRITES"]      # task 13.3 part E2: the boss sprite ROM (the --hud --boss-probe code base with the builder's Bosses and Items categories)
+    if message:
+        cc_flags += ["-D", "MESSAGES"]          # task 13.5 part D: the message demo (the --hud --boss-probe code base); the Engine code of parts E and F is under #ifdef MESSAGES
+    if flow_sound:
+        cc_flags += ["-D", "FLOW_SOUND"]        # task 13.4 part E: the flow music ROM: flow_demo (world_probe.c) starts the Sound_Engine and turns the flow's music requests into songs
+    if sound or boss_sprites:
+        cc_flags += ["-D", "SOUND_JINGLES"]     # task 13.4 part D1: the jingles, the second stream and the low-health loop (tour.c test controls) only in the --sound ROM; the arena has the event half only (no RAM for more)
+    if sound or arena or boss_sprites:
+        cc_flags += ["-D", "SOUND_EVENTS"]      # task 13.4 parts C and D1 (the arena too): tour.c calls the sound events (sound.h); the sound code itself is assembled into audio.o (audio.s includes sound.inc)
     if hud:
         cc_flags += ["-D", "HUD"]       # task 13.1 part C1: rload.c draws no "ROOM n", tour.c has no diagnostic rows
     for name in c_sources:
@@ -322,6 +345,18 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
             defines += ["-D", "ITEMS"]  # task 11.3 part E: combat.s @kill calls drop_roll (item.c, bank 6)
             if gates:
                 defines += ["-D", "GATES"]      # task 11.4 part B: collide.s and physics.s consult the override list
+    if sprites:
+        defines += ["-D", "SPRITES"]
+    if boss_sprites:
+        defines += ["-D", "BOSS_SPRITES"]       # oam_build.s (the Bosses and the drops and Items categories), item_a.s (no OAM writes)
+    if sound or boss_sprites:
+        defines += ["-D", "SOUND_JINGLES"]      # audio.s, sound.inc: the jingles, the second stream and the low-health loop
+    if message:
+        defines += ["-D", "MESSAGES"]
+    if flow_sound:
+        defines += ["-D", "FLOW_SOUND"]         # audio.s: the FamiTracker tempo and the volume track of the converted tracks, as in the tour (task 13.4 part E)
+    if sound or arena or boss_sprites:      # task 13.4 part D2: the boss sprite ROM has the events and the jingles too (Item collection, extra life, Ability, Boss defeat, locked Door)
+        defines += ["-D", "SOUND_EVENTS"]       # audio.s: the NMI half and sound.inc (task 13.4 part C); the SOUND_EVENT hooks of weapon.s, physics.s and grapple.s (part D1); the arena too
     if hud:
         defines += ["-D", "HUD"]
     for name in [*ASM_SOURCES, *VIEWER_ASM_ONLY, *asm_late]:
@@ -330,17 +365,23 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         if name == "audio_data" and audio_dir is not None:      # the tour: the converted tracks (audio.convert_tracks) instead of the hand-written data
             src, extra = audio_dir / "audio_data.s", ["-I", str(audio_dir), "--bin-include-dir", str(audio_dir)]
         _run(f"assemble {name}.s", ["ca65", "-t", "nes", *defines, "-I", famistudio, "-I", str(engine / "src"), "--bin-include-dir", famistudio,
-                                    "--bin-include-dir", str(data_dir), *(["-I", str(generated_dir)] if arena else []), *extra, "-o", str(obj / f"{name}.o"), str(src)], out_dir)
+                                    "--bin-include-dir", str(data_dir), "-I", str(generated_dir), *extra, "-o", str(obj / f"{name}.o"), str(src)], out_dir)
     if flow:        # task 12.4 part A: the generated rows of the Ready_Screen and Game Over screen (codegen.format_flow_rows), assembled into code bank 2
         _run("assemble flow_rows.s", ["ca65", "-t", "nes", "-o", str(obj / "flow_rows.o"), str(generated_dir / "flow_rows.s")], out_dir)
     if hud:         # task 13.1 part F: the generated HUD messages (hud.format_hud_messages), assembled into code bank 6
         _run("assemble hud_msgs.s", ["ca65", "-t", "nes", "-o", str(obj / "hud_msgs.o"), str(generated_dir / "hud_msgs.s")], out_dir)
+    if message:     # task 13.5 part D: the generated text table of `strings` (message_text.format_message_text), assembled into MESSAGE_SEGMENT
+        _run("assemble message_text.s", ["ca65", "-t", "nes", "-o", str(obj / "message_text.o"), str(generated_dir / "message_text.s")], out_dir)
+    if sprites or arena:     # task 13.3 part C1: the generated Sprite_Budget table (codegen.format_sprite_budget_table), assembled for this ROM only (part F1: the arena's builder reads it too)
+        _run("assemble sprite_budget.s", ["ca65", "-t", "nes", "-o", str(obj / "sprite_budget.o"), str(generated_dir / "sprite_budget.s")], out_dir)
     _run("assemble game_data.s", ["ca65", "-t", "nes", "--bin-include-dir", str(data_dir), "-o", str(obj / "game_data.o"),
                                   str(out_dir / "game_data.s")], out_dir)
     return ([obj / f"{n}.o" for n in LINK_ORDER_ASM] + [obj / f"{n}.o" for n in VIEWER_ASM_ONLY] + [obj / f"{n}.o" for n in c_sources] + [obj / f"{n}.o" for n in asm_late]
             + ([obj / f"{n}.o" for n in TOUR_GENERATED_LINKED] if tour else [])
             + ([obj / "flow_rows.o"] if flow else [])
             + ([obj / "hud_msgs.o"] if hud else [])
+            + ([obj / "message_text.o"] if message else [])
+            + ([obj / "sprite_budget.o"] if sprites or arena else [])
             + [obj / "game_data.o"]
             + [obj / f"{n}.o" for n in LINK_LAST])
 

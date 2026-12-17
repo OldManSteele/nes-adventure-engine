@@ -3,7 +3,7 @@ The ROM is the combat test ROM of games/combat_probe. Probe ops: 26 enemy_pool_i
 39 cp_r = spawn_frame(margin cp_a, max spawns cp_b, blob). The view is rl_type, cam_x and vcam_y, written by the script. Rooms: start (0, Horizontal_Scrolling, 8 placements) and hub
 (2, Non_Scrolling, 5 placements). The expected values come from a Python model of the requirements (distance = 0 inside the view, else the gap to the nearest edge on the Scroll_Axis;
 nearest first, ties by placement index; at most Max_Spawns_Per_Frame; a full pool leaves the entry queued) and from the placements that the Build_Tool wrote into the ROM.
-Part C2 adds the Enemies sprite budget (a stub, ENEMY_SPRITE_BUDGET_STUB in spawn.s, read from there by the test), the Room "wide" (Room 3, Horizontal_Scrolling, 40 placements, more than 32, so that the
+Part C2 adds the Enemies sprite budget (SPRITE_BUDGET_ENEMIES of config_generated.inc since task 13.3 part E1, read from there by the test), the Room "wide" (Room 3, Horizontal_Scrolling, 40 placements, more than 32, so that the
 armed bits take 5 bytes: the Build_Tool sizes them from the largest Room and the test derives the byte count from the maps), the Vertical_Scrolling Room "climb" (Room 1, 3 placements) and a full queue of 8.
 The code is in code bank 2 (spawn.s); enemy_spawn is reached through the trampoline. Not covered here: the drop at the Despawn_Margin (part D).
 Task 10.8a item 14 (decision 41; R29.8, R29.14, R29.30, R29.31): outside the entry wave a placement spawns only outside the Camera_View; the entry wave is spawn_frame with maxsp 255,
@@ -13,6 +13,7 @@ Long tests: none."""
 from __future__ import annotations
 import json
 import re
+import shutil
 from pathlib import Path
 import pytest
 from harness import run_rom
@@ -25,7 +26,7 @@ START, CLIMB, HUB, WIDE = 0, 1, 2, 3
 POOL = 5                                                         # Max_Active_Enemies of the probe in this file and test_despawn.py: set to 5 explicitly (the default is 4 since decision 40, R29.1); the expected lists name 5 entries
 HORIZ, NONSCROLL, VERT = 1, 0, 2
 PROBE = tc.PROJECT
-BUDGET = int(re.search(r"\.else\s+ENEMY_SPRITE_BUDGET_STUB = (\d+)", (tc.REPO / "engine" / "src" / "spawn.s").read_text()).group(1))      # the stub of the Enemies Sprite_Budget of this (non-arena) ROM: the .else value (the arena has its own, 10, since fix pass H1)
+BUDGET = 8                                                       # the Enemies budget the tests run with: the ROM image is patched to it (`patched_lua`), because R30.5 (Sprite count x Max_Active_Enemies <= sprite_budget.enemies) keeps a valid configuration with the 4 Sprite titan and 5 entries from ever reaching a budget below 20
 SPRITES = {"T": 4}                                               # live Enemies with other than 1 Sprite: titan (the giant sprite, 2 by 2 Tiles)
 MOST = max(sum(1 for o in layer["objects"] if o["class"] == "Enemy") for p in (PROBE / "maps").glob("*.json") for layer in json.loads(p.read_text())["layers"] if layer["type"] == "objectgroup")
 ARMED_BYTES = max(1, -(-MOST // 8))                              # one bit a placement of the Room with the most placements (R29.29)
@@ -60,8 +61,16 @@ def parse(text):
                         row["enemy_place"][i], row["enemy_flags"][i]) for i in range(POOL)]
         out.append(row)
     return out
-def play(b, steps, timeout_s=200):
-    result = run_rom(b.rom, b.sym, lua_steps(steps, b.table_prg), timeout_s=timeout_s, allow_lag=True)
+SPAWN_BANK = 2                                                   # spawn.s is in code bank 2 of the probe ROM (the segment BANK2, PRG bank 2 of 8 KB)
+def patched_lua(b, steps, budget=None):
+    """lua_steps with the operand of `cmp #SPRITE_BUDGET_ENEMIES+1` in spawn_frame (label sp_budget) set to budget + 1 in the ROM image before the first step. The default is BUDGET."""
+    budget = BUDGET if budget is None else budget
+    at = SPAWN_BANK * 8192 + (b.sym["sp_budget"] - 0x8000) + 1
+    generated = int(re.search(r"^SPRITE_BUDGET_ENEMIES = (\d+)$", (b.out / "generated" / "config_generated.inc").read_text(), re.M).group(1))      # task 13.3 part E1: the generated constant (20, the default)
+    assert b.rom.read_bytes()[16 + at] == generated + 1                           # the operand is the generated constant plus 1
+    return lua_steps(steps, b.table_prg) + f"\nemu.write({at}, {budget + 1}, emu.memType.nesPrgRom)\n"
+def play(b, steps, timeout_s=200, budget=None):
+    result = run_rom(b.rom, b.sym, patched_lua(b, steps, budget), timeout_s=timeout_s, allow_lag=True)
     assert result.ok, (result.failed, result.output[-800:])
     assert int(result.info["steps"]) == len(steps)
     return parse(result.info["records"])
@@ -179,8 +188,8 @@ class Run:
         """Free pool entry `entry` (the Enemy is despawned, as an Enemy's defeat does)."""
         self.model.pool[entry] = None
         return self.add(OP_SETSTATE, entry, 0)
-    def run(self):
-        r = play(self.b, self.steps)
+    def run(self, budget=None):
+        r = play(self.b, self.steps, budget=budget)
         for i, n, queue, armed, pool in self.expect:
             pl = self.pls[i]
             assert r[i]["n"] == n, f"step {i}: spawned"
@@ -303,6 +312,18 @@ def test_a_full_queue_leaves_the_rest_armed_and_the_window_follows_the_camera(bu
         assert r[frames[cam]]["win"] == window(cam), cam
         assert r[frames[cam]]["queue"] == s.expect[list(frames).index(cam)][2]
         assert r[frames[cam]]["armed"] == s.expect[list(frames).index(cam)][3]
+@emulator
+def test_a_spawn_is_skipped_by_sprite_count_at_the_budget_of_the_compare_operand_5(built, monkeypatch):
+    """R27.2, R30.1 (task 13.3 part E1): the operand of the budget compare is patched to 5 (the generated constant is 20; a valid configuration cannot reach 5 with a titan, R30.5). A live titan (4 Sprites) plus one Enemy of 1 Sprite makes 5 and spawns; the next would make 6, so the placements wait in the
+    queue although the pool has free entries. The model (BUDGET 5) gives the same states frame by frame."""
+    monkeypatch.setitem(globals(), "BUDGET", 5)
+    s = Run(built, WIDE, "wide", HORIZ, 8, 1)
+    titans(s, [0])
+    fs = [s.frame() for _ in range(4)]
+    r = s.run(budget=5)
+    assert [r[f]["n"] for f in fs] == [1, 0, 0, 0]
+    live = [e for e in r[fs[-1]]["pool"] if e[0]]
+    assert len(live) == 2 and r[fs[-1]]["queue"].count(NONE) < 8
 # ------------------------------------------------------------------------------------------------ part C2: the Enemies sprite budget, 40 placements, a full queue of 8, a vertical Room
 def titans(s, entries):
     """Put a titan (4 Sprites) in each pool entry of `entries` (the first free entries, in order), as the probe's enemy_spawn."""
@@ -311,7 +332,7 @@ def titans(s, entries):
         s.model.pool[k] = "T"
 @emulator
 def test_the_enemies_sprite_budget_defers_a_spawn_and_keeps_it_queued(built):
-    """Two live titans use 8 of the stub budget of 8 Sprites, so a 1 Sprite Enemy would make 9: the three free entries stay free and the placements wait in the queue (armed bits cleared, as
+    """Two live titans use 8 of the budget of 8 Sprites, so a 1 Sprite Enemy would make 9: the three free entries stay free and the placements wait in the queue (armed bits cleared, as
     queued). Freeing one titan (4 Sprites) lets Enemies spawn while the sum stays at most 8 (the titan 4 plus 4)."""
     assert BUDGET == 8
     s = Run(built, WIDE, "wide", HORIZ, 8, 1)                  # camera 0: the placements 14 to 20 lie outside the view and inside the margin
@@ -603,7 +624,7 @@ def test_entry_wave_placements_without_a_pool_entry_are_disarmed_and_rearm_after
     assert places == [14, 15, 16, 17, 18]                                              # five entries, nearest first (14 is 13 pixels outside the view)
 @emulator
 def test_the_entry_wave_stops_at_the_sprite_budget_and_disarms_the_rest(built):
-    """Task 10.8a (R29.18, R29.31, decision 41): two live titans use the 8 Sprites of the stub budget and leave three pool entries free; the wide room at camera 0, margin 8 (placements 0 to 20
+    """Task 10.8a (R29.18, R29.31, decision 41): two live titans use the 8 Sprites of the budget and leave three pool entries free; the wide room at camera 0, margin 8 (placements 0 to 20
     within the margin). The entry wave spawns nothing (a 1 Sprite Enemy would make 9), so its first call ends it: the 21 placements are disarmed and the queue is empty. Freeing a titan later
     spawns nothing: an entry-wave placement that got no pool entry stays disarmed while the Player stays."""
     assert BUDGET == 8

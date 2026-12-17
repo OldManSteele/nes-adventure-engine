@@ -1,0 +1,5 @@
+# The boss sprite demo (task 13.3 part E2): games/hud_boss with a Boss drawn from a two frame Sprite_Definition (foe: idle, walk, hurt and death Animations) and a second Item (gem, 4 Sprites). `nesbuild build games/boss_sprites --boss-sprites` builds build/boss_sprites-bosssprites/boss_sprites-bosssprites.nes.
+id: boss_sprites
+config_version: 1
+title: Boss Sprites
+player_sprite: hero

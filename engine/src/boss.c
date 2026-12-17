@@ -4,6 +4,10 @@
 #ifdef BOSS
 #define IN_BANK4
 #include "boss.h"
+#include "sound.h"              /* task 13.4 part D2: SOUND_EVENT(AEV_BOSS_DEFEAT) in boss_defeat; ((void)0) without -D SOUND_EVENTS */
+#ifdef SOUND_EVENTS
+#include "audio_events.h"
+#endif
 #include "physics.h"
 #ifdef ITEMS
 #include "item.h"
@@ -170,12 +174,17 @@ void boss_defeat(void)
     if (boss_state) {
         boss_state = 0;                                 /* despawned (R31.14) */
         flag_set(boss_flag_idx);
+#ifndef SOUND_EVENTS
         ++boss_victory_seq;                             /* the victory sound */
+#endif
+        SOUND_EVENT(AEV_BOSS_DEFEAT);                   /* task 13.4 part D2 (R46.1): the Boss defeat effect, priority 6; under -D SOUND_EVENTS it replaces boss_victory_seq (part E: nothing reads the counter there) */
         tr_sealed = 0;                                  /* the exits open */
         boss_seen &= (unsigned char)~BS_CARD;
+#ifndef SOUND_EVENTS
         boss_mu_req = BM_STOP;                          /* the Boss music stops, the Area music is restored */
         ++boss_mu_seq;
-        boss_mu_req = BM_AREA;
+#endif
+        boss_mu_req = BM_AREA;                          /* task 13.4 part E: with the Sound_Engine one request, BM_AREA: a song start replaces the Boss song, and a consumer that reads boss_mu_seq once a frame would see only the last of two writes */
         ++boss_mu_seq;
         boss_reward_hook(boss_def);                     /* once: the slot is free from here on */
     }

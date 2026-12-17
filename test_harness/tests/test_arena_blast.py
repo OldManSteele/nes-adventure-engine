@@ -1,6 +1,7 @@
 """Engine fix list item 13: the dynamite of the arena ROM (`nesbuild build games/arena --arena`). The arena's grenade is thrown with speed 48 and lift 48 (projectiles.yaml, written by
-make_arena.py), dynamite_blast allows one live stick (max_projectiles 1), and the detonation is drawn by explode.c: 8 Sprites on a ring that grows to the edge of the damage square
-(16 x radius pixels from the centre), in OAM entries 56 to 63, for BLAST_FRAMES - 1 = 11 passes, then hidden; a pause holds it. One emulator run (test_harness/lua/arena_blast.lua).
+make_arena.py), dynamite_blast allows one live stick (max_projectiles 1), and the detonation is tracked by explode.c and drawn by the OAM builder (task 13.3 part F2: the effects
+category of oam_build.s; OAM entries 56 to 63 until then): 8 Sprites on a ring that grows to the edge of the damage square (16 x radius pixels from the centre), for BLAST_FRAMES - 1 = 11 passes, then none;
+a Sprite outside the screen takes no entry, and the entries come in the order of the flicker start, so each pass is compared as a set; a pause holds it. One emulator run (test_harness/lua/arena_blast.lua).
 Expected values come from projectiles.yaml and weapons.yaml, not from an earlier run. Needs cc65 and Mesen like the other harness tests. Long tests: none."""
 from pathlib import Path
 import pytest
@@ -9,6 +10,7 @@ from harness import load_symbols, run_rom
 from nesbuild.build import build_project
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 ARENA = HARNESS_DIR.parent / "games" / "arena"
+EX_TILE = 0x5B                                  # chr.s, ARENA: the solid colour 2 Tile (Tile $01 until task 13.3 part F1, which maps the Shared_Sprite_Bank to Tiles 0 to 63)
 emulator = pytest.mark.emulator
 PROJ = {p["name"]: p for p in yaml.safe_load((ARENA / "config" / "projectiles.yaml").read_text())["projectiles"]}
 GRENADE = PROJ["grenade"]
@@ -75,10 +77,11 @@ def test_the_stick_flies_far_one_at_a_time_and_the_explosion_is_drawn_on_the_dam
     for j, k in enumerate(drawn):
         _slots, oam, _a, (camx, camy), _p = r[k]
         radius = (HALF * (j + 2) + 6) // 12
-        assert all(e[2] == 1 and e[3] == 1 for e in oam if e[0] != HIDDEN)           # Tile 1, palette 1
-        top, right = oam[0], oam[2]
-        assert top[0] == HIDDEN or (top[1], top[0]) == (cx - camx - 4, cy - camy + TOP - 4 - radius), (j, top)
-        assert right[0] == HIDDEN or (right[1], right[0]) == (cx - camx - 4 + radius, cy - camy + TOP - 4), (j, right)
+        assert all(e[2] == EX_TILE and e[3] == 1 for e in oam if e[0] != HIDDEN)     # the solid Tile, palette 1
+        got = {(e[0], e[1]) for e in oam}
+        top, right = (cx - camx - 4, cy - camy + TOP - 4 - radius), (cx - camx - 4 + radius, cy - camy + TOP - 4)           # x, y of the Sprites at the top and at the right of the ring
+        assert (top in {(x, y) for y, x in got}) or not (0 <= top[0] <= 248 and TOP <= top[1] <= 231), (j, top, got)
+        assert (right in {(x, y) for y, x in got}) or not (0 <= right[0] <= 248 and TOP <= right[1] <= 231), (j, right, got)
     assert (HALF * 12 + 6) // 12 == HALF                                           # the last ring is the edge of the damage square
 
 
@@ -94,7 +97,7 @@ def test_a_pause_holds_the_explosion(run):
     drawn = [k for k in range(90) if shown(r[k])]
     paused = [k for k in drawn if r[k][4] == 1]
     assert len(paused) >= 18                                                       # held on screen through the pause
-    assert len({tuple(r[k][1]) for k in paused}) == 1                              # the same picture every paused pass
+    assert len({tuple(sorted(r[k][1])) for k in paused}) == 1                      # the same picture every paused pass (the entries come in the order of the flicker start, which moves)
     assert drawn == list(range(drawn[0], drawn[0] + len(drawn))) and len(drawn) == DRAWN + len(paused)
 
 CASES = [f"y{i}" for i in range(1, 10)] + [f"r{i}" for i in range(1, 7)] + [f"t{i}" for i in range(1, 7)]
@@ -121,7 +124,7 @@ def case(run, tag, n=13):
 @emulator
 def test_the_explosion_is_drawn_as_the_model_says_at_every_radius_edge_and_camera(run):
     """Forced detonations (arena_blast.lua) in the yard (Camera 0: the middle, the Room edges and corners), the scrolled range (Horizontal_Scrolling) and the tower (Vertical_Scrolling): the 8 OAM
-    entries 56 to 63 of every one of the 11 drawn passes equal the model (Y, X; Tile 1, palette 1 when shown), and the passes after them are all hidden. A hidden entry keeps its old X, Tile and attribute."""
+    explosion entries of every one of the 11 drawn passes equal the model's (Y, X; the solid Tile EX_TILE, palette 1; the Sprites outside the screen have no entry), and the passes after them have none."""
     assert run.info["forced_cases"] == "done"
     shown_total, hidden_total, scrolled = 0, 0, set()
     for tag in CASES:
@@ -133,14 +136,12 @@ def test_the_explosion_is_drawn_as_the_model_says_at_every_radius_edge_and_camer
             assert paused == 0
             if tag[0] != "y":
                 scrolled.add((tag[0], camx, camy))
-            for k, want in enumerate(model(cx, cy, camx, camy, j)):
-                if want is None:
-                    assert oam[k][0] == HIDDEN, (tag, j, k, oam[k], cx, cy, camx, camy)
-                    hidden_total += 1
-                else:
-                    assert (oam[k][0], oam[k][1], oam[k][2], oam[k][3]) == (want[0], want[1], 1, 1), (tag, j, k, oam[k], want, cx, cy, camx, camy)
-                    shown_total += 1
-        assert all(e[0] == HIDDEN for e in passes[DRAWN][0]) and all(e[0] == HIDDEN for e in passes[DRAWN + 1][0]), tag      # 11 passes, then hidden
+            want = [w for w in model(cx, cy, camx, camy, j) if w is not None]
+            got = sorted((e[0], e[1], e[2], e[3]) for e in oam)
+            assert got == sorted((w[0], w[1], EX_TILE, 1) for w in want), (tag, j, got, want, cx, cy, camx, camy)       # the Sprites that are inside the screen, each once; none for the others
+            shown_total += len(want)
+            hidden_total += 8 - len(want)
+        assert passes[DRAWN][0] == [] and passes[DRAWN + 1][0] == [], tag                                                  # 11 passes, then none
     assert shown_total > 400 and hidden_total > 40                                  # the Room edges hid some Sprites, the rest were drawn
     assert any(c[0] == "r" and c[1] > 0 for c in scrolled) and any(c[0] == "t" and c[2] > 0 for c in scrolled)      # the Camera was scrolled in both Rooms
 @emulator
@@ -148,6 +149,6 @@ def test_a_room_change_ends_the_explosion(run):
     cx, cy, room, passes = case(run, "rc", 90)
     assert room == 0
     early = [oam for oam, rest in passes[:3] if rest[3] == 0]
-    assert early and all(any(e[0] != HIDDEN for e in oam) for oam in early)          # drawn in the yard before the Door
+    assert early and all(oam for oam in early)                                       # drawn in the yard before the Door
     after = [(oam, rest) for oam, rest in passes if rest[3] == 4 and rest[4] == 0]
-    assert len(after) > 20 and all(all(e[0] == HIDDEN for e in oam) for oam, _r in after[1:])    # the Room load pass (the first record of the cellar) still shows the old picture; the first gameplay pass hides it and nothing is drawn again
+    assert len(after) > 20 and all(not oam for oam, _r in after[1:])                 # the Room load pass (the first record of the cellar) may still show the old picture; the first gameplay pass ends it and nothing is drawn again

@@ -3,21 +3,18 @@
 ;   void pickup_frame(void): once per gameplay frame after combat_frame. A Room load (rl_loads or rl_index changed since pk_loads and pk_room were set) clears pk_mask. The live Player_Hitbox
 ;   (ph_state not PH_ST_DEAD) overlapping an uncollected pickup box (8 by 8, top left x, y in Room pixels) of the loaded Room collects it: pk_mask bit n is set and pickup_collect (pickup.c,
 ;   wpn_pickup_temp or wpn_pickup_special) runs after the scan. At most ONE pickup is collected in a frame (a second overlapped one is collected in the next frame: its bit is not set yet).
-;   Draw: OAM entries 40 to 47, entry 40 + n for the n-th pickup record of the Room (the record's letter Tile, palette 2); collected, off-screen (x - Camera above 248, y - Camera above 200 as unsigned 16 bit values)
-;   and unused entries are hidden (Y $FF); a hidden entry writes only its Y.
+;   Draw (task 13.3 part F2): not here. The Room's records (the address of the first, their number, at most 8) are left in ob_pickups; oam_build.s draws the n-th record's letter Tile (palette 2) when pk_mask bit n is clear
+;   and the place is on the screen (x - Camera 0 to 248, y - Camera 0 to 200), as an entry of the drops and Items category.
 ; The table (pickup_table, generated, 8 byte records: room, x 16 bit, y 16 bit, kind, value, the letter Tile; ended by $FF) is sorted by Room (pickups.py), so the scan stops at the first record of a later Room.
 ; Zero page (cc65 scratch, free between two C statements): ptr1 the record, ptr2 the left edge of the Player_Hitbox, ptr3 the top edge, ptr4 the right edge, regsave+0..1 the bottom edge,
-; regsave+2..3 the Camera x, sreg..sreg+1 the Camera y (one of the two is 0), tmp1 the slot (bits 0 to 3) with bit 7 = a collect is waiting, tmp2 the slot's bit then the screen x,
-; tmp3..tmp4 a 16 bit coordinate. A waiting collect keeps the record address on the hardware stack (2 bytes) until the scan has ended.
-.export _pickup_frame
-.import _pk_mask, _pk_loads, _pk_room, _rl_loads, _rl_index, _rl_type, _rl_cam, _ph_state, _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _pickup_table, _oam_buf, _pickup_collect
+; tmp1 the slot (bits 0 to 3) with bit 7 = a collect is waiting, tmp2 the slot's bit, tmp3..tmp4 a 16 bit coordinate. A waiting collect keeps the record address on the hardware stack (2 bytes) until the scan has ended.
+.export _pickup_frame, pk_bits
+.import _ob_pickups
+.import _pk_mask, _pk_loads, _pk_room, _rl_loads, _rl_index, _ph_state, _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _pickup_table, _pickup_collect
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, sreg, regsave
 PK_RECORD    = 8                                    ; engine fix list item 5: byte 7 is the letter Tile
-PK_OAM_FIRST = 40
-PK_OAM_COUNT = 8
-PK_TOP       = 31
+PK_OAM_COUNT = 8                                    ; the records of a Room that are kept (the pk_mask bits)
 PH_ST_DEAD   = 6
-RL_VERTICAL  = 2
 .ifdef ARENA
 .segment "BANK6"
 pk_bits: .byte 1, 2, 4, 8, 16, 32, 64, 128
@@ -64,25 +61,6 @@ _pickup_frame:
     lda ptr3+1
     adc #0
     sta regsave+1
-    lda #0                                          ; the Camera along the Scroll_Axis
-    sta regsave+2
-    sta regsave+3
-    sta sreg
-    sta sreg+1
-    lda _rl_type
-    cmp #RL_VERTICAL
-    beq @vertical
-    lda _rl_cam
-    sta regsave+2
-    lda _rl_cam+1
-    sta regsave+3
-    jmp @begin
-@vertical:
-    lda _rl_cam
-    sta sreg
-    lda _rl_cam+1
-    sta sreg+1
-@begin:
     lda #0
     sta tmp1
     lda #<_pickup_table
@@ -111,7 +89,12 @@ _pickup_frame:
 @mine:
     lda tmp1
     and #$0F
-    cmp #PK_OAM_COUNT
+    bne :+
+    ldx ptr1                                        ; the Room's first record
+    stx _ob_pickups
+    ldx ptr1+1
+    stx _ob_pickups+1
+:   cmp #PK_OAM_COUNT
     bcc @slot
     jmp @fill
 @slot:
@@ -181,80 +164,12 @@ _pickup_frame:
     ora #$80
     sta tmp1
 @draw:
-    lda tmp1                                        ; Y = the OAM offset of the entry
-    and #$0F
-    asl a
-    asl a
-    clc
-    adc #(PK_OAM_FIRST * 4)
-    tay
-    lda _pk_mask
-    and tmp2
-    bne @hide
-    sty tmp4                                        ; (the record is read through Y below)
-    ldy #1                                          ; x - Camera x: 0 to 248
-    lda (ptr1),y
-    sec
-    sbc regsave+2
-    sta tmp3
-    iny
-    lda (ptr1),y
-    sbc regsave+3
-    bne @hide1
-    lda tmp3
-    cmp #249
-    bcs @hide1
-    sta tmp2
-    ldy #3                                          ; y - Camera y: 0 to 200
-    lda (ptr1),y
-    sec
-    sbc sreg
-    sta tmp3
-    iny
-    lda (ptr1),y
-    sbc sreg+1
-    bne @hide1
-    lda tmp3
-    cmp #201
-    bcs @hide1
-    ldy #7                                          ; the letter Tile of the record (engine fix list item 5)
-    lda (ptr1),y
-    ldy tmp4
-    sta _oam_buf+1,y
-    lda tmp3
-    clc
-    adc #PK_TOP
-    sta _oam_buf,y
-    lda #2
-    sta _oam_buf+2,y
-    lda tmp2
-    sta _oam_buf+3,y
-    jmp @next
-@hide1:
-    ldy tmp4
-@hide:
-    lda #$FF
-    sta _oam_buf,y
-@next:
     inc tmp1
     jmp @advance
-@fill:                                              ; the entries behind the last pickup of the Room
+@fill:                                              ; the Room's records are all seen: their number (at most 8) for the builder
     lda tmp1
     and #$0F
-    tax
-@fillnext:
-    cpx #PK_OAM_COUNT
-    bcs @end
-    txa
-    asl a
-    asl a
-    clc
-    adc #(PK_OAM_FIRST * 4)
-    tay
-    lda #$FF
-    sta _oam_buf,y
-    inx
-    bne @fillnext
+    sta _ob_pickups+2
 @end:
     lda tmp1
     bmi @collect

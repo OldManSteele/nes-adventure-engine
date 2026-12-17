@@ -1,4 +1,4 @@
--- Task 10.8 part 4: the assembler draws of the arena ROM against a model (test_arena_fast_draw.py): swing_draw (arena_draw_a.s), proj_draw and proj_draw_enemy (proj.s, code bank 6) and the
+-- Task 10.8 part 4: the assembler draws of the arena ROM against a model (test_arena_fast_draw.py): swing_draw (arena_draw_a.s; since task 13.3 part F2 it leaves the Melee_Hitbox in ob_swing and the OAM builder draws the Tiles), the projectiles (proj_draw and proj_draw_enemy of proj.s until task 13.3 part F1; now the OAM builder oam_build.s) and the
 -- status line entries that pt_draw_hud (arena_draw_a.s) queues. Every call of the three draws and of pt_draw_hud is recorded: the inputs at its entry and what it wrote at its return.
 -- Forced cases (the tables SW_CASES, PD_CASES, HUD_CASES, prepended by the test) set the inputs at the entry of one call (RAM, and the A register for swing_draw's argument) and put the
 -- game's values back at its return, so the game itself runs on unchanged; a multi-Sprite projectile case writes a Sprite_Definition into the PRG ROM (Mesen's nesPrgRom memory) for the one call and writes the bytes back after it.
@@ -52,12 +52,17 @@ local function spark_bytes(n) local t = {} for k = 0, n - 1 do t[#t + 1] = emu.r
 info('spark', table.concat(spark_bytes(13), ',') .. '|' .. table.concat(box_sprites, ','))
 -- ---- swing_draw
 local sw_n, sw_case, sw_save, sw_in = 0, nil, nil, nil
-local SW_FIRST = 40 * 4
+local sw_tiles = nil                                                    -- the number of the swing record whose Tiles the builder draws at the end of this pass
+local function swing_tiles()                                            -- the Swing's entries (the Tile $5B or $5C in palette 3): y/x/tile
+  local t = {}
+  for e = 0, 63 do
+    if oam(e * 4) ~= 0xFF and oam(e * 4 + 2) == 3 and (oam(e * 4 + 1) == 0x5B or oam(e * 4 + 1) == 0x5C) then t[#t + 1] = oam(e * 4) .. '/' .. oam(e * 4 + 3) .. '/' .. oam(e * 4 + 1) end
+  end
+  return table.concat(t, ' ')
+end
 local function sw_inputs()
-  local ys = {}
-  for e = 0, 7 do ys[#ys + 1] = oam(SW_FIRST + e * 4) end
   return table.concat({ reg_a(), rd8('wpn_swing_phase'), rd8('wpn_fire_id'), rd16(sym('ph_x') + 1), rd16(sym('ph_y') + 1), rd8('ph_flags'), rd16('rl_cam'), rd8('rl_type'),
-                        rd8('ph_paused'), rd8('ph_state'), rd8('ph_hbx'), rd8('ph_hby'), rd8('ph_hbw'), rd8('ph_hbh') }, ',') .. ',' .. table.concat(ys, ',')
+                        rd8('ph_paused'), rd8('ph_state'), rd8('ph_hbx'), rd8('ph_hby'), rd8('ph_hbw'), rd8('ph_hbh') }, ',')
 end
 local sw_pending = {}                  -- forced cases waiting for a call: added by the route
 hook('swing_draw', 6, function()
@@ -71,17 +76,18 @@ hook('swing_draw', 6, function()
     wr8('ph_paused', c[10]); wr8('ph_state', c[11])
     wr8('wpn_swing_phase', c[8]); wr8('wpn_fire_id', c[1]); wr16(sym('ph_x') + 1, c[2]); wr16(sym('ph_y') + 1, c[3])
     wr8('ph_flags', (rd8('ph_flags') & 0xFD) | (c[4] ~= 0 and 2 or 0)); wr16('rl_cam', c[5]); wr8('rl_type', c[6])
-    for e = 0, 7 do setoam(SW_FIRST + e * 4, ((c[7] >> e) & 1) == 1 and 0xFF or 0x60 + e) end
   end
   sw_in = sw_inputs()
 end, function()
   if not sw_in then return end
   local o = {}
-  for i = SW_FIRST, SW_FIRST + 31 do o[#o + 1] = oam(i) end
+  local box = sym('ob_swing')
+  for i = 0, 5 do o[#o + 1] = emu.read(box + i, CPU) end
   local a = reg_a()
   if sw_case or sw_in:sub(1, 2) ~= '0,' or a ~= 0 then                    -- the calls that draw or count (most calls are `after` 0 outside a Swing: no output, not recorded)
     sw_n = sw_n + 1
     info('sw' .. sw_n, (sw_case and 'F' or 'N') .. '|' .. sw_in .. '|' .. a .. '|' .. table.concat(o, ','))
+    sw_tiles = sw_n
   end
   if sw_case then
     local s = sw_save
@@ -92,62 +98,75 @@ end, function()
   end
   sw_in = nil
 end)
--- ---- proj_draw and proj_draw_enemy
+-- ---- the projectiles of the OAM builder (task 13.3 part F1: oam_build.s replaces proj_draw and proj_draw_enemy). A forced case sets, for one build, the four slots of one projectile category (the
+-- Player's, slots 0 to 3, or the Enemies', slots 4 to 7; the other four slots and the Enemy_Pool are emptied), the Camera (rl_cam along rl_type: a case with vcam is a Vertical_Scrolling Camera) and
+-- optionally a Sprite_Definition written into the PRG ROM; the definition slots and the projectile constants of the builder are cleared before and after, and every value is put back after the build.
+-- A natural record is a build with a live Player projectile (the pistol shots of the route). Record `pd<n>`: name|F or N|cam,vcam,kind,x,y x 4 (the category's slots)|the 10 header bytes of the
+-- definition|its Sprites (tile,dx,dy ...)|the OAM entries 6 to 39 (4 bytes each)|the flicker counter of the build.
 local pd_n = 0
 local PJ = { 'proj_kind', 'proj_xlo', 'proj_xhi', 'proj_ylo', 'proj_yhi' }
-local pd_pending = { proj_draw = {}, proj_draw_enemy = {} }
-local function pd_hook(name, first_slot, first_oam)
-  local case, save, inp, patch = nil, nil, nil, nil
-  hook(name, PD_BANK or 6, function()
-    case = table.remove(pd_pending[name], 1)
-    if case then
-      save = {}
-      for s = first_slot, first_slot + 3 do for _, a in ipairs(PJ) do save[#save + 1] = rd8(sym(a) + s) end end
-      save.cx, save.vy = rd16('cam_x'), rd16('vcam_y')
-      wr16('cam_x', case.cam); wr16('vcam_y', case.vcam)
-      for k = 0, 3 do
-        local sl = case.slots[k + 1]
-        local s = first_slot + k
-        if sl then
-          wr8(sym('proj_kind') + s, sl[1]); wr8(sym('proj_xlo') + s, sl[2] & 255); wr8(sym('proj_xhi') + s, sl[2] >> 8); wr8(sym('proj_ylo') + s, sl[3] & 255); wr8(sym('proj_yhi') + s, sl[3] >> 8)
-        else
-          wr8(sym('proj_kind') + s, 0)
-        end
-      end
-      if case.sprites then                                              -- a Sprite_Definition of #sprites Sprites (tile, dx, dy) for this call
-        patch = spark_bytes(10 + 3 * #case.sprites)
-        emu.write(ENT, #case.sprites, PRG)
-        for k, sp in ipairs(case.sprites) do for j = 1, 3 do emu.write(ENT + 10 + (k - 1) * 3 + j - 1, sp[j], PRG) end end
-      end
-    end
-    local t = { rd16('cam_x'), rd16('vcam_y') }
-    for s = first_slot, first_slot + 3 do t[#t + 1] = rd8(sym('proj_kind') + s); t[#t + 1] = rd8(sym('proj_xlo') + s) + rd8(sym('proj_xhi') + s) * 256; t[#t + 1] = rd8(sym('proj_ylo') + s) + rd8(sym('proj_yhi') + s) * 256 end
-    local sb = spark_bytes(10)
-    local n = sb[1]
-    local sp = {}
-    for k = 0, n - 1 do for j = 0, 2 do sp[#sp + 1] = emu.read(ENT + 10 + k * 3 + j, PRG) end end
-    inp = table.concat(t, ',') .. '|' .. table.concat(sb, ',') .. '|' .. table.concat(sp, ',')
-  end, function()
-    if not inp then return end
-    local o = {}
-    for i = first_oam * 4, first_oam * 4 + 31 do o[#o + 1] = oam(i) end
-    local live = inp:match('^%d+,%d+,(.*)|')
-    if case or not live:match('^0,%d+,%d+,0,%d+,%d+,0,%d+,%d+,0,') then
-      pd_n = pd_n + 1
-      info('pd' .. pd_n, name .. '|' .. (case and 'F' or 'N') .. '|' .. inp .. '|' .. table.concat(o, ','))
-    end
-    if case then
-      local i = 1
-      for s = first_slot, first_slot + 3 do for _, a in ipairs(PJ) do wr8(sym(a) + s, save[i]); i = i + 1 end end
-      wr16('cam_x', save.cx); wr16('vcam_y', save.vy)
-      if patch then for k, v in ipairs(patch) do emu.write(ENT + k - 1, v, PRG) end; patch = nil end
-      case = nil
-    end
-    inp = nil
-  end)
+local pd_pending = {}
+local function clear_caches()
+  for k = 0, 3 do wr8(sym('ob_slots') + 20 * k, 0xFF) end
+  wr8('ob_pkind', 0); wr8('ob_pfast', 0)
 end
-pd_hook('proj_draw', 0, 8)
-pd_hook('proj_draw_enemy', 4, 16)
+local pd_case, pd_save, pd_inp, pd_patch, pd_first = nil, nil, nil, nil, 0
+hook('oam_build', 6, function()
+  pd_case = table.remove(pd_pending, 1)
+  pd_first = 0
+  if pd_case then
+    pd_first = pd_case.enemy and 4 or 0
+    pd_save = { k = {}, e = {} }
+    for s = 0, 7 do for _, a in ipairs(PJ) do pd_save.k[#pd_save.k + 1] = rd8(sym(a) + s) end end
+    for i = 0, 3 do pd_save.e[i] = rd8(sym('enemy_state') + i); wr8(sym('enemy_state') + i, 0) end
+    pd_save.cam, pd_save.typ = rd16('rl_cam'), rd8('rl_type')
+    if pd_case.vcam ~= 0 then wr8('rl_type', 2); wr16('rl_cam', pd_case.vcam) else wr8('rl_type', 0); wr16('rl_cam', pd_case.cam) end
+    for s = 0, 7 do wr8(sym('proj_kind') + s, 0) end
+    for k = 0, 3 do
+      local sl = pd_case.slots[k + 1]
+      local s = pd_first + k
+      if sl then
+        wr8(sym('proj_kind') + s, sl[1]); wr8(sym('proj_xlo') + s, sl[2] & 255); wr8(sym('proj_xhi') + s, sl[2] >> 8); wr8(sym('proj_ylo') + s, sl[3] & 255); wr8(sym('proj_yhi') + s, sl[3] >> 8)
+      end
+    end
+    if pd_case.sprites then                                              -- a Sprite_Definition of #sprites Sprites (tile, dx, dy) for this build
+      pd_patch = spark_bytes(10 + 3 * math.max(#pd_case.sprites, 1))
+      emu.write(ENT, #pd_case.sprites, PRG)
+      for k, sp in ipairs(pd_case.sprites) do for j = 1, 3 do emu.write(ENT + 10 + (k - 1) * 3 + j - 1, sp[j], PRG) end end
+    end
+    clear_caches()
+  end
+  local typ, cam = rd8('rl_type'), rd16('rl_cam')
+  local t = { typ == 2 and 0 or cam, typ == 2 and cam or 0 }
+  for s = pd_first, pd_first + 3 do t[#t + 1] = rd8(sym('proj_kind') + s); t[#t + 1] = rd8(sym('proj_xlo') + s) + rd8(sym('proj_xhi') + s) * 256; t[#t + 1] = rd8(sym('proj_ylo') + s) + rd8(sym('proj_yhi') + s) * 256 end
+  local sb = spark_bytes(10)
+  local sp = {}
+  for k = 0, sb[1] - 1 do for j = 0, 2 do sp[#sp + 1] = emu.read(ENT + 10 + k * 3 + j, PRG) end end
+  pd_inp = table.concat(t, ',') .. '|' .. table.concat(sb, ',') .. '|' .. table.concat(sp, ',') .. '|' .. rd8('oam_flicker')
+end, function()
+  if sw_tiles then info('swt' .. sw_tiles, swing_tiles()); sw_tiles = nil end              -- the Tiles of the Swing of this pass (the builder runs right after swing_draw)
+  if not pd_inp then return end
+  local live = false
+  for s = 0, 3 do if rd8(sym('proj_kind') + s) ~= 0 then live = true end end
+  if pd_case or (live and rd8('tf_mode') == 0) then
+    local o = {}
+    for i = 6 * 4, 64 * 4 - 1 do o[#o + 1] = oam(i) end
+    local head, rest = pd_inp:match('^([^|]*)|(.*)$')
+    local def, sprites, counter = rest:match('^([^|]*)|([^|]*)|(%d+)$')
+    pd_n = pd_n + 1
+    info('pd' .. pd_n, (pd_case and (pd_case.enemy and 'enemy' or 'player') or 'player') .. '|' .. (pd_case and 'F' or 'N') .. '|' .. head .. '|' .. def .. '|' .. sprites .. '|' .. table.concat(o, ',') .. '|' .. counter)
+  end
+  if pd_case then
+    local i = 1
+    for s = 0, 7 do for _, a in ipairs(PJ) do wr8(sym(a) + s, pd_save.k[i]); i = i + 1 end end
+    for k = 0, 3 do wr8(sym('enemy_state') + k, pd_save.e[k]) end
+    wr16('rl_cam', pd_save.cam); wr8('rl_type', pd_save.typ)
+    if pd_patch then for k, v in ipairs(pd_patch) do emu.write(ENT + k - 1, v, PRG) end; pd_patch = nil end
+    clear_caches()
+    pd_case = nil
+  end
+  pd_inp = nil
+end)
 -- ---- pt_draw_hud: every PPU queue entry it adds, with the state it was built from
 local hd_n, hd_case, hd_save, hd_in, hd_tail = 0, nil, nil, nil, 0
 local hd_hold = nil                                   -- a forced case is held for several calls (one field a frame)
@@ -183,8 +202,11 @@ local function press(mask, frames) add(0, function() pad_now = mask end); add(fr
 add(60, function() end)                                   -- the yard: boot and the first full status line
 add(0, function() for _, c in ipairs(SW_CASES) do sw_pending[#sw_pending + 1] = c end end)
 add(0, function() end, function() return #sw_pending == 0 end)
-add(0, function() for _, c in ipairs(PD_CASES) do pd_pending.proj_draw[#pd_pending.proj_draw + 1] = c; pd_pending.proj_draw_enemy[#pd_pending.proj_draw_enemy + 1] = c end end)
-add(0, function() end, function() return #pd_pending.proj_draw == 0 and #pd_pending.proj_draw_enemy == 0 end)
+add(0, function()
+  for _, c in ipairs(PD_CASES) do pd_pending[#pd_pending + 1] = c end
+  for _, c in ipairs(PD_CASES) do local e = {}; for k, v in pairs(c) do e[k] = v end; e.enemy = true; pd_pending[#pd_pending + 1] = e end
+end)
+add(0, function() end, function() return #pd_pending == 0 end)
 for _, c in ipairs(HUD_CASES) do
   add(0, function() hd_hold = c end)
   add(10, function() hd_hold = nil end)

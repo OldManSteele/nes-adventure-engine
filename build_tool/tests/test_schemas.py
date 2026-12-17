@@ -18,7 +18,7 @@ from nesbuild.validate import FILES_WITHOUT_SCHEMA, validate_config
 from nesbuild.yamlload import load_yaml_text
 
 VALID = Path(__file__).parent / "fixtures" / "schema" / "valid_game"
-STEMS = ["abilities", "areas", "audio", "bosses", "connections", "enemies", "game", "hud", "items", "metatiles", "physics", "projectiles",
+STEMS = ["abilities", "areas", "audio", "bosses", "charmap", "connections", "enemies", "game", "hud", "items", "metatiles", "physics", "projectiles",
          "sprites", "starting_state", "text", "weapons"]
 
 
@@ -508,7 +508,7 @@ case("audio-track-name-twice", [("audio.yaml", "  - {name: item_jingle, file: au
 case("audio-event-sound-unknown", [("audio.yaml", "weapon_fire: shot", "weapon_fire: bang")],
      ("audio.yaml", "weapon_fire", "events.weapon_fire", "the name of a sound effect defined in audio.yaml", '"bang"'))
 case("audio-event-unknown", [("audio.yaml", "  weapon_fire: shot\n", "  jump: shot\n")],
-     ("audio.yaml", "jump:", "events.jump", "a field that this record declares (weapon_fire, melee_swing, item_collect, extra_life, damage, death, ability_acquired, boss_defeat, insufficient_ammo, grapple, grapple_miss)", 'the key "jump"'))
+     ("audio.yaml", "jump:", "events.jump", "a field that this record declares (weapon_fire, melee_swing, item_collect, extra_life, damage, death, ability_acquired, boss_defeat, insufficient_ammo, grapple, grapple_miss, blocked)", 'the key "jump"'))
 case("audio-low-health-threshold-high", [("audio.yaml", "threshold_percent: 25", "threshold_percent: 100")],
      ("audio.yaml", "threshold_percent", "low_health.threshold_percent", "an integer from 1 to 99", "100"))
 case("audio-file-missing", [("audio.yaml", "- {name: title_theme, file: audio/title.txt}", "- {name: title_theme}")],
@@ -797,7 +797,7 @@ def test_an_unknown_file_name_is_a_warning_not_an_error(tmp_path):
     assert shown[0].startswith('warning: config/game.extra.yaml:1: file name: expected one of the Game_Config file names (')
     assert shown[0].endswith('found "game.extra.yaml", which has no Schema')
     assert 'found "notes.yaml", which has no Schema' in shown[1]
-    assert set(FILES_WITHOUT_SCHEMA) == {"archetypes", "charmap", "hooks"}
+    assert set(FILES_WITHOUT_SCHEMA) == {"archetypes", "hooks"}
 
 
 def test_errors_are_the_same_on_two_runs_and_name_no_host_path(tmp_path):

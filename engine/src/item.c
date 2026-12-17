@@ -16,6 +16,11 @@
 #include "boss.h"
 #endif
 #include "config_generated.h"
+#include "sound.h"              /* task 13.4 part D2: SOUND_EVENT(id) is ((void)0) without -D SOUND_EVENTS, so a ROM without the Sound_Engine keeps its bytes */
+#ifdef SOUND_EVENTS
+#include "audio_events.h"
+extern const unsigned char item_jingle[];       /* sound.inc (audio_events.inc): the jingle song of each Item, 0xFF none (decision 5; one byte per Item, in the Items' name order like item_table) */
+#endif
 #ifdef FLOW
 #include "flow.h"
 #endif
@@ -47,22 +52,61 @@ unsigned char tr_gates;                 /* the boss probe ROM has no world.s: th
 #endif
 #endif
 #pragma code-name(push, "BANK6")
+#ifdef SOUND_EVENTS
+/* Task 13.4 part D2 (R46.1, R46.5): the sound of an Item collection: the event `ev` (item collection, extra life or Ability acquisition) and, with the jingles (-D SOUND_JINGLES), the Item's own
+ * jingle (the `jingle` of items.yaml) over the music, after which the Area song restarts. The Item index is below item_table[0], so it is below the length of item_jingle. */
+static void item_sound(unsigned char item, unsigned char ev)
+{
+    SOUND_EVENT(ev);
+#ifdef SOUND_JINGLES
+    if (item_jingle[item] != 0xFF) {
+        sound_jingle(item_jingle[item]);
+    }
+#else
+    (void)item;                         /* task 13.4 part E: a ROM with the events only (the flow music ROM) has no jingles */
+#endif
+}
+#endif
 #ifdef GATES
+#ifdef MESSAGES
+#include "hud.h"
+#include "message.h"
+#include "message_text.h"
+#endif
 /* Hook points (task 11.4 part D), empty until their tasks: 13.5 draws the full-screen acquisition message and freezes the game in ability_message (R39.4), 13.4 plays the pickup jingle in
  * ability_jingle; the locked_door message and the blocked sound (R11.25) are the stubs of gate_blocked below. gate_redraw (part D) is the picture of a gate that changes: stream.s in a ROM with world.s. */
+#ifdef MESSAGES
+static void __fastcall__ ability_message(unsigned char id) { message_ability(id); }       /* task 13.5 part F (R39.4, R22.8, R22.10): the full-screen message of message.c, the Player frozen for its time */
+#else
 static void __fastcall__ ability_message(unsigned char id) { (void)id; }
+#endif
+#ifdef SOUND_EVENTS
+static void __fastcall__ ability_jingle(unsigned char item) { item_sound(item, AEV_ABILITY_ACQUIRED); }       /* task 13.4 part D2: the Ability effect and the Item's jingle */
+#else
 static void __fastcall__ ability_jingle(unsigned char item) { (void)item; }
+#endif
 #ifdef WORLD
+#ifdef MESSAGES
+#pragma wrapped-call(push, call_bank, 0)              /* task 13.5 part D: stream.s puts gate_redraw in code bank 0 (the fixed code area is full) */
+void __fastcall__ gate_redraw(unsigned char g);
+#pragma wrapped-call(pop)
+#else
 void __fastcall__ gate_redraw(unsigned char g);       /* stream.s (fixed bank, task 11.4 part D): the visible cells of gate g drawn again through the PPU queue */
+#endif
 extern unsigned char gate_room;                       /* stream.s: the Room that ov_list was filled for; the builders draw its open gates open */
 extern unsigned char rl_index;
 #else
 static void __fastcall__ gate_redraw(unsigned char g) { (void)g; }       /* the boss probe ROM has no world.s and no Streaming of a Room of its own: the hook stays empty */
 #endif
-/* R11.25 hooks, called by gate_blocked (the caller of triggers_test calls it when the answer is TR_LOCKED). Both are empty stubs: the message needs the `locked_door` string (or the gate's
- * own message key) in the HUD messages of the Build_Tool, the sound is task 13.4's. No ROM has a game loop with both triggers_test and the HUD yet (the --hud ROM has no world.s). */
+/* R11.25 hooks, called by gate_blocked (the caller of triggers_test calls it when the answer is TR_LOCKED). The message is an empty stub: it needs the `locked_door` string (or the gate's
+ * own message key) in the HUD messages of the Build_Tool. The sound is the event AEV_BLOCKED (task 13.4 part D2) under -D SOUND_EVENTS, empty otherwise. No ROM has a game loop with both triggers_test and the HUD yet (the --hud ROM has no world.s). */
+#ifdef MESSAGES
+/* task 13.5 part E (decisions 1 and 5 of text-13-5.md): the locked Door shows the `locked_door` message of text.yaml hud_messages in the HUD_Message_Line; the per-gate override is deferred, so every gate shows it. */
+static void __fastcall__ locked_door_message(unsigned char gate) { (void)gate; hud_message(MSG_HUD_LOCKED_DOOR); }
+#else
 static void __fastcall__ locked_door_message(unsigned char gate) { (void)gate; }
-static void blocked_sound(void) { }
+#endif
+static void blocked_sound(void) { SOUND_EVENT(AEV_BLOCKED); }    /* task 13.4 part D2 (R11.25, decision 3): empty without -D SOUND_EVENTS */
 void gate_blocked(void)
 {
     locked_door_message(0xFF);          /* 0xFF: the gate is not known to the caller (triggers_test answers TR_LOCKED only) */
@@ -94,9 +138,13 @@ unsigned char item_room;                /* the Room of the last item_room_load *
 unsigned char item_defroom;             /* the Room of the last Boss defeat (ITEM_NONE none), with the defeat position: Reward_Position 0xFFFF (R43.4, R43.5) */
 unsigned int item_defx;
 unsigned int item_defy;
+#ifdef BOSS_SPRITES
+const unsigned int item_blink = DROP_BLINK;       /* read by item_a.s and by oam_build.s (code bank 4): in the fixed bank in the boss sprite ROM (task 13.3 part E2) */
+#else
 #pragma rodata-name(push, "BANK6")
 const unsigned int item_blink = DROP_BLINK;       /* read by item_a.s */
 #pragma rodata-name(pop)
+#endif
 unsigned char collected_flags[COLLECTED_BYTES];
 unsigned char __fastcall__ cflag_get(unsigned char index)
 {
@@ -334,6 +382,8 @@ void __fastcall__ item_apply(unsigned char item)
         gate_update();
         ability_message(r[1]);
         ability_jingle(item);
+#elif defined(SOUND_EVENTS)
+        item_sound(item, AEV_ABILITY_ACQUIRED);     /* a ROM with Abilities but no gates (the boss sprite ROM) */
 #endif
         break;
     case IE_LIFE:
@@ -345,6 +395,13 @@ void __fastcall__ item_apply(unsigned char item)
 #endif
         break;
     }
+#ifdef SOUND_EVENTS
+    if (r[0] == IE_LIFE) {                      /* task 13.4 part D2 (R46.1): the extra life event, the Ability event is in its case, every other Item is an Item collection */
+        item_sound(item, AEV_EXTRA_LIFE);
+    } else if (r[0] != IE_ABILITY) {
+        item_sound(item, AEV_ITEM_COLLECT);
+    }
+#endif
 }
 void __fastcall__ item_collect(unsigned char slot)
 {

@@ -1,0 +1,16 @@
+# The flow music ROM (task 13.4 part E, `nesbuild build games/flow_sound --flow-sound`): the --flow ROM with the Sound_Engine. Song k = track k, effect k = sound k. One song for each music request of the flow, so the
+# tests can tell them apart: theme (the Areas), title (also the Story_Scroll), ready (the Ready_Screen), over (Game Over), intro (the Area_Intro). The files are the original CC0 test songs of games/sound_demo and games/boss_sprites.
+tracks:
+  - {name: theme, file: audio/theme.txt}
+  - {name: title, file: audio/title.txt}
+  - {name: ready, file: audio/ready.txt}
+  - {name: over, file: audio/over.txt}
+  - {name: intro, file: audio/intro.txt}
+sounds:
+  - {name: death, file: audio/death.txt, priority: 7}
+events:
+  death: death
+title_music: title
+ready_jingle: ready
+game_over_jingle: over
+area_intro_jingle: intro

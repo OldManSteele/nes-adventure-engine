@@ -1,0 +1,42 @@
+# The sound demo (task 13.4 part C, `nesbuild build games/sound_demo --sound`): the tour code base with the sound events of R46.1, the priorities of R46.9, the jingles and the low-health loop.
+# Songs: canyon is the Theme of spike_sample.txt (original test data, CC0) and plays in both Areas (Mars is only for games/tour and the arena); intro, item_jingle and ability_jingle are original
+# jingles written by build_tool/scripts/make_sound_demo.py (see audio/SOURCE.md). The sound effects are written by the same script. Song k = track k, effect k = sound k.
+tracks:
+  - {name: canyon, file: audio/canyon.txt}
+  - {name: intro, file: audio/intro.txt}
+  - {name: item_jingle, file: audio/item_jingle.txt}
+  - {name: ability_jingle, file: audio/ability_jingle.txt}
+# Priorities of decision 8 (R46.9): death 7, boss_defeat 6, damage 5, ammo warning 4, ability 4, grapple 3, item and extra life 3, fire and swing 2, low health 0.
+# Not named by the decision: grapple_miss 3 (with grapple) and blocked 3 (the locked Door, R11.25).
+sounds:
+  - {name: fire, file: audio/fire.txt, priority: 2}
+  - {name: swing, file: audio/swing.txt, priority: 2}
+  - {name: item, file: audio/item.txt, priority: 3}
+  - {name: extra_life, file: audio/extra_life.txt, priority: 3}
+  - {name: hurt, file: audio/hurt.txt, priority: 5}
+  - {name: death, file: audio/death.txt, priority: 7}
+  - {name: ability, file: audio/ability.txt, priority: 4}
+  - {name: boss_defeat, file: audio/boss_defeat.txt, priority: 6}
+  - {name: no_ammo, file: audio/no_ammo.txt, priority: 4}
+  - {name: lasso_hit, file: audio/lasso_hit.txt, priority: 3}
+  - {name: lasso_miss, file: audio/lasso_miss.txt, priority: 3}
+  - {name: blocked, file: audio/blocked.txt, priority: 3}
+  - {name: low_health, file: audio/low_health.txt, priority: 0}
+events:
+  weapon_fire: fire
+  melee_swing: swing
+  item_collect: item
+  extra_life: extra_life
+  damage: hurt
+  death: death
+  ability_acquired: ability
+  boss_defeat: boss_defeat
+  insufficient_ammo: no_ammo
+  grapple: lasso_hit
+  grapple_miss: lasso_miss
+  blocked: blocked
+low_health: {sound: low_health, threshold_percent: 25, loop_frames: 24}
+title_music: canyon
+ready_jingle: canyon
+game_over_jingle: canyon
+area_intro_jingle: intro

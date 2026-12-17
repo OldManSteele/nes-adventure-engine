@@ -1,0 +1,13 @@
+# Decisions for task 13.5 (text conversion, the character map, the message screen)
+Status: decided by the orchestrator on the user's instruction "go with recommendations for entirety of 13.5". Source: `docs/maintainer-notes/task-13/13.5-plan.md` section 10. Decisions 1, 2, 5 and 8 differ from the wording of the task bullet or design 3.5 and are for the user to overrule.
+1. **Two displays.** The Ability acquisition message and the Boss title card are full-screen (R39.4), from `strings`, through the Message_Screen. The locked-Door message (R11.25) and other HUD text go through `hud_message` with an id of `hud_messages`. The bullet "the Ability messages call `hud_message`" is replaced by: the Ability messages are drawn by the Message_Screen.
+2. **Message_Screen method.** The flow method: black Playfield, the HUD font bank, rows into the PPU ring, in the new ROM only. As built (part F) the Message_Screen draws only the Playfield and the HUD band stays visible, so design 3.5 "HUD stays" holds.
+3. **Character map.** An optional `charmap.yaml` in the Game_Project (a mapping of characters to Tile numbers, with a range form). When absent, a documented default equal to today's font (A to Z, 0 to 9, space), so no existing project or pin changes. An unmapped character is a Config_Error naming file, key and character (R47.3).
+4. **Ability message size.** Up to 3 lines of 28 characters, explicit line breaks (the story rule), rows 3 to 26, checked against the Title_Safe_Area (R45.25).
+5. **Per-gate message override (R11.25).** Deferred: this task uses the `locked_door` message only. The gate record needs a byte, which moves four gate ROMs; a bullet goes into a named later task in tasks.md.
+6. **Index rule.** File order in every text table (the `hud_messages` rule); the sorted rule of `abilities.py` changes to it only under the new option, so `ability_table` bytes elsewhere are unchanged.
+7. **Host ROM.** New option `--message` (`-D MESSAGES`) and project `games/message_demo`, on the `--hud --boss-probe` base. Existing ROMs keep their pins.
+8. **Spec fix.** "R3.8" in the 13.5 bullet and Requirements line is changed to "R22.8" (the Player freeze; R3.8 is a Tiled round-trip property).
+9. **Boss title card text.** Stays in `strings` (`bosses.schema.yaml` `text_key`), shown full-screen.
+10. **Display time.** The Ability message shows for a fixed 180 frames (the frozen Player ignores the controller, R22.9; R39.4 names no dismiss button); the Boss title card shows until `boss_timer` runs out. The Player stays frozen for about 18 more frames while the Room is redrawn.
+11. **Vertical_Scrolling Rooms.** The Message_Screen freezes the Player there but does not draw the text; deferred to task 14.1.

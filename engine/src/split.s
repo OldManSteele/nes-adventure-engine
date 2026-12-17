@@ -103,6 +103,11 @@ _spl_d1:        .res 1      ; 1: distance 1, the first handler does the second w
 _irq_phase:     .res 1      ; 0 until the first IRQ of the frame has started, then 1
 _split_delay2:  .res 1      ; wait loops of the second IRQ
 _split_delay_d1: .res 1     ; wait loops of the distance-1 path
+.ifdef FLOW_SOUND
+irq_sa:         .res 1      ; task 13.4 part E (the flow music ROM only): the IRQ keeps A, X and Y here instead of on the stack (see irq)
+irq_sx:         .res 1
+irq_sy:         .res 1
+.endif
 ; Test-only variables: only the tests read them, no Engine code does. They are in TESTZP (zero page, so the cycles are the same), apart
 ; from the Engine figures of ram-budget.md (task 5, build_tool/tests/test_test_segments.py).
 .segment "TESTZP" : zeropage
@@ -203,11 +208,21 @@ split_nmi_done:
 ; IRQ handler (fixed bank). The interrupted code may be in the middle of a bank-select sequence, so the last
 ; step restores the select register from the RAM copy.
 irq:
+.ifdef FLOW_SOUND
+    ; Task 13.4 part E: the flow music ROM's Story_Scroll start is four banked calls deep; with the split IRQ on top the stack margin was 15 bytes and the harness requires 17. The handler never
+    ; nests (one IRQ a frame at a time, never inside the NMI's PPU work), so the registers go to zero page: 3 bytes less stack, and the same 13 cycles as the pushes, so the window timing is unchanged.
+    sta irq_sa              ; 3
+    stx irq_sx              ; 3
+    sty irq_sy              ; 3
+    nop                     ; 2
+    nop                     ; 2: 13 cycles, as pha, txa, pha, tya, pha
+.else
     pha
     txa
     pha
     tya
     pha
+.endif
     sta IRQ_OFF             ; acknowledge; the IRQ stays off until the next NMI unless a second split follows
     lda _irq_phase
     bne irq_second          ; the second IRQ of the frame
@@ -260,11 +275,20 @@ irqd1_window_start:
 irqd1_window_end:
     nop                     ; keeps irqd1_window_end at an address of its own: irq_pop is shared by every path
 irq_pop:
+.ifdef FLOW_SOUND
+    ldy a:irq_sy            ; 4 (absolute addressing)
+    ldx irq_sx              ; 3
+    lda irq_sa              ; 3
+    nop                     ; 2
+    nop                     ; 2
+    nop                     ; 2: 16 cycles, as pla, tay, pla, tax, pla
+.else
     pla
     tay
     pla
     tax
     pla
+.endif
 irq_exit:
     rti
 

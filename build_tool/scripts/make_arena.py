@@ -208,19 +208,26 @@ ARENA_AUDIO = """# The arena's two tracks (task 10.7 part F, decision 3). meadow
 tracks:
   - {name: meadow, file: audio/meadow.txt}
   - {name: intro, file: audio/intro.txt}
-# The five sound effects (engine fix list items 11 and 12): the effect index is the place in this list (tour_music.h: TOUR_SFX_SHOT, TOUR_SFX_HURT, TOUR_SFX_LASSO_HIT, TOUR_SFX_LASSO_MISS, TOUR_SFX_SWING).
+# The seven sound effects (task 13.4 part D1; the first five keep their place from engine fix list items 11 and 12, so the weapon row miss_sfx 3 still names lasso_miss): the effect index is the place in this list.
+# The events of R46.1 that the arena plays are named under `events`; the Engine plays them through the SOUND_EVENT hooks (weapon.s, grapple.s, physics.s) with the priorities of decision 8 of
+# docs/spec-proposals/audio-13-4.md (R46.9): death 7, damage 5, insufficient Ammo 4, grapple and its miss 3, weapon fire and melee swing 2. The other events (item, extra life, Ability, Boss defeat,
+# locked Door) are task 13.4 part D2.
 sounds:
   - {name: shot, file: audio/shot.txt, priority: 2}
   - {name: hurt, file: audio/hurt.txt, priority: 5}
   - {name: lasso_hit, file: audio/lasso_hit.txt, priority: 3}
   - {name: lasso_miss, file: audio/lasso_miss.txt, priority: 3}
   - {name: swing, file: audio/swing.txt, priority: 2}
+  - {name: death, file: audio/death.txt, priority: 7}
+  - {name: no_ammo, file: audio/no_ammo.txt, priority: 4}
 events:
   weapon_fire: shot
+  melee_swing: swing
   damage: hurt
+  death: death
+  insufficient_ammo: no_ammo
   grapple: lasso_hit
   grapple_miss: lasso_miss
-  melee_swing: swing
 title_music: meadow
 ready_jingle: meadow
 game_over_jingle: meadow
@@ -231,29 +238,39 @@ def _sfx_instrument(name: str, volume: int, duty: int | None) -> str:
     """A flat instrument: one looping Volume value and one Duty value, so the Sound_Engine has no envelope to step on each tick (DR9: see sound_files)."""
     out = f'\tInstrument Name="{name}"\n\t\tEnvelope Type="Volume" Length="1" Loop="0" Values="{volume}"\n'
     return out + (f'\t\tEnvelope Type="DutyCycle" Length="1" Values="{duty}"\n' if duty is not None else "")
-def _sfx_song(title: str, instruments: str, channels: dict[str, tuple[str, str, int]]) -> str:
+def _sfx_song(title: str, instruments: str, channels: dict[str, object]) -> str:
     """One sound effect as a FamiStudio text export: one song of one pattern, one row per frame (the tempo mode of Mars, FamiTracker, with tempo 150 and speed 1). Each channel plays one
-    note (value, instrument, frames) and then stops."""
+    note (value, instrument, frames) or a list of them one after the other, and then stops."""
+    plan = {ch: (spec if isinstance(spec, list) else [spec]) for ch, spec in channels.items()}
+    length = max([32] + [sum(n[2] for n in spec) + 1 for spec in channels.values() if isinstance(spec, list)])      # a single note keeps the 32 rows of the earlier files
     out = 'Project Version="4.5.4" TempoMode="FamiTracker"\n' + instruments
-    out += f'\tSong Name="{title}" Length="1" LoopPoint="0" PatternLength="32" BeatLength="4" FamiTrackerTempo="150" FamiTrackerSpeed="1"\n'
+    out += f'\tSong Name="{title}" Length="1" LoopPoint="0" PatternLength="{length}" BeatLength="4" FamiTrackerTempo="150" FamiTrackerSpeed="1"\n'
     for ch in ("Square1", "Square2", "Triangle", "Noise", "DPCM"):
         out += f'\t\tChannel Type="{ch}"\n'
-        if ch in channels:
-            value, ins, frames = channels[ch]
-            out += (f'\t\t\tPattern Name="{title}"\n\t\t\t\tNote Time="0" Value="{value}" Duration="{frames}" Instrument="{ins}"\n'
-                    f'\t\t\t\tNote Time="{frames}" Value="Stop"\n\t\t\tPatternInstance Time="0" Pattern="{title}"\n')
+        if ch in plan:
+            out += f'\t\t\tPattern Name="{title}"\n'
+            at = 0
+            for value, ins, frames in plan[ch]:
+                out += f'\t\t\t\tNote Time="{at}" Value="{value}" Duration="{frames}" Instrument="{ins}"\n'
+                at += frames
+            out += f'\t\t\t\tNote Time="{at}" Value="Stop"\n\t\t\tPatternInstance Time="0" Pattern="{title}"\n'
     return out
 def sound_files() -> dict[str, str]:
-    """The five arena sound effects, each on its own channels with its own pitch, duty and length (engine fix list item 11): shot is a short thin high pulse (Square1, 12.5% duty, 7 frames);
-    hurt is a low noise crack over a low buzz (Noise and Square2, 50% duty, 12 frames); lasso_hit is a bright pulse (Square2, 50% duty, 12 frames); lasso_miss is a long low hollow note
-    (Square1, 75% duty, 22 frames); swing is a short soft noise whoosh (Noise, 6 frames). Placeholders until the real sound design (task 13.4). One flat note per channel: DR9 allows 3,700 cycles for the worst update tick with both effect streams
-    busy, and every volume or pitch step and every further note of an effect added 90 to 160 cycles to the worst tick of the Area_Intro jingle (test_arena_audio.py), which has 150 to spare."""
+    """The seven arena sound effects (task 13.4 part D1), original FamiStudio text exports, public domain (CC0), each on its own channels with its own pitch, duty and length. Every note is flat
+    (one looping Volume value, one Duty value: no envelope steps) and each effect has one to three notes: DR9 allows 3,700 cycles for the worst update tick with both effect streams busy, and
+    every note change adds 90 to 160 cycles to the worst tick of the Area_Intro jingle (test_arena_audio.py, test_arena_dr9). shot: a thin falling pew (Square1, 12.5% duty, 7 frames);
+    hurt: a noise crack over a falling buzz (Noise and Square2, 12 frames); lasso_hit: a rising three-note chirp (Square2, 14 frames); lasso_miss: a falling hollow note (Square1, 75% duty,
+    22 frames); swing: a whoosh that fades (Noise, 7 frames); death: a long low note over a noise rumble (Square1 and Noise, 44 frames); no_ammo: two dull clicks (Square1, 10 frames)."""
+    ins = _sfx_instrument
     return {
-        "shot.txt": _sfx_song("shot", _sfx_instrument("ShotThin", 13, 0), {"Square1": ("E6", "ShotThin", 7)}),
-        "hurt.txt": _sfx_song("hurt", _sfx_instrument("HurtCrack", 15, None) + _sfx_instrument("HurtBuzz", 13, 2), {"Noise": ("C#1", "HurtCrack", 12), "Square2": ("C3", "HurtBuzz", 12)}),
-        "lasso_hit.txt": _sfx_song("lasso_hit", _sfx_instrument("LassoBright", 12, 2), {"Square2": ("C6", "LassoBright", 12)}),
-        "lasso_miss.txt": _sfx_song("lasso_miss", _sfx_instrument("LassoHollow", 12, 3), {"Square1": ("G2", "LassoHollow", 22)}),
-        "swing.txt": _sfx_song("swing", _sfx_instrument("SwingWhoosh", 10, None), {"Noise": ("A1", "SwingWhoosh", 6)}),
+        "shot.txt": _sfx_song("shot", ins("ShotThin", 13, 0), {"Square1": [("E6", "ShotThin", 3), ("B5", "ShotThin", 4)]}),
+        "hurt.txt": _sfx_song("hurt", ins("HurtCrack", 15, None) + ins("HurtBuzz", 13, 2), {"Noise": ("C#1", "HurtCrack", 12), "Square2": ("C3", "HurtBuzz", 12)}),
+        "lasso_hit.txt": _sfx_song("lasso_hit", ins("LassoBright", 12, 2), {"Square2": [("C6", "LassoBright", 4), ("E6", "LassoBright", 4), ("G6", "LassoBright", 6)]}),
+        "lasso_miss.txt": _sfx_song("lasso_miss", ins("LassoHollow", 12, 3), {"Square1": [("G3", "LassoHollow", 10), ("G2", "LassoHollow", 12)]}),
+        "swing.txt": _sfx_song("swing", ins("SwingWhoosh", 10, None) + ins("SwingFade", 6, None), {"Noise": [("A1", "SwingWhoosh", 4), ("C2", "SwingFade", 3)]}),
+        "death.txt": _sfx_song("death", ins("DeathLow", 14, 2) + ins("DeathNoise", 12, None),
+                               {"Square1": [("C2", "DeathLow", 44)], "Noise": [("D#1", "DeathNoise", 30)]}),      # lists: a pattern longer than 32 rows
+        "no_ammo.txt": _sfx_song("no_ammo", ins("NoAmmoDull", 12, 2), {"Square1": [("G2", "NoAmmoDull", 4), ("C2", "NoAmmoDull", 6)]}),
     }
 INTRO_PATTERN_SLOT, INTRO_ROWS = 3, 32          # the jingle: the first 32 rows of the 4th pattern slot of Mars (all four channels play there); 32 rows at 5.47 frames are 175 frames, the Area_Intro lasts 180
 
@@ -302,7 +319,7 @@ def cut_intro(mars: str) -> str:
         i += 1
     return "\n".join(result)
 ARENA_AUDIO_SOURCE = """# Audio of the arena
-Two tracks and five sound effects, one FamiStudio text export each. The effects (`shot.txt`, `hurt.txt`, `lasso_hit.txt`, `lasso_miss.txt`, `swing.txt`, effect index 0 to 4) are original placeholder sounds written by `sound_files` in `build_tool/scripts/make_arena.py` (public domain, CC0); the real sound design is task 13.4. `config/audio.yaml` lists them; the Build_Tool merges them into one project (song 0 meadow, 1 intro). Every Area uses song 0 (Mars). There is no other music in this folder: never Theme or Blip of `spike_sample.txt`, no Mercury (4,403 cycles, over the DR9 limit of 3,700).
+Two tracks and seven sound effects, one FamiStudio text export each. The effects (`shot.txt`, `hurt.txt`, `lasso_hit.txt`, `lasso_miss.txt`, `swing.txt`, `death.txt`, `no_ammo.txt`, effect index 0 to 6) are original sounds of one to three notes written by `sound_files` in `build_tool/scripts/make_arena.py` (public domain, CC0; task 13.4 part D1) and may be replaced; `config/audio.yaml` names the event each one plays. `config/audio.yaml` lists them; the Build_Tool merges them into one project (song 0 meadow, 1 intro). Every Area uses song 0 (Mars). There is no other music in this folder: never Theme or Blip of `spike_sample.txt`, no Mercury (4,403 cycles, over the DR9 limit of 3,700).
 | File | Used for | What it is |
 |---|---|---|
 | `meadow.txt` | the music of every Area, the title, the ready and game over tracks (song 0) | **Mars**, a byte-for-byte copy of `test_harness/fixtures/audio/third_party/sketchylogic-nes-shooter/mars-2a03-nodpcm.txt` |
