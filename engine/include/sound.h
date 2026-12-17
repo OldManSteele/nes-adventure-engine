@@ -1,6 +1,6 @@
 #ifndef SOUND_H
 #define SOUND_H
-/* Sound events (task 13.4 part C, engine/src/sound.inc). Only a ROM built with -D SOUND_EVENTS (`--sound`, games/sound_demo) has these functions; the events are the AEV_* of
+/* Sound events (task 13.4 part C, engine/src/sound.inc). Only a ROM built with -D SOUND_EVENTS (the `--sound` build option) has these functions; the events are the AEV_* of
  * the generated audio_events.h. They live in the fixed bank and only write request bytes (the NMI carries them out, see audio.h), so any code bank can call them directly.
  * Priority (R46.9): a request with a higher priority than the effect that plays on its stream (or than a request not yet started) wins; equal or lower is dropped. */
 /* SOUND_EVENT(id) (task 13.4 part D1): the gameplay event hook. C code calls it with an AEV_* id; it is empty unless the ROM is built with -D SOUND_EVENTS (the arena and the --sound ROM). The assembler

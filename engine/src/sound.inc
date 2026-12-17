@@ -1,5 +1,5 @@
 ; Sound events (task 13.4 part C; R46.1, R46.5, R46.6, R46.9; docs/spec-proposals/audio-13-4.md decisions 1, 2, 4, 7, 8).
-; Included by audio.s under `.ifdef SOUND_EVENTS` only (the --sound ROM, games/sound_demo), so every other ROM keeps its bytes. It is part of the assembly unit of audio.s,
+; Included by audio.s under `.ifdef SOUND_EVENTS` only (the --sound ROM), so every other ROM keeps its bytes. It is part of the assembly unit of audio.s,
 ; in the AUDIO segment of the fixed bank, so it reaches the FamiStudio labels and the audio_* requests directly.
 ;
 ; Two halves. The MAIN LOOP half (sound_event, sound_jingle, sound_music, sound_frame) only writes request bytes: the engine is not re-entrant (audio.s). The NMI half (sound_nmi,

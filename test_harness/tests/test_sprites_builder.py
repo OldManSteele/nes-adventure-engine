@@ -132,15 +132,17 @@ class Model:
                     st[1], st[2] = nxt, steps[nxt][1]
         self.states[slot] = st
         return frame
-    def entity(self, spr, slot, wanted, x, y, left, rem):
+    def entity(self, spr, slot, wanted, x, y, left, rem, player=False):
         sd = self.b.sprites[spr]
         frame = self.anim_frame(spr, slot, wanted)
         out = []
+        xs = [t[1] for t in sd.frames[frame]]
+        k_player = min(xs) + max(xs)                                    # K = 2 * d0x + (columns - 1) * 8
         for tile, dx, dy in sd.frames[frame]:
             if rem[0] == 0:
                 break
             if left:
-                dx = -dx - 8
+                dx = (k_player - dx) if player else (-dx - 8)           # decision 11: the Player flips in place (the frame's own columns reversed); decision 2 for every other entity
             sx, sy = x + dx, y + dy
             if not (0 <= sx <= 255 and 0 <= sy < PLAYFIELD_ROWS):
                 continue
@@ -153,7 +155,7 @@ class Model:
         b = self.b
         x, y, left = f.player
         rem = [b.budget[0]]
-        player = self.entity(HERO, "P", IDLE if f.panim is None else f.panim, x, y, left, rem)
+        player = self.entity(HERO, "P", IDLE if f.panim is None else f.panim, x, y, left, rem, player=True)
         cats = {}
         for c in range(1, 7):
             ents = [(i, s, e) for cc, i, s, e in slots(f.cats) if cc == c]
@@ -312,7 +314,28 @@ def test_playfield_y_is_offset_by_32_and_no_sprite_row_is_written_above_the_play
     assert counts == [6, 6, 4, 4, 2, 0, 0, 6, 2, 2, 0, 0]                      # rows at Y -1, -8, -9, -17, -30 and the rows from 208 down are not written (R30.22)
     assert sum(1 for e in entries(caps[12][2])[6:] if e[0] < HIDDEN) == 4      # the entity rows at Y 0, 1, 200, 207 only
 @emulator
-def test_a_left_facing_entity_is_mirrored_about_its_origin_with_the_flip_bit_and_every_entity_has_its_palette(built):
+def test_the_player_covers_the_same_x_span_facing_either_way_and_turning_in_place_moves_no_entry(built):
+    """Decision 11: for both facings the Player's drawn x span is identical and holds the Player_Hitbox span (the hitbox does not mirror, R3.15); turning around at one position changes no OAM x of the Player's Sprites
+    (the columns trade places, the flip bit is set). Positions: Camera-free Playfield x from the left edge to the right edge, so the safe zone and the checked loops are both used."""
+    hero = built.sprites[HERO]
+    hb = hero.hitbox
+    xs = [dx for _, dx, _ in hero.frames[0]]
+    for x in (0, 1, 7, 100, 239, 240, 248, 255):
+        frames = [Frame(player=(x, PLAYER_Y, False)), Frame(player=(x, PLAYER_Y, True))]
+        _, caps = run(built, frames)
+        expect_oam(built, frames, caps)
+        right, left = (entries(caps[0][2])[:6], entries(caps[1][2])[:6])
+        drawn = {(e[3]) for e in right if e[0] < HIDDEN}, {(e[3]) for e in left if e[0] < HIDDEN}
+        want = {x + dx for dx in xs if 0 <= x + dx <= 255}
+        assert drawn[0] == want and drawn[1] == want, (x, drawn, want)                      # the same columns, and turning moves no x
+        assert sorted((e[0], e[3]) for e in right) == sorted((e[0], e[3]) for e in left)
+        assert all(e[2] & 0x40 for e in left if e[0] < HIDDEN) and not any(e[2] & 0x40 for e in right if e[0] < HIDDEN)
+        if x + min(xs) >= 0 and x + max(xs) + 7 <= 255:
+            for oam in (left, right):
+                span = (min(e[3] for e in oam), max(e[3] for e in oam) + 7)
+                assert span[0] <= x + hb.offset_x and x + hb.offset_x + hb.width - 1 <= span[1]
+@emulator
+def test_a_left_facing_entity_is_mirrored_about_its_origin_the_player_flips_in_place_and_every_entity_has_its_palette(built):
     hero, spark = built.sprites[HERO], built.sprites[SPARK]
     cats = {3: [Ent(x=60, y=90, spr=SPARK, left=True), Ent(x=90, y=90, spr=SPARK), Ent(x=140, y=90, spr=HERO, left=True), Ent(x=200, y=90, spr=HERO)]}
     frames = [Frame(player=(PLAYER_X, PLAYER_Y, True), cats=cats), Frame(player=(PLAYER_X, PLAYER_Y, False), cats=cats)]
@@ -322,7 +345,7 @@ def test_a_left_facing_entity_is_mirrored_about_its_origin_with_the_flip_bit_and
     for k in range(6):
         tile, dx, dy = hero.frames[0][k]
         assert right[k] == (PLAYER_Y + dy + 31, tile, hero.palette, PLAYER_X + dx)
-        assert left[k] == (PLAYER_Y + dy + 31, tile, hero.palette | 0x40, PLAYER_X - dx - 8)    # x' = -x - 8 (decision 2) and the flip bit
+        assert left[k] == (PLAYER_Y + dy + 31, tile, hero.palette | 0x40, PLAYER_X + 8 - dx)    # the Player: x' = x + K - dx with K = 8 for the 2 by 3 hero (decision 11) and the flip bit
     st = spark.frames[0][0][0]
     for oam in (left, right):
         used = set(e for e in oam[6:] if e[0] < HIDDEN)

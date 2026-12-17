@@ -13,7 +13,7 @@ areas:
       - [39, 55, 48]              # palette 1: shots and sparks
       - [26, 42, 48]
       - [18, 33, 48]
-    music: meadow
+    music: canyon
     rooms: [start, climb, hub]
   - name: Canyon
     tileset: graphics/tiles.png

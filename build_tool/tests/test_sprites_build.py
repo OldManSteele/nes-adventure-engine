@@ -17,7 +17,7 @@ from test_tour_build import PLAYTEST_SHA256, TEMPLATE_SHA256
 PROJECT = REPO_ROOT / "games" / "sprite_demo"
 TOUR = REPO_ROOT / "games" / "tour"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the sprite demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-SPRITES_SHA256_PREFIX = "40da2c41"      # task 13.3 part D: the Player drawn from its sprite_table entry by Player_State (walk, jump, fall, land, climb, hurt, death, attack), the invincibility flicker, six more Animations of the hero (a2598229, C3: the faster OAM builder (C2: 91d10d19), the OAM builder core (oam_build.s), the non-looping `jump` Animation of the hero, tour.c and rload.c under -D SPRITES (C1: ebb0f8e2, the stub))
+SPRITES_SHA256_PREFIX = "45a3bef5"      # Player flip in place after 13.5 (oam_build.s: the Player's left-facing Sprites at x + K - dx, decision 11): now 45a3bef5; was 11324034. no Mars outside games/tour and the arena: both Areas play canyon (the Theme of spike_sample.txt), meadow.txt removed: was 40da2c41; task 13.3 part D: the Player drawn from its sprite_table entry by Player_State (walk, jump, fall, land, climb, hurt, death, attack), the invincibility flicker, six more Animations of the hero (a2598229, C3: the faster OAM builder (C2: 91d10d19), the OAM builder core (oam_build.s), the non-looping `jump` Animation of the hero, tour.c and rload.c under -D SPRITES (C1: ebb0f8e2, the stub))
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     root = tmp_path_factory.mktemp("sprites")
@@ -51,8 +51,15 @@ def test_the_project_has_no_sprite_budget_and_the_tours_rooms_and_config(built):
                 text = (PROJECT / sub / name).read_text()
                 start = text.index("      - name: jump")
                 assert text[:start] + text[text.index("  - name: spark"):] == (TOUR / sub / name).read_text()
+            elif name == "areas.yaml":      # no Mars outside games/tour and the arena (test_third_party_fixtures.py): both Areas play canyon
+                assert (TOUR / sub / name).read_text().replace("music: meadow", "music: canyon") == (PROJECT / sub / name).read_text()
+            elif name == "audio.yaml":      # the tour's tracks without meadow (Mars); the flow songs are canyon
+                tracks = yaml.safe_load((PROJECT / sub / name).read_text())
+                assert [t["name"] for t in tracks["tracks"]] == ["canyon", "intro"] and tracks["title_music"] == "canyon"
             elif name != "game.yaml":
                 assert (TOUR / sub / name).read_bytes() == (PROJECT / sub / name).read_bytes(), name
+    assert not (PROJECT / "audio" / "meadow.txt").exists()
+    assert (TOUR / "audio" / "canyon.txt").read_bytes() == (PROJECT / "audio" / "canyon.txt").read_bytes()
 def test_the_banks_the_fixed_bank_and_ram_stay_inside_their_areas(built):
     s = segment_sizes(built[0] / "sprite_demo-sprites.map")
     for bank in ("BANK0", "BANK2", "BANK4"):

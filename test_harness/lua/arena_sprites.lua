@@ -102,6 +102,14 @@ if ROUTE == 'C' or ROUTE == 'D' then
   add(0, function() FORCE = true end)
   wait_frames(300)
   add(0, function() FORCE = false end)
+elseif ROUTE == 'E' then
+  -- the yard Door `gate` (x 192 to 207) with the Player facing left (the Sprite is drawn over the Door, decision 11): face left, stand at x 186, press up (the cellar loads), then run in the cellar
+  add(0, function() poke(196, 152); pad_now = 0x02 end)
+  add(3, function() pad_now = 0 end)
+  add(0, function() poke(186, 152) end)
+  add(4, function() end)
+  go(4, 186, 152, 0x08)
+  wait_frames(310)
 elseif ROUTE == 'A' then
   add(0, function() pad_now = 0x01 end)
   add(2, function() pad_now = 0 end)

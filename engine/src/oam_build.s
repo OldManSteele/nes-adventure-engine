@@ -12,7 +12,8 @@
 ; Camera already subtracted), e_flip ($40 = faces left), e_anim (the wanted Animation id) and ptr4 (the 3 bytes of Animation state of the entity: id, step, frames left). Part C2 has the
 ; Player from ph_x, ph_y, ph_flags, ph_state and, for the other categories, only the test source below; the pools come with part E (one fetch routine each, same record).
 ; Drawing (draw_ent), from the sprite_table entry (sprites.py): palette bits = byte 4 & 3 (R30.25); a left-facing entity is drawn mirrored about its origin: every Sprite gets the flip bit and
-; x' = -x - 8 (decision 2, R30.26); Animation by id, scanned in the entry (3 + 2n bytes each); an undefined id plays `idle` (id 0); the state restarts at step 0 when the id differs (R3.11), a
+; x' = -x - 8 (decision 2, R30.26); the Player (ob_cat 0) is the exception (decision 11: it flips in place): x' = x + K - dx with K = d0x + d1x = 2 * d0x + (Tiles across - 1) * 8, the frame's own columns
+; reversed, so the drawn span is the same facing either way and the safe zone is the unmirrored one (K is read from the frame being drawn: the x offset of its first Sprite plus that of its last; a frame is a regular grid of Tiles, as the Build_Tool writes it); Animation by id, scanned in the entry (3 + 2n bytes each); an undefined id plays `idle` (id 0); the state restarts at step 0 when the id differs (R3.11), a
 ; looping Animation wraps and a non-looping one holds its last step (R3.12). The state is 3 bytes, not the pair of decision 4: step durations reach 255 for up to 32 steps, so the step needs a byte.
 ; Playfield Y: a Sprite row with Y (origin + offset) below 0 or at 208 or more is not written (R30.22: nothing above the Playfield top, nothing past the bottom); the OAM Y is Y + 32 - 1 (the
 ; PPU draws a Sprite one scanline below its OAM Y, as pt_draw_box_at does with PLAYFIELD_TOP - 1). A Sprite with x outside 0 to 255 is not written. A category stops at its budget.
@@ -773,6 +774,8 @@ player:
 :
 .endif
     sta e_anim
+    lda #0
+    sta ob_cat                          ; ob_cat 0 means the Player (every other category sets it to 1 to 6 before it draws): it flips in place (decision 11)
     lda #<_pan
     sta ptr4
     lda #>_pan
@@ -839,13 +842,40 @@ draw_ent:
     cmp e_xl
     bcs @safe
 @g2:jmp @gen
+@tpl:                                   ; the Player: x' = (x + K) - dx covers the same pixels as unmirrored, so the safe zone is the unmirrored one
+    lda e_xl
+    cmp sl + F_XA,x
+    bcc @g2
+    lda sl + F_XB,x
+    cmp e_xl
+    bcc @g2
+    ldy #1                              ; K = the x offset of the first Sprite + that of the last (2 * d0x + (columns - 1) * 8 of the regular grid of Tiles)
+    lda (ptr3),y
+    sta w_xm
+    lda sl + F_C3,x
+    tay
+    dey
+    dey
+    lda w_xm
+    clc
+    adc (ptr3),y
+    clc
+    adc e_xl
+    sta w_xm
+    jmp @safe
 @tmx:
+    lda ob_cat
+    beq @tpl
     lda e_xl
     cmp sl + F_MXA,x
     bcc @g2
     lda sl + F_MXB,x
     cmp e_xl
     bcc @g2
+    lda e_xl                            ; mirrored about the origin: x' = (x - 8) - dx
+    sec
+    sbc #8
+    sta w_xm
 @safe:                                  ; every Sprite is written
     lda e_yl
     clc
@@ -870,9 +900,7 @@ draw_ent:
     lda (ptr3),y
     sta _oam_buf + 1,x
     iny
-    lda e_xl
-    sec
-    sbc #8
+    lda w_xm
     sec
     sbc (ptr3),y
 @onex:
@@ -946,11 +974,7 @@ draw_ent:
     cpy w_lim
     bne @r
     jmp @sdone
-@lmir:
-    lda e_xl                            ; x' = x - dx - 8
-    sec
-    sbc #8
-    sta w_xm
+@lmir:                                  ; x' = w_xm - dx (w_xm = x - 8, or x + K for the Player)
 @m: lda (ptr3),y
     sta _oam_buf + 1,x
     iny
@@ -1203,6 +1227,9 @@ draw_gen:                               ; the checked loops of draw_ent (its @ge
     sta w_dy
     iny
     sty w_s
+    bne @sk0                            ; always (a trampoline: @skip is out of branch range of the Y tests)
+@sk:jmp @skip
+@sk0:
     ldy #0                              ; Y = e_y + dy, must be 0 to 207
     lda w_dy
     bpl :+
@@ -1212,10 +1239,10 @@ draw_gen:                               ; the checked loops of draw_ent (its @ge
     sta w_yl
     tya
     adc e_yh
-    bne @skip
+    bne @sk
     lda w_yl
     cmp #PLAYFIELD_ROWS
-    bcs @skip
+    bcs @sk
     ldy #0                              ; X = e_x + dx, or e_x - dx - 8 when mirrored; must be 0 to 255
     lda w_dx
     bpl :+
@@ -1230,11 +1257,26 @@ draw_gen:                               ; the checked loops of draw_ent (its @ge
     lda w_dy
     jmp @xh
 @mir:
-    lda #$F8                            ; -8 - dx as a word
+    lda #$F8                            ; -8 - dx as a word (the Player: K - dx)
+    ldy ob_cat
+    bne :+
+    ldy #1                              ; the Player: K = the x offset of the first Sprite + that of the last
+    lda (ptr3),y
+    ldy w_c3
+    dey
+    dey
+    clc
+    adc (ptr3),y
+:   sta w_xl
+    ldy #0                              ; Y = the sign of that constant: $00 or $FF
+    lda w_xl
+    bpl :+
+    dey
+:   lda w_xl
     sec
     sbc w_dx
     sta w_xl
-    lda #$FF
+    tya
     sbc w_dy
     sta w_dy
     clc

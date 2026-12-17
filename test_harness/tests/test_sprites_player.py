@@ -113,7 +113,7 @@ def expected_player(built, model, s):
     x, y = position(s)
     left = bool(s["flags"] & PH_FACING_LEFT)
     rem = [built.budget[0]]
-    return model.entity(HERO, "P", wanted_anim(s), x, y, left, rem)
+    return model.entity(HERO, "P", wanted_anim(s), x, y, left, rem, player=True)
 def replay(built, caps):
     """Run the model over the captured builds; returns, per build, the expected Player entries (None when the Player is not drawn)."""
     m = Model(built)
@@ -168,13 +168,19 @@ def test_idle_stays_on_frame_0_and_walking_steps_8_frames_per_step_in_both_direc
 
 
 @emulator
-def test_a_left_facing_player_is_mirrored_about_its_origin(built, session):
+def test_a_left_facing_player_flips_in_place_and_covers_the_same_pixels_as_facing_right(built, session):
+    """Decision 11 (replaces the Player mirror about the origin of decision 2): x' = x + (2 * d0x + (columns - 1) * 8) - dx, the flip bit set."""
     hero = built.sprites[HERO]
     for k in range(75, 90):
         c = session[k]
         assert c.s["flags"] & PH_FACING_LEFT
         x, y = position(c.s)
-        assert [(e[3], e[0] - 31) for e in c.oam[:6]] == [(x - dx - 8, y + dy) for _, dx, dy in hero.frames[hero_frame_of(built, c.oam)]]
+        frame = hero.frames[hero_frame_of(built, c.oam)]
+        xs = [dx for _, dx, _ in frame]
+        assert [(e[3], e[0] - 31) for e in c.oam[:6]] == [(x + min(xs) + max(xs) - dx, y + dy) for _, dx, dy in frame]
+        assert {e[3] for e in c.oam[:6]} == {x + dx for dx in xs}                                  # the same columns as facing right
+        hb = hero.hitbox
+        assert min(e[3] for e in c.oam[:6]) <= x + hb.offset_x and max(e[3] for e in c.oam[:6]) + 7 >= x + hb.offset_x + hb.width - 1     # the drawn span holds the Player_Hitbox
 
 
 @emulator

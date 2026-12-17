@@ -110,15 +110,17 @@ class Model:
                     st[1], st[2] = nxt, steps[nxt][1]
         self.states[slot] = st
         return frame
-    def entity(self, spr, slot, wanted, x, y, left, rem):
+    def entity(self, spr, slot, wanted, x, y, left, rem, player=False):
         sd = self.b.sprites[spr]
         frame = self.anim_frame(spr, slot, wanted)
         out = []
+        xs = [t[1] for t in sd.frames[frame]]
+        k_player = min(xs) + max(xs)                                    # K = 2 * d0x + (columns - 1) * 8
         for tile, dx, dy in sd.frames[frame]:
             if rem[0] == 0:
                 break
             if left:
-                dx = -dx - 8
+                dx = (k_player - dx) if player else (-dx - 8)           # decision 11: the Player flips in place (the frame's own columns reversed); decision 2 for every other entity
             sx, sy = x + dx, y + dy
             if not (0 <= sx <= 255 and 0 <= sy < PLAYFIELD_ROWS):
                 continue
@@ -139,7 +141,7 @@ class Model:
             else:
                 x -= s.cam
         walking = s.pstate == 0 and not s.flags & 4 and s.land == 0 and s.vx != 0       # the hero defines idle and walk; every other Animation of the Player is undefined and plays idle
-        return self.entity(self.b.hero, "P", WALK if walking else IDLE, x, y, bool(s.flags & 2), [self.b.budget[0]])
+        return self.entity(self.b.hero, "P", WALK if walking else IDLE, x, y, bool(s.flags & 2), [self.b.budget[0]], player=True)
     @staticmethod
     def center(lo, hi):
         return ((hi >> 4) << 8) | (((hi << 4) & 0xF0) | (lo >> 4))
@@ -295,6 +297,20 @@ def test_a_shot_is_the_spark_tile_of_the_sprite_table_not_the_stand_in_dot(built
                 assert e[1] == tile and e[2] == palette
                 seen += 1
     assert seen > 20
+@emulator
+def test_the_yard_door_opens_on_an_up_press_facing_left_with_the_sprite_drawn_over_the_door(built):
+    """Decision 11: the Player faces left at x 186 (hitbox 189 to 198) in front of the Door `gate` (x 192 to 207): the Sprite is drawn over the Door (x 186 to 201, not 170 to 185 as with the mirror about the
+    origin), the up press opens it and the cellar loads. Both facings of the Player draw the same span."""
+    frames = run_route(built, "E")
+    hb = built.sprites[built.hero].hitbox
+    standing = [(s, oam) for s, oam in frames if s.room == 0 and s.tf == 0 and s.px == 186 and s.flags & 2 and not s.inv]
+    assert standing, "the Player never stood at x 186 facing left in the yard"
+    for s, oam in standing:
+        xs = [e[3] for e in oam[:built.budget[0]] if e[0] != HIDDEN]
+        span = (min(xs), max(xs) + 7)
+        assert span == (186, 201) and span[0] <= 207 and span[1] >= 192                  # drawn over the Door
+        assert span[0] <= 186 + hb.offset_x and 186 + hb.offset_x + hb.width - 1 <= span[1]
+    assert any(s.room == 4 for s, _ in frames), "the up press facing left did not open the Door"
 @emulator
 def test_enemies_are_mirrored_about_their_origin_when_they_face_left(built, route_a):
     """R30.26 (decision 2): a left-facing Enemy has the flip bit and x' = x - dx - 8 for every Sprite; a right-facing one has neither."""
