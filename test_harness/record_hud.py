@@ -18,7 +18,7 @@ HEADER = """# Task 13.1 part G: the recorded session of the --hud ROM (games/hud
 # the frame of the line before a mark is the state at the mark. It was made by test_harness/record_hud.py (a driver, test_harness/lua/hud_record.lua, that plays the session with controller input
 # only; no value was ever written to the ROM) and is replayed by test_harness/tests/test_hud_session.py. The session: damage and heal (START steps the test action, B does it), the timed and the
 # use-limited Temporary_Weapon, the three Abilities, a Special_Item with Item_Ammo and one without, SELECT through them, fires down to the Ammo_Warning and to the flash threshold, both
-# messages (one while walking), the Door (Fade_Transition with the Area_Intro) in and out, the east Doorway (Transition_Scroll) to the annex and back, a death at 0 Health and the respawn.
+# the Door (Fade_Transition with the Area_Intro) in and out, the east Doorway (Transition_Scroll) to the annex and back, a death at 0 Health and the respawn.
 """
 def main() -> int:
     ap = argparse.ArgumentParser()

@@ -1,6 +1,5 @@
-"""Task 13.1 parts G and G2: the older layout 1 of the HUD passes the same per-part tests as the default layout 2. The tests of parts C1 to F (test_hud_boot.py, test_hud_name_health.py, test_hud_meter.py, test_hud_flash_icons.py,
-test_hud_message.py) build and read one Game_Project, chosen by the environment variable HUD_LAYOUT (harness/hud_model.py: 2 = games/hud_demo, the default; 1 = the project that make_hud_demo.py --layout 1 writes to a temporary directory; the models take
-the element positions from that project's hud.yaml). A run of the five files alone covers layout 2. This file runs them with HUD_LAYOUT=1 in a child pytest, so layout 1 stays covered.
+"""Task 13.1 parts G and G2: the older layout 1 of the HUD passes the same per-part tests as the default layout 2. The tests of parts C1 to F (test_hud_boot.py, test_hud_name_health.py, test_hud_meter.py, test_hud_flash_icons.py) build and read one Game_Project, chosen by the environment variable HUD_LAYOUT (harness/hud_model.py: 2 = games/hud_demo, the default; 1 = the project that make_hud_demo.py --layout 1 writes to a temporary directory; the models take
+the element positions from that project's hud.yaml). A run of the four files alone covers layout 2. This file runs them with HUD_LAYOUT=1 in a child pytest, so layout 1 stays covered.
 test_hud_session.py has both layouts as parameters of its own. Needs cc65 and Mesen like the other harness tests. Long tests: none (about 1 minute)."""
 import os
 import subprocess
@@ -8,7 +7,7 @@ import sys
 from pathlib import Path
 import pytest
 HARNESS_DIR = Path(__file__).resolve().parents[1]
-MODULES = ("test_hud_boot.py", "test_hud_name_health.py", "test_hud_meter.py", "test_hud_flash_icons.py", "test_hud_message.py")
+MODULES = ("test_hud_boot.py", "test_hud_name_health.py", "test_hud_meter.py", "test_hud_flash_icons.py")
 emulator = pytest.mark.emulator
 @emulator
 @pytest.mark.parametrize("layout", ["1"], ids=["layout1"])

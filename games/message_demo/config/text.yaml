@@ -11,5 +11,3 @@ strings:
   msg.boots: BOOTS
   msg.lasso: LASSO
   msg.warden_card: "THE WARDEN\nGUARD OF THE ANNEX"
-hud_messages:
-  locked_door: DOOR LOCKED

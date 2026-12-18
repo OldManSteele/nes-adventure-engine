@@ -331,7 +331,8 @@ Measured over the recorded session `test_harness/recordings/tour.txt` (5,065 fra
 No frame lags after a Room load. The whole NMI (first instruction to `rti`) is at most **6,271** cycles (6,279 in the 9.6 measurement), against the 5,800 that design 3.4 sets aside for the NMI, the Sound_Engine and the IRQs together (1,900 + 3,700 + 200 is 5,800); task 15 re-measures it with the full frame. The worst main-loop frame plus the worst NMI is 22,742 + 6,271 = 29,013 of 29,780 (767 cycles left; 79 before task 9.7). Every row is inside the main-loop line of 23,980: the refusal frame, 24,044 in 9.6, is 20,456 since the hazard test no longer runs a `props_at` call per cell.
 
 ## The HUD (task 13.1)
-Measured in Mesen by `test_harness/tests/test_hud_name_health.py`, `test_hud_meter.py`, `test_hud_flash_icons.py`, `test_hud_message.py` and `test_hud_session.py` on the `--hud` ROM; `hud_update` with its `jsr` and `rts`, worst clean sample (samples where the NMI or the scroll IRQ ran inside it are dropped). Row of design 3.4: HUD build 800.
+The message line of part F (message set-up, entry, clear entry and cover step, with their cycles) was removed in task 13A.11; its rows are gone from the table below.
+Measured in Mesen by `test_harness/tests/test_hud_name_health.py`, `test_hud_meter.py`, `test_hud_flash_icons.py` and `test_hud_session.py` on the `--hud` ROM; `hud_update` with its `jsr` and `rts`, worst clean sample (samples where the NMI or the scroll IRQ ran inside it are dropped). Row of design 3.4: HUD build 800.
 | Part | Cycles (max) | Notes |
 |---|---|---|
 | `ppu_queue` (C, task 4.2 and 13.1 audit) | about 190 per byte, 400 to 500 per entry | a name, Health bar and Weapon_Meter redraw through it is about 5,500: the HUD does not use it (decision 8 of `docs/spec-proposals/hud-13-1.md`) |
@@ -340,7 +341,6 @@ Measured in Mesen by `test_harness/tests/test_hud_name_health.py`, `test_hud_met
 | Name | 378 | |
 | Weapon_Meter redraw from uses, seconds, Item_Ammo | 756, 794 (821 by the full count), 746 | |
 | Flash palette write, icon row | 353, 697 | |
-| Message: set-up, entry, clear entry, cover step | 413, 724, 662, 742 | entries of at most 10 Tiles, one per frame |
 | Arena: `hud_update` idle, shooting (mean, worst), weapon change | 49, 113 and 675, 859 | cellar with 4 Enemies; the meter looks every 4th frame |
 | Worst whole frame in the recorded `--hud` session, loop plus NMI | 14,925 (18,919 in a Transition_Scroll, 17,694 in a Fade_Transition) | limit 29,780; one lag frame, the boot Room load |
 Three frames are over the 800 row (the whole Health bar 807, a seconds redraw 821, the arena weapon change 859): carried to task 15 (decisions 24 and 35 of `docs/spec-proposals/hud-13-1.md`).
@@ -453,7 +453,7 @@ Measured in Mesen 2.1.1 with `hook_demo --hooks` (the `--hud --boss-probe` base,
 | `hook_slow_frame` (the overrun test hook, a counted loop) entry to return, worst | 192,732 cycles, an NMI or more inside it; 19 lag frames in 150 | 29,780: reported by function name by `harness.hook_overrun.hook_overruns` (R8.9) | `test_hook_overrun.py::test_an_overrunning_frame_update_hook_is_reported_by_its_function_name` |
 | Transition first and last frame with a real hook call | not measured: the transition figures above (task 9.4) are measured without hooks. A `room_exit` and `room_enter` call adds one `hook_call` (about the 340 cycles of the frame_update site outside its function) once per transition | same | estimate, not measured |
 
-## Environments (task 13A.10, `games/key_world --flow`, `-D ENV`)
+## Environments (task 13A.10, the `key_world` project with `--flow`, `-D ENV`)
 | Item | Figure | Measured by |
 |---|---|---|
 | `env_frame` (code bank 7, once a PLAY frame from `flow_frame`), entry to the next `wait_frame` (an upper bound: it includes the banked call and the rest of `flow_frame`), calls with an NMI or the split IRQ inside left out | a quiet frame about 640 cycles; a drain loss 767; a palette set queued (27 bytes and 3 entry heads straight into `ppu_buf`) 3,356, the worst. Limit of the test 4,000 | `test_environment.py::test_env_frame_stays_inside_its_cycle_row` |

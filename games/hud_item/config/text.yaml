@@ -10,6 +10,3 @@ strings:
   msg.dynamite: DYNAMITE
   msg.lasso: LASSO
   msg.boots: BOOTS
-hud_messages:
-  hud.door_locked: DOOR LOCKED
-  hud.full_line: THE DOOR IS LOCKED USE A KEY

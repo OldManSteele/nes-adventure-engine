@@ -3,7 +3,7 @@
 -- HARNESS INFO keys: session_fields and sf<frame> (the format of harness/statehash.py: the per-frame state, all numbers), ht<frame> (the 128 Tiles of tile rows 0 to 3 of the nametable at $2000 as 256 hex
 -- digits, written only when they differ from the frame before), cyc_max and the frame cycles in sf (the main loop and the NMI), sc_frames (frames the scroll check ran on).
 local FIELDS = { "pad", "room", "area", "state", "x", "y", "cam", "camx", "camy", "tf", "fdphase", "health", "maxhp", "sel", "ttype", "tval", "ammo0", "ammo1", "ammo2", "ammo3", "ammo4", "ammo5", "mask0", "mask1",
-                 "mon", "msid", "mst", "mtm", "dirty", "fl", "act", "ring", "units", "nmibytes", "pal1", "pal2", "pal3", "lag", "cycles", "nmicycles" }
+                 "dirty", "fl", "act", "ring", "units", "nmibytes", "pal1", "pal2", "pal3", "lag", "cycles", "nmicycles" }
 local function s16(a) local v = rd16(a) if v >= 32768 then v = v - 65536 end return v end
 local function pos(name) return s16(sym(name) + 1) end
 local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1 }
@@ -30,8 +30,7 @@ local function fields()
               rd8('ph_health'), rd8('ph_max_health'), rd8('wpn_sel'), rd8('wpn_tmp_type'), rd16('wpn_tmp_val') }
   for i = 0, 5 do f[#f + 1] = rd8(sym('wpn_ammo') + i) end
   f[#f + 1] = rd8('ability_mask'); f[#f + 1] = rd8(sym('ability_mask') + 1)
-  for _, k in ipairs({ 'hud_mon', 'hud_msid', 'hud_mst' }) do f[#f + 1] = rd8(k) end
-  f[#f + 1] = rd16('hud_mtm'); f[#f + 1] = rd8('hud_dirty'); f[#f + 1] = rd8('hud_fl'); f[#f + 1] = rd8('hud_act')
+  f[#f + 1] = rd8('hud_dirty'); f[#f + 1] = rd8('hud_fl'); f[#f + 1] = rd8('hud_act')
   f[#f + 1] = (rd8('ppu_tail') - rd8('ppu_head')) & 0x7F
   f[#f + 1] = rd8('hud_units'); f[#f + 1] = rd8('ppu_last_bytes')
   f[#f + 1] = ppu_read(0x3F0D); f[#f + 1] = ppu_read(0x3F0E); f[#f + 1] = ppu_read(0x3F0F)

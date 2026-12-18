@@ -93,7 +93,7 @@ local function press(mask, after, note)
   add(2, function() pad_now = 0 end)
   add(after or 3, function() end)
 end
-local cur_act, ACTS = 0, 10
+local cur_act, ACTS = 0, 9
 local function to_act(n)
   for _ = 1, (n - cur_act) % ACTS do press(START) end
   cur_act = n

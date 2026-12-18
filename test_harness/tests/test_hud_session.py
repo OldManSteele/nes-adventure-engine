@@ -1,12 +1,12 @@
 """Task 13.1 part G: the recorded session of the --hud ROM (test_harness/recordings/hud.txt; R45.2, R45.3, R45.4, R45.14, R45.15, R45.22, R45.27, R23.31, R11.8, R12.1; property P21), on both layouts
 (layout 2 = games/hud_demo and layout 1 = the older layout that make_hud_demo.py --layout 1 writes to a temporary directory; the Rooms and the physics are the same, so one recording serves both). The recording was made by test_harness/record_hud.py (a driver that
 plays with controller input only, no value was written to the ROM): damage and heal, the timed and the use-limited Temporary_Weapon, the three Abilities (icons), a Special_Item with Item_Ammo and one
-without, SELECT through them, fires to the Ammo_Warning and to the flash threshold, both messages (one while walking), the Door (Fade_Transition with the Area_Intro) in and out, the east Doorway
+without, SELECT through them, fires to the Ammo_Warning and to the flash threshold, the Door (Fade_Transition with the Area_Intro) in and out, the east Doorway
 (Transition_Scroll) to the annex and back, a death at 0 Health with a Temporary_Weapon (the meter keeps showing it while the Player is dead, decision 31), and the respawn (the meter returns to infinity). Replayed twice per layout (test_harness/lua/hud_session.lua); the per-frame hashes of the two
 runs must be equal (P21).
 On EVERY frame from the end of the boot's Room load (frame 15; the band is blank or half drawn before it): the nametable rows 0 to 3 equal the Python reference model (harness/hud_model.py) for the state of the ROM that the frame shows. The ROM draws a change over a few frames (an
-icon row, a message entry, a Health bar a frame after the hit), so a frame in which the model's inputs (Health, weapon state, Ability_Mask, message) are the same from 24 frames before to 6 frames after must equal the
-model exactly, and any other frame must hold, in every Tile, a value that the model had for one of the frames from 24 before to 6 after (or, in the message line, the band's own background while a cleared message's elements are drawn again). Also on every frame: the HUD_Band scroll is zero and the Playfield scroll is the Camera's
+icon row, a message entry, a Health bar a frame after the hit), so a frame in which the model's inputs (Health, weapon state, Ability_Mask) are the same from 24 frames before to 6 frames after must equal the
+model exactly, and any other frame must hold, in every Tile, a value that the model had for one of the frames from 24 before to 6 after. Also on every frame: the HUD_Band scroll is zero and the Playfield scroll is the Camera's
 (R45.14: scroll_check.lua at the split, and the Camera of the Non_Scrolling Rooms is 0), the PPU buffer never holds more than its 125 bytes, the HUD queues at most 40 units a frame, palette 3 colours 2 and 3 never
 change and colour 1 is the Weapon_Meter's normal or highlight colour, and no frame lags outside the load frames (the figures are printed). Needs cc65 and Mesen like the other harness tests.
 Long tests: none (two replays of 2,900 frames per layout, about 1 minute each; `-k layout1`, `-k layout2`)."""
@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 from harness import load_symbols, parse_recording, run_rom
-from harness.hud_model import ABILITY_IDS, layout_project, STRIPE, band, font, icon_extra, meter_index, meter_tiles, shows, MESSAGES
+from harness.hud_model import ABILITY_IDS, layout_project, band, icon_extra, meter_index, meter_tiles, shows
 from harness.statehash import compare, record_from_info
 from nesbuild.build import build_project
 HARNESS_DIR = Path(__file__).resolve().parents[1]
@@ -25,11 +25,11 @@ LUA = (HARNESS_DIR / "lua" / "hud_session.lua").read_text()
 SCROLL_CHECK = (HARNESS_DIR / "lua" / "scroll_check.lua").read_text()
 emulator = pytest.mark.emulator
 AREA_R0, AREA_R1 = 8, 10
-FIELDS = ("pad room area state x y cam camx camy tf fdphase health maxhp sel ttype tval ammo0 ammo1 ammo2 ammo3 ammo4 ammo5 mask0 mask1 mon msid mst mtm dirty fl act ring units nmibytes "
+FIELDS = ("pad room area state x y cam camx camy tf fdphase health maxhp sel ttype tval ammo0 ammo1 ammo2 ammo3 ammo4 ammo5 mask0 mask1 dirty fl act ring units nmibytes "
           "pal1 pal2 pal3 lag cycles nmicycles").split()
 LAYOUTS = {"layout1": 1, "layout2": 2}
 WINDOW = 24                               # frames before a frame that the model may still show (the ROM draws a change over a few frames)
-AHEAD = 6                                 # frames after: the Tiles of a message that is cleared go one frame before `hud_mon` is reset
+AHEAD = 6                                 # frames after a frame that the model may already show (a change is drawn over a few frames)
 RING_CAP, UNITS_CAP = 125, 40
 FRAME_PERIOD = 29780
 GROUNDED, DEAD, IN_TRANSITION = 0, 6, 8
@@ -37,7 +37,7 @@ HUD_PIXELS = 32                           # the HUD_Band is 4 Tile rows: the Pla
 SCROLL, FADEMODE = 1, 2
 YARD, ANNEX, CELLAR = 0, 1, 2
 NONE = 0xFF
-MARKS = ("boot damage heal pick_timed pick_uses grant pick_ammo pick_noammo sel_noammo sel_dynamite ammo_warning uses_low message_1 message_2 at_door door_in door_out to_annex to_yard dead respawn end").split()
+MARKS = ("boot damage heal pick_timed pick_uses grant pick_ammo pick_noammo sel_noammo sel_dynamite ammo_warning uses_low at_door door_in door_out to_annex to_yard dead respawn end").split()
 def read_marks(path=RECORDING):
     """(the controller bytes of the frames, {mark name: number of frames before the mark})."""
     frames, marks, n = parse_recording(path), {}, 0
@@ -71,7 +71,7 @@ class Session:
     def state(self, frame):
         r = self.at(frame)
         return {"health": r["health"], "max": r["maxhp"], "sel": r["sel"], "type": r["ttype"], "val": r["tval"], "ammo": [r[f"ammo{i}"] for i in range(6)],
-                "mask": r["mask0"] | r["mask1"] << 8, "mon": r["mon"], "msid": r["msid"]}
+                "mask": r["mask0"] | r["mask1"] << 8}
 def lag_frames(a):
     return [f for f in range(2, len(a.rows) + 1) if a.at(f)["lag"] != a.at(f - 1)["lag"]]
 def first_checked(a):
@@ -80,7 +80,7 @@ def first_checked(a):
     assert 10 < frame < 20
     return frame
 def key(state):
-    return (state["health"], state["max"], state["sel"], state["type"], state["val"], tuple(state["ammo"]), state["mask"], state["mon"], state["msid"])
+    return (state["health"], state["max"], state["sel"], state["type"], state["val"], tuple(state["ammo"]), state["mask"])
 def play(rom, sym):
     frames, _ = read_marks()
     n = len(frames) + 3
@@ -113,9 +113,6 @@ def test_the_recording_has_every_mark_and_uses_only_controller_input():
     assert [marks[m] for m in MARKS] == sorted(marks.values())            # in the order of the session
     assert len(frames) == marks["end"] and all(0 <= b <= 255 for b in frames)
 # ---------------------------------------------------------------------------------------------------------------- every frame
-def background_tile(cell):
-    """The band's own Tile in a cell of the 128 (rows 0 to 3): the stripe Tile of the column's parity, the space Tile in row 2."""
-    return 0 if cell // 32 == 2 else STRIPE + (cell & 1)
 def models(session, hud):
     cache = {}
     def model(state):
@@ -130,8 +127,6 @@ def test_the_hud_band_equals_the_reference_model_on_every_frame(case):
     model = models(a, hud)
     states = [a.state(f) for f in range(1, len(a.rows) + 1)]
     keys = [key(s) for s in states]
-    msg = hud["elements"]["message_line"]
-    line = {(msg["y"] * 32 + msg["x"] + k) for k in range(msg["width"])}          # the cells of the message line: while a message is cleared, the covered elements come back a few frames later and show the band's background meanwhile
     exact = 0
     for f in range(first_checked(a), len(a.rows) + 1):
         tiles = a.tiles[f - 1]
@@ -143,7 +138,7 @@ def test_the_hud_band_equals_the_reference_model_on_every_frame(case):
         else:
             allowed = [model(s) for s in near.values()]
             for c in range(128):
-                ok = {m[c] for m in allowed} | ({background_tile(c)} if c in line else set())
+                ok = {m[c] for m in allowed}
                 assert tiles[c] in ok, (f, c, tiles[c], sorted(ok), states[f - 1])
     assert exact > 0.4 * (len(a.rows) - first_checked(a))                      # the exact check covers most of the session
     print("frames", len(a.rows) - first_checked(a) + 1, "checked, of which exact:", exact)
@@ -234,19 +229,11 @@ def test_a_fire_to_the_ammo_warning_flashes_the_meter_and_deselects_the_special_
     assert m["highlight_color"] in threshold                                               # the use-limited weapon at the flash threshold flashes too
     assert a.at(marks["uses_low"])["ttype"] != NONE and a.at(marks["uses_low"])["tval"] <= 3
 @emulator
-def test_the_messages_show_and_the_line_is_clear_again_and_the_player_moves_while_one_shows(case):
+def test_the_player_walks_to_the_door_with_the_hud_unchanged_by_it(case):
     a, _b, hud, marks = case
-    line = hud["elements"]["message_line"]
-    at = (line["y"] - 2) * 32 + line["x"]
-    m1 = first(a, lambda r: r["mon"] > 0, marks["uses_low"])
-    assert a.at(m1 + 12)["mon"] == len(MESSAGES[0]) and a.rows23(m1 + 12)[at: at + 11] == font(MESSAGES[0])
-    assert a.at(m1 + 150)["mon"] == 0                                                     # the short message was cleared before the second was sent
-    m2 = first(a, lambda r: r["mon"] == 28, marks["message_1"])
-    assert a.rows23(m2 + 12)[at: at + 28] == font(MESSAGES[1])
-    x0 = a.at(marks["message_2"])["x"]
-    assert a.at(marks["at_door"])["x"] > x0 + 20 and a.at(marks["at_door"])["mon"] in (0, 28)      # the Player walked while the message was on (message_frames 120)
-    moving = [f for f in range(marks["message_2"], marks["at_door"]) if a.at(f)["mon"] == 28 and a.at(f)["pad"] & 1]
-    assert len(moving) > 10
+    assert a.at(marks["at_door"])["x"] > a.at(marks["uses_low"])["x"] + 20                 # the Player walked right to the Door (the stretch where the message line used to show)
+    walking = [f for f in range(marks["uses_low"], marks["at_door"]) if a.at(f)["pad"] & 1]
+    assert len(walking) > 10
 @emulator
 def test_a_fade_transition_with_an_area_intro_and_a_transition_scroll_keep_the_hud(case):
     a, _b, hud, marks = case

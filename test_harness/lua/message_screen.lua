@@ -1,5 +1,5 @@
 -- Task 13.5 part F: the Message_Screen of the --message ROM (games/message_demo): the Boss title card of `warden` (shown on the first frames of annex, the start Room) and then the Ability message of the Dynamite,
--- which the loop's test action 10 acquires through item_apply (dynamite_item: ability_grant, gate_update, ability_message, the real pickup path).
+-- which the loop's test action 9 acquires through item_apply (dynamite_item: ability_grant, gate_update, ability_message, the real pickup path).
 -- The controller holds RIGHT for the whole run (and B for two frames to start the pickup): a frozen Player ignores it, a free one walks.
 -- Recorded: series "s" = per frame "ph_state:ph_x(3 bytes):ph_y(3 bytes):lag_flag:boss_timer:boss_seen:ability_mask0:tr_gates" (the state after the frame); for each display d (card, ability) the nametables $2000 to $27FF
 -- (hex) before it (the frame before the first frozen frame), during it (frozen frame DURING_AT), late in it (the frozen frame LATE_AT_CARD or LATE_AT_ABILITY) and after it (AFTER_WAIT frames after the last frozen frame),
@@ -41,9 +41,9 @@ on_frame(function(f)
   end
   frozen_was = frozen
   prev = nametables()
-  if d == 1 and since == AFTER_WAIT + 20 and not pickup_at then      -- the card is over and the Player walked: the Ability pickup through the test action 10
+  if d == 1 and since == AFTER_WAIT + 20 and not pickup_at then      -- the card is over and the Player walked: the Ability pickup through the test action 9
     pickup_at = f
-    wr8('hud_msgn', ABILITY_ID); wr8('hud_act', 10); pad_now = RIGHT | B
+    wr8('hud_msgn', ABILITY_ID); wr8('hud_act', 9); pad_now = RIGHT | B
   elseif pickup_at and f == pickup_at + 2 then
     pad_now = RIGHT
   end

@@ -2,7 +2,7 @@
 -- SELECT is wpn_select, A jumps, the direction pad moves), looking at the ROM's state to decide each button (a closed loop, like a person with a display), and logs the controller byte of every frame
 -- and the marks. It writes nothing to the ROM's memory. test_harness/record_hud.py runs it and writes the recording; test_hud_session.py replays it open loop on both layouts.
 -- The session: damage, heal, the timed and the use-limited Temporary_Weapon, the three Abilities (icons), a Special_Item with Item_Ammo and one without, SELECT through the weapons, fires down to the
--- Ammo_Warning of the Item_Ammo and to the flash threshold of the uses, both messages (one while the Player walks), the Door (Fade_Transition with the Area_Intro, there and back), the Doorway
+-- Ammo_Warning of the Item_Ammo and to the flash threshold of the uses, the Door (Fade_Transition with the Area_Intro, there and back), the Doorway
 -- (Transition_Scroll, there and back), a death at 0 Health with a Temporary_Weapon and the respawn.
 -- Output (HARNESS INFO keys): pads<k> (the controller bytes of frames 200k+1 to 200k+200, two hex digits each), marks (name:frames done before the mark;...), frames.
 local PAD = {RIGHT = 0x01, LEFT = 0x02, DOWN = 0x04, UP = 0x08, START = 0x10, SELECT = 0x20, B = 0x40, A = 0x80}
@@ -26,8 +26,8 @@ local function fail(msg)
   expect_true(msg, false); error(msg)
 end
 local function press(btn, after) step(btn); step(0); idle(after or 12) end            -- one press (two frames: down, up) and a wait for the HUD to draw
-local ACTS = 10
-local ACT = { damage = 0, heal = 1, timed = 2, uses = 3, ammo = 4, noammo = 5, fire = 6, grant = 7, revoke = 8, message = 9 }
+local ACTS = 9
+local ACT = { damage = 0, heal = 1, timed = 2, uses = 3, ammo = 4, noammo = 5, fire = 6, grant = 7, revoke = 8 }
 local function to_act(n)
   local k = 0
   while rd8('hud_act') ~= n do
@@ -97,11 +97,7 @@ local function route()
   end
   idle(20)
   mark('uses_low')
-  -- messages: the short one, then the 28 Tile one while the Player walks to the Door
-  do_act(ACT.message, 160)
-  mark('message_1')
-  do_act(ACT.message, 2)                                           -- message 1 (the one that fills the line)
-  mark('message_2')
+  idle(160)
   walk(PAD.RIGHT, function() return px() >= 186 end, 200, 'to the Door')
   step(0)
   mark('at_door')

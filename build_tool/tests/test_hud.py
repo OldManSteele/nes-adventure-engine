@@ -91,12 +91,6 @@ def test_an_icon_next_to_another_is_accepted(tmp_path):
     assert errors == []
 
 
-def test_the_message_line_may_lie_over_an_icon(tmp_path):
-    """Decision 5 of hud-13-1: the message line (row 3) covers the elements and icons below it while a message shows."""
-    _ctx, errors, _ = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: {x: 12, y: 3, width: 8}\n  boss_health_bar:")])
-    assert errors == []
-
-
 def test_the_icon_of_a_special_item_needs_a_highlight_tile(tmp_path):
     ctx, errors, t = load(tmp_path, [("hud.yaml", ", highlight_tile: 16", "")])
     assert errors == [hud_error(t, "ability: Lasso", "icons[Lasso].highlight_tile",
@@ -299,38 +293,18 @@ def test_an_element_that_is_an_error_is_not_also_a_warning(tmp_path):
     assert len(errors) == 1 and ctx.warnings == []
 
 
-# ---- R45.27: message_line and message_frames
-def test_the_message_line_gets_its_defaults(tmp_path):
-    ctx, errors, _ = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: {}\n  boss_health_bar:")])
-    m = ctx.models["hud.yaml"]["elements"]["message_line"]
-    assert errors == [] and (m["x"], m["y"], m["width"], m["message_frames"]) == (2, 3, 28, 120)
-    assert warnings_of(ctx) == []                           # row 3, columns 2 to 29: inside the safe area
-
-
-@pytest.mark.parametrize("edit,path,expected,found", [
-    ("width: 7", "width", "an integer from 8 to 28", "7"), ("width: 29", "width", "an integer from 8 to 28", "29"),
-    ("message_frames: 29", "message_frames", "an integer from 30 to 600", "29"), ("message_frames: 601", "message_frames", "an integer from 30 to 600", "601")])
-def test_a_message_line_value_out_of_range_is_a_config_error(tmp_path, edit, path, expected, found):
-    ctx, errors, t = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: {" + edit + "}\n  boss_health_bar:")])
-    assert errors == [hud_error(t, "message_line", f"elements.message_line.{path}", expected, found)]
-
-
-@pytest.mark.parametrize("edit", ["width: 8", "width: 28", "message_frames: 30", "message_frames: 600"])
-def test_a_message_line_value_on_a_boundary_is_accepted(tmp_path, edit):
-    _ctx, errors, _ = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: {" + edit + "}\n  boss_health_bar:")])
-    assert errors == []
-
-
-def test_a_message_line_past_the_band_is_an_error(tmp_path):
-    ctx, errors, t = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: {x: 10, width: 28}\n  boss_health_bar:")])
-    assert errors == [hud_error(t, "message_line", "elements.message_line", BAND,
-                                "the HUD element message_line at x 10, y 3, width 28, height 1: x + width = 38, y + height = 4")]
-
-
+# ---- task 13A.11: the HUD_Message_Line is removed; a hud.yaml with it is a Config_Error naming the file and the key
+ELEMENTS = "health_bar, weapon_meter, boss_health_bar, lives_counter, temporary_weapon_icon"
+@pytest.mark.parametrize("value", ["{}", "{x: 2, y: 3, width: 28, message_frames: 120}", "{width: 8}"])
+def test_a_message_line_element_in_hud_yaml_is_a_config_error_naming_the_file_and_the_key(tmp_path, value):
+    ctx, errors, t = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: " + value + "\n  boss_health_bar:")])
+    assert errors == [hud_error(t, "message_line", "elements.message_line", f"a field that this record declares ({ELEMENTS})", 'the key "message_line"')]
+def test_a_text_yaml_with_hud_messages_is_a_config_error_naming_the_file_and_the_key(tmp_path):
+    ctx, errors, t = load(tmp_path, [("text.yaml", None, "hud_messages:\n  hud.a: HELLO\n")])
+    assert len(errors) == 1 and errors[0].startswith(f"config/text.yaml:{line_of(t['text.yaml'], 'hud_messages:')}: hud_messages: expected ") and errors[0].endswith('found the key "hud_messages"')
 # ---- the ROM `hud` table
 def table_project(tmp_path):
-    edits = [("hud.yaml", "  boss_health_bar:", "  message_line: {x: 3, y: 3, width: 20, message_frames: 300}\n  boss_health_bar:"),
-             ("hud.yaml", "highlight_color: 22", "highlight_color: 22\n    flash_threshold: 5\n    tile: 20")]
+    edits = [("hud.yaml", "highlight_color: 22", "highlight_color: 22\n    flash_threshold: 5\n    tile: 20")]
     ctx, errors, _ = load(tmp_path, edits)
     assert errors == []
     return ctx
@@ -344,10 +318,10 @@ def test_the_hud_table_is_the_golden_file(tmp_path):
 def test_the_hud_table_layout(tmp_path):
     data = hud_table(table_project(tmp_path).models)
     assert len(data) == HEADER_BYTES + 2 * ICON_BYTES == 38
-    assert data[0] == 0b1110 and data[1:4] == bytes(3)              # bit 0 and bytes 1 to 3 reserved (0): the player name was removed
+    assert data[0] == 0b0110 and data[1:4] == bytes(3)              # bit 0, bit 3 and bytes 1 to 3 reserved (0): the player name and the message line were removed
     assert data[4:9] == bytes((1, 3, 10, 5, 0xFF))
     assert data[9:17] == bytes((12, 1, 3, 48, 22, 4, 30, 5)) and data[23] == 20
-    assert data[17:22] == bytes((3, 3, 20, 300 & 0xFF, 300 >> 8)) and data[22] == 2
+    assert data[17:22] == bytes(5) and data[22] == 2                  # bytes 17 to 21 reserved (0): the message line was removed
     assert data[24:31] == bytes((0, 12, 2, 1, 1, 10, 0xFF))                 # Double_Jump has the Ability id 0 and no highlight
     assert data[31:38][1:] == bytes((14, 2, 2, 2, 12, 16))                  # the Lasso: a 2 x 2 icon with a highlight
 
@@ -356,11 +330,6 @@ def test_a_game_without_elements_gets_a_table_of_zeros(tmp_path):
     data = hud_table({})
     assert data == bytes(8) + b"\xff" + bytes(14) + b"\xff"
     assert len(hud_table({"hud.yaml": {"graphics": "g.png", "elements": {}, "icons": []}})) == HEADER_BYTES
-
-
-def test_the_message_line_default_goes_into_the_table(tmp_path):
-    ctx, errors, _ = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: {}\n  boss_health_bar:")])
-    assert hud_table(ctx.models)[17:22] == bytes((2, 3, 28, 120, 0))
 
 
 # ---- the games
@@ -392,64 +361,3 @@ def test_the_hud_doc_records_the_health_bar_tile_convention():
     doc = " ".join(hud_module.__doc__.split())
     assert "The full segment is the element's `tile`, the empty segment is `tile + 1`" in doc
     assert "A segment that holds any Health counts as full" in doc
-# ---- task 13.1 part F: the HUD messages of text.yaml (R45.27 width, R47.3 characters, design 5.13)
-LINE = "  message_line: {width: %d}\n  boss_health_bar:"
-def with_messages(tmp_path, strings, width=28):
-    """The valid game with a message_line of `width` and `strings` (key: text) under `hud_messages` in text.yaml."""
-    body = "hud_messages:\n" + "".join(f"  {k}: {v}\n" for k, v in strings.items())
-    return load(tmp_path, [("hud.yaml", "  boss_health_bar:", LINE % width), ("text.yaml", None, body)])
-def text_error(texts, key, expected, found):
-    return f"config/text.yaml:{line_of(texts['text.yaml'], '  ' + key + ':')}: hud_messages.{key}: expected {expected}, found {found}"
-WIDTH_RULE = "at most {w} characters, the width of the HUD_Message_Line (elements.message_line in config/hud.yaml)"
-def test_a_message_as_wide_as_the_line_is_accepted(tmp_path):
-    _ctx, errors, _ = with_messages(tmp_path, {"hud.full": "THE DOOR IS LOCKED USE A KEY", "hud.short": "OK"})
-    assert errors == []
-def test_a_message_one_tile_wider_than_the_line_is_a_config_error_naming_the_key_and_the_line(tmp_path):
-    ctx, errors, t = with_messages(tmp_path, {"hud.ok": "DOOR LOCKED", "hud.too_wide": "THE DOOR IS LOCKED USE A KEYS"})
-    assert errors == [text_error(t, "hud.too_wide", WIDTH_RULE.format(w=28), '"THE DOOR IS LOCKED USE A KEYS" is 29 Tiles wide')]
-@pytest.mark.parametrize("width,text,ok", [(8, "EIGHT 88", True), (8, "NINE 9999", False), (12, "TWELVE TILES", True), (12, "THIRTEEN TILE", False)])
-def test_the_width_of_the_message_line_in_hud_yaml_is_the_limit(tmp_path, width, text, ok):
-    ctx, errors, t = with_messages(tmp_path, {"hud.msg": text}, width)
-    assert errors == ([] if ok else [text_error(t, "hud.msg", WIDTH_RULE.format(w=width), f'"{text}" is {len(text)} Tiles wide')])
-def test_the_width_of_the_default_message_line_is_28(tmp_path):
-    ctx, errors, t = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: {}\n  boss_health_bar:"), ("text.yaml", None, "hud_messages:\n  hud.long: " + "X" * 29 + "\n")])
-    assert errors == [text_error(t, "hud.long", WIDTH_RULE.format(w=28), f'"{"X" * 29}" is 29 Tiles wide')]
-def test_every_wide_message_is_reported_not_only_the_first(tmp_path):
-    ctx, errors, t = with_messages(tmp_path, {"hud.a": "A" * 9, "hud.b": "OK", "hud.c": "C" * 10}, 8)
-    assert errors == [text_error(t, "hud.a", WIDTH_RULE.format(w=8), f'"{"A" * 9}" is 9 Tiles wide'), text_error(t, "hud.c", WIDTH_RULE.format(w=8), f'"{"C" * 10}" is 10 Tiles wide')]
-def test_a_character_that_the_hud_font_cannot_draw_names_the_file_the_key_and_the_character(tmp_path):
-    ctx, errors, t = with_messages(tmp_path, {"hud.bad": "'NO WAY!'"})
-    assert errors == [text_error(t, "hud.bad", "only digits, capital letters and the space (the characters of the HUD font)", "\"NO WAY!\": not in the font: '!'")]
-def test_lower_case_is_not_in_the_hud_font(tmp_path):
-    ctx, errors, t = with_messages(tmp_path, {"hud.low": "Door"})
-    assert errors == [text_error(t, "hud.low", "only digits, capital letters and the space (the characters of the HUD font)", "\"Door\": not in the font: 'o' 'r'")]
-def test_hud_messages_without_a_message_line_element_are_an_error(tmp_path):
-    ctx, errors, t = load(tmp_path, [("text.yaml", None, "hud_messages:\n  hud.a: HELLO\n")])
-    assert errors == [text_error(t, "hud.a", "an `elements.message_line` in config/hud.yaml (the HUD_Message_Line that shows the message)", "no message_line element")]
-def test_a_game_without_hud_messages_is_unchanged(tmp_path):
-    ctx, errors, _ = load(tmp_path)
-    assert errors == [] and ctx.models["text.yaml"]["hud_messages"] == {}
-    assert hud_module.format_hud_messages(ctx.models).count(".addr") == 1 and "hud_msg_count: .byte 0" in hud_module.format_hud_messages(ctx.models)
-def test_the_messages_are_emitted_as_a_length_byte_and_font_tiles_in_the_order_of_the_file(tmp_path):
-    ctx, errors, _ = with_messages(tmp_path, {"hud.b": "B 1", "hud.a": "AZ09 X"})
-    assert errors == []
-    assert hud_module.hud_message_strings(ctx.models) == [("hud.b", "B 1"), ("hud.a", "AZ09 X")]          # the id of a message is its position, not its key
-    text = hud_module.format_hud_messages(ctx.models)
-    assert text.splitlines() == [
-        "; hud_msgs.s: generated by the Build_Tool (task 13.1 part F). Do not edit. The HUD messages of `hud_messages` in config/text.yaml: a length byte, then the font Tiles.",
-        ".export hud_msg_count, hud_msg_ptr", '.segment "BANK6"', "hud_msg_count: .byte 2", "hud_msg_ptr:", "    .addr hud_msg_0", "    .addr hud_msg_1",
-        "hud_msg_0:                    ; hud.b", "    .byte 3, 34, 0, 17", "hud_msg_1:                    ; hud.a", "    .byte 6, 33, 58, 16, 25, 0, 56"]
-def test_the_hud_demo_messages_are_in_the_demo_and_a_third_that_is_too_wide_fails_in_a_copy(tmp_path):
-    import shutil
-    demo = REPO_ROOT / "games" / "hud_demo"
-    ctx, errors = run_load(demo)
-    assert errors == []
-    msgs = hud_module.hud_message_strings(ctx.models)
-    assert [len(t) for _k, t in msgs] == [11, 28]                                    # a short one and one that fills the 28 Tile line
-    copy = tmp_path / "hud_demo"
-    shutil.copytree(demo, copy)
-    path = copy / "config" / "text.yaml"
-    path.write_text(path.read_text().rstrip("\n") + "\n  hud.too_wide: THE DOOR IS LOCKED USE A KEY HERE\n")
-    ctx, errors = run_load(copy)
-    line = len(path.read_text().splitlines())
-    assert errors == [f'config/text.yaml:{line}: hud_messages.hud.too_wide: expected {WIDTH_RULE.format(w=28)}, found "THE DOOR IS LOCKED USE A KEY HERE" is 33 Tiles wide']

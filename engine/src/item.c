@@ -71,12 +71,11 @@ static void item_sound(unsigned char item, unsigned char ev)
 #endif
 #ifdef GATES
 #ifdef MESSAGES
-#include "hud.h"
 #include "message.h"
 #include "message_text.h"
 #endif
 /* Hook points (task 11.4 part D), empty until their tasks: 13.5 draws the full-screen acquisition message and freezes the game in ability_message (R39.4), 13.4 plays the pickup jingle in
- * ability_jingle; the locked_door message and the blocked sound (R11.25) are the stubs of gate_blocked below. gate_redraw (part D) is the picture of a gate that changes: stream.s in a ROM with world.s. */
+ * ability_jingle; the blocked sound (R11.25) is gate_blocked below. gate_redraw (part D) is the picture of a gate that changes: stream.s in a ROM with world.s. */
 #ifdef MESSAGES
 static void __fastcall__ ability_message(unsigned char id) { message_ability(id); }       /* task 13.5 part F (R39.4, R22.8, R22.10): the full-screen message of message.c, the Player frozen for its time */
 #else
@@ -100,18 +99,10 @@ extern unsigned char rl_index;
 #else
 static void __fastcall__ gate_redraw(unsigned char g) { (void)g; }       /* the boss probe ROM has no world.s and no Streaming of a Room of its own: the hook stays empty */
 #endif
-/* R11.25 hooks, called by gate_blocked (the caller of triggers_test calls it when the answer is TR_LOCKED). The message is an empty stub: it needs the `locked_door` string (or the gate's
- * own message key) in the HUD messages of the Build_Tool. The sound is the event AEV_BLOCKED (task 13.4 part D2) under -D SOUND_EVENTS, empty otherwise. No ROM has a game loop with both triggers_test and the HUD yet (the --hud ROM has no world.s). */
-#ifdef MESSAGES
-/* task 13.5 part E (decisions 1 and 5 of text-13-5.md): the locked Door shows the `locked_door` message of text.yaml hud_messages in the HUD_Message_Line; the per-gate override is deferred, so every gate shows it. */
-static void __fastcall__ locked_door_message(unsigned char gate) { (void)gate; hud_message(MSG_HUD_LOCKED_DOOR); }
-#else
-static void __fastcall__ locked_door_message(unsigned char gate) { (void)gate; }
-#endif
+/* R11.25 hook, called by gate_blocked (the caller of triggers_test calls it when the answer is TR_LOCKED): the blocked sound, the event AEV_BLOCKED (task 13.4 part D2) under -D SOUND_EVENTS, empty otherwise. A locked Door shows no message and changes no HUD row (task 13A.11). */
 static void blocked_sound(void) { SOUND_EVENT(AEV_BLOCKED); }    /* task 13.4 part D2 (R11.25, decision 3): empty without -D SOUND_EVENTS */
 void gate_blocked(void)
 {
-    locked_door_message(0xFF);          /* 0xFF: the gate is not known to the caller (triggers_test answers TR_LOCKED only) */
     blocked_sound();
 }
 #endif

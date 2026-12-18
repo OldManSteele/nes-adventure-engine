@@ -395,8 +395,6 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     if flow:        # task 12.4 part A: the generated rows of the Ready_Screen and Game Over screen (codegen.format_flow_rows), assembled into code bank 2
         _run("assemble flow_rows.s", ["ca65", "-t", "nes", "-o", str(obj / "flow_rows.o"), str(generated_dir / "flow_rows.s")], out_dir)
         _run("assemble flow_menu.s", ["ca65", "-t", "nes", "-o", str(obj / "flow_menu_rows.o"), str(generated_dir / "flow_menu.s")], out_dir)     # task 13A.5 part A: the title menu rows (data bank 1)
-    if hud:         # task 13.1 part F: the generated HUD messages (hud.format_hud_messages), assembled into code bank 6
-        _run("assemble hud_msgs.s", ["ca65", "-t", "nes", "-o", str(obj / "hud_msgs.o"), str(generated_dir / "hud_msgs.s")], out_dir)
     if message:     # task 13.5 part D: the generated text table of `strings` (message_text.format_message_text), assembled into MESSAGE_SEGMENT
         _run("assemble message_text.s", ["ca65", "-t", "nes", "-o", str(obj / "message_text.o"), str(generated_dir / "message_text.s")], out_dir)
     if sprites or arena:     # task 13.3 part C1: the generated Sprite_Budget table (codegen.format_sprite_budget_table), assembled for this ROM only (part F1: the arena's builder reads it too)
@@ -406,7 +404,6 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     return ([obj / f"{n}.o" for n in LINK_ORDER_ASM] + [obj / f"{n}.o" for n in VIEWER_ASM_ONLY] + [obj / f"{n}.o" for n in c_sources] + [obj / f"{n}.o" for n in asm_late]
             + ([obj / f"{n}.o" for n in TOUR_GENERATED_LINKED] if tour else [])
             + ([obj / "flow_rows.o", obj / "flow_menu_rows.o"] if flow else [])
-            + ([obj / "hud_msgs.o"] if hud else [])
             + ([obj / "hook_table.o", *[obj / f"{n}.o" for n in hook_names]] if hook_bank is not None else [])
             + ([obj / "message_text.o"] if message else [])
             + ([obj / "sprite_budget.o"] if sprites or arena else [])

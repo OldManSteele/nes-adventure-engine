@@ -1,6 +1,7 @@
 -- Task 13.5 part E: the locked Door of the --message ROM (games/message_demo): the Player walks into the Door of `yard` without the Dynamite Ability, then with it.
--- Recorded: nt_<name> = hex of the nametables $2000 to $27FF, s_<name> = "rl_index,rl_orig,tf_mode,ph_state,hud_mon,hud_mst,ability_mask0,tr_gates,px" at points; series r_<name> = per frame
--- "hud_mon:hud_mst:tf_mode:rl_index:the 28 Tiles of the HUD_Message_Line" (LINE_ADDR, LINE_W prepended by the test; DOOR_X, the x from which the Player stands in the Door, too).
+-- Recorded: nt_<name> = hex of the nametables $2000 to $27FF, s_<name> = "rl_index,rl_orig,tf_mode,ph_state,blocked_calls,ability_mask0,tr_gates,px" at points; series r_<name> = per frame
+-- "tf_mode:rl_index:the 128 bytes of the HUD rows (Tile rows 0 to 3 of nametable $2000)" (DOOR_X, the x from which the Player stands in the Door, is prepended by the test).
+-- blocked_calls counts the calls of gate_blocked (the Engine's blocked-sound hook, called on TR_LOCKED; this ROM has no Sound_Engine, so the sound itself is checked by the compile test of build_tool).
 -- The ROM starts in annex (Room 0) and the Player walks left through the Doorway into yard (Room 1). The Player is the ROM's own (the tour loop of tour.c: transition_frame, physics_step, triggers_test, gate_blocked on TR_LOCKED); the grant is the loop's test action 7 (hud_act, B) which
 -- grants the Abilities and calls gate_update as item_apply does. Nothing is written to the Engine's state except hud_act.
 local LEFT, UP, B = 0x02, 0x08, 0x40
@@ -11,13 +12,15 @@ emu.addEventCallback(function()
                  up = m & 0x08 ~= 0, down = m & 0x04 ~= 0, left = m & 0x02 ~= 0, right = m & 0x01 ~= 0 }, 0)
 end, emu.eventType.inputPolled)
 local function px() return rd16(sym('ph_x') + 1) end
-local function line_tiles()
+local blocked_calls = 0
+on_exec('gate_blocked', function() blocked_calls = blocked_calls + 1 end)
+local function hud_rows()
   local t = {}
-  for i = 0, LINE_W - 1 do t[#t + 1] = ppu_read(LINE_ADDR + i) end
-  return table.concat(t, ',')
+  for i = 0, 127 do t[#t + 1] = string.format('%02x', ppu_read(0x2000 + i)) end
+  return table.concat(t)
 end
 local function state()
-  return table.concat({ rd8('rl_index'), rd8('rl_orig'), rd8('tf_mode'), rd8('ph_state'), rd8('hud_mon'), rd8('hud_mst'), rd8('ability_mask'), rd8('tr_gates'), px() }, ',')
+  return table.concat({ rd8('rl_index'), rd8('rl_orig'), rd8('tf_mode'), rd8('ph_state'), blocked_calls, rd8('ability_mask'), rd8('tr_gates'), px() }, ',')
 end
 local function snap(key)
   local t = {}
@@ -27,7 +30,7 @@ local function snap(key)
 end
 local rec, series = false, {}
 on_frame(function(f)
-  if rec then series[#series + 1] = rd8('hud_mon') .. ':' .. rd8('hud_mst') .. ':' .. rd8('tf_mode') .. ':' .. rd8('rl_index') .. ':' .. line_tiles() end
+  if rec then series[#series + 1] = rd8('tf_mode') .. ':' .. rd8('rl_index') .. ':' .. hud_rows() end
 end)
 local function start_rec() rec = true; series = {} end
 local function stop_rec(name) rec = false; info('r_' .. name, table.concat(series, ';')) end
@@ -41,7 +44,6 @@ add(10, function() snap('at_door') end)
 add(0, function() pad_now = UP; start_rec() end)
 add(40, function() snap('locked') end)
 add(0, function() pad_now = 0; stop_rec('locked') end)
-add(0, function() end, function() return rd8('hud_mon') == 0 end)
 add(5, function() snap('cleared') end)
 add(0, function() wr8('hud_act', 7); pad_now = B end)
 add(2, function() pad_now = 0 end)

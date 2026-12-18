@@ -26,16 +26,7 @@ extern unsigned char hud_ia;            /* the item icons (part E): the Ability 
 extern unsigned char hud_isel;
 extern unsigned char hud_im[2];
 extern unsigned char hud_ih[2];
-extern unsigned char hud_mst;           /* the HUD_Message_Line (part F): work flags (1 new message, 2 time up, 4 redraw), the message asked for, the one that shows, the Tiles it covers, the frames left (2 bytes) */
-extern unsigned char hud_mid;
-extern unsigned char hud_msid;
-extern unsigned char hud_mon;
-extern unsigned int  hud_mtm;
 extern unsigned char hud_units;         /* the flush units that the latest hud_update queued (at most HUD_FRAME_UNITS) */
-/* Show message id (the position in text.yaml `hud_messages`) in the HUD_Message_Line (R45.27): left aligned, in the HUD palette and the HUD bank font, for message_frames frames, then the line is cleared and the elements
- * that it covered are drawn again. A newer message replaces the one that shows and restarts the time; an id that is not a message is ignored. Gameplay goes on (no freeze, no input lock). The message is queued as
- * entries of at most 10 Tiles, one a frame, in frames in which no element is dirty (a message waits for them), so it is on the screen a few frames after the call. */
-void __fastcall__ hud_message(unsigned char id);
 /* New Game: ph_max_health = START_MAX_HEALTH, everything dirty. Call before the first room_load. */
 void hud_new_game(void);
 /* Once a frame, before wait_frame: mark Health dirty when ph_health or ph_max_health differs from what is drawn, then queue the dirty elements in design 5.10 order, as many as the

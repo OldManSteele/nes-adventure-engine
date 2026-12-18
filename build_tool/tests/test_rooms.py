@@ -228,8 +228,9 @@ def test_boundary_sizes_pass(room_type, width, height):
 def test_loader_records_cell_lines_and_field_lines():
     r, _ = read_map(map_json())
     assert len(r.cell_lines) == 12 and r.layer_path == "layers[0]"
-    assert set(r.lines) == {"width", "height", "room_type", "entry_x", "entry_y"}
-    assert all(isinstance(v, int) and v > 1 for v in r.lines.values())
+    assert set(r.lines) == {"width", "height", "room_type", "entry_x", "entry_y", "environment"}      # task 13A.10: the optional `environment` property; its line is 1 when the map has none
+    assert all(isinstance(v, int) and v > 1 for k, v in r.lines.items() if k != "environment")
+    assert isinstance(r.lines["environment"], int)
 
 
 # ------------------------------------------------------------------------------------------------ step 3: Doorway, Door and mode rules

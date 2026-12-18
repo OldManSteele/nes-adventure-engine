@@ -39,18 +39,6 @@
 ; are the held and the highlighted bits as drawn. HUD_D_ICONS is set by hud_new_game, by ability_grant (weapon.s, -D HUD), by the revoke test action, and by hud_update when wpn_sel differs from hud_isel;
 ; one icon is drawn each frame until none differs. hud_draw_all draws all icons straight to the PPU.
 ;
-; The HUD_Message_Line (part F, R45.27, decision 12): hud_message(id) (assembler: it stores the id in hud_mid and sets MS_NEW in hud_mst) asks for message id of the hud_msgs.s table (text.yaml `hud_messages`,
-; generated, code bank 6). The work is in code bank 6 (hud_msg_frame), called at the head of hud_update when hud_mst is not 0 and either a job is running (MS_BUSY) or no element is dirty (the flash bit does not
-; count); a frame in which it queued an entry, or marked the covered elements, ends there (the one step of a frame). A message is a job: one frame to set it up (MS_NEW: the string, the Tiles to write = the string or
-; as many as an older message covered if that is more, so a shorter message leaves no rest of the older one), then one entry of at most MSG_SEG Tiles a frame (the string's Tiles, then the band's background:
-; the stripe Tiles of the column in rows 0, 1 and 3, the space Tile in row 2), left aligned at the line's x. 28 Tiles in one entry would take about 960 cycles in a frame (over the 800 of the HUD row), 10 take about 700.
-; When the last entry is queued hud_mtm = message_frames - 1 starts (the fixed bank counts it down at the end of every frame; it ends in MS_CLEAR, and the clear job's set-up frame is the missing one, so its first
-; entry is queued message_frames frames after the message's last); a newer message sets MS_NEW again: its job starts after the one that runs and cancels a clear. MS_CLEAR is the same job with no string (background
-; over hud_mon Tiles); it ends in MS_COVER, one frame that marks the elements that the Tiles covered as dirty (a rectangle test against the bar, the meter and the icons; the bar and the meter are forced by
-; changing what they hold as drawn, the icons by making every icon's drawn state differ) so that the HUD draws them again (decision 12). MS_REDRAW (set at the end of a frame in which another element queued
-; data while a message shows: it may have drawn over it) is the job that writes the string again. A job that finds the ring full waits a frame. hud_draw_all (Room load, rendering off) writes a shown message again
-; after the elements. hud_mon = the Tiles that the line covers (the string, or more when it replaced a longer message; 0 = no message shows), hud_msid = the id that shows. No state of the line is read by the game:
-; gameplay goes on (no freeze, no input lock).
 ; hud table (hud.py): 0 flags (bit 0 reserved, was the name; bit 1 health bar), 1 to 3 reserved (0; were the name x, y, length: saves and naming removed), 4 bar x, 5 bar y, 6 bar width, 7 segment_size, 8 bar tile..
 .ifdef ARENA
 ; The arena (task 13.1 part H): the Weapon_Meter and its flash only, in place of the weapon field of the status line (playtest.c, arena_draw_a.s). The same code as the --hud ROM; the Health bar, the icons and the message line are not linked.
@@ -61,15 +49,11 @@
 .export _hud_update, _hud_update_done, _hud_update_end, _hud_draw_all, _hud_queue, _hud_ceil
 .export _ph_max_health, _hud_dirty, _hud_units, _hud_hp, _hud_mx
 .export _hud_warn_hook, _hud_ir, _hud_thf, _hud_fl, _hud_fiv, _hud_fph, _hud_fcur, _hud_ia, _hud_isel, _hud_im, _hud_ih, _hud_mab
-.export _hud_mjk, _hud_mps, _hud_mnx, _hud_mln, _hud_msg_frame, _hud_message, _hud_mst, _hud_mid, _hud_msid, _hud_mon, _hud_mtm
 .export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mt, _wpn_main, _proj_active, _proj_full
 .endif
 .import _hud_table, _ph_health, _ppu_buf
 .ifdef BOSS
 .import _hud_boss_table, _boss_state, _boss_def, _boss_bar_value, _boss_bar, _boss_table      ; task 11.1 part F: the Boss bar (boss.c; hud_boss_table from hud.py boss_bar_table)
-.endif
-.ifndef ARENA
-.import hud_msg_count, hud_msg_ptr                         ; hud_msgs.s (generated, code bank 6)
 .endif
 .import _ability_mask
 .import mmc3_set_r6
@@ -128,16 +112,6 @@ W_ROW      = 20                                         ; weapon_table row size,
 W_ABILITY  = 3
 W_AMMO_MAX = 18
 NONE       = $FF
-T_MSG_X    = 17                                         ; the message line: x, y, width, message_frames (low byte, high byte)
-T_MSG_Y    = 18
-T_MSG_W    = 19
-T_MSG_FR   = 20
-FL_MSG     = $08
-MS_NEW     = $01                                        ; hud_mst: a message was asked for, the time is up (clear), another element may have drawn over the message (redraw)
-MS_CLEAR   = $02
-MS_REDRAW  = $04
-MS_COVER   = $08                                        ; after a clear: mark the covered elements dirty (a frame of its own)
-MS_BUSY    = $10                                        ; a job (entries of MSG_SEG Tiles, one a frame) is running
 .ifdef ARENA
 .segment "TESTBSS"
 hud_bss_start:                                           ; _hud_arena_init clears hud_bss_start to hud_bss_end
@@ -208,20 +182,6 @@ _hud_it:        .res 1                                  ; the first Tile of the 
 _hud_iw:        .res 1
 _hud_ir:        .res 1                                  ; Tile rows left
 _hud_ilo:       .res 1                                  ; the low byte of the address of the row being drawn
-_hud_mst:       .res 1                                  ; the message line's work flags (MS_*): not 0 = hud_update calls code bank 6 in a frame that queued nothing else
-_hud_mid:       .res 1                                  ; the message that hud_message asked for
-_hud_msid:      .res 1                                  ; the message that shows
-_hud_mon:       .res 1                                  ; the Tiles that the line covers: the string, or more when a shorter message replaced a longer one (0 = no message shows)
-_hud_mtm:       .res 2                                  ; frames until the message is cleared (0 = no time running)
-_hud_mps:       .res 1                                  ; the job: the next Tile, the end, the string length (0 = background only), the job (MS_NEW, MS_CLEAR, MS_REDRAW)
-_hud_mnx:       .res 1
-_hud_mln:       .res 1
-_hud_mjk:       .res 1
-_hud_msp:       .res 2                                  ; the job: the address of the string's first Tile, the low byte of the address of the line
-_hud_mal:       .res 1
-_hud_lx0:       .res 1                                  ; hud_msg_cover: the columns that the message covered (lx0 up to lx1 - 1) and its row
-_hud_lx1:       .res 1
-_hud_ly:        .res 1
 _wpn_main:      .res 1                                  ; weapon.s: the Main_Weapon's weapon_table row (a stand-in of the Starting_State's main_weapon: hud_new_game passes row 0)
 .endif
 .ifdef ARENA
@@ -344,7 +304,7 @@ _hud_ceil:
     cmp #0
     beq @z
     ldx _hud_table + T_BAR_SEG
-    stx tmp4                                            ; (the segment size in the zero page: 3 cycles a pass instead of 4; part F gave back the cycles that the message line's tests take; X is not kept)
+    stx tmp4                                            ; (the segment size in the zero page: 3 cycles a pass instead of 4; X is not kept)
     sec
 @l: iny
     sbc tmp4
@@ -1192,392 +1152,6 @@ hud_icons_all:
     dec _hud_ii
     bne @il
 @r: rts
-; ---- the message line (part F), code bank 6. It uses the fixed bank's hud_open and the RAM and the hud table. A message is written as a job of entries of at most MSG_SEG Tiles, one entry a frame (each is one
-; step of the HUD row of design 3.4: 14 Tiles in one entry cost 900 cycles with the bank switch, over the 800; the job is set up in a frame of its own and an entry of 10 Tiles is about 700): the Tiles of the string, then the background up to the end of what an older message covered; a clear is the
-; same job with no string. hud_mps is the next Tile of the job, hud_mnx the end, hud_mln the length of the string (0 = background only), hud_mjk the job (MS_NEW, MS_CLEAR or MS_REDRAW).
-MSG_SEG    = 10
-; hud_msg_load: A = message id -> ptr1 = its first Tile, tmp3 = its length.
-hud_msg_load:
-    asl
-    tax
-    lda hud_msg_ptr,x
-    sta ptr1
-    lda hud_msg_ptr + 1,x
-    sta ptr1 + 1
-    ldy #0
-    lda (ptr1),y
-    sta tmp3
-    inc ptr1
-    bne @r
-    inc ptr1 + 1
-@r: rts
-; hud_msg_addr: tmp2 = the low byte of the address of the line (y * 32 + x), Y = the high byte.
-hud_msg_addr:
-    lda _hud_table + T_MSG_Y
-    asl
-    asl
-    asl
-    asl
-    asl
-    clc
-    adc _hud_table + T_MSG_X
-    sta tmp2
-    ldy #HUD_NT_HI
-    rts
-; hud_bg: A = a column -> A = the band's background Tile there, tmp4 = the value to XOR with it for the next column (row 2 is the space Tile, the other rows are the two stripe Tiles in turn). Keeps X and Y.
-hud_bg:
-    pha
-    lda _hud_table + T_MSG_Y
-    cmp #2
-    beq @blank
-    lda #1
-    sta tmp4
-    pla
-    and #1
-    clc
-    adc #HUD_STRIPE_TILE
-    rts
-@blank:
-    lda #0
-    sta tmp4
-    pla
-    lda #0
-    rts
-; hud_msg_seg: the next entry of the job: the Tiles hud_mps up to MSG_SEG more (not past hud_mnx), the string Tiles first and the background after them. C set when the ring had no room (nothing changes).
-; On success the entry's units are taken from hud_budget and hud_mps moves on.
-hud_msg_seg:
-    lda _hud_msp
-    sta ptr1
-    lda _hud_msp + 1
-    sta ptr1 + 1                                        ; the string's Tiles (kept by the job's first frame)
-    lda _hud_mnx
-    sec
-    sbc _hud_mps
-    cmp #MSG_SEG + 1
-    bcc @c
-    lda #MSG_SEG
-@c: sta tmp1                                            ; the Tiles of this entry
-    lda _hud_mal
-    clc
-    adc _hud_mps
-    sta tmp2                                            ; (the line is inside one Tile row: no carry)
-    ldy #HUD_NT_HI
-    lda tmp1
-    jsr hud_open
-    bcs @r
-    lda #0
-    sta _hud_lx1                                        ; the string Tiles of this entry
-    lda _hud_mps
-    cmp _hud_mln
-    bcs @bg
-    lda _hud_mln
-    sec
-    sbc _hud_mps
-    cmp tmp1
-    bcc @m
-    lda tmp1
-@m: sta _hud_lx1
-    clc
-    adc _hud_mps
-    sta tmp2                                            ; the end of the string Tiles of this entry
-    ldy _hud_mps
-@s: lda (ptr1),y
-    sta _ppu_buf,x
-    RINC
-    iny
-    cpy tmp2
-    bne @s
-@bg:
-    lda tmp1
-    sec
-    sbc _hud_lx1
-    beq @pub
-    sta tmp2                                            ; the Tiles of background
-    lda _hud_table + T_MSG_X
-    clc
-    adc _hud_mps
-    clc
-    adc _hud_lx1
-    jsr hud_bg
-    ldy tmp2
-@p: sta _ppu_buf,x
-    RINC
-    eor tmp4
-    dey
-    bne @p
-@pub:
-    stx _ppu_tail
-    lda _hud_budget
-    sec
-    sbc _hud_cost
-    sta _hud_budget
-    lda _hud_mps
-    clc
-    adc tmp1
-    sta _hud_mps
-    clc
-@r: rts
-; hud_ovl: A = the width and X = the first column of an element: C set when its columns share one with the columns of the message (hud_lx0 to hud_lx1 - 1). Keeps Y.
-hud_ovl:
-    stx tmp1
-    clc
-    adc tmp1
-    cmp _hud_lx0
-    beq @no
-    bcc @no                                             ; the element ends at or before the message
-    lda tmp1
-    cmp _hud_lx1
-    bcs @no                                             ; it starts at or after the end
-    sec
-    rts
-@no:
-    clc
-    rts
-; hud_msg_cover: the message was cleared: mark the elements that its Tiles covered as dirty so that the HUD draws them again (decision 12). The bar and the meter by their bit and by
-; changing what they hold as drawn (the bar's maximum Health, the meter's kind), so that the redraw does not find "nothing changed"; an icon by its drawn bit (it differs from the Ability_Mask).
-hud_msg_cover:
-    lda _hud_table + T_MSG_X
-    sta _hud_lx0
-    clc
-    adc _hud_mon
-    sta _hud_lx1
-    lda _hud_table + T_MSG_Y
-    sta _hud_ly
-    lda _hud_table + T_FLAGS
-    and #FL_BAR
-    beq @meter
-    lda _hud_table + T_BAR_Y
-    cmp _hud_ly
-    bne @meter
-    ldx _hud_table + T_BAR_X
-    lda _hud_table + T_BAR_W
-    jsr hud_ovl
-    bcc @meter
-    lda _ph_max_health
-    eor #$FF
-    sta _hud_mx                                         ; the bar as drawn has another maximum: the whole bar is sent
-    lda _hud_dirty
-    ora #HUD_D_HEALTH
-    sta _hud_dirty
-@meter:
-    lda _hud_table + T_FLAGS
-    and #FL_METER
-    beq @icons
-    lda _hud_table + T_MTR_Y
-    cmp _hud_ly
-    bne @icons
-    ldx _hud_table + T_MTR_X
-    lda _hud_table + T_MTR_W
-    jsr hud_ovl
-    bcc @icons
-    lda #NONE
-    sta _hud_mk                                         ; the meter as drawn has no such kind: it is sent
-    lda _hud_dirty
-    ora #HUD_D_METER
-    sta _hud_dirty
-@icons:
-    lda _hud_table + T_ICONS
-    beq @done
-    sta _hud_ii
-    ldy #T_ICON0
-@il:
-    lda _hud_ly
-    cmp _hud_table + I_Y,y
-    bcc @next                                           ; the line is above the icon
-    lda _hud_table + I_Y,y
-    clc
-    adc _hud_table + I_H,y
-    cmp _hud_ly
-    beq @next
-    bcc @next                                           ; the line is below it
-    ldx _hud_table + I_X,y
-    lda _hud_table + I_W,y
-    jsr hud_ovl
-    bcc @next
-    ldx #1                                              ; an icon was covered: every icon is drawn again (the drawn state is made the opposite of the Ability_Mask, so all differ; an icon that
-@fl:                                                    ; the line did not cover is drawn the same as it was)
-    lda _ability_mask,x
-    eor #$FF
-    sta _hud_im,x
-    dex
-    bpl @fl
-    lda _hud_dirty
-    ora #HUD_D_ICONS
-    sta _hud_dirty
-    rts
-@next:
-    tya
-    clc
-    adc #ICON_BYTES
-    tay
-    dec _hud_ii
-    bne @il
-@done:
-    rts
-; hud_msg_frame: the message line's work for one frame (hud_update calls it first when hud_mst is not 0: a job runs on, or no element is dirty). Out: A = 1 when the frame is spent (an entry was queued, or the
-; covered elements were marked), 0 when it was not (the other elements go on). Priority for a new job: a new message, the clear, the cover step after a clear, the redraw.
-_hud_msg_frame:
-hud_msg_frame:
-    lda _hud_mst
-    and #MS_BUSY
-    beq @nb
-    jmp @seg                                            ; a job runs on (the usual call)
-@nb:
-    lda _hud_table + T_FLAGS
-    and #FL_MSG
-    bne @has
-    sta _hud_mst                                        ; hud.yaml has no message_line: nothing to show
-    rts
-@has:
-    lda _hud_mst
-    and #MS_NEW
-    bne @new
-    lda _hud_mst
-    and #MS_CLEAR
-    beq @nc0
-    jmp @clear
-@nc0:
-    lda _hud_mst
-    and #MS_COVER
-    beq @nc
-    jmp @cover
-@nc:
-    lda _hud_mon                                        ; only a redraw is left
-    bne @rd
-    jmp @drop
-@rd:
-    lda _hud_msid
-    jsr hud_msg_load
-    lda tmp3
-    sta _hud_mln
-    sta _hud_mnx
-    lda #MS_REDRAW
-    bne @start                                          ; (always)
-@new:
-    lda _hud_mst
-    and #<~MS_NEW
-    sta _hud_mst                                        ; asked for: a message that comes in the next frames sets it again
-    lda _hud_mid
-    cmp hud_msg_count
-    bcc @ok
-    jmp @none                                           ; no such message
-@ok:
-    sta _hud_msid
-    jsr hud_msg_load
-    lda tmp3
-    sta _hud_mln
-    cmp _hud_mon                                        ; the Tiles to write: the string, or as many as the older message covered if that is more
-    bcs @n
-    lda _hud_mon
-@n: sta _hud_mnx
-    sta _hud_mon                                        ; the line covers that many from now on
-    lda #MS_NEW
-    bne @start                                          ; (always)
-@clear:
-    lda _hud_mon
-    bne @cl
-    jmp @drop                                           ; nothing shows
-@cl:
-    sta _hud_mnx
-    lda #0
-    sta _hud_mln
-    lda #MS_CLEAR
-@start:
-    sta _hud_mjk
-    lda ptr1
-    sta _hud_msp
-    lda ptr1 + 1
-    sta _hud_msp + 1                                    ; (hud_msg_load's pointer; for a clear it is not read)
-    jsr hud_msg_addr
-    lda tmp2
-    sta _hud_mal
-    lda #0
-    sta _hud_mps
-    lda _hud_mst
-    ora #MS_BUSY
-    sta _hud_mst
-    jmp @spent                                          ; the job is set up in a frame of its own (no entry: that is the longest step); its entries follow, one a frame
-@seg:
-    jsr hud_msg_seg
-    bcs @none                                           ; the ring was full: the job goes on in a later frame
-    lda _hud_mps
-    cmp _hud_mnx
-    bcc @spent
-    lda _hud_mst                                        ; the job is done
-    and #<~MS_BUSY
-    sta _hud_mst
-    lda _hud_mjk
-    cmp #MS_CLEAR
-    beq @cleared
-    cmp #MS_NEW
-    bne @redrawn
-    lda _hud_mst
-    and #<~(MS_CLEAR | MS_REDRAW | MS_COVER)           ; a clear that waited and a cover step are for the older message; the time of this one starts now
-    sta _hud_mst
-    lda _hud_table + T_MSG_FR                           ; the time: message_frames frames from this frame (the last entry), the first entry of the clear is queued that many frames later: the countdown
-    sec                                                 ; is one short because the clear job is set up in a frame of its own first
-    sbc #1
-    sta _hud_mtm
-    lda _hud_table + T_MSG_FR + 1
-    sbc #0
-    sta _hud_mtm + 1
-    jmp @spent
-@cleared:
-    lda _hud_mst
-    and #<~(MS_CLEAR | MS_REDRAW)
-    ora #MS_COVER                                       ; the elements are marked in the next frame
-    sta _hud_mst
-    bne @spent                                          ; (always)
-@redrawn:
-    lda _hud_mst
-    and #<~MS_REDRAW
-    sta _hud_mst
-@spent:
-    lda #1
-    rts
-@cover:
-    jsr hud_msg_cover
-    lda #0
-    sta _hud_mon
-    sta _hud_mst
-    beq @spent2                                         ; (always)
-@drop:
-    lda _hud_mst
-    and #<~(MS_CLEAR | MS_REDRAW | MS_COVER)
-    sta _hud_mst
-@none:
-    lda #0
-    rts
-@spent2:
-    lda #1
-    rts
-; hud_msg_all: the shown message again, straight to the PPU (Room load, rendering off): the Room load wrote the band over it. Not when it is being cleared.
-hud_msg_all:
-    lda _hud_mon
-    beq @r
-    lda _hud_mst
-    and #MS_COVER
-    bne @r
-    lda _hud_mst
-    and #MS_BUSY
-    beq @d
-    lda _hud_mjk
-    cmp #MS_CLEAR
-    beq @r
-@d: lda _hud_msid
-    jsr hud_msg_load
-    jsr hud_msg_addr
-    lda #HUD_NT_HI
-    sta PPU_ADDR
-    lda tmp2
-    sta PPU_ADDR
-    ldy #0
-@l: lda (ptr1),y
-    sta PPU_DATA
-    iny
-    cpy tmp3
-    bne @l
-@r: rts
 .endif
 .ifdef ARENA
 .segment "BANK6"
@@ -1647,30 +1221,7 @@ _hud_update:
     jsr hud_boss_mark                                   ; task 11.1 part F: HUD_D_BOSS when the Boss bar differs from the Boss_Slot
 .endif
     lda _hud_dirty
-    beq @quiet
-    cmp #HUD_D_FLASH
-    bne hud_hook_flash                                  ; an element is dirty: it goes first (a frame with an element costs 2 cycles for this test)
-    lda _hud_mst                                        ; only the flash runs: a message may start
-    beq hud_hook_flash
-    bne @msg                                            ; (always)
-@quiet:                                                 ; the message line (part F): nothing is dirty. A job that runs, or a new one, is a frame of its own (an entry is the longest step: the frame ends after it)
-    lda _hud_mst
-    beq @steady
-@msg:
-    HUD_BANK6 hud_msg_frame
-    beq @after
-    lda _hud_fiv                                        ; the frame belongs to the message: a flash phase that runs goes on counting (its event waits for the next frame if it ends now)
-    beq @nf
-    dec _hud_fiv
-@nf:
-    lda #HUD_FRAME_UNITS
-    sec
-    sbc _hud_budget
-    sta _hud_units
-    jmp hud_msg_tick                                    ; (no redraw request: this frame's entry is the message itself)
-@after:
-    lda _hud_dirty                                      ; (the message line did nothing: the frame goes on as it would have)
-    bne hud_hook_flash
+    bne hud_hook_flash                                  ; an element is dirty: it goes first
 @steady:
     lda _wpn_sel                                        ; nothing is dirty: the steady frame is over when the Main_Weapon is equipped and the meter shows infinity (the Weapon_Meter's own test, below, is for the rest)
     ora _hud_isel                                       ; (and the icons show no highlight)
@@ -1702,8 +1253,6 @@ hud_hook_flash:
     sec
     sbc _hud_cost                                       ; the 7 units of the entry
     sta _hud_budget
-    lda #NONE                                           ; (marks the entry as the palette write for the message line's test at the end of the frame: it does not draw over a message, so no redraw request)
-    sta _hud_cost
     jmp _hud_update_done
 .ifdef ARENA
 hud_hook_health:                                        ; (no Health bar in the arena) the meter looks and draws only in the frames with playtest_frames & 3 = 0, the frame of the old weapon field's look (the
@@ -1928,51 +1477,9 @@ _hud_update_done:
     sec
     sbc _hud_budget
     sta _hud_units
-.ifdef ARENA
 _hud_update_end:
     rts
-.else
-; the message line (part F, see the top of the file). A frame with no message that shows or waits ends here after 11 cycles. Otherwise: a frame in which an element queued data while a message shows asks for a
-; redraw (the element may have drawn over the message), and the countdown of the message time runs (it ends in MS_CLEAR; the job itself is in hud_update's head).
-    lda _hud_mon
-    ora _hud_mst
-    beq _hud_update_end
-    lda _hud_units
-    beq hud_msg_tick
-    lda _hud_mon
-    beq hud_msg_tick
-    lda _hud_cost
-    cmp #NONE
-    beq hud_msg_tick                                    ; (the flash's palette write)
-    lda #MS_REDRAW
-    ora _hud_mst
-    sta _hud_mst
-hud_msg_tick:
-    lda _hud_mtm
-    ora _hud_mtm + 1
-    beq _hud_update_end
-    lda _hud_mtm
-    bne @lo
-    dec _hud_mtm + 1
-@lo:
-    dec _hud_mtm
-    lda _hud_mtm
-    ora _hud_mtm + 1
-    bne _hud_update_end
-    lda #MS_CLEAR
-    ora _hud_mst
-    sta _hud_mst
-_hud_update_end:
-    rts
-.endif
 .ifndef ARENA
-; void __fastcall__ hud_message(unsigned char id): show message id of hud_msgs.s (text.yaml hud_messages) in the HUD_Message_Line; a newer message replaces the one that shows.
-_hud_message:
-    sta _hud_mid
-    lda #MS_NEW
-    ora _hud_mst
-    sta _hud_mst
-    rts
 ; void hud_draw_all(void): every element of this part drawn straight to the PPU (Room load and Direct_Load, rendering off, R45.2). Marks them as drawn.
 .ifdef BOSS
 ; hud_boss_mark: HUD_D_BOSS is set when the bar that shows differs from the Boss_Slot: a Boss and no bar, a bar and no Boss, or boss_bar_value is not the value that was drawn (boss_bar). Spawn, every Health
@@ -2150,10 +1657,6 @@ _hud_draw_all:
     beq @idone
     HUD_BANK6 hud_icons_all
 @idone:
-    lda _hud_mon                                        ; a message that shows is drawn again over the band (part F)
-    beq @mdone
-    HUD_BANK6 hud_msg_all
-@mdone:
 .ifdef BOSS
     lda #0
     sta _hud_bon                                        ; the Room load redrew the band: no Boss bar shows (hud_boss_mark draws it again for a live Boss)

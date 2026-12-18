@@ -605,8 +605,8 @@ queue_row:
 ;               vertical velocity has that sign.
 ;   TR_DOOR     (R11.23) up newly pressed (held now, not in the previous call), the Player_State GROUNDED, the horizontal center of the Player_Hitbox
 ;               (x + hbx + hbw / 2, as damage_player) inside the Door's region and the hitbox overlapping it vertically, the Door not locked.
-;   TR_LOCKED   (R11.25) the same press in front of a Door whose Ability_Gate is locked: no transition; the caller plays the blocked sound and shows the
-;               `locked_door` message (or the gate's own key) in the HUD_Message_Line. The sound and the message are later tasks (13.4, the HUD).
+;   TR_LOCKED   (R11.25) the same press in front of a Door whose Ability_Gate is locked: no transition; the caller plays the blocked sound (task 13.4); it shows
+;               no message and changes no HUD row (task 13A.11).
 ; A TR_DOORWAY or TR_DOOR result asks for PH_ST_IN_TRANSITION (request_state) on the same call: the Room_Transition begins on this frame, every later
 ; Doorway and Door test is skipped while it runs (R11.5, R11.24), and the state's button mask (0) lets no attack fire on this frame (R11.23).
 ; Nothing is tested while the Player is DEAD, FROZEN (R11.24) or IN_TRANSITION, while the game is paused, or while tr_sealed is set (a Boss

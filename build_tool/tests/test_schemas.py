@@ -478,11 +478,11 @@ case("hud-meter-color-high", [("hud.yaml", "highlight_color: 22", "highlight_col
 case("hud-element-tile-high", [("hud.yaml", "x: 20, y: 2, width: 2, height: 1", "x: 20, y: 2, width: 2, height: 1, tile: 128")],
      ("hud.yaml", "tile: 128", "elements.lives_counter.tile", "an integer from 0 to 127", "128"))
 case("hud-minimap-element-removed", [("hud.yaml", "icons:", "  minimap: {x: 24, y: 0, width: 6, height: 3}\nicons:")],
-     ("hud.yaml", "minimap", "elements.minimap", "a field that this record declares (health_bar, weapon_meter, message_line, boss_health_bar, lives_counter, temporary_weapon_icon)", 'the key "minimap"'))
+     ("hud.yaml", "minimap", "elements.minimap", "a field that this record declares (health_bar, weapon_meter, boss_health_bar, lives_counter, temporary_weapon_icon)", 'the key "minimap"'))
 case("hud-decorative-not-bool", [("hud.yaml", "lives_counter: {x: 20", "lives_counter: {decorative: maybe, x: 20")],
      ("hud.yaml", "decorative: maybe", "elements.lives_counter.decorative", "true or false", '"maybe"'))
 case("hud-element-unknown", [("hud.yaml", "icons:", "  clock: {x: 1, y: 1, width: 1, height: 1}\nicons:")],
-     ("hud.yaml", "clock", "elements.clock", "a field that this record declares (health_bar, weapon_meter, message_line, boss_health_bar, lives_counter, temporary_weapon_icon)", 'the key "clock"'))
+     ("hud.yaml", "clock", "elements.clock", "a field that this record declares (health_bar, weapon_meter, boss_health_bar, lives_counter, temporary_weapon_icon)", 'the key "clock"'))
 case("hud-icon-ability-unknown", [("hud.yaml", "ability: Lasso", "ability: Rope")],
      ("hud.yaml", "ability: Rope", "icons[Rope].ability", "the name of an Ability defined in abilities.yaml", '"Rope"'))
 case("hud-icon-twice", [("hud.yaml", "ability: Lasso", "ability: Double_Jump")],

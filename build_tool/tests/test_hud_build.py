@@ -23,7 +23,7 @@ TEMPLATE = REPO_ROOT / "games" / "template"
 MAKE_HUD_DEMO = REPO_ROOT / "build_tool" / "scripts" / "make_hud_demo.py"
 RAM_LIMIT = 1152            # the bytes of DATA, BSS and TESTBSS that the tour and the arena tests allow
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the HUD demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-HUD_SHA256_PREFIX = "d66b7387"      # task 13A.7 (the pickaxe, the flare, the sword and the spear removed, rapid_fire counts rounds, a melee start Main_Weapon; weapon_table, temp_weapon_table, Ability and text rows): was cc5c5fa7, now d66b7387; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was dcd936f9, now cc5c5fa7; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was a0c90ecb, now dcd936f9; task 13A.1 (the Camera follows the Player on the centre, world.s): was a90e0471, now a0c90ecb; task 13.8 part C (set_area_banks in rload.c): was ccc56e70, now a90e0471; part B (area_chr_table in the fixed bank, nothing else changed): was cd05412c, now ccc56e70; saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
+HUD_SHA256_PREFIX = "9490263c"      # task 13A.11 (the HUD message line removed from the Engine and the hud table): was d66b7387, now 9490263c; task 13A.7 (the pickaxe, the flare, the sword and the spear removed, rapid_fire counts rounds, a melee start Main_Weapon; weapon_table, temp_weapon_table, Ability and text rows): was cc5c5fa7, now d66b7387; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was dcd936f9, now cc5c5fa7; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was a0c90ecb, now dcd936f9; task 13A.1 (the Camera follows the Player on the centre, world.s): was a90e0471, now a0c90ecb; task 13.8 part C (set_area_banks in rload.c): was ccc56e70, now a90e0471; part B (area_chr_table in the fixed bank, nothing else changed): was cd05412c, now ccc56e70; saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
 def segment_sizes(map_file) -> dict:
     text = map_file.read_text()
     return {m.group(1): int(m.group(4), 16) for m in re.finditer(r"^(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+\d+$", text, re.M)}
@@ -56,7 +56,7 @@ def test_the_hud_table_in_the_rom_is_the_hud_table_of_the_build_tool(built):
     ctx = BuildContext(project=PROJECT, out_dir=out / "front", hud=True, tour=True)
     assert run_stages(STAGES[:2], ctx, io.StringIO(), io.StringIO()) == 0                     # prepare and load: the models of the project
     want = hud_table(ctx.models)
-    assert len(want) == 24 + 7 * 3 and want[0] == 0x0E and want[22] == 3                      # three elements (bit 0, the removed player name, is reserved and 0), three icons (Dynamite, Lasso, Boots)
+    assert len(want) == 24 + 7 * 3 and want[0] == 0x06 and want[22] == 3                      # three elements (bit 0, the removed player name, is reserved and 0), three icons (Dynamite, Lasso, Boots)
     bank, address = sym["_hud_table_bank"], sym["_hud_table"]
     offset = 16 + bank * 8192 + (address & 0x1FFF)
     assert rom[offset:offset + len(want)] == want
@@ -96,32 +96,13 @@ def test_the_demos_palette_3_colour_1_is_the_meters_normal_colour_and_the_flash_
     sym = symbols(built[0] / "hud_demo-hud.lbl")
     offset = 16 + sym["_hud_table_bank"] * 8192 + (sym["_hud_table"] & 0x1FFF)
     assert tuple(rom[offset + 12: offset + 17]) == (meter["normal_color"], meter["highlight_color"], 4, 30, 3)         # the defaults of R45.15 and R45.23
-def test_the_hud_messages_of_text_yaml_are_in_code_bank_6_as_a_length_byte_and_font_tiles(built):
-    """Task 13.1 part F: `hud_msg_count`, the table of addresses `hud_msg_ptr` and each string are read back from the ROM and compared with text.yaml (Tile = ASCII code - 32, a model of its own)."""
-    import yaml
-    out = built[0]
-    sym = symbols(out / "hud_demo-hud.lbl")
-    rom = (out / "hud_demo-hud.nes").read_bytes()
-    want = list(yaml.safe_load((PROJECT / "config" / "text.yaml").read_text())["hud_messages"].values())
-    assert [len(w) for w in want] == [11, 28]
-
-    def at(address):                                                    # code bank 6 is the $8000 window
-        assert 0x8000 <= address < 0xA000
-        return 16 + 6 * 8192 + (address - 0x8000)
-    assert rom[at(sym["hud_msg_count"])] == len(want)
-    for i, text in enumerate(want):
-        ptr = at(sym["hud_msg_ptr"] + 2 * i)
-        address = rom[ptr] | rom[ptr + 1] << 8
-        string = rom[at(address): at(address) + 1 + len(text)]
-        assert string == bytes([len(text)] + [ord(c) - 32 for c in text])
-    assert 0x8000 <= sym["_hud_msg_frame"] < 0xA000 and 0x8000 <= sym["hud_msg_ptr"] < 0xA000      # the code that draws them is in the same bank
-    assert 0xC000 <= sym["_hud_message"] < 0xE000                       # the entry point that other code calls is in the fixed bank
-def test_only_the_hud_rom_has_the_message_line(built, tmp_path):
-    assert {"hud_msg_count", "hud_msg_ptr", "_hud_message", "_hud_msg_frame", "_hud_msgn"} <= set(symbols(built[0] / "hud_demo-hud.lbl"))
+def test_no_rom_has_the_message_line(built, tmp_path):
+    """Task 13A.11: the HUD_Message_Line is removed: no hud_msgs.s, no message table and no message code in the --hud ROM or in any other."""
+    gone = {"hud_msg_count", "hud_msg_ptr", "_hud_message", "_hud_msg_frame", "_hud_msgn", "_hud_mst"}
+    assert gone.isdisjoint(symbols(built[0] / "hud_demo-hud.lbl")) and not (built[0] / "generated" / "hud_msgs.s").exists()
     assert build_project(REPO_ROOT / "games" / "tour", tmp_path, tour=True, out=io.StringIO(), err=io.StringIO()) == 0
-    other = symbols(tmp_path / "tour-tour" / "tour-tour.lbl")
-    assert {"hud_msg_count", "hud_msg_ptr", "_hud_message", "_hud_msg_frame", "_hud_msgn", "_hud_mst"}.isdisjoint(other)
-    assert not (tmp_path / "tour-tour" / "generated" / "hud_msgs.s").exists() and (built[0] / "generated" / "hud_msgs.s").is_file()
+    assert gone.isdisjoint(symbols(tmp_path / "tour-tour" / "tour-tour.lbl"))
+    assert not (tmp_path / "tour-tour" / "generated" / "hud_msgs.s").exists()
 def test_the_hud_test_action_is_in_code_bank_4_so_that_the_fixed_code_area_has_room(built):
     s = segment_sizes(built[0] / "hud_demo-hud.map")
     used = s["CODE"] + s["RODATA"] + s["TESTCODE"] + s["TESTRODATA"]
@@ -138,7 +119,7 @@ def test_the_other_roms_keep_their_pins_and_have_no_hud_table(tmp_path):      # 
     assert sha(tmp_path / "template-playtest" / "template-playtest.nes") == PLAYTEST_SHA256
     assert build_project(ARENA, tmp_path, arena=True, out=io.StringIO(), err=io.StringIO()) == 0
     assert sha(tmp_path / "arena-arena" / "arena-arena.nes").startswith(ARENA_SHA256_PREFIX)
-    arena = symbols(tmp_path / "arena-arena" / "arena-arena.lbl")      # task 13.1 part H: the arena has the `hud` table and the Weapon_Meter only (no name, Health bar, icons or message line)
+    arena = symbols(tmp_path / "arena-arena" / "arena-arena.lbl")      # task 13.1 part H: the arena has the `hud` table and the Weapon_Meter only (no name, Health bar or icons)
     assert {"_hud_table", "_hud_update", "_hud_warn_hook"} <= set(arena) and {"_hud_name", "_hud_message", "_hud_msg_frame", "_hud_draw_all", "_hud_name_init"}.isdisjoint(arena)
 def test_the_tour_rom_has_no_hud_table_and_its_diagnostic_rows(tmp_path):
     assert build_project(REPO_ROOT / "games" / "tour", tmp_path, tour=True, out=io.StringIO(), err=io.StringIO()) == 0

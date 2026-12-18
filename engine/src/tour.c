@@ -23,8 +23,7 @@
  * The music requests (mu_seq, mu_req, mu_area) are turned into Sound_Engine requests by tour_music(), once a frame right after transition_frame: MU_STOP stops the music (the
  * playfield is black), MU_JINGLE plays the Area_Intro jingle, MU_AREA plays the music of the Area. A Door within an Area and a Transition_Scroll make no request, so the music plays on.
  *
- * Row 3 of the HUD_Band (tile row 3, columns 2 to 28, inside the HUD_Safe_Area R45.24) is a diagnostic row, not the HUD_Message_Line (where that line sits is the user's
- * decision): ROOM n  CX nnn  CY nnn  AREA NAME. Fields are queued only when they changed, at most one a frame.
+ * Row 3 of the HUD_Band (tile row 3, columns 2 to 28, inside the HUD_Safe_Area R45.24) is a diagnostic row: ROOM n  CX nnn  CY nnn  AREA NAME. Fields are queued only when they changed, at most one a frame.
  *
  * Also here: the stand-ins that the task 9 code needs from the game (fade.h, rules.h): `hook_fire` (the template has no hooks; Game_Hooks are task 13.6) and
  * `ready_screen_step` (the Ready_Screen is task 12.4). `area_name` comes from the generated area_names.c (the Area names of config/text.yaml).
@@ -135,14 +134,15 @@ extern unsigned char playtest_pad;
 #define HUD_ACT_FIRE    6           /* the attack gate, wpn_try_fire: spends a use or an Item_Ammo (no projectile is made in this ROM) */
 #define HUD_ACT_GRANT   7           /* part E: grant the three Abilities that have an icon (ids 3, 4 and 9, the last a Passive_Item's) without a Special_Item; the icons appear (R45.22) */
 #define HUD_ACT_REVOKE  8           /* part E: take those three Abilities out of the Ability_Mask (the stand-in has no revoke: this clears the bits and marks the icons dirty); the icons go */
-#define HUD_ACT_MESSAGE 9           /* part F: send a message to the HUD_Message_Line: message 0, 1, 0, 1, ... of text.yaml hud_messages (hud_msgn counts the sends) */
 #ifdef MESSAGES
-#define HUD_ACT_ABILITY 10          /* task 13.5 part F: the acquisition of the Ability whose id is in hud_msgn (3, 4 or 9): the one with id 3 through the Item (item_apply, the real path), the others through message_ability */
-#define HUD_ACT_COUNT   11
-#else
+#define HUD_ACT_ABILITY 9           /* task 13.5 part F: the acquisition of the Ability whose id is in hud_msgn (3, 4 or 9): the one with id 3 through the Item (item_apply, the real path), the others through message_ability */
 #define HUD_ACT_COUNT   10
+#else
+#define HUD_ACT_COUNT   9
 #endif
-unsigned char hud_msgn;             /* the sends of the "send message" action (a global so that the harness can set the next message) */
+#ifdef MESSAGES
+unsigned char hud_msgn;             /* the Ability id of the acquisition action (a global so that the harness can set it) */
+#endif
 unsigned char hud_act;              /* the selected test action (a global so that the harness can read it) */
 /* hud_test_action is in code bank 4 (below, part F: the fixed code area of the --hud ROM was full); the loop calls it with a plain jsr. */
 static void hud_test_action(unsigned char pad);
@@ -248,10 +248,6 @@ static void hud_test_action(unsigned char pad)
         ability_mask[0] &= (unsigned char)~((1 << 3) | (1 << 4));
         ability_mask[1] &= (unsigned char)~(1 << (9 - 8));
         hud_dirty |= HUD_D_ICONS;
-        break;
-    case HUD_ACT_MESSAGE:
-        hud_message(hud_msgn & 1);              /* part F: the messages 0 and 1 of text.yaml hud_messages in turn (the short one, the one that fills the line) */
-        ++hud_msgn;
         break;
 #ifdef MESSAGES
     case HUD_ACT_ABILITY:
@@ -639,7 +635,7 @@ void tour_run(void)
             if (ph_state != PH_ST_DEAD) {
 #ifdef MESSAGES
                 if (triggers_test(pad) == TR_LOCKED) {
-                    gate_blocked();                     /* task 13.5 part E (R11.25): the locked_door message in the HUD line (and the blocked sound under -D SOUND_EVENTS); the per-gate override is deferred (decision 5) */
+                    gate_blocked();                     /* R11.25: the blocked sound under -D SOUND_EVENTS; no message and no HUD change (task 13A.11) */
                 }
 #else
                 (void)triggers_test(pad);               /* a hit leaves IN_TRANSITION; the next frame's transition_frame begins the transition */

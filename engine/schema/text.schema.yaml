@@ -1,7 +1,7 @@
 schema: text
 description: >
   The text strings (R47.1, R51.13). `strings` holds the other texts by key (title cards, Ability
-  messages, error messages); other files refer to a key. `hud_messages` holds the strings that the HUD_Message_Line shows (R45.27); the id of a message is its position in the map. `areas` gives the name of each Area. The width of a string and the character map are checked
+  messages, error messages); other files refer to a key. `areas` gives the name of each Area. The width of a string and the character map are checked
   by a later stage.
 kinds:
   text_key: text string
@@ -28,13 +28,6 @@ root:
       keys_ref: area
       values: {type: str, nonempty: true}
     strings:
-      type: map
-      default: {}
-      define_keys: text_key
-      key_pattern: "[A-Za-z0-9_.]+"
-      key_expect: a key of letters, digits, underscores and dots
-      values: {type: str, nonempty: true}
-    hud_messages:
       type: map
       default: {}
       define_keys: text_key

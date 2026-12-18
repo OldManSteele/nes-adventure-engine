@@ -38,14 +38,6 @@ root:
             flash_interval_frames: {type: int, min: 1, max: 15, default: 4}
             flash_frames: {type: int, min: 1, max: 255, default: 30}
             flash_threshold: {type: int, min: 1, max: 15, default: 3}
-        message_line:
-          type: mapping
-          fields:
-            x: {type: int, min: 0, max: 31, default: 2}
-            y: {type: int, min: 0, max: 3, default: 3}
-            width: {type: int, min: 8, max: 28, default: 28}
-            message_frames: {type: int, min: 30, max: 600, default: 120}
-            decorative: {type: bool, default: false}
         boss_health_bar: {use: element}
         lives_counter: {use: element}
         temporary_weapon_icon: {use: element}

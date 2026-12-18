@@ -105,12 +105,12 @@ def test_the_files_are_byte_identical_on_every_run(tmp_path):
 def test_only_the_sound_event_code_includes_the_event_files_and_only_under_sound_events():
     """Part B: no file included them. Part C (task 13.4): engine/src/sound.inc (included by audio.s under -D SOUND_EVENTS) and tour.c (under -D SOUND_EVENTS) do; nothing else, and (part D2: item.c, boss.c under -D SOUND_EVENTS) the build adds
     -D SOUND_EVENTS only for --sound, the arena (part D1) and --boss-sprites (part D2), so the pins of every other ROM hold (test_sound_build.py)."""
-    allowed = {"sound.inc", "tour.c", "sound.h", "sound_hook.inc", "item.c", "boss.c", "world_probe.c"}      # world_probe.c (part E) includes it under -D FLOW_SOUND only; sound.h only names the file in a comment; sound_hook.inc (part D1) includes the generated ids file; item.c and boss.c (part D2) under -D SOUND_EVENTS
+    allowed = {"sound.inc", "tour.c", "sound.h", "sound_hook.inc", "item.c", "boss.c", "world_probe.c", "env.c"}      # env.c (task 13A.10) under -D SOUND_EVENTS like item.c; world_probe.c (part E) includes it under -D FLOW_SOUND only; sound.h only names the file in a comment; sound_hook.inc (part D1) includes the generated ids file; item.c and boss.c (part D2) under -D SOUND_EVENTS
     for src in list((ROOT / "engine").rglob("*.[chs]")) + list((ROOT / "engine").rglob("*.inc")):
         text = src.read_text()
         if src.name in allowed:
             assert "audio_events" in text or src.name != "sound.inc"
-            if src.name in ("item.c", "boss.c"):
+            if src.name in ("item.c", "boss.c", "env.c"):
                 assert '#ifdef SOUND_EVENTS\n#include "audio_events.h"\n' in text, src      # part D2: the hooks' ids only under -D SOUND_EVENTS; without it SOUND_EVENT(id) of sound.h is ((void)0)
             continue
         assert "audio_events" not in text, src

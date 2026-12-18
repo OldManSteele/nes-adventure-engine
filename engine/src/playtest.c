@@ -12,7 +12,7 @@
  * bottom edge when the size is not a multiple of 8, and one Sprite of Tile 4 (the "eye", engine/src/chr.s) in the top row at the side the Player faces.
  * The Tiles are the engine's own, in the CHR bank that the sprite pattern table shows (R2 = 4, crt0.s), so no sprite sheet Tile is used.
  *
- * The status line is HUD tile row 2, from column 2 (the HUD_Safe_Area, R45.24; row 3 stays free for the HUD_Message_Line): 27 characters of the HUD font, which
+ * The status line is HUD tile row 2, from column 2 (the HUD_Safe_Area, R45.24): 27 characters of the HUD font, which
  * has only digits, capital letters and the space:
  *   STATE (6)  space  HP nnn  space  X nnn  space  Y nnn  space  V s nn
  *   STATE is GROUND, AIR, CLIMB (2 and 4 are reserved: RSVD2, RSVD4), HURT (KNOCKED_BACK), DEAD, FROZEN or TRANS (IN_TRANSITION), and PAUSE while the game is paused. The numbers are the Health,

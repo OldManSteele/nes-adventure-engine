@@ -272,7 +272,7 @@ void world_probe(void)
             wp_result = triggers_test(wp_pad);
 #ifdef GATES
             if (wp_result == TR_LOCKED) {
-                gate_blocked();                 /* task 11.4 part D (R11.25): the locked_door message and the blocked sound (stubs) */
+                gate_blocked();                 /* task 11.4 part D (R11.25): the blocked sound */
             }
 #endif
         } else if (wp_op == 3) {

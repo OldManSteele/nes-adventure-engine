@@ -20,9 +20,6 @@ void hud_new_game(void)
     hud_fcur = 0;
     hud_isel = 0;                       /* the Main_Weapon: no highlight */
     hud_ia = 0xFF;
-    hud_mst = 0;                        /* no message asked for, none shows, no time running (part F) */
-    hud_mon = 0;
-    hud_mtm = 0;
     hud_dirty = HUD_D_HEALTH | HUD_D_METER | HUD_D_ICONS;
 }
 #pragma rodata-name(pop)

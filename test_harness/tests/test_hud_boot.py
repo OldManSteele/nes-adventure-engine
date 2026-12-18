@@ -16,7 +16,7 @@ def run(tmp_path_factory):
     root = tmp_path_factory.mktemp("hud_boot")
     assert build_project(HUD_DEMO, root / "build", hud=True) == 0
     out = root / "build" / f"{HUD_DEMO.name}-hud"
-    cells = [row * 32 + e["x"] + c for k, e in [*HUD["elements"].items(), *[("icon", i) for i in HUD["icons"]]] if k != "message_line" for row in range(e["y"], e["y"] + e.get("height", 1)) for c in range(e.get("width", 1))]
+    cells = [row * 32 + e["x"] + c for k, e in [*HUD["elements"].items(), *[("icon", i) for i in HUD["icons"]]] for row in range(e["y"], e["y"] + e.get("height", 1)) for c in range(e.get("width", 1))]
     body = (f"local AREA_R0, AREA_R1 = {AREA_R0}, {AREA_R1}\nlocal ELEM = {{{','.join(f'[{c}]=true' for c in sorted(set(cells)))}}}\n" + (HARNESS_DIR / "lua" / "scroll_check.lua").read_text() + "\n" + (HARNESS_DIR / "lua" / "hud_boot.lua").read_text())
     result = run_rom(out / f"{GAME_ID}-hud.nes", load_symbols(out / f"{GAME_ID}-hud.lbl"), body, timeout_s=250, allow_lag=True)     # Room loads lag by design
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])

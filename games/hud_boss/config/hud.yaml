@@ -1,11 +1,10 @@
 # Layout 2 (task 13.1 part G). Positions are in Tiles of the HUD_Band (32 across, 4 down). Row 2: the name (columns 1 to 8) and the Health bar (columns 10 to 19) side by side. Row 3: the Weapon_Meter
-# (columns 1 to 4) and the three 1 by 1 icons (columns 7, 9, 11); the message line (row 3, columns 2 to 29) covers them while a message shows. `graphics` is the 128-Tile HUD bank.
+# (columns 1 to 4) and the three 1 by 1 icons (columns 7, 9, 11). `graphics` is the 128-Tile HUD bank.
 graphics: graphics/hud.png
 palette: [32, 15, 48]
 elements:
   health_bar: {x: 10, y: 2, width: 10, height: 1, segment_size: 5, tile: 60}
   weapon_meter: {x: 1, y: 3, width: 4, height: 1, normal_color: 32, highlight_color: 22, tile: 62}
-  message_line: {x: 2, y: 3, width: 28, message_frames: 120}
   boss_health_bar: {x: 21, y: 2, width: 10, height: 1, tile: 60}
 icons:
   - {ability: Dynamite, x: 7, y: 3, width: 1, height: 1, tile: 80, highlight_tile: 81}

@@ -274,9 +274,6 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if ctx.message:
         from .message_text import write_message_text
         write_message_text(ctx.models, out / "generated", True)
-    if ctx.hud:         # task 13.1 part F: the HUD messages of text.yaml as the assembler file hud_msgs.s (code bank 6), in the --hud build only
-        from . import hud as hudlib
-        (out / "generated" / "hud_msgs.s").write_bytes(hudlib.format_hud_messages(ctx.models).encode("utf-8"))
     romlib.write_table_files(out / "data", tables, result)
     hud_chr = romlib.hud_chr_bytes(ctx.project, ctx.models, errors)
     if ctx.flow:

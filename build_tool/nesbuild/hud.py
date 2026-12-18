@@ -20,12 +20,12 @@ Boss bar (task 11.1 part F, R45.8): the `boss_health_bar` element; `boss_bar_tab
 the bar is proportional to the Boss's Health); the `hud` table below does not carry it. No element means width 0 and no bar.
 ROM `hud` table: 24 header bytes, then 7 bytes for each icon (icons in the order of hud.yaml). 0xFF in a Tile byte means "none". A field of an element that the
 file does not define is 0.
-  0  flags: bit 0 reserved (0; was player_name), bit 1 health_bar, bit 2 weapon_meter, bit 3 message_line (1 = defined)
+  0  flags: bit 0 reserved (0; was player_name), bit 1 health_bar, bit 2 weapon_meter, bit 3 reserved (0; was message_line)
   1 to 3  reserved (0; were the player_name x, y and length: naming the Player was removed, the offsets do not move)
   4  health_bar x       5  health_bar y       6  health_bar width     7  segment_size (1 to 255)     8  health_bar tile
   9  weapon_meter x     10 weapon_meter y     11 weapon_meter width   12 normal_color  13 highlight_color  (NES colour values 0 to 63)
   14 flash_interval_frames  15 flash_frames  16 flash_threshold       23 weapon_meter tile
-  17 message_line x     18 message_line y     19 message_line width (8 to 28)    20, 21 message_frames (low byte, high byte)
+  17 to 21  reserved (0; were the message_line x, y, width and message_frames: the HUD_Message_Line was removed in task 13A.11, the offsets do not move)
   22 icon count
   24 + 7 * i: Ability id (the `id` of abilities.yaml), x, y, width, height, tile, highlight_tile
 """
@@ -34,7 +34,6 @@ from pathlib import Path
 from typing import Any, Mapping
 from .chrconv import TILE, read_indexed_png
 from .diagnostics import ErrorList, display_path
-from .charmap import DEFAULT_CHARMAP, charmap_of, text_to_tiles, unmapped
 
 BAND_W, BAND_H = 32, 4                  # the HUD_Band in Tiles (256 x 32 pixels)
 SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1 = 1, 30, 2, 3        # the HUD_Safe_Area in Tiles (R45.24): columns 1 to 30, rows 2 and 3
@@ -43,10 +42,8 @@ PNG_COLUMNS = 16                        # Tiles in a row of the HUD PNG (decisio
 RESERVED_TILES = (126, 127)             # replaced by the stripes at link time (decision 14)
 NO_TILE = 0xFF
 FILE = "config/hud.yaml"
-MESSAGE_PATH = "elements.message_line"
 HEADER_BYTES, ICON_BYTES = 24, 7
 MAX_TILE_ERRORS = 10                    # as in chrconv: a wrong picture is reported with its first Tiles
-DEFAULT_MESSAGE = (2, 3, 28, 120)       # R45.27: x, y, width, message_frames when the element is given as `message_line: {}`
 
 
 def _line(rec: Any, key: str | None = None) -> int:
@@ -91,7 +88,6 @@ def used_tiles(hud: Mapping[str, Any]) -> list[tuple[str, int, int, str]]:
 
 def check_hud(models: Mapping[str, Any], errors: ErrorList) -> None:
     """The checks that need only the config files (everything but the PNG). Errors and the R45.24 warning go to `errors`."""
-    check_messages(models, errors)
     hud = models.get("hud.yaml")
     if not hud:
         return
@@ -123,8 +119,8 @@ def _check_icons(models, hud, items, outside, errors) -> None:
         if path in outside:
             continue
         for okind, opath, orec, ow, oh, oname in items:
-            if opath == path or opath in outside or opath == MESSAGE_PATH or (okind == "icon" and opath < path):      # each pair of icons is reported once
-                continue                                                      # the message line covers the row-3 elements while a message shows (decision 5), so it may overlap an icon
+            if opath == path or opath in outside or (okind == "icon" and opath < path):      # each pair of icons is reported once
+                continue
             if _overlap(icon, w, h, orec, ow, oh):
                 other = f"the icon of the Ability {oname}" if okind == "icon" else f"the HUD element {oname}"
                 errors.add_text(FILE, _line(icon), path, "an area that no other icon and no element covers",
@@ -221,7 +217,7 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
     hud = models.get("hud.yaml") or {}
     el = hud.get("elements") or {}
     t = bytearray(HEADER_BYTES)
-    bar, meter, msg = el.get("health_bar"), el.get("weapon_meter"), el.get("message_line")
+    bar, meter = el.get("health_bar"), el.get("weapon_meter")
     t[8] = t[23] = NO_TILE
     if bar is not None:
         t[0] |= 2
@@ -232,10 +228,6 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
         t[9:17] = bytes((meter["x"], meter["y"], meter["width"], meter["normal_color"], meter["highlight_color"],
                          meter.get("flash_interval_frames", 4), meter.get("flash_frames", 30), meter.get("flash_threshold", 3)))
         t[23] = meter.get("tile", NO_TILE)
-    if msg is not None:
-        t[0] |= 8
-        frames = msg.get("message_frames", DEFAULT_MESSAGE[3])
-        t[17:22] = bytes((msg.get("x", DEFAULT_MESSAGE[0]), msg.get("y", DEFAULT_MESSAGE[1]), msg.get("width", DEFAULT_MESSAGE[2]), frames & 0xFF, frames >> 8))
     icons = hud.get("icons") or []
     t[22] = len(icons)
     ids = {a["name"]: a["id"] for a in ((models.get("abilities.yaml") or {}).get("abilities") or [])}
@@ -244,8 +236,6 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
     return bytes(t)
 
 
-TEXT_FILE = "config/text.yaml"
-MESSAGE_CHARS = frozenset(DEFAULT_CHARMAP)      # the characters of the default character map (the HUD font); a game's charmap.yaml replaces it (task 13.5 part B)
 def boss_bar_table(models: Mapping[str, Any]) -> bytes:
     """The ROM `hud_boss_table` of the `--hud --boss-probe` ROM (task 11.1 part F; R45.8): 4 bytes, the `boss_health_bar` element's x, y, width and tile (full Tile; `tile + 1` is the empty one,
     as the Health bar). Width 0 (and the other bytes 0) when hud.yaml defines no `boss_health_bar`: the Engine draws no Boss bar. No other ROM has this table, and `hud_table` is unchanged."""
@@ -253,56 +243,13 @@ def boss_bar_table(models: Mapping[str, Any]) -> bytes:
     if bar is None:
         return bytes(4)
     return bytes((bar["x"], bar["y"], bar["width"], bar.get("tile", NO_TILE)))
-def message_line_width(models: Mapping[str, Any]) -> int | None:
-    """The width in Tiles of the HUD_Message_Line of hud.yaml (the default 28 for `message_line: {}`), None without that element."""
-    msg = ((models.get("hud.yaml") or {}).get("elements") or {}).get("message_line")
-    return None if msg is None else msg.get("width", DEFAULT_MESSAGE[2])
-def hud_message_strings(models: Mapping[str, Any]) -> list[tuple[str, str]]:
-    """The HUD messages of text.yaml `hud_messages`, as (key, string) in the order of the file: the message id is the position (task 13.1 part F)."""
-    return [(str(k), str(v)) for k, v in ((models.get("text.yaml") or {}).get("hud_messages") or {}).items()]
-def check_messages(models: Mapping[str, Any], errors: ErrorList) -> None:
-    """R45.27 and R47.3: a HUD message string is at most as wide as the HUD_Message_Line (one Tile a character), and every character is one that the HUD font draws.
-    A Config_Error names the file, the text key and the message line (or the character). `hud_messages` without a `message_line` element is an error too: there is no line to show them in."""
-    texts = (models.get("text.yaml") or {}).get("hud_messages") or {}
-    if not texts:
-        return
-    lines = getattr(texts, "key_lines", {})
-    width = message_line_width(models)
-    cmap = charmap_of(models)
-    for key, text in hud_message_strings(models):
-        line = lines.get(key, 1)
-        bad = unmapped(text, cmap)
-        if bad:
-            errors.add_text(TEXT_FILE, line, f"hud_messages.{key}", "only digits, capital letters and the space (the characters of the HUD font)" if cmap == DEFAULT_CHARMAP else "only the characters of config/charmap.yaml",
-                            f'"{text}": not in the font: {" ".join(repr(c) for c in bad)}')
-        if width is None:
-            errors.add_text(TEXT_FILE, line, f"hud_messages.{key}", f"an `elements.message_line` in {FILE} (the HUD_Message_Line that shows the message)", "no message_line element")
-        elif len(text) > width:
-            errors.add_text(TEXT_FILE, line, f"hud_messages.{key}", f"at most {width} characters, the width of the HUD_Message_Line (elements.message_line in {FILE})",
-                            f'"{text}" is {len(text)} Tiles wide')
-MESSAGE_SYMBOLS = ("hud_msg_count", "hud_msg_ptr")
-def format_hud_messages(models: Mapping[str, Any]) -> str:
-    """The assembler file `hud_msgs.s` of the --hud ROM (task 13.1 part F, R47, design 5.13): each message as one length byte and then its Tiles (the HUD font: ASCII code - 32),
-    in code bank 6 next to the HUD code that draws them; `hud_msg_count` and the table of addresses `hud_msg_ptr` (one word per message, the id is the position in `hud_messages`).
-    Strings that `check_messages` refused (a character outside the font, a string wider than the line) must not reach this function."""
-    msgs = hud_message_strings(models)
-    cmap = charmap_of(models)
-    out = ["; hud_msgs.s: generated by the Build_Tool (task 13.1 part F). Do not edit. The HUD messages of `hud_messages` in config/text.yaml: a length byte, then the font Tiles.",
-           f".export {', '.join(MESSAGE_SYMBOLS)}", '.segment "BANK6"', f"hud_msg_count: .byte {len(msgs)}", "hud_msg_ptr:"]
-    out += [f"    .addr hud_msg_{i}" for i in range(len(msgs))] or ["    .addr 0"]
-    for i, (key, text) in enumerate(msgs):
-        tiles = ", ".join(str(t) for t in text_to_tiles(text, f"hud_messages.{key}", TEXT_FILE, cmap))
-        out.append(f"hud_msg_{i}:                    ; {key}")
-        out.append(f"    .byte {len(text)}" + (f", {tiles}" if text else ""))
-    return "\n".join(out) + "\n"
 def format_hud_table(data: bytes) -> str:
     """The table as text, one labelled line for each group of fields (the golden file of the tests)."""
     h = data
-    lines = [f"flags {h[0]:#04x} (reserved {h[0] & 1}, health_bar {h[0] >> 1 & 1}, weapon_meter {h[0] >> 2 & 1}, message_line {h[0] >> 3 & 1})",
+    lines = [f"flags {h[0]:#04x} (reserved {h[0] & 1}, health_bar {h[0] >> 1 & 1}, weapon_meter {h[0] >> 2 & 1})",
              f"reserved {h[1]} {h[2]} {h[3]}",
              f"health_bar x {h[4]} y {h[5]} width {h[6]} segment_size {h[7]} tile {h[8]}",
              f"weapon_meter x {h[9]} y {h[10]} width {h[11]} normal {h[12]} highlight {h[13]} interval {h[14]} frames {h[15]} threshold {h[16]} tile {h[23]}",
-             f"message_line x {h[17]} y {h[18]} width {h[19]} message_frames {h[20] | h[21] << 8}",
              f"icons {h[22]}"]
     for i in range(h[22]):
         r = data[HEADER_BYTES + ICON_BYTES * i:HEADER_BYTES + ICON_BYTES * (i + 1)]

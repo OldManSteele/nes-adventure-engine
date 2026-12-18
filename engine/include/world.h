@@ -41,7 +41,7 @@ extern unsigned char tx_oam_first, tx_oam_count;    /* the OAM entries of the ou
 #define TR_NONE     0
 #define TR_DOORWAY  1       /* the Player walked, jumped or fell into a Doorway in its Transition_Direction */
 #define TR_DOOR     2       /* up was pressed while standing at an unlocked Door */
-#define TR_LOCKED   3       /* up was pressed at a locked Door: the caller plays the blocked sound and shows the locked_door message */
+#define TR_LOCKED   3       /* up was pressed at a locked Door: the caller plays the blocked sound; no message, no HUD change */
 extern unsigned char tr_kind;               /* TR_* of the last call */
 extern unsigned char tr_index;              /* the Doorway or Door index in the Room of a hit */
 extern const unsigned char *tr_rec;         /* its record in the Room blob (data window): destination, Entry_Position, mode (rooms.py) */
