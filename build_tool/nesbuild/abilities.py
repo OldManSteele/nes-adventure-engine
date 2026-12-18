@@ -1,6 +1,6 @@
 """Abilities and Ability_Gates for the Build_Tool (task 11.4 part A; R39.1, R39.3, R39.12, R1.33, R11.11, R11.25; design 5.3, 5.8).
 Only a combat build whose project has `items.yaml` loads these (as the Items of 11.3 do), so every other ROM keeps its bytes.
-`ability_table`: u8 count N, then N rows of 3 bytes in the order of `abilities.yaml` sorted by Ability_ID: id u8 (0 to 15), effect u8 (weapon_unlock 0, extra_jump 1, a custom
+`ability_table`: u8 count N, then N rows of 3 bytes in the order of `abilities.yaml` sorted by Ability_ID: id u8 (0 to 15), effect u8 (weapon_unlock 0, extra_jump 1, slide 2, a custom
     Ability_Effect_Archetype 0xFF), message id u8 (the position of the `message` key among the sorted keys of `text.yaml` `strings`; 0xFF none).
 Ability_Gate placement (Tiled properties): `ability` (an Ability name or its Ability_ID), `guards` (a list, or a comma separated string: Doorway, Door and Placed_Item names of the Room,
     at least one) and the optional `message` (a key of `text.yaml` `strings`: the message the Engine shows when a locked gate is touched; checked, not stored in the blob).
@@ -19,7 +19,7 @@ NONE = 0xFF
 ROW = 3
 MAX_ABILITY_ID = 15
 GATE_KIND = "Ability_Gate"
-EFFECTS = ("weapon_unlock", "extra_jump")
+EFFECTS = ("weapon_unlock", "extra_jump", "slide")     # task 13A.9: slide is effect 2
 GUARD_DOORWAY, GUARD_DOOR, GUARD_ITEM = 0, 1, 2
 GATE_HEAD = 10      # ability u8, x, y, w, h u16, guard count u8
 @dataclass(frozen=True)

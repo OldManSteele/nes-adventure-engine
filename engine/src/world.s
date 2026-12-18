@@ -27,6 +27,9 @@
 .export _rl_type, _rl_cam, _rl_cam_max, _rl_ring, _rl_blob, _rl_orig
 .export _queue_column, _queue_row
 .import _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
+.ifdef SLIDE
+.import _ph_sby, _ph_sbh                            ; task 13A.9: the standing hitbox while the Player slides (the Camera follows the standing Player_Hitbox, R2.14)
+.endif
 .import stream_build, stream_build_row, _stream_buf
 .importzp _stream_map, _stream_cam_x, _stream_cam_nt, _stream_cam_y, _stream_pending, _stream_queued
 .importzp _srow_ptr, _srow_ptr2, _srow_has2, _srow_bottom
@@ -77,10 +80,20 @@ cam_axis:
     sta ptr2+1
     rts
 @vertical:
+.ifdef SLIDE
+    lda _ph_sbh                                     ; task 13A.9: while the hitbox is low, the center of the standing one (the screen does not jump when it shrinks)
+    beq @standing
+    lsr a
+    clc
+    adc _ph_sby
+    jmp @center
+@standing:
+.endif
     lda _ph_hbh
     lsr a
     clc
     adc _ph_hby
+@center:
     sta tmp1
     lda _ph_y+1
     clc

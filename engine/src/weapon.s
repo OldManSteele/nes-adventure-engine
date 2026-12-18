@@ -62,6 +62,9 @@ PAD_UP       = $08
 FACING_LEFT  = $02
 ATTACKING    = $04
 ST_CLIMBING  = 3
+.ifdef SLIDE
+ST_SLIDING   = 10                                   ; task 13A.9 (physics.s): no attack and no item during a slide
+.endif
 WF_NONE      = 0                                    ; weapon.h
 WF_SHOT      = 1
 WF_SWING     = 2
@@ -594,6 +597,10 @@ _wpn_try_fire:
     lda _ph_state
     cmp #ST_CLIMBING
     beq @none_far
+.ifdef SLIDE
+    cmp #ST_SLIDING
+    beq @none_far
+.endif
     lda _wpn_swing_phase
     beq :+
 @none_far:

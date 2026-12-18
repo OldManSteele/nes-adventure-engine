@@ -20,6 +20,14 @@ tables:
     weapon_unlock:
       description: The Ability that a Weapon or Special_Item names as its requirement (R7.4). No parameters.
       fields: {}
+    slide:
+      description: >
+        The slide (R18.12 to R18.16, task 13A.9). Down, a horizontal direction and a new B press while grounded slide the Player in that direction for `duration`
+        frames at `speed` pixels a frame with a Player_Hitbox 12 pixels tall (the bottom edge of the standing one kept); at the end the slide goes on while the
+        standing hitbox would overlap a solid Metatile. At most one Ability has this effect; a low passage is at most duration x speed pixels long (R18.16).
+      fields:
+        duration: {type: int, min: 8, max: 32, default: 16}
+        speed: {type: number, min: 0.5, max: 8.0, default: 2.5}
 root:
   type: mapping
   fields:

@@ -443,3 +443,19 @@ def test_a_melee_temporary_weapon_is_refused_naming_the_file_and_the_key(project
          "  - name: timed_burst\n    kind: melee\n    damage: 1\n    melee_hitbox: {width: 8, height: 8, offset_x: 4, offset_y: 0}\n")
     errs = load_errors(project)
     assert len(errs) == 1 and errs[0].startswith("config/weapons.yaml:") and "temporary_weapons[timed_burst].kind: expected ranged (a Temporary_Weapon is a ranged Weapon, R23.1), found melee" in errs[0]
+# ------------------------------------------------------------------------------------------------ R23.47 range of a Temporary_Weapon projectile (task 13A.8)
+def test_a_temporary_weapon_projectile_with_a_range_under_256_pixels_names_the_file_the_projectile_and_the_range(project):
+    edit(project, "projectiles.yaml", "    speed: 48\n", "    speed: 48\n    lifetime: 80\n")
+    errs = load_errors(project)
+    assert len(errs) == 1 and errs[0].startswith("config/projectiles.yaml:") and "projectiles[bullet]" in errs[0]
+    assert "at least 256 pixels" in errs[0] and "240 pixels (speed 48, lifetime 80)" in errs[0]
+
+
+def test_a_range_of_exactly_256_pixels_is_accepted(project):
+    edit(project, "projectiles.yaml", "    speed: 48\n", "    speed: 64\n    lifetime: 64\n")
+    load(project)
+
+
+def test_a_short_range_projectile_of_a_special_item_is_accepted(project):
+    edit(project, "projectiles.yaml", "    sprite: spark\n    detonation: {radius: screen}", "    sprite: spark\n    lifetime: 60\n    detonation: {radius: screen}")
+    load(project)

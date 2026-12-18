@@ -45,4 +45,9 @@ const unsigned int phys_cfg_kbx = PHYS_KNOCKBACK_X;                 /* Player_Kn
 const unsigned int phys_cfg_kby = PHYS_KNOCKBACK_Y;                 /* Player_Knockback vertical velocity, positive = upward, Fixed_Point_8_8 */
 const unsigned char phys_cfg_kbframes = PHYS_KNOCKBACK_FRAMES;      /* Player_Knockback duration in frames (R19.1, 0 to 60) */
 const unsigned char phys_cfg_inv = CFG_INVINCIBILITY_FRAMES;        /* invincibility frames after damage (R19.2) */
+#ifdef SLIDE
+const unsigned char phys_cfg_slide_frames = SLIDE_FRAMES;           /* task 13A.9: the timed part of the slide in steps (the `slide` Ability's frames) */
+const unsigned int phys_cfg_slide_speed = SLIDE_SPEED;              /* the slide speed, Fixed_Point_8_8, positive */
+const unsigned char phys_cfg_slide_h = SLIDE_HEIGHT;                /* the height of the low hitbox in pixels (below the standing height: the Build_Tool checks it) */
+#endif
 #pragma rodata-name(pop)

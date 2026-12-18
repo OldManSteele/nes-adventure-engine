@@ -124,6 +124,22 @@ The controller is read with `pad_read_stable()`: it reads the eight bits again u
 
 Pause: a new press of Start in normal play (any state that runs the Physics_Step, not while paused) sets `ph_paused`; no Physics_Step runs in that frame or after it. A second new press clears `ph_paused`; the first Physics_Step is in the following frame. A held Start does not toggle. Start does nothing in DEAD, FROZEN and IN_TRANSITION (R14.7). While `ph_paused` is 1 the Physics_Step changes nothing, so the Player's position, velocity and timers stay. The rest of R22.13 (no Enemy, Boss, projectile or gameplay timer updates; HUD visible; music plays; the pause text shows) belongs to the main loop, which reads `ph_paused`; it is not built yet.
 
+## The slide state (`-D SLIDE`, task 13A.9)
+A ROM whose project has an Ability with the effect `slide` is built with `-D SLIDE` and has one more state, value 10, SLIDING (R18.12 to R18.16, R22.2; `ST_COUNT` 11). Every other ROM has the 10 states above, and the matrix above (which `test_player_state.py` checks against the template ROM) is that set. The tests of the slide state are in `test_harness/tests/test_slide.py`; the decisions in `docs/spec-proposals/slide-13a9.md`.
+| Value | State | Meaning | Physics_Step runs | Entered by |
+|---|---|---|---|---|
+| 10 | SLIDING | The slide: the slide speed toward the facing side, the Player_Hitbox 12 pixels tall with the bottom of the standing one (`ph_sby`, `ph_sbh` keep the standing values). | yes | the step itself, from GROUNDED (`ph_slide_start`) |
+Moves with SLIDING (the rest of each row and column is `-`):
+| Move | Allowed | Rule |
+|---|---|---|
+| GROUNDED to SLIDING | yes | Down, exactly one of Left and Right, a new B press, standing, not attacking, `ph_slide_ok` set (R18.12, R18.15). |
+| FROZEN to SLIDING | yes | The end of a freeze resumes the slide (R22.10). |
+| SLIDING to GROUNDED, AIRBORNE | yes | The state update, only where the standing hitbox fits: GROUNDED when the timer has run out and the Player stands, AIRBORNE when it left the ground (R18.14, R18.15). |
+| SLIDING to KNOCKED_BACK | yes | `damage_player`, only where the standing hitbox fits; under a low ceiling a hit gives no Knockback (R18.12, decision 7). |
+| SLIDING to DEAD, FROZEN, IN_TRANSITION | yes | Death, a freeze, a Room_Transition. |
+| AIRBORNE, CLIMBING, KNOCKED_BACK, DEAD, IN_TRANSITION, GRAPPLING, the reserved states to SLIDING | no | The slide while airborne, climbing or knocked back (R18.15); a dead, frozen or transitioning Player does nothing; the grapple is not a slide. |
+| SLIDING to CLIMBING, GRAPPLING | no | No climbing in a slide (R18.15); the grapple starts only from GROUNDED or AIRBORNE. |
+Blocked inputs: `ph_mask` lets everything but A and Up through in SLIDING (no jump and no Drop_Through in a slide). The attack while sliding is blocked by `wpn_try_fire` (WF_NONE in SLIDING), as the attack while climbing is; the slide while attacking is blocked by `ph_slide_start` (`PH_ATTACKING`). Every move out of SLIDING except to FROZEN gives the standing hitbox back inside `request_state`.
 ## Adding a state
 
 1. `ST_COUNT` and a new `ST_*` number in `physics.s`, `PH_ST_*` and `PH_ST_COUNT` in `physics.h`, a name in `state_names` of `playtest.c`.

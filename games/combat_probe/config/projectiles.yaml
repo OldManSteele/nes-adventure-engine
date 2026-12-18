@@ -1,4 +1,5 @@
 projectiles:
+  - {name: ap_shot, motion: straight, speed: 64, lifetime: 64, sprite: spark}
   - {name: bullet, motion: straight, speed: 48, sprite: spark}
   - {name: grenade, motion: arc, speed: 24, sprite: spark, gravity: 4, lift: 20, detonation: {fuse: 60, radius: 2}}
   - {name: zap, motion: straight, sprite: spark, detonation: {radius: screen}}

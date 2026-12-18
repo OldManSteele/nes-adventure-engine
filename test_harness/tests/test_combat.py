@@ -1521,6 +1521,14 @@ def built_short(tmp_path_factory):
     cfg = proj / "config" / "projectiles.yaml"
     cfg.write_text(cfg.read_text().replace("{name: bullet, motion: straight, speed: 48, sprite: spark}", "{name: bullet, motion: straight, speed: 48, sprite: spark, lifetime: 30}"))
     assert "lifetime: 30" in cfg.read_text()
+    wcfg_file = proj / "config" / "weapons.yaml"                                  # task 13A.8 (R23.47): an ammo upgrade needs a projectile with a range of 256 pixels, so its rows use ap_shot
+    text, in_buckshot = [], False
+    for line in wcfg_file.read_text().splitlines():
+        in_buckshot = "name: buckshot" in line or (in_buckshot and line.startswith("    "))
+        if "name: rapid_fire" in line or "name: timed_burst" in line or in_buckshot:
+            line = line.replace("projectile: bullet", "projectile: ap_shot")
+        text.append(line)
+    wcfg_file.write_text("\n".join(text) + "\n")
     return Built(root, proj)
 def lifetime_run(b, life):
     s = PScript()
@@ -2524,3 +2532,91 @@ def test_a_hitbox_that_starts_before_the_room_is_cut_at_pixel_0_and_still_reache
         recs, idx = det_run(built, [dict(x=hit_x, y=hit_y, w=1, h=1, health=100)], dict(i=0, kind=BULLET_K, cx=1, cy=1, owner=PISTOL, age=3))
         assert (recs[idx[0]]["tgt_health"][0] < 100) == hits, (hit_x, hit_y)
         assert (recs[idx[0]]["slots"][0]["kind"] == 0) == hits, (hit_x, hit_y)
+# ================================================================================================ task 13A.8: ammo upgrades (R23.15, R23.29, R23.31, R23.37, R23.46, R23.47)
+AP = tid("armor_piercing_ammo")
+AP_ROW = TEMPS[AP]
+AP_SHOT = PROJ["ap_shot"]
+@emulator
+def test_armor_piercing_ammo_counts_rounds_is_capped_at_20_and_is_gone_at_zero(built):
+    """The Temporary_Weapon of the probe: 10 rounds a pickup, at most 20 (R23.1), a round a shot (R23.15), removed at zero with the Main_Weapon back (R23.29)."""
+    assert not AP_ROW["timed"] and AP_ROW["max"] == 20 and wcfg("armor_piercing_ammo")["pierce"] == 2
+    s = Script(main=BLADE)
+    first = s.temp("armor_piercing_ammo", 10)
+    second = s.temp("armor_piercing_ammo", 10)              # 10 + 10 = 20
+    third = s.temp("armor_piercing_ammo", 10)               # capped at the maximum
+    shots = []
+    for _ in range(20):
+        s.frames(15)
+        shots.append(s.fire())
+    after = []
+    for _ in range(2):
+        s.frames(15)
+        after.append(s.fire())
+    recs = play(built, s.steps)
+    assert (recs[first]["wpn_tmp_val"], recs[second]["wpn_tmp_val"], recs[third]["wpn_tmp_val"]) == (10, 20, 20)
+    assert recs[first]["wpn_tmp_type"] == AP and recs[first]["tmp_timed"] == 0
+    assert [recs[i]["wpn_tmp_val"] for i in shots[:19]] == list(range(19, 0, -1))              # a round a shot
+    assert [recs[i]["wpn_fire_id"] for i in shots] == [N + AP] * 20
+    assert recs[shots[19]]["wpn_tmp_type"] == NO_TEMP                                          # the last round is spent: gone at once
+    assert [recs[i]["wpn_fire_id"] for i in after] == [BLADE] * 2 and recs[after[0]]["cp_r"] == SWING      # and the knife swings again
+@emulator
+def test_armor_piercing_ammo_is_lost_at_death_and_a_new_pickup_starts_again(built):
+    s = Script()
+    s.temp("armor_piercing_ammo", 7)
+    s.frames(15)
+    s.fire()
+    dead = s.death()
+    again = s.temp("armor_piercing_ammo", 10)
+    recs = play(built, s.steps)
+    assert recs[dead]["wpn_tmp_type"] == NO_TEMP and recs[dead]["wpn_tmp_val"] == 0                  # R51.11, R23.31
+    assert recs[again]["wpn_tmp_type"] == AP and recs[again]["wpn_tmp_val"] == 10                      # looted again: the pickup amount, nothing from before
+@emulator
+def test_an_ammo_upgrade_shot_ends_at_the_room_edge_and_not_by_its_lifetime(built):
+    """R23.47: the projectile of armor_piercing_ammo has a range of 256 pixels (speed 64 = 4 px a frame, lifetime 64), so the shot in the 256 pixel Room of the probe leaves
+    the Room (the center pixel past the right edge) before its lifetime of 64 frames runs out."""
+    speed, life = AP_SHOT["speed"], AP_SHOT["lifetime"]
+    assert speed * life >= 256 * 16
+    s = PScript()
+    s.room(built)
+    new_game(s)
+    s.temp("armor_piercing_ammo", 10)
+    s.proj_init()
+    idx = [s.pframe(0, n == 0) for n in range(life + 2)]
+    recs = play(built, s.steps)
+    kinds = [recs[i]["slots"][0]["kind"] for i in idx]
+    sx = spawn_point()[0]
+    gone = -(-(ROOM_W * 16 - sx) // speed) - 1                              # the frame on which the center pixel passes the right edge
+    assert gone + 1 < life                                                  # the Room edge comes first
+    assert kinds == [KIND["ap_shot"]] * gone + [0] * (life + 2 - gone)
+    assert recs[idx[gone - 1]]["slots"][0]["x"] == sx + gone * speed        # it flew at full speed to the end, no short-range rule
+@emulator
+def test_only_armor_piercing_ammo_damages_an_armor_level_2_target(built):
+    """R23.37, R26.12: the damage function. Level 2 ammo hurts Armor_Level 2 (and 1 and 0); buckshot and dynamite (level 1) and rapid fire (level 0) do not."""
+    s = DScript()
+    new_game(s)
+    cases = []
+    for name, w in (("armor_piercing_ammo", N + AP), ("buckshot", N + BUCKSHOT), ("rapid_fire", N + RAPID), ("dynamite_blast", DYNAMITE)):
+        for armor in (0, 1, 2, 3):
+            s.target(0, 100, 50, health=20, armor=armor)
+            cases.append((name, armor, s.apply(0, w)))
+    recs = play(built, s.steps)
+    for name, armor, i in cases:
+        c = wcfg(name)
+        want = c["pierce"] >= armor
+        assert (recs[i]["cp_r"] == HIT_DAMAGE) == want and recs[i]["tgt_health"][0] == (20 - c["damage"] if want else 20), (name, armor)
+    hurt = {(n, a) for n, a, i in cases if recs[i]["cp_r"] == HIT_DAMAGE}
+    assert ("armor_piercing_ammo", 2) in hurt and ("armor_piercing_ammo", 3) not in hurt
+    assert not {("buckshot", 2), ("rapid_fire", 2), ("dynamite_blast", 2)} & hurt
+@emulator
+def test_an_armor_piercing_shot_in_flight_damages_an_armor_level_2_target_and_a_rapid_fire_shot_does_not(built):
+    out = {}
+    for name in ("armor_piercing_ammo", "rapid_fire"):
+        s = DScript()
+        s.room(built)
+        equip(s, name)
+        s.target(0, 80, 50, 4, 8, armor=2, health=20)
+        idx = [s.dframe(0, k == 0) for k in range(20)]
+        out[name] = play(built, s.steps)[idx[-1]]
+    ap, rapid = out["armor_piercing_ammo"], out["rapid_fire"]
+    assert ap["tgt_health"][0] == 20 - wcfg("armor_piercing_ammo")["damage"] and ap["tgt_react"][0] == 1
+    assert rapid["tgt_health"][0] == 20 and rapid["tgt_deflect"][0] >= 1 and rapid["tgt_react"][0] == 0

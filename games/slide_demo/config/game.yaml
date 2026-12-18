@@ -1,0 +1,6 @@
+# The slide demo's identity (task 13A.9). `id` names the ROM file (build/slide_demo-sprites/slide_demo-sprites.nes, `nesbuild build games/slide_demo --sprites`).
+# A copy of games/sprite_demo with the slide Ability in the Starting_State, a slide Animation for the hero and low passages in the Room start.
+id: slide_demo
+config_version: 1
+title: Slide Demo
+player_sprite: hero

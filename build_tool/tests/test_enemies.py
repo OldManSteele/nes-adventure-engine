@@ -91,10 +91,10 @@ def test_param_table_has_one_8_byte_row_per_enemy_in_enemy_table_order(models):
     assert sorted(e["name"] for e in models["enemies.yaml"]["enemies"]) == NAMES
 def test_shooter_row_bytes(models):
     row = _row(models, "gunner")
-    # range 10, fire interval 45, patrol flag, projectile bullet = sorted index 0, damage 2, rest 0
-    assert row == bytes([10, 45, 1, 0, 2, 0, 0, 1])
+    # range 10, fire interval 45, patrol flag, projectile bullet = sorted index 1 (task 13A.8: ap_shot is index 0), damage 2, rest 0
+    assert row == bytes([10, 45, 1, 1, 2, 0, 0, 1])
     p = _params(models)["gunner"]
-    assert (p.range_tiles, p.fire_interval, p.patrol, p.weapon, p.weapon_damage) == (10, 45, 1, 0, 2)
+    assert (p.range_tiles, p.fire_interval, p.patrol, p.weapon, p.weapon_damage) == (10, 45, 1, 1, 2)
 def test_sine_flyer_row_bytes(models):
     row = _row(models, "wave")
     assert phase_step(100) == 655 and row == bytes([24, 100, 0, NONE, 0, 655 & 255, 655 >> 8, 1])
@@ -115,7 +115,7 @@ def test_defaults_apply_when_params_are_missing(models):
 def test_the_weapon_column_is_the_projectile_index(models):
     m = copy.deepcopy(models)
     next(e for e in m["enemies.yaml"]["enemies"] if e["name"] == "gunner")["weapon"]["projectile"] = "zap"
-    assert _params(m)["gunner"].weapon == 2          # bullet 0, grenade 1, zap 2 (sorted names)
+    assert _params(m)["gunner"].weapon == 3          # ap_shot 0, bullet 1, grenade 2, zap 3 (sorted names; task 13A.8 added ap_shot)
 def test_sine_table_is_a_64_entry_quarter_wave():
     t = sine_table()
     assert len(t) == SINE_LEN == 64 and list(t) == sorted(t) and t[0] == 3 and t[63] == 255

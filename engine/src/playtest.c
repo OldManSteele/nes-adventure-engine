@@ -153,6 +153,9 @@ static const unsigned char state_names[PH_ST_COUNT + 1][6] = {
     {T('C'), T('L'), T('I'), T('M'), T('B'), T(S)}, {T('R'), T('S'), T('V'), T('D'), T('4'), T(S)}, {T('H'), T('U'), T('R'), T('T'), T(S), T(S)},
     {T('D'), T('E'), T('A'), T('D'), T(S), T(S)}, {T('F'), T('R'), T('O'), T('Z'), T('E'), T('N')}, {T('T'), T('R'), T('A'), T('N'), T('S'), T(S)},
     {T('G'), T('R'), T('A'), T('P'), T('P'), T('L')},
+#ifdef SLIDE
+    {T('S'), T('L'), T('I'), T('D'), T('E'), T(S)},
+#endif
     {T('P'), T('A'), T('U'), T('S'), T('E'), T(S)}
 };
 
@@ -204,6 +207,11 @@ static void reset_player(void)
     ph_xleft = 0;
     ph_xmax = 0;                                    /* no extra airborne jumps: no Ability exists yet */
     ph_xvel = 0;
+#ifdef SLIDE
+    ph_slide_ok = PH_SLIDE_FROM_START;              /* task 13A.9: the slide Ability of the Starting_State (no Ability is gained in these ROMs) */
+    ph_sbh = 0;
+    ph_slide_t = 0;
+#endif
 #ifdef HUD
     ph_health = ph_max_health;                      /* the --hud ROM has a maximum Health byte (task 13.1 part C2, decision 9) */
 #else

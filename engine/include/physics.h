@@ -53,7 +53,12 @@
 #define PH_ST_FROZEN         7
 #define PH_ST_IN_TRANSITION  8
 #define PH_ST_GRAPPLING      9      /* the pull of the grapple (task 10.6, R23.39) */
+#ifdef SLIDE
+#define PH_ST_SLIDING        10     /* the slide (task 13A.9): only in a ROM whose project has an Ability with the `slide` effect (-D SLIDE) */
+#define PH_ST_COUNT          11
+#else
 #define PH_ST_COUNT          10
+#endif
 
 /* One Physics_Step with the buttons held this frame. Exactly one call in each frame in which gameplay is active (R17.4). */
 #pragma wrapped-call(push, call_bank, 0)
@@ -87,6 +92,13 @@ extern unsigned char ph_ev;     /* PH_EV_* of the last step */
 extern unsigned char ph_prev;   /* the buttons of the previous step: a press is a button held now and not then */
 extern unsigned char ph_xleft;  /* extra airborne jumps left in this flight (task 8.5, R18.1); refilled from ph_xmax on every step in which the Player stands */
 extern unsigned char ph_xmax;   /* extra airborne jumps that the Player's Abilities grant; the Ability code (not built yet) writes it */
+#ifdef SLIDE
+extern unsigned char ph_slide_ok;   /* task 13A.9: non-zero while the Player holds the slide Ability (the Ability code writes it; the tour and playtest loops set it from START_ABILITIES) */
+extern unsigned char ph_slide_t;    /* steps of the timed part of the slide left */
+extern unsigned char ph_sby;        /* the standing ph_hby while the hitbox is low */
+extern unsigned char ph_sbh;        /* the standing ph_hbh while the hitbox is low; 0 = the hitbox is the standing one */
+#define PH_SLIDE_FROM_START ((unsigned char)((START_ABILITIES >> SLIDE_ABILITY) & 1))     /* the slide Ability in the Starting_State (config_generated.h) */
+#endif
 extern unsigned int ph_xvel;    /* the Fixed_Point_8_8 jump velocity (upward, positive) of those jumps; 0 = the Initial_Jump_Velocity (R18.2) */
 extern unsigned char ph_health; /* the Player's Health, 0 to 255 (task 8.5); the maximum Health and the HUD are other tasks' */
 extern unsigned char ph_inv;    /* steps of invincibility left (R19.2); damage_player ignores damage while it is above 0 */

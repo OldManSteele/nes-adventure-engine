@@ -66,6 +66,7 @@ def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
     _utility_sfx_check(models, errors, specials)
     _start_weapon_check(models, errors, mains)
     _temporary_kind_check(errors, temps)
+    _temporary_range_check(models, errors, temps)
     temp_max = {w["name"]: w["max"] for _f, w in temps}
     ammo_max = {s["name"]: s.get("item_ammo_max") for _f, s in specials}
     for file, data in _files(models, "items"):
@@ -97,6 +98,23 @@ def _temporary_kind_check(errors: ErrorList, temps) -> None:
         if w.get("kind") == "melee":
             line = getattr(w, "key_lines", {}).get("kind", getattr(w, "line", 1))
             errors.add_text(f"config/{file}", line, f"temporary_weapons[{w['name']}].kind", "ranged (a Temporary_Weapon is a ranged Weapon, R23.1)", "melee")
+RANGE_MIN = 256   # R23.47: the width of the Camera_View in pixels
+def _temporary_range_check(models: Mapping[str, Any], errors: ErrorList, temps) -> None:
+    """R23.47 (task 13A.8): the projectile of a Temporary_Weapon has a range (speed in 1/16 px/frame times the lifetime in frames, divided by 16) of at least
+    256 pixels, so that a shot ends at a solid Metatile, a target or the Room edge and not by its lifetime. An unknown projectile is the Schema's reference error."""
+    projectiles = {p["name"]: p for _f, d in _files(models, "projectiles") for p in d.get("projectiles", ())}
+    seen: set[str] = set()
+    for _file, w in temps:
+        p = projectiles.get(w.get("projectile"))
+        if p is None or p["name"] in seen:
+            continue
+        seen.add(p["name"])
+        speed, lifetime = p.get("speed", 32), p.get("lifetime", 120)
+        if speed * lifetime < RANGE_MIN * 16:
+            line = getattr(p, "key_lines", {}).get("speed", getattr(p, "line", 1))
+            errors.add_text("config/projectiles.yaml", line, f"projectiles[{p['name']}]",
+                            f"a range (speed times lifetime) of at least {RANGE_MIN} pixels, because the Temporary_Weapon {w['name']} fires it (R23.47)",
+                            f"{speed * lifetime / 16:g} pixels (speed {speed}, lifetime {lifetime})")
 def _utility_sfx_check(models: Mapping[str, Any], errors: ErrorList, specials) -> None:
     """A `miss_sfx` must name a sound effect of audio.yaml (R23.39, combat-10-6 decision 6) when the project lists any; with none, only 0 (the default) is accepted."""
     sounds = sum(len(d.get("sounds", ())) for _f, d in _files(models, "audio"))

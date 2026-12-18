@@ -56,6 +56,10 @@
 .export _ph_coyote, _ph_buffer, _ph_land, _ph_ev
 .export _ph_xleft, _ph_xmax, _ph_xvel
 .export _ph_inv, _ph_kb, _ph_health, _damage_player, ph_damage
+.ifdef SLIDE
+.export _ph_slide_ok, _ph_slide_t, _ph_sby, _ph_sbh
+.import _phys_cfg_slide_frames, _phys_cfg_slide_speed, _phys_cfg_slide_h
+.endif
 .import col_find, _mt_props
 .ifdef GATES
 .import col_ov_props, col_dyn_mask
@@ -81,6 +85,7 @@ PAD_A     = $80
 PH_STANDING    = $01                                ; Player_State_Flags (_ph_flags, R22.1); bits 2 and 3 are named in physics.h and are used by 8.5 and task 10
 PH_FACING_LEFT = $02
 PH_INVINCIBLE  = $08                                ; invincibility frames run (ph_inv above 0, R19.2); bit 2 is PH_ATTACKING (task 10)
+PH_ATTACKING   = $04                                ; set by weapon.s during an attack (task 13A.9 reads it: no slide starts during an attack)
 ; The Player_State set (R22.2, design 5.4). The value is the State_Byte. A new state is added at the end: give it the next number, raise ST_COUNT, add a
 ; row to ph_trans, a bit in the rows that may enter it, an entry to ph_mask, and a case to the switches of the step if it needs one (task 10.6: GRAPPLING = 9, added).
 ST_GROUNDED      = 0
@@ -93,7 +98,14 @@ ST_DEAD          = 6
 ST_FROZEN        = 7
 ST_IN_TRANSITION = 8
 ST_GRAPPLING     = 9                                ; the pull of the grapple (task 10.6, R23.39): grapple.s starts it and ends it
+.ifdef SLIDE
+ST_SLIDING       = 10                               ; the slide (task 13A.9): only a ROM whose project has an Ability with the `slide` effect (-D SLIDE) has this state
+ST_COUNT         = 11
+SLIDE_BIT        = (1<<ST_SLIDING)                  ; the SLIDING bit of a ph_trans row (0 without -D SLIDE, so the rows keep their bytes)
+.else
 ST_COUNT         = 10                               ; states in the set; the table rows are 16 bits, so up to 16 states fit without a change of layout
+SLIDE_BIT        = 0
+.endif
 EV_JUMP   = $01                                     ; events of one step (_ph_ev)
 EV_LOST   = $02                                     ; ground support lost without a jump or Drop_Through
 EV_PRESS  = $04                                     ; a jump press that nothing has used (yet)
@@ -149,6 +161,12 @@ ph_pad:     .res 1                                  ; the buttons of this step
 ph_hbr1:    .res 1                                  ; hbx + hbw - 1: offset of the last pixel column
 ph_hbb1:    .res 1                                  ; hby + hbh - 1: offset of the last pixel row
 ph_ec:      .res 2                                  ; the fixed coordinate of a scan
+.ifdef SLIDE
+_ph_slide_ok: .res 1                                ; task 13A.9: non-zero while the Player holds the slide Ability (the Ability code writes it; the tour and playtest loops from the Starting_State)
+_ph_slide_t:  .res 1                                ; steps of the timed part of the slide left (loaded with the Ability's frames; 0: the slide goes on only while the Player cannot stand)
+_ph_sby:      .res 1                                ; the standing hby while the hitbox is low
+_ph_sbh:      .res 1                                ; the standing hbh while the hitbox is low; 0 = the hitbox is the standing one
+.endif
 
 .segment "BANK0"
 
@@ -236,6 +254,9 @@ _physics_step:
     jsr ph_pull
     jmp @drop
 @walk:
+.ifdef SLIDE
+    jsr ph_slide_start                              ; task 13A.9: Down, a direction and a new B press start a slide (or slide back), before the edges are derived
+.endif
     lda _ph_hbx                                     ; 1. input: the pad is the argument; derive the hitbox edges
     clc
     adc _ph_hbw
@@ -314,6 +335,13 @@ _physics_step:
     beq @s_grounded
     cmp #ST_AIRBORNE
     beq @s_airborne
+.ifdef SLIDE
+    cmp #ST_SLIDING
+    bne @not_slide
+    jsr ph_slide_update                             ; task 13A.9: the timer, the stand-up test and the fall
+    jmp @idle
+@not_slide:
+.endif
     cmp #ST_KNOCKED_BACK                            ; the Knockback timer ran out: back to the ground or the air (R19.3); the other states change on a request only
     bne @idle
     lda _ph_ev
@@ -381,6 +409,21 @@ ph_applied:                                         ; harness hook: a transition
     stx _ph_resume
 @store:
     sta _ph_state
+.ifdef SLIDE
+    cmp #ST_SLIDING                                 ; task 13A.9: every move out of SLIDING, except to FROZEN (which resumes it), gives back the standing hitbox, bottom edge kept
+    beq @kept
+    cmp #ST_FROZEN
+    beq @kept
+    ldx _ph_sbh
+    beq @kept
+    lda _ph_sby
+    sta _ph_hby
+    stx _ph_hbh
+    lda #0
+    sta _ph_sbh
+    sta _ph_slide_t
+@kept:
+.endif
     lda #1
     rts
 ph_req_refused:
@@ -460,6 +503,35 @@ ph_damage:                                          ; the core: ptr1 = source_x,
     bne @not_pull
     jmp @inv
 @not_pull:
+.ifdef SLIDE
+    cmp #ST_SLIDING                                 ; task 13A.9 (R18.12): Knockback as normal where the standing hitbox fits (the request below gives it back); under a low ceiling
+    bne @not_slide                                  ; Health and the invincibility only, and the slide goes on (as GRAPPLING)
+    lda ptr1                                        ; ph_can_stand uses col_find's ptr1 and tmp2: keep the source and the amount
+    pha
+    lda ptr1+1
+    pha
+    lda tmp2
+    pha
+    jsr ph_can_stand
+    tax
+    pla
+    sta tmp2
+    pla
+    sta ptr1+1
+    pla
+    sta ptr1
+    txa
+    beq @not_slide
+    lda _phys_cfg_inv
+    sta _ph_inv
+    beq @low_hit
+    lda _ph_flags
+    ora #PH_INVINCIBLE
+    sta _ph_flags
+@low_hit:
+    jmp @hit
+@not_slide:
+.endif
     lda _phys_cfg_kbframes                          ; Knockback duration 0: no Knockback at all (no velocity, no standing flag change, no state request)
     bne @knock
     jmp @inv                                        ; only the invincibility below applies
@@ -565,7 +637,17 @@ ph_pull:
 ph_horizontal:
     lda _ph_state                                   ; a Knockback owns the horizontal velocity: input does not change it (R19.3); a wall still stops it
     cmp #ST_KNOCKED_BACK
+.ifdef SLIDE
+    bne @not_kb
+    jmp ph_move_x
+@not_kb:
+    cmp #ST_SLIDING                                 ; task 13A.9: the slide owns it too: the slide speed in the facing direction every step (a wall still stops it)
+    bne @input
+    jmp ph_slide_vx
+@input:
+.else
     beq ph_move_x
+.endif
     lda ph_pad
     and #(PAD_LEFT | PAD_RIGHT)
     cmp #PAD_RIGHT
@@ -1245,13 +1327,187 @@ ph_scan:
 @done:
     rts
 
+.ifdef SLIDE
+; ---- The slide (task 13A.9; docs/spec-proposals/catalog-13b.md "Slide: details", decisions in docs/spec-proposals/slide-13a9.md).
+; ph_slide_start, at the start of a step that runs the walk path. A new B press with Down and exactly one of Left and Right held:
+;   GROUNDED, standing, not attacking (PH_ATTACKING clear) and holding the Ability (ph_slide_ok): the state becomes SLIDING, the Player faces the direction, the timer is loaded
+;     and the hitbox becomes low: ph_hbh = the slide height, ph_hby moved down so that the bottom edge stays (the standing values are kept in ph_sby and ph_sbh).
+;   SLIDING with the timed part over (ph_slide_t = 0, the Player cannot stand) and the direction opposite to the facing one: a slide back (the direction flips, the timer is loaded).
+; Anything else does nothing, so Down with no direction plus B is the normal attack of the caller. Clobbers A, X, Y, tmp2.
+ph_slide_start:
+    lda _ph_prev
+    eor #$FF
+    and ph_pad
+    and #PAD_B
+    beq @out                                        ; no new B press
+    lda ph_pad
+    and #PAD_DOWN
+    beq @out
+    lda ph_pad
+    and #(PAD_LEFT | PAD_RIGHT)
+    cmp #PAD_RIGHT
+    beq @dir
+    cmp #PAD_LEFT
+    beq @dir                                        ; (no direction, or both: nothing)
+@out:
+    rts
+@dir:
+    sta tmp2
+    lda _ph_state
+    cmp #ST_SLIDING
+    beq @back
+    cmp #ST_GROUNDED
+    bne @no
+    lda _ph_flags
+    and #(PH_STANDING | PH_ATTACKING)
+    cmp #PH_STANDING
+    bne @no                                         ; in the air, or during an attack
+    lda _ph_slide_ok
+    beq @no
+    lda #ST_SLIDING
+    jsr ph_request
+    beq @no
+    lda _ph_hby                                     ; the low hitbox, bottom edge kept
+    sta _ph_sby
+    lda _ph_hbh
+    sta _ph_sbh
+    sec
+    sbc _phys_cfg_slide_h
+    clc
+    adc _ph_hby
+    sta _ph_hby
+    lda _phys_cfg_slide_h
+    sta _ph_hbh
+    jmp @go
+@back:
+    lda _ph_slide_t
+    bne @no                                         ; the timed part runs: no new slide
+    lda _ph_flags
+    and #PH_FACING_LEFT
+    beq @facing_right
+    lda tmp2                                        ; facing left: only Right is a slide back
+    cmp #PAD_RIGHT
+    bne @no
+    beq @go
+@facing_right:
+    lda tmp2
+    cmp #PAD_LEFT
+    bne @no
+@go:
+    lda tmp2
+    cmp #PAD_LEFT
+    beq @left
+    lda _ph_flags
+    and #<~PH_FACING_LEFT
+    jmp @face
+@left:
+    lda _ph_flags
+    ora #PH_FACING_LEFT
+@face:
+    sta _ph_flags
+    lda _phys_cfg_slide_frames
+    sta _ph_slide_t
+@no:
+    rts
+; The horizontal velocity of a slide: the slide speed toward the facing direction, then the move and the wall rule of ph_move_x.
+ph_slide_vx:
+    lda _ph_flags
+    and #PH_FACING_LEFT
+    bne @left
+    lda _phys_cfg_slide_speed
+    sta _ph_vx
+    lda _phys_cfg_slide_speed+1
+    sta _ph_vx+1
+    jmp ph_move_x
+@left:
+    sec
+    lda #0
+    sbc _phys_cfg_slide_speed
+    sta _ph_vx
+    lda #0
+    sbc _phys_cfg_slide_speed+1
+    sta _ph_vx+1
+    jmp ph_move_x
+; The state update of SLIDING. The timer runs down by one a step; the step in which it reaches 0 (and every later one) asks whether the standing hitbox fits:
+; it fits and the Player stands: GROUNDED; it fits and the Player is in the air: AIRBORNE. During the timed part only a fall ends the slide, and only where the
+; Player can stand (a slide off a ledge turns into a fall). Where it does not fit the slide goes on (in the air too, with the low hitbox).
+ph_slide_update:
+    lda _ph_slide_t
+    beq @timed_out
+    dec _ph_slide_t
+    bne @timed
+@timed_out:
+    jsr ph_can_stand
+    bne @rts
+    lda _ph_flags
+    and #PH_STANDING
+    beq @to_air
+    lda #ST_GROUNDED
+    jmp ph_request
+@timed:
+    lda _ph_flags
+    and #PH_STANDING
+    bne @rts
+    jsr ph_can_stand
+    bne @rts
+@to_air:
+    lda #ST_AIRBORNE
+    jmp ph_request
+@rts:
+    rts
+; A = 0 and Z set when the standing hitbox at the Player_Position overlaps no solid Metatile, else A = 1. The low hitbox is clear after the step (R17.16), so only the
+; Metatile rows of the strip above it that the low hitbox does not reach are scanned: from the row of y + sby up to, not including, the row of y + hby, one row scan
+; (ph_scan_row, over the hitbox columns) per Metatile row. On flat ground that is one scan. Clobbers ptr4, sreg, tmp2 to tmp4, X, Y.
+ph_can_stand:
+    ldx #3
+    lda _ph_hby
+    jsr ph_pixadd                                   ; the top row of the low hitbox (its Metatile row is clear)
+    and #$F0
+    sta tmp4
+    ldx #3
+    lda _ph_sby
+    jsr ph_pixadd                                   ; the top row of the standing hitbox
+    sta ph_ec
+    sty ph_ec+1
+    and #$F0
+    eor #$FF                                        ; tmp4 = the Metatile rows between them: (low top & $F0) - (standing top & $F0), / 16 (the difference is under 64)
+    sec
+    adc tmp4
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta tmp4
+@row:
+    lda tmp4
+    beq @fits
+    jsr ph_scan_row
+    lda tmp3
+    and #1
+    bne @blocked
+    dec tmp4
+    lda ph_ec                                       ; the next Metatile row: (y | 15) + 1
+    ora #$0F
+    clc
+    adc #1
+    sta ph_ec
+    bcc @row
+    inc ph_ec+1
+    jmp @row
+@fits:
+    lda #0
+    rts
+@blocked:
+    lda #1
+    rts
+.endif
 ; ---- The State_Transition_Table of the Player (task 8.4, R22.3, R22.4). One 16 bit row for each state, in the order of the ST_* numbers: bit N of the row of
 ; state S is set when the move from S to N is allowed. A clear bit is a Blocked_Transition, and so is every bit of the diagonal (the same state is no
 ; transition). Documented, with the reason for each blocked move, in engine/docs/player-states.md; the same table, written independently, is in
 ; test_harness/harness/player_states.py and the test compares the two by trying every move.
 ph_trans:
     ; GROUNDED:      to every state but itself and the reserved ones
-    .word (1<<ST_AIRBORNE)|(1<<ST_CLIMBING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)
+    .word (1<<ST_AIRBORNE)|(1<<ST_CLIMBING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)|SLIDE_BIT
     ; AIRBORNE
     .word (1<<ST_GROUNDED)|(1<<ST_CLIMBING)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)|(1<<ST_GRAPPLING)
     ; reserved 2 (crawl and water removed): no row of moves
@@ -1265,11 +1521,16 @@ ph_trans:
     ; DEAD:          only the respawn, which stands the Player on its feet (R22.4, R14.23)
     .word (1<<ST_GROUNDED)
     ; FROZEN:        back to the state it left (ph_resume); nothing else happens to a frozen Player (R22.9)
-    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CLIMBING)|(1<<ST_KNOCKED_BACK)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CLIMBING)|(1<<ST_KNOCKED_BACK)|SLIDE_BIT
     ; IN_TRANSITION: the Player stands on arrival, keeps jumping after a Transition_Scroll, or still climbs if the entry has a ladder (R14.23)
     .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_CLIMBING)
     ; GRAPPLING:     the pull ends on the ground (arrival); nothing else moves it but death, a freeze or a Room_Transition (task 10.6, R23.39); no Knockback
     .word (1<<ST_GROUNDED)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+.ifdef SLIDE
+    ; SLIDING:       stands up or falls when the standing hitbox fits; Knockback (damage_player asks only where the standing hitbox fits), death, a freeze (resumed) or a
+    ;                Room_Transition; no climbing and no grapple (R18.15, task 13A.9)
+    .word (1<<ST_GROUNDED)|(1<<ST_AIRBORNE)|(1<<ST_KNOCKED_BACK)|(1<<ST_DEAD)|(1<<ST_FROZEN)|(1<<ST_IN_TRANSITION)
+.endif
 ph_bit:
     .byte $01, $02, $04, $08, $10, $20, $40, $80
 
@@ -1287,5 +1548,8 @@ ph_mask:
     .byte $00                                       ; FROZEN
     .byte $00                                       ; IN_TRANSITION
     .byte $00                                       ; GRAPPLING: no button passes (the pull ignores input, R23.39)
+.ifdef SLIDE
+    .byte (~(PAD_A | PAD_UP)) & $FF                 ; SLIDING: no jump and no Up (task 13A.9); B, Down and the directions pass for a slide back
+.endif
 .assert * - ph_mask = ST_COUNT, error, "ph_mask has one entry for each Player_State"
 .assert ph_bit - ph_trans = 2 * ST_COUNT, error, "ph_trans has one 16 bit row for each Player_State"

@@ -55,7 +55,7 @@ TOTAL_BUDGET = 64                       # R30.2
 ENEMY_PROJECTILE_SLOTS = 4              # R27.2: at most 4 Enemy projectiles are live at once (proj.h: PROJ_SLOTS 8 minus the 4 Player slots)
 
 # Animation ids: the names the Engine itself selects (R3.11, R3.12, design 6.6), then every other name in sorted order.
-BUILT_IN_ANIMATIONS = ("idle", "walk", "jump", "fall", "land", "climb", "hurt", "death", "swing", "attack", "telegraph")
+BUILT_IN_ANIMATIONS = ("idle", "walk", "jump", "fall", "land", "climb", "hurt", "death", "swing", "attack", "telegraph", "slide")     # task 13A.9: slide is id 11 (oam_build.s pstate_anim)
 MOTIONS = {"straight": 0, "arc": 1}      # motion id 2 is reserved (the homing motion was removed: Minibosses and homing removed); 3 is custom
 CUSTOM_MOTION = 3
 RADIUS_SCREEN = 255

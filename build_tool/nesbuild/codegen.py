@@ -204,6 +204,8 @@ def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], 
     c += player_constants(models)
     c += flow_constants(models)
     c += hud_constants(models)
+    from .slide import slide_constants
+    c += slide_constants(models)        # task 13A.9: nothing without a slide Ability
     phys, missing = physics_constants(physics)
     return c + phys, missing
 

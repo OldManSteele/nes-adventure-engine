@@ -447,6 +447,9 @@ static void revive(void)
     ph_xleft = 0;
     ph_xmax = 0;
     ph_xvel = 0;
+#ifdef SLIDE
+    ph_slide_ok = PH_SLIDE_FROM_START;  /* task 13A.9: the slide Ability of the Starting_State; the death and DEAD gave back the standing hitbox (physics.s) */
+#endif
 }
 
 /* The music requests of fade.c (fade.h) as Sound_Engine requests (audio.h). The NMI carries a request out at the end of this frame, so a song change is in effect on the next one. */

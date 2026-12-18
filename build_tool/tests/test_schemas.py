@@ -130,7 +130,7 @@ case("ability-name-and-id-duplicate-in-two-files", [],
      add={"abilities.more.yaml": "abilities:\n  - name: Extra_Skill\n    id: 2\n    effect: weapon_unlock\n    message: msg.extra_skill\n"})
 case("ability-effect-unknown", [("abilities.yaml", "name: Extra_Skill\n    id: 2\n    effect: weapon_unlock", "name: Extra_Skill\n    id: 2\n    effect: fly")],
      ("abilities.yaml", "effect: fly", "abilities[Extra_Skill].effect",
-      "one of extra_jump, weapon_unlock, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))
+      "one of extra_jump, weapon_unlock, slide, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))     # task 13A.9 added slide
 case("ability-undeclared-param", [("abilities.yaml", "    effect: weapon_unlock\n    message: msg.dynamite", "    effect: weapon_unlock\n    params: {x: 1}\n    message: msg.dynamite")],
      ("abilities.yaml", "params: {x", "abilities[Dynamite].params.x", "a parameter that weapon_unlock declares (none)", 'the key "x"'))
 case("ability-message-unknown", [("abilities.yaml", "message: msg.extra_skill", "message: msg.extra_skillx")],
@@ -564,7 +564,8 @@ BOUNDARY = [
     ("sprites.yaml", "hitbox: {width: 10, height: 24, offset_x: 3, offset_y: 8}", "hitbox: {width: 4, height: 8, offset_x: 0, offset_y: 0}"),
     ("sprites.yaml", "hitbox: {width: 10, height: 24, offset_x: 3, offset_y: 8}", "hitbox: {width: 16, height: 32, offset_x: 16, offset_y: 32}"),
     ("areas.yaml", "- [1, 17, 33]", "- [0, 0, 0]"), ("areas.yaml", "- [1, 17, 33]", "- [63, 63, 63]"), ("areas.yaml", "backdrop: 15", "backdrop: 63"),
-    ("projectiles.yaml", "speed: 48", "speed: 1"), ("projectiles.yaml", "speed: 48", "speed: 127"),
+    ("projectiles.yaml", "speed: 24", "speed: 1"), ("projectiles.yaml", "speed: 48", "speed: 127"),     # task 13A.8: the low end is the grenade (a Special_Item projectile); the Temporary_Weapon bullet needs a range of 256 pixels (R23.47)
+   
     ("projectiles.yaml", "radius: 2", "radius: 4"), ("projectiles.yaml", "radius: 2", "radius: 1"), ("projectiles.yaml", "gravity: 4", "gravity: 16"),
     ("projectiles.yaml", "lift: 20", "lift: 127"), ("projectiles.yaml", "detonation: {fuse: 60", "lifetime: 255\n    detonation: {fuse: 255"),   # a fuse is at most the lifetime (R23.40)
    

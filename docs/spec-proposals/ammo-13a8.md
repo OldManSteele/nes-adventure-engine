@@ -1,0 +1,14 @@
+# Decisions for task 13A.8 (ammo upgrades)
+Status: DECIDED by the orchestrator under the user's instruction for this task ("if you have questions go with your recommendations"). Each decision can be reversed. No requirement, design or milestone text changed: R23.15, R23.29, R23.31, R23.37, R23.46, R23.47 and R51.11 already state the decided rules.
+## 1. The range rule is a Build_Tool check
+R23.47 said a Temporary_Weapon projectile has a range of at least 256 pixels but nothing enforced it. `check_weapons` now refuses a projectile whose speed times lifetime (in 1/16 pixel) is under 256 pixels when a Temporary_Weapon fires it. The error names `config/projectiles.yaml`, the projectile, the weapon and the range. The projectiles of Main_Weapons and Special_Items are not checked (dynamite is an arc with a short life). "Maximum range" in the Engine needs no code: a shot ends at a solid Metatile, a target or the Room edge (R23.5, projectile update), and the lifetime of 256 pixels or more never ends it first in a Room that is 256 pixels wide.
+## 2. Where the armor-piercing ammo row lives
+The row is in `games/combat_probe` only, so one ROM pin moves. The arena, the HUD demos, the Boss probes and the flow ROMs keep their weapons files; the arena's recording and 6 HUD pins stay as they are. The Reference_Game gets the row in task 14.2 (a bullet was added there, with the values of the approved table, `catalog-13b.md` section 6).
+## 3. Tests that read another project's table
+`combat_probe` has one more Temporary_Weapon (`armor_piercing_ammo`, sorted first) and one more projectile (`ap_shot`, sorted first), so every index of a later row moved by one. `test_boss.py`, `test_boss_group.py` and `test_boss_phase.py` took the buckshot row of `combat_probe` for the ROM of `boss_probe`; they read it from the `boss_probe` config now (`test_boss._TEMPS`). `test_enemies.py` expects the gunner's projectile `bullet` at index 1. No assertion was loosened.
+## 4. Existing tests that needed a short-range projectile
+`test_combat.py` `built_short` gives the pistol bullet a lifetime of 30 frames. Its three Temporary_Weapons would break R23.47, so that copy points them at `ap_shot`. The schema boundary test for `speed: 1` takes the grenade, a Special_Item projectile, for the same reason.
+## 5. The Weapon_Meter
+The meter reads `wpn_tmp_val` for any use-limited Temporary_Weapon (13A.7 tests rapid fire in the arena and buckshot in the HUD demo). The armor-piercing row uses that path and no HUD demo was changed; the test of the rounds is `wpn_tmp_val` counting down in `test_combat.py`. The HUD itself is redesigned in 13A.12.
+## 6. Not saved, lost at death
+The Save_Record layout has no field for a Temporary_Weapon (R52.3), a load removes it, and a death removes it (R51.11). Both were already true; 13A.8 adds the tests (`test_ammo_save.py`, `test_combat.py`).

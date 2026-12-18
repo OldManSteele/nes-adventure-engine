@@ -112,7 +112,7 @@ class Seq:
 
     def arm(self):
         """The Temporary_Weapon buckshot (damage 3, Armor_Piercing_Level 1: the Boss has Armor_Level 1, the pistol is deflected), 30 uses."""
-        return self.add(None, OP_TEMP, tc.tid("buckshot"), 30)
+        return self.add(None, OP_TEMP, tb._TEMPS.index("buckshot"), 30)
 
     def load(self, key, room):
         return self.add(key, OP_LOAD, room, 1, w=tc.pl_writes(PLX, PLY, left=True) + [("cam_x", 0, CAM, 2), ("vcam_y", 0, 0, 2)])

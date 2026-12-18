@@ -183,7 +183,9 @@ TGT_BOSS = 4
 HIT_NONE, HIT_DAMAGE, HIT_DEFLECT, HIT_KILL = 0, 1, 2, 3
 LC_STUNNED, LC_KNOCKED_BACK, LC_DYING = 3, 4, 5
 OP_PINIT, OP_APPLY, OP_HITS, OP_DFRAME = 14, 20, 22, 23
-PISTOL, BUCKSHOT, BLADE = tc.PISTOL, tc.N + tc.BUCKSHOT, tc.BLADE       # Weapon ids; damage 2 / 3 (Armor_Piercing_Level 1) / 3 (0)
+# Weapon ids; damage 2 / 3 (Armor_Piercing_Level 1) / 3 (0). The Temporary_Weapon rows are those of boss_probe (task 13A.8: combat_probe has one more, armor_piercing_ammo, so tc.BUCKSHOT is not this ROM's row)
+_TEMPS = sorted(w["name"] for w in yaml.safe_load((PROJECT / "config" / "weapons.yaml").read_text())["temporary_weapons"])
+PISTOL, BUCKSHOT, BLADE = tc.PISTOL, tc.N + _TEMPS.index("buckshot"), tc.BLADE
 DEFLECT_SOUND = 3                                                      # patched into the Boss table row (BR_DEFLECT = 5): the request is the effect index + 1
 BX, BY = 100, 60
 def setup(s, state=LC_ACTIVE, vuln=1, armor=0, health=None, sound=None):

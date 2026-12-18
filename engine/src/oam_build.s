@@ -288,6 +288,10 @@ _os_panim:      .res 1          ; 0 = the Player's Animation follows ph_state; n
 
 .segment "RODATA"
 pstate_anim:    .byte 0, 2, 0, 5, 0, 6, 7, 0, 0, 0      ; ph_state (grounded, airborne, -, climbing, -, knocked back, dead, ...) -> Animation id (idle 0, jump 2, climb 5, hurt 6, death 7)
+.ifdef SLIDE
+                .byte 11                                ; SLIDING (task 13A.9) -> the slide Animation (id 11, sprites.py BUILT_IN_ANIMATIONS)
+.endif
+PSTATE_N = * - pstate_anim
 
 .segment "CODE"
 _oam_flicker_reset:
@@ -750,7 +754,7 @@ player:
     sta e_yh
 @pos:
     ldx _ph_state
-    cpx #10
+    cpx #PSTATE_N
     bcc :+
     ldx #0
 :   lda pstate_anim,x

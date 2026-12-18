@@ -781,6 +781,10 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
         errors.add_text("config/metatiles.yaml", 1, "metatiles", "a Metatile_Table file (config/metatiles.yaml, R9.11)", "no such file")
         return None
     checks = check_world(world, errors)
+    from .slide import check_low_passages, check_slide_abilities
+    slide = check_slide_abilities(models, world.hitbox, errors)     # task 13A.9: the slide Ability's rules and the low passages of every Room
+    if slide is not None:
+        check_low_passages(world, slide, errors)
     from .enemies import check_enemy_placements, enemy_names
     has_enemies = enemy_placements and "enemies.yaml" in models
     if has_enemies:

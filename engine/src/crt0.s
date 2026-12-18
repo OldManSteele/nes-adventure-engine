@@ -7,7 +7,7 @@
 .import __RAM_START__, __RAM_SIZE__
 .import mmc3_set_r6, mmc3_set_r7
 .importzp _bank_r7
-.ifdef ARENA
+.if .defined(ARENA) .or .defined(SPRITES)
 .importzp _shared_sprite_chr_bank     ; the packer's absolute symbol: the 1 KB CHR bank of the Shared_Sprite_Bank
 .endif
 .importzp sp
@@ -96,8 +96,9 @@ reset:
     jmp @halt
 
 chr_init:
-.ifdef ARENA
-    .byte 0, 2, _shared_sprite_chr_bank, 5, 6, 7   ; task 13.3 part F1: R2 is the Shared_Sprite_Bank (sprite Tiles 0 to 63, 1 KB); R3 stays the stand-in bank's Tiles 64 to 127 (letters, Swing, rings, explosion)
+.if .defined(ARENA) .or .defined(SPRITES)
+    .byte 0, 2, _shared_sprite_chr_bank, 5, 6, 7   ; task 13.3 part F1: R2 is the Shared_Sprite_Bank (sprite Tiles 0 to 63, 1 KB); R3 stays the stand-in bank's Tiles 64 to 127 (letters, Swing, rings, explosion).
+                                                   ; Task 13A.9 follow-up: the OAM builder ROMs (-D SPRITES: --sprites, --boss-sprites and the ROMs built on them) too, so the Player and the shared Sprites show their art
 .else
     .byte 0, 2, 4, 5, 6, 7
 .endif

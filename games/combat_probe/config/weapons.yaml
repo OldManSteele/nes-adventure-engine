@@ -1,9 +1,10 @@
 # The probe weapons (task 10.1 part B, reduced by task 13A.7): the Main_Weapons (the start is a melee Main_Weapon; the pistol is a ranged Main_Weapon that no Starting_State names), the
-# Temporary_Weapons (rapid_fire counts rounds, timed_burst counts seconds, buckshot is a spread with rounds) and the Special_Items (dynamite_blast, the lasso, and two probe rows for Engine paths no other row reaches: melee_special, a melee Special_Item with a swing projectile, Armor_Piercing_Level 2 and Item_Ammo; zap_special, a ranged Special_Item with no Item_Ammo). Ability ids: Dynamite 3, Lasso 4, Melee_Skill 7, Zap_Skill 8 (5 and 6 stay reserved).
+# Temporary_Weapons (armor_piercing_ammo counts rounds, level 2, task 13A.8; rapid_fire counts rounds, timed_burst counts seconds, buckshot is a spread with rounds) and the Special_Items (dynamite_blast, the lasso, and two probe rows for Engine paths no other row reaches: melee_special, a melee Special_Item with a swing projectile, Armor_Piercing_Level 2 and Item_Ammo; zap_special, a ranged Special_Item with no Item_Ammo). Ability ids: Dynamite 3, Lasso 4, Melee_Skill 7, Zap_Skill 8 (5 and 6 stay reserved).
 main_weapons:
   - {name: pistol, kind: ranged, damage: 2, projectile: bullet, max_projectiles: 3, fire_interval: 15}
   - {name: short_blade, kind: melee, damage: 3, melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}, startup_frames: 2, active_frames: 6, recovery_frames: 8}
 temporary_weapons:
+  - {name: armor_piercing_ammo, kind: ranged, damage: 3, armor_piercing: 2, projectile: ap_shot, max_projectiles: 2, fire_interval: 15, uses: 10, max: 20}   # task 13A.8: an ammo upgrade of range 256 pixels (R23.47) with Armor_Piercing_Level 2
   - {name: rapid_fire, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, uses: 30, max: 60}
   - {name: timed_burst, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, seconds: 20, max: 60}
   - name: buckshot

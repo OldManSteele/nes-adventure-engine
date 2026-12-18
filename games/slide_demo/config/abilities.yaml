@@ -1,0 +1,4 @@
+# The slide (R18.12 to R18.16, task 13A.9; docs/spec-proposals/catalog-13b.md "Slide: details"): Down, a direction and B while standing. 16 frames at 2.5 pixels a frame (40 pixels),
+# a hitbox 12 pixels tall while sliding. The Player has it from the start (starting_state.yaml).
+abilities:
+  - {name: Slide, id: 1, effect: slide, params: {duration: 16, speed: 2.5}, message: msg.slide}
