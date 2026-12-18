@@ -14,7 +14,7 @@
 /* The Camera for a Room that has just been opened: the Player's center centred on the Scroll_Axis, clamped to the Room (0 in a Non_Scrolling Room). The caller
  * has set rl_type and rl_cam_max (room_load does) and the Player_Position (ph_x, ph_y). Sets rl_cam, rl_ring and the staged Camera (stream_cam_x, _nt, _y). */
 void camera_start(void);
-/* One frame of the Camera (R10.12 to R10.17): follows the Player_Hitbox center inside the central third, clamps to 0 and to the extent minus one screen, moves at
+/* One frame of the Camera (R10.12 to R10.17): keeps the Player_Hitbox center on the screen centre (R2.13, R2.14), clamps to 0 and to the extent minus one screen, moves at
  * most 16 pixels, queues the Metatile column or row that becomes visible (R10.19) and stages the Camera. Nothing happens in a Non_Scrolling Room. */
 void camera_update(void);
 /* The Doorway and Door triggers (R11.4, R11.5, R11.10, R11.11, R11.23 to R11.25): call once a frame after the Physics_Step with the same buttons and before the

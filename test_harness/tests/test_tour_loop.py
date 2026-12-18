@@ -144,7 +144,7 @@ def test_the_door_opens_with_up_in_both_directions_with_no_area_intro_and_no_mus
     assert door_in["mode"] == 2 and door_in["intro"] == 0 and door_in["len"] == 2 * FADE + 16 and door_in["area"] == 1 and door_in["music"] == 0
     arrived(door_out, 4, 928, 152)
     assert door_out["mode"] == 2 and door_out["intro"] == 0 and door_out["len"] == 2 * FADE + 16 and door_out["music"] == 0
-    assert door_in["maxcam"] == 766                                     # the Camera follows the hitbox centre (936) at the right edge of the central third (R10.12): 936 - 170
+    assert door_in["maxcam"] == 768                                     # the Camera follows the hitbox centre (936) on the screen centre (R2.13): 936 - 128 = 808, clamped to the bound 768 (it was 766 with the right edge of the central third)
     assert door_out["cam"] == 768                                       # the Direct_Load centres the Player and clamps to the bound (R14.17)
     for s in (walk, door_in, door_out):
         assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (3, 112, 152)    # a Door and a Transition_Scroll record no Respawn_Location

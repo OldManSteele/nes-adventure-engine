@@ -1,6 +1,6 @@
 """Task 2.4: a Horizontal_Scrolling spike Room with Streaming (R10.12 to R10.20, R9.15 to R9.18, design 4.1, 4.4, 5.19).
 
-The ROM scrolls a Room of 81 x 13 Metatiles. A scripted Player moves; the Camera follows (central third, clamped,
+The ROM scrolls a Room of 81 x 13 Metatiles. A scripted Player moves; the Camera follows (centred on the Player, clamped,
 at most 16 pixels per frame); when the Camera crosses a 16-pixel boundary one Metatile column is queued and the NMI
 writes it to the nametable ring. The checks read the real PPU memory in Mesen:
   * the nametable and Attribute_Table are decoded back to Metatile indices and compared with the map (round trip, P4);
@@ -34,7 +34,7 @@ CHECK = r"""
 local PLAN, SPEED, FAULT, FAULT_AT = "@PLAN@", @SPEED@, "@FAULT@", @FAULT_AT@
 local SEQS, FRAMES, FULL_EVERY, SEED, START = @SEQS@, @FRAMES@, @FULL_EVERY@, @SEED@, @START@
 local ALLOW_LAG = @ALLOW_LAG@
-local LEFT, RIGHT, STEP = 86, 170, 16          -- central third of 256 pixels, Camera speed limit (R10.13, design 5.19)
+local LEFT, RIGHT, STEP = 128, 128, 16         -- the Camera keeps the Player on screen x 128 (R2.13, task 13A.1), Camera speed limit (design 5.19)
 local MAXCAM, PMAX = W * 16 - 256, W * 16 - 1
 local PPUMEM = emu.memType.nesPpuMemory
 local function pr(a) return emu.read(a, PPUMEM) end
@@ -227,14 +227,14 @@ on_exec("split_nmi_done", function()
   T.frames = T.frames + 1
   local player, cam = rd16("player_x"), rd16("cam_x")
   if player ~= S.player then bad("Player position equals the model", "rom " .. player .. " model " .. S.player) end
-  if cam ~= S.cam then bad("Camera equals the model (central third, clamp, 16 pixel limit)", "rom " .. cam .. " model " .. S.cam) end
+  if cam ~= S.cam then bad("Camera equals the model (centred, clamp, 16 pixel limit)", "rom " .. cam .. " model " .. S.cam) end
   if S.old and cam ~= S.old then T.moves = T.moves + 1 end
   if S.old and math.abs(cam - S.old) > STEP then bad("Camera moves at most 16 pixels per frame", "moved " .. (cam - S.old)) end
-  -- R10.13, R10.15, R10.16: the Player stays in the central third unless the Camera is clamped
+  -- R2.13, R2.15, R2.16: the Player stays on the centre unless the Camera is clamped
   local sx = player - cam
   if PLAN ~= "teleport" and PLAN ~= "overspeed" then
     if not ((sx >= LEFT and sx <= RIGHT) or (cam == 0 and sx < LEFT) or (cam == MAXCAM and sx > RIGHT)) then
-      bad("Player stays in the central third unless the Camera is clamped", "player " .. player .. " camera " .. cam)
+      bad("Player stays on the centre unless the Camera is clamped", "player " .. player .. " camera " .. cam)
     end
   end
   if cam < 0 or cam > MAXCAM then bad("Camera stays inside the Room", "camera " .. cam) end

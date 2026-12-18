@@ -255,9 +255,9 @@ No frame lags after the Room load (the load itself takes one lag frame). The C c
 Measured by `test_harness/tests/test_world.py::test_the_camera_and_trigger_cycles_stay_inside_the_budget` in the task 9 test ROM (`nesbuild build <project> --world-probe` with the template Game_Project; Mesen 2.1.1, NTSC). Each figure runs from the first instruction of the routine to the end of its `rts`; a call with an NMI or IRQ inside is not counted, and the banked call (about 156 cycles, DR5) is not in it. Camera: 18 random Player paths of up to 16 pixels a frame over Rooms of 32, 47 and 256 Metatiles wide and 26, 40 and 240 tall, both directions to both clamps. Triggers: 1,200 random calls in Rooms with 0, 1, 2 and 4 Doorways and as many Doors.
 | Item | Cycles (max) | Limit in the test | Row of design 3.4 |
 |---|---|---|---|
-| `camera_update`, no Streaming entry | 503 (Horizontal), 506 (Vertical) (471 before the bank move) | 600 | Camera and Doorway/Door triggers 700 (see below) |
-| `camera_update` with a column (`stream_build` inside, up to 1,361) | 1,989 (1,914 before the bank move) | 2,400 | Streaming build 1,500 for the builder; the Camera part is in Camera and Doorway/Door triggers 700 |
-| `camera_update` with a row (`stream_build_row` inside, up to 1,392) | 2,275 (2,324 before the bank move) | 2,400 | the same |
+| `camera_update`, no Streaming entry | 504 (Horizontal), 507 (Vertical) (task 13A.1, centred Camera; 503 and 506 before; 471 before the bank move) | 600 | Camera and Doorway/Door triggers 700 (see below) |
+| `camera_update` with a column (`stream_build` inside, up to 1,361) | 1,967 (task 13A.1; 1,989 before; 1,914 before the bank move) | 2,400 | Streaming build 1,500 for the builder; the Camera part is in Camera and Doorway/Door triggers 700 |
+| `camera_update` with a row (`stream_build_row` inside, up to 1,392) | 2,241 (task 13A.1; 2,275 before; 2,324 before the bank move) | 2,400 | the same |
 | `camera_start` (once per Direct_Load, rendering off) | 543 | 900 | none: a load frame (rendering off) |
 | `triggers_test`, no Doorway and no Door | 281 | 300 + 340 per region | Camera and Doorway/Door triggers 700 (see below) |
 | `triggers_test`, 1 Doorway and 1 Door | 1,052 (888 before the bank move) | 980 | the same |

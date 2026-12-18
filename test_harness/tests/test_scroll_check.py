@@ -82,7 +82,7 @@ local D = @D@
 -- ring pixel c = camera + 16 * origin = 448 - D, with the Camera in 160 to 175 (a 16-pixel step per origin)
 local CAM = 160 + ((448 - D - 160) % 16)
 local ORIGIN = (448 - D - CAM) // 16
-at_frame(10, function() wr16("t_room_start", CAM + 128); wr8("t_ring_origin", ORIGIN); wr8("t_room_mode", 2); wr8("t_frame_mode", 1) end)
+at_frame(10, function() wr16("t_room_start", CAM + 104); wr8("t_ring_origin", ORIGIN); wr8("t_room_mode", 2); wr8("t_frame_mode", 1) end)
 on_exec("frame_begin", function() if rd8("room_ready") == 1 then wr8("t_player_dx", 0) end end)
 """
 # the same Room, Camera on the move

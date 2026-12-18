@@ -5,7 +5,7 @@ The ROM is the task 9 test ROM of games/template (`nesbuild build games/template
 engine/src/world_probe.c. The Lua script of this file plays *steps*: for each step it writes values into the ROM's RAM (the Player state, the Camera state, the
 buttons), asks the probe for one operation (camera_update, triggers_test, room_load, camera_start) and records values and the cycles of the routine after it. The
 Python side checks the records against models that do not read the ROM:
-  - the Camera: a follow model (central third, clamps, at most 16 pixels a frame) and the Streaming entry that a 16 pixel boundary calls for;
+  - the Camera: a follow model (centred on the Player, clamps, at most 16 pixels a frame) and the Streaming entry that a 16 pixel boundary calls for;
   - on the real Rooms of the template and of a second Game_Project with bigger Rooms, the nametables that the PPU holds after the Camera has walked through a Room
     and back, against the Metatile_Map drawn through the Metatile_Table (the reference of test_viewer_tour.py).
 The Doorway and Door tests are at the end of this file."""
@@ -30,7 +30,7 @@ sys.path.insert(0, str(HARNESS_DIR / "tests"))
 emulator = pytest.mark.emulator
 
 NON, HORIZONTAL, VERTICAL = 0, 1, 2
-EDGES = {HORIZONTAL: (86, 170, 128), VERTICAL: (70, 138, 104)}      # central third of the screen (R10.13) and of the 208 line Playfield (R10.14); half a screen
+EDGES = {HORIZONTAL: (128, 128, 128), VERTICAL: (104, 104, 104)}    # the Camera keeps the Player on the centre: screen x 128 (R2.13) and line 104 of the 208 line Playfield (R2.14), task 13A.1; no dead zone
 MAP_BASE = 0xC000           # the Room map of a synthetic Room: any bytes of the fixed bank (Streaming reads them, nothing checks the picture)
 MAX_STEP = 16
 SEED = 91
@@ -218,7 +218,7 @@ def play(b, steps, reads, timeout_s=250):
 
 # ------------------------------------------------------------------------------------------------ the Camera model
 def follow(cam, center, kind, cam_max):
-    """R10.13 to R10.16 and design 5.19: the Camera that keeps the center inside the central third, clamped, moving at most 16 pixels."""
+    """R2.13 to R2.16 and design 5.19 (task 13A.1): the Camera that keeps the center on the screen centre, clamped, moving at most 16 pixels."""
     left, right, _ = EDGES[kind]
     if center < cam + left:
         want = max(center - left, 0)
@@ -366,8 +366,8 @@ SCENARIOS = [(HORIZONTAL, 16 * 16), (HORIZONTAL, 31 * 16), (HORIZONTAL, 240 * 16
 
 
 @emulator
-def test_the_camera_follows_inside_the_central_third_clamps_at_both_bounds_and_streams_each_boundary(built):
-    """R10.13 to R10.16, R10.19: for Rooms of the smallest and the largest sizes of both Scroll_Axes, random Player paths (speeds up to 16 pixels a frame, standing
+def test_the_camera_follows_the_centred_player_clamps_at_both_bounds_and_streams_each_boundary(built):
+    """R2.13 to R2.16, R10.19: for Rooms of the smallest and the largest sizes of both Scroll_Axes, random Player paths (speeds up to 16 pixels a frame, standing
     still, to both ends, above and below a Vertical_Scrolling Room) give the Camera of the follow model on every frame, never move it more than 16 pixels, keep it in 0
     to extent minus one screen, stage it as the NMI needs it and queue exactly the column or row of each 16 pixel boundary (address, row builder inputs)."""
     rng = random.Random(SEED)
@@ -382,9 +382,9 @@ def test_the_camera_follows_inside_the_central_third_clamps_at_both_bounds_and_s
 
 
 @emulator
-def test_the_player_stays_inside_the_central_third_unless_the_camera_is_clamped(built):
-    """R10.13, R10.14, R10.17: whenever the Camera is not at 0 or at its maximum, the Player's center is inside the central third of the screen (or of the 208 line
-    Playfield); where it is clamped the center goes on to the Room edge (R10.17) and the Camera does not move."""
+def test_the_player_stays_on_the_centre_unless_the_camera_is_clamped(built):
+    """R2.13, R2.14, R2.17 (task 13A.1): whenever the Camera is not at 0 or at its maximum, the Player's center is exactly on the screen centre (x 128, or line 104 of the 208 line
+    Playfield) on every frame; where it is clamped the center goes on to the Room edge (R10.17) and the Camera does not move."""
     rng = random.Random(SEED + 1)
     scenarios = []
     for kind, cam_max in ((HORIZONTAL, 31 * 16), (HORIZONTAL, 240 * 16), (VERTICAL, 27 * 16), (VERTICAL, 227 * 16)):
@@ -398,10 +398,10 @@ def test_the_player_stays_inside_the_central_third_unless_the_camera_is_clamped(
         cams = [rec["rl_cam"] for rec in r]
         for c, cam in zip(centers, cams):
             if 0 < cam < cam_max:
-                assert cam + left <= c <= cam + right, (kind, c, cam)
+                assert c == cam + half, (kind, c, cam)
         assert max(cams) == cam_max and 0 in cams            # the path reaches both clamps
         far = [c for c, cam in zip(centers, cams) if cam == cam_max]
-        assert max(far) > cam_max + right and min(far) < cam_max + right + 1      # the Player went on past the clamp toward the Room edge (R10.17)
+        assert max(far) > cam_max + half and cam_max + half <= min(far) <= cam_max + half + 16      # the Player went on past the clamp toward the Room edge (R2.17); it first met the clamp at the centre or, after a step of up to 16 pixels, just past it
         assert max(far) >= hi - 16
 
 

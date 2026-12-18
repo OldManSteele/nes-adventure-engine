@@ -9,8 +9,8 @@
 #define ROOM_RING_COLUMNS   32      /* Metatile columns of the nametable ring: 16 in NT0, 16 in NT1 */
 #define SCREEN_PIXELS       256
 #define CAMERA_Y            32      /* Playfield Y scroll: nametable row 4, below the HUD_Band */
-#define CAMERA_LEFT_EDGE    86      /* central third of the screen: Player screen X from 86 to 170 (R10.13) */
-#define CAMERA_RIGHT_EDGE   170
+#define CAMERA_LEFT_EDGE    128     /* the Camera keeps the Player's screen X on 128 (R2.13, task 13A.1) */
+#define CAMERA_RIGHT_EDGE   128
 #define CAMERA_MAX_STEP     16      /* Camera speed limit in pixels per frame: at most one column per frame (design 4.4) */
 #define PLAYER_MAX_STEP     16      /* Player speed limit (R17.6) */
 #define ROOM_BANK           1       /* bank that holds the Room map in the $A000 window */
@@ -90,8 +90,8 @@ void room_frame(signed char dx);
 #define PLAYFIELD_LINES     208     /* the Camera view: 13 Metatile rows */
 #define RING_PIXELS         448     /* 28 slots of 16 pixels */
 #define PAGE_B_PIXELS       208     /* ring pixel where page B starts */
-#define VCAMERA_TOP_EDGE    70      /* central third of the 208 lines: Player screen Y from 70 to 138 (R10.14) */
-#define VCAMERA_BOTTOM_EDGE 138
+#define VCAMERA_TOP_EDGE    104     /* the Camera keeps the Player's screen Y on 104 of the 208 lines (R2.14, task 13A.1) */
+#define VCAMERA_BOTTOM_EDGE 104
 #define VROOM_ROWS_AHEAD    13      /* moving down, the row that becomes visible is new_row + 13 (the 14th, partly visible) */
 extern const unsigned char vroom_type;
 extern const unsigned char vroom_width;     /* 16 */

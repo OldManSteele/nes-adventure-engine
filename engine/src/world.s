@@ -12,9 +12,8 @@
 ; Room loader (rload.c, room_load) has mapped to the Room's bank for as long as the Room is the current one (design 3.1, rule 1).
 ;
 ; Camera rules (R10.12 to R10.17, design 5.19). The Camera has one coordinate, along the Scroll_Axis of the Room_Type: pixels from the start of the Room.
-;   Non_Scrolling: fixed at 0 (R10.12). Horizontal_Scrolling: keeps the horizontal center of the Player_Hitbox inside the central third of the 256 pixel screen,
-;   screen x 86 to 170 (R10.13). Vertical_Scrolling: keeps the vertical center of the Player_Hitbox inside the central third of the 208 line Playfield, screen y 70 to
-;   138 (R10.14). The Camera is clamped to 0 and to the extent of the Room minus one screen (R10.15, R10.16), moves at most 16 pixels a frame (design 5.19, 4.4 item 1),
+;   Non_Scrolling: fixed at 0 (R10.12). Horizontal_Scrolling: keeps the horizontal center of the Player_Hitbox on screen x 128 (R2.13, task 13A.1).
+;   Vertical_Scrolling: keeps the vertical center of the Player_Hitbox on screen y 104 of the 208 line Playfield (R2.14). The Camera is clamped to 0 and to the extent of the Room minus one screen (R10.15, R10.16), moves at most 16 pixels a frame (design 5.19, 4.4 item 1),
 ;   and the Player keeps moving to the Room edge when the Camera is clamped (R10.17: the Camera does not look at the Player's position beyond the clamp).
 ; Streaming (R10.19): when the Camera crosses a 16 pixel boundary, one Metatile column (Horizontal_Scrolling) or row (Vertical_Scrolling) is built into
 ; stream_buf and published for the next NMI: moving forward the one 16 columns (13 rows) past the new first unit, moving back the new first unit. Rows are in a
@@ -55,8 +54,8 @@ _rl_orig:    .res 1                                 ; the ring origin (task 9.2)
 .segment "BANK2"
 
 ; The three edges by Room_Type (index 0 is unused: a Non_Scrolling Room has no Camera movement).
-edge_left:   .byte 0, 86, 70                        ; the Player's center may not be left of (above) this screen position (R10.13, R10.14)
-edge_right:  .byte 0, 170, 138                      ;   or right of (below) this one
+edge_left:   .byte 0, 128, 104                      ; the Player's center is kept on this screen position (R2.13, R2.14, task 13A.1): both edges are the centre, no dead zone
+edge_right:  .byte 0, 128, 104                      ;   the same value, so the Camera follows every pixel the Player moves (still at most 16 a frame)
 centre:      .byte 0, 128, 104                      ; half a screen: the screen position that a Direct_Load puts the Player's center on
 
 ; ptr2 = the Player's center on the Scroll_Axis, in Room pixels (16 bit, two's complement: above the Room it is negative). Needs a scrolling Room_Type.

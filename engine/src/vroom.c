@@ -137,7 +137,7 @@ void vroom_setup(unsigned int start_y, unsigned char ring_origin)
 
     vring_origin = (unsigned char)(ring_origin % RING_SLOTS);
     vplayer_y = (start_y > vplayer_max()) ? vplayer_max() : start_y;
-    vcam_y = (vplayer_y > 128) ? vplayer_y - 128 : 0;           /* the Camera that centres the Player, clamped */
+    vcam_y = (vplayer_y > VCAMERA_TOP_EDGE) ? vplayer_y - VCAMERA_TOP_EDGE : 0;   /* the Camera that centres the Player on line 104, clamped (task 13A.1; it was 128) */
     if (vcam_y > vcamera_max()) {
         vcam_y = vcamera_max();
     }
@@ -193,7 +193,7 @@ void vroom_frame(signed char dy)
         vplayer_y = (vplayer_y > m) ? vplayer_y - m : 0;
     }
 
-    /* Camera: keep the Player inside the central third of the 208 lines (R10.14), clamp to the Room (R10.15, R10.16),
+    /* Camera: keep the Player on line 104 of the 208 (R2.14, task 13A.1), clamp to the Room (R10.15, R10.16),
      * move at most 16 pixels a frame (design 5.19). */
     want = vcam_y;
     if (vplayer_y < vcam_y + VCAMERA_TOP_EDGE) {

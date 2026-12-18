@@ -635,11 +635,12 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
 - [ ] 13A. Slice rework: centred Camera, aim without diagonals, short-range default weapon, saves
   - Added at the user's request before the template ROM (task 14). Proposals with the exact requirement wording, awaiting the user's approval: docs/spec-proposals/slice-rework-13a.md. A sub-task applies the requirement edit it needs only after the user approves it. Every sub-task moves pins on purpose: report old and new.
   - Docs: docs/task-guides/task-13a/README.md (overview, updated when the last sub-task completes)
-  - [ ] 13A.1 Keep the Player at the centre of the screen while a Room scrolls
+  - [x] 13A.1 Keep the Player at the centre of the screen while a Room scrolls
+    - Done: the edge tables of `camera_update` (`world.s`) and the spike Room constants hold the centre (128, 104); plan: docs/maintainer-notes/task-13a/13A.1-plan.md. Every ROM that links `world.s` or the spike Room code has a new pin (old and new in the technical notes); `test_harness/recordings/arena.txt` was made again
     - Horizontal: the Camera follows so the Player_Position centre stays at pixel 128; vertical: the vertical centre of the Player_Hitbox stays at the centre of the 208-scanline Playfield; the Camera still clamps at the Room bounds (R2.15 to R2.17) and the Player moves off-centre only there; after a Room_Transition or Direct_Load the Camera is set so the Player is centred where the bounds allow (R14.17)
     - Streaming, the Scroll_Split, the Transition_Scroll and the Message_Screen redraw keep working with a Camera that moves every frame the Player moves
     - Verify: Harness test: in a Horizontal_Scrolling and in a Vertical_Scrolling Room the Player sits on the centre on every frame between the two clamps, and off-centre only inside a clamp; no lag frame; the existing scroll, streaming and transition tests are updated to the new expected Camera values without loosening an assertion; the 50-sequence Room tests pass.
-    - Docs: docs/task-guides/task-13a/13A.1-camera.md, docs/engineering-notes/task-13a/13A.1-camera.md
+    - Docs: docs/task-guides/task-13a/13A.1-camera.md, docs/engineering-notes/task-13a/13A.1-camera.md, docs/maintainer-notes/task-13a/13A.1-plan.md
     - _Requirements: R2.13 to R2.17, R14.17 (amended)_
   - [ ] 13A.2 Aim the Player's shots up or forward only
     - Up held (alone or with left or right): up; otherwise forward in the facing direction; no diagonal and no downward Aim_Direction (R4.8, R4.21); remove the diagonal rows from the Build_Tool velocity tables and the Engine's aim code; Enemy aimed shots and shot-pattern fans keep their own aim

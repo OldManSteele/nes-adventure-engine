@@ -17,8 +17,8 @@
  *   a direction     leaves the timed sweep for manual control of the current Room: horizontal Room Right/Left, vertical Room Down/Up,
  *                   split test Right/Left (Playfield scroll); no B = 2 pixels a frame, B held = 16
  *   Start           back to the timed sweep (also ends a pause)
- * Player marker (follow-up to 4.5): the Player has no Sprite, so without one the Rooms looked slow to answer (the Camera follows only when the
- *   Player leaves the central third, and not at all at a Room end). In both Rooms one 8x8 Sprite (tile $04, outline and inside, Sprite palette 0)
+ * Player marker (follow-up to 4.5): the Player has no Sprite, so without one the Rooms looked slow to answer (the Camera follows the Player
+ *   every frame since task 13A.1, and not at all at a Room end). In both Rooms one 8x8 Sprite (tile $04, outline and inside, Sprite palette 0)
  *   shows the Player at Player minus Camera, written to Sprite 0 of the OAM_Shadow_Buffer after the Room logic of every frame and in the
  *   first picture of a Room. The horizontal Room puts it on line 128; the vertical Room puts it at X 124. The Player's limits keep it out of the outer margin of a Room (R10.23,
  *   see H_PLAYER_MIN below); the box is also kept inside X 0 to 248 and lines 32 to 232 as a failsafe, so it is whole on the screen and never in the HUD_Band. It is hidden in the split test and while a Room loads.

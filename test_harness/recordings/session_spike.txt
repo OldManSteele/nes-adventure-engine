@@ -279,7 +279,7 @@ Select
 -
 -
 -
-# Horizontal: walk left; the Camera stays clamped at the right end until the Player is back in the central third (100 frames)
+# Horizontal: walk left; the Camera stays clamped at the right end until the Player is back at the centre (100 frames)
 Left
 Left
 Left

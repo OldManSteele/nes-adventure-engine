@@ -1,7 +1,7 @@
 """Task 2.5: a Vertical_Scrolling spike Room with the HUD rows excluded from the ring (R10.11, R10.14 to R10.19, R45.17,
 R45.20; design 4.1, 4.3, 4.4), in headless Mesen.
 
-The ROM scrolls a Room of 16 x 45 Metatiles. A scripted Player moves; the Camera follows (central third of the 208
+The ROM scrolls a Room of 16 x 45 Metatiles. A scripted Player moves; the Camera follows (centred on the Player in the 208
 Playfield lines, clamped, at most 16 pixels per frame); when the Camera crosses a 16-pixel boundary one Metatile row is
 queued and the NMI writes it into the ring of 28 slots (page A rows 4 to 29, page B rows 0 to 29). When the window of 208
 lines reaches the end of page B, a second scroll write points the PPU at page A row 4.
@@ -47,7 +47,7 @@ local ORIGIN_ARG, ALLOW_LAG = @ORIGIN@, @ALLOW_LAG@
 local SWEEP, KMIN, KMAX = "@SWEEP@", @KMIN@, @KMAX@   -- sweep of a split delay constant, judged by the rendered picture
 local PROBE, PDOT = {}, nil
 local SHOT = @SHOT@
-local TOP, BOTTOM, STEP = 70, 138, 16           -- central third of the 208 Playfield lines, Camera speed limit (R10.14, design 5.19)
+local TOP, BOTTOM, STEP = 104, 104, 16         -- the Camera keeps the Player on line 104 of the 208 Playfield lines (R2.14, task 13A.1), Camera speed limit (design 5.19)
 local MAXCAM, PMAX = H * 16 - 208, H * 16 - 1
 local PPUMEM = emu.memType.nesPpuMemory
 local function pr(a) return emu.read(a, PPUMEM) end
@@ -274,7 +274,7 @@ on_exec("frame_begin", function()
     if rd8("room_ready") ~= 1 then return end
     S.ready = true
     S.player, S.cam = rd16("vplayer_y"), rd16("vcam_y")
-    local want = clamp(S.start - 128, 0, MAXCAM)
+    local want = clamp(S.start - 104, 0, MAXCAM)
     if S.cam ~= want then bad("Camera starts centred on the Player, clamped", "camera " .. S.cam .. " want " .. want) end
     if S.player ~= S.start then bad("Player starts where the test put it", "player " .. S.player) end
     if rd8("vring_origin") ~= ORIGIN then bad("ring origin is the one the test set", "origin " .. rd8("vring_origin")) end
@@ -323,13 +323,13 @@ on_exec("split_nmi_done", function()
   T.frames = T.frames + 1
   local player, cam = rd16("vplayer_y"), rd16("vcam_y")
   if player ~= S.player then bad("Player position equals the model", "rom " .. player .. " model " .. S.player) end
-  if cam ~= S.cam then bad("Camera equals the model (central third, clamp, 16 pixel limit)", "rom " .. cam .. " model " .. S.cam) end
+  if cam ~= S.cam then bad("Camera equals the model (centred, clamp, 16 pixel limit)", "rom " .. cam .. " model " .. S.cam) end
   if S.old and cam ~= S.old then T.moves = T.moves + 1 end
   if S.old and math.abs(cam - S.old) > STEP then bad("Camera moves at most 16 pixels per frame", "moved " .. (cam - S.old)) end
   local sy = player - cam                  -- R10.14, R10.15, R10.16: the Player stays in the central third unless clamped
   if PLAN ~= "teleport" and PLAN ~= "overspeed" then
     if not ((sy >= TOP and sy <= BOTTOM) or (cam == 0 and sy < TOP) or (cam == MAXCAM and sy > BOTTOM)) then
-      bad("Player stays in the central third unless the Camera is clamped", "player " .. player .. " camera " .. cam)
+      bad("Player stays on the centre unless the Camera is clamped", "player " .. player .. " camera " .. cam)
     end
   end
   if cam < 0 or cam > MAXCAM then bad("Camera stays inside the Room", "camera " .. cam) end
@@ -558,14 +558,14 @@ def _check_sweep(probes, const, lo_edge=244, hi_edge=303):
 
 def test_second_irq_delay_constant_comes_from_the_sweep(built):
     const = _const(built, "split_const_delay2")
-    probes = _sweep(built, "delay2", const - 4, const + 4, start=428)        # Camera 300: distance 148
+    probes = _sweep(built, "delay2", const - 4, const + 4, start=404)        # Camera 300: distance 148
     print("second IRQ sweep (ok, bad, first dot, last dot):", probes)
     _check_sweep(probes, const)
 
 
 def test_distance_one_delay_constant_comes_from_the_sweep(built):
     const = _const(built, "split_const_delay_d1")
-    probes = _sweep(built, "delay_d1", const - 4, const + 4, start=575)      # Camera 447: distance 1
+    probes = _sweep(built, "delay_d1", const - 4, const + 4, start=551)      # Camera 447: distance 1
     print("distance-1 sweep (ok, bad, first dot, last dot):", probes)
     _check_sweep(probes, const)
 
@@ -578,7 +578,7 @@ SCREENSHOT = REPO_ROOT / "docs" / "task-guides" / "task-02" / "images" / "2.5-wr
 def test_wrap_point_screenshot(built):
     """Camera at ring pixel 300: page B ends after 148 Playfield lines (scanline 180). The picture shows Room rows
     without a seam; a HUD row there would be a red and white strip like the one at the top."""
-    info = ok(run(built, plan="hold", frames=60, start=428, shot=1))
+    info = ok(run(built, plan="hold", frames=60, start=404, shot=1))
     png = bytes.fromhex(info["png"])
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     if not SCREENSHOT.exists():

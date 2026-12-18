@@ -46,7 +46,7 @@ else
   -- Room size (spike Rooms: 81 x 13 Metatiles, 16 x 45 Metatiles); a change of the Room data shows as a failed end-of-Room check
   local PMAX = VERT and (45 * 16 - 1) or (81 * 16 - 1)
   local CMAX = VERT and (45 * 16 - 208) or (81 * 16 - 256)
-  local LOW, HIGH = VERT and 70 or 86, VERT and 138 or 170          -- the central third of the screen
+  local LOW, HIGH = VERT and 104 or 128, VERT and 104 or 128        -- the Camera keeps the Player on the centre (R2.13, R2.14, task 13A.1)
   local WALK, RUN = 2, 16
   local PLAYER, CAM = VERT and "vplayer_y" or "player_x", VERT and "vcam_y" or "cam_x"
   local FWD, BACK = VERT and 0x04 or 0x01, VERT and 0x08 or 0x02    -- Down / Up, or Right / Left

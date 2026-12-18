@@ -163,7 +163,7 @@ void room_frame(signed char dx)
         player_x = (player_x > m) ? player_x - m : 0;
     }
 
-    /* Camera: keep the Player inside the central third (R10.13), clamp to the Room (R10.15, R10.16), move at most
+    /* Camera: keep the Player on screen x 128 (R2.13, task 13A.1), clamp to the Room (R10.15, R10.16), move at most
      * 16 pixels a frame (design 5.19). A clamped Camera lets the Player walk on to the Room edge (R10.17). */
     want = cam_x;
     if (player_x < cam_x + CAMERA_LEFT_EDGE) {
