@@ -262,7 +262,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False, code_
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, env: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -284,6 +284,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         c_sources = [*c_sources, "item"]
     if flow:        # task 12.4 part A: flow.c (lives, the death sequence; code bank 6) and flow_screen.c (Ready_Screen, Game Over, Continue; code bank 2) is linked into the --flow ROM only
         c_sources = [*c_sources, "flow", "flow_screen", "flow_title", "save", "flow_menu"]     # task 13A.4 part B: save.c (code bank 7); task 13A.5 part A: flow_menu.c (the title menu, code bank 7)
+    if env:         # task 13A.10: env.c (the Environments, code bank 7) is linked into the --flow ROM of a project that defines an Environment only
+        c_sources = [*c_sources, "env"]
     if hud:         # task 13.1 part C2: the HUD code (hud.c, hud_a.s) is linked into the --hud ROM only
         c_sources = [*c_sources, "hud"]
     if message:     # task 13.5 part F: the Message_Screen (message.c, code bank 6) is linked into the --message ROM only
@@ -333,6 +335,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "HUD"]       # task 13.1 part C1: rload.c draws no "ROOM n", tour.c has no diagnostic rows
     if slide:
         cc_flags += ["-D", "SLIDE"]     # task 13A.9: the SLIDING state and its constants (physics.h, phys_cfg.c, playtest.c, tour.c); only a project with an Ability whose effect is `slide`
+    if env:
+        cc_flags += ["-D", "ENV"]       # task 13A.10: env.c and the call of env_frame in flow.c
     if hook_bank is not None:
         cc_flags += ["-D", "HOOKS"]     # task 13.6: the Engine call sites of hooks.h are real (rules.c) and the game's hooks/*.c are linked
     for name in c_sources:

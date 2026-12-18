@@ -7,7 +7,7 @@ Metatile_Table, dimensions for a Room_Type, Doorway edges and reciprocity, trigg
 stages (task 7.2) and are not checked here.
 
 The Tiled conventions the reader expects (the "Tiled map conventions" table in docs/engineering-notes/task-06/6.2-yaml-and-tiled-loaders.md):
-- Map properties: `room_type`, `entry_x`, `entry_y`.
+- Map properties: `room_type`, `entry_x`, `entry_y` and the optional `environment` (task 13A.10: an Environment name of areas.yaml, or `none`).
 - One tile layer named `metatiles`, 16 by 16 pixel tiles, written as a JSON array (Tiled "CSV" layer format). Every cell holds a
   Metatile, so a cell of 0 (empty) is an error. The Metatile index is the cell value minus the first tileset's `firstgid`.
 - Object layers hold the placements. Each object's class (Tiled 1.9 and later) or type (older Tiled) names what it is."""
@@ -96,7 +96,8 @@ class TiledRoom:
     # left out of the comparison: a Room that was written back to Tiled JSON and read again must equal the original (R3.8).
     cell_lines: tuple[int, ...] = field(default=(), compare=False)      # the line of each Metatile cell
     layer_path: str = field(default="layers[0]", compare=False)         # the path of the `metatiles` layer, for messages
-    lines: dict = field(default_factory=dict, compare=False)            # line of width, height, room_type, entry_x, entry_y
+    lines: dict = field(default_factory=dict, compare=False)            # line of width, height, room_type, entry_x, entry_y (and environment)
+    environment: str | None = None  # task 13A.10: the map property `environment` (an Environment name or `none`); None when the map has none
 
 
 def _properties(reader: Reader, owner: LDict, base: str) -> LDict:
@@ -191,6 +192,7 @@ def read_tiled_map(data: LDict, shown: str, name: str, errors: ErrorList) -> Til
     room_type = reader.field(props, "room_type", "str", props_base, choices=ROOM_TYPES)
     entry_x = reader.field(props, "entry_x", "int", props_base, integral_float=True)
     entry_y = reader.field(props, "entry_y", "int", props_base, integral_float=True)
+    environment = reader.field(props, "environment", "str", props_base, required=False, nonempty=True)
 
     first_gid = 1
     if "tilesets" in data:
@@ -242,7 +244,7 @@ def read_tiled_map(data: LDict, shown: str, name: str, errors: ErrorList) -> Til
                      tuple(doorways), tuple(placements), tuple(doors), tuple(cell_lines), layer_path,
                      {"width": data.key_lines.get("width", 1), "height": data.key_lines.get("height", 1),
                       "room_type": props.key_lines.get("room_type", 1), "entry_x": props.key_lines.get("entry_x", 1),
-                      "entry_y": props.key_lines.get("entry_y", 1)})
+                      "entry_y": props.key_lines.get("entry_y", 1), "environment": props.key_lines.get("environment", 1)}, environment)
 
 
 def _read_metatile_layer(reader: Reader, layer: LDict, path: str, width: int | None, height: int | None, first_gid: int,
@@ -295,6 +297,8 @@ def write_tiled_map(room: TiledRoom) -> str:
     props = [{"name": "room_type", "type": "string", "value": room.room_type},
              {"name": "entry_x", "type": "int", "value": room.entry_x},
              {"name": "entry_y", "type": "int", "value": room.entry_y}]
+    if room.environment is not None:
+        props.append({"name": "environment", "type": "string", "value": room.environment})
     doc = {
         "type": "map", "orientation": "orthogonal", "infinite": False,
         "width": room.width, "height": room.height, "tilewidth": METATILE_PIXELS, "tileheight": METATILE_PIXELS,

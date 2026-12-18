@@ -1,0 +1,17 @@
+items:
+  - name: heart
+    effect: restore_health
+    amount: 10
+    sprite: spark
+  - name: canteen
+    effect: grant_ability
+    ability: Canteen
+    sprite: spark
+  - name: lantern
+    effect: grant_ability
+    ability: Lantern
+    sprite: spark
+  - name: red_key
+    effect: grant_ability
+    ability: Red_Key
+    sprite: spark

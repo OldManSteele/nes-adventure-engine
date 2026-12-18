@@ -16,6 +16,9 @@
 #include "boss.h"
 #include "frame.h"
 #include "hooks.h"
+#ifdef ENV
+#include "env.h"                    /* task 13A.10: env_frame (env.c, code bank 7) */
+#endif
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir, as in rload.c */
 #include "rload.h"
 #ifndef START_LIVES
@@ -194,6 +197,9 @@ unsigned char flow_frame(unsigned char pad)
             sv_req = 0;
             save_write();
         }
+#ifdef ENV
+        env_frame();                    /* task 13A.10 (R10.26): the drain and the dark palette set of the Room's Environment; a fatal drain makes the state DEAD for the test below */
+#endif
         if (ph_state == PH_ST_DEAD) {
             if (lives != 0) {
                 --lives;

@@ -1,0 +1,27 @@
+title: TEMPLATE GAME
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+# The Story_Scroll of the --flow ROM (task 12.4 part B, R51.3): one line per text line, at most 28 characters, capitals, digits and spaces (the HUD font).
+story: |
+  LONG AGO THE MEADOW
+  WAS QUIET AND GREEN
+  
+  THEN THE GIANT CAME
+  AND THE CAVE WENT DARK
+  
+  TAKE THE PISTOL
+  FIND THE LASSO
+  AND BRING BACK THE LIGHT
+areas:
+  Meadow: MEADOW
+  Cave: CAVE
+strings:
+  msg.dynamite: DYNAMITE
+  msg.lasso: LASSO
+  msg.melee_skill: MELEE SKILL
+  msg.zap_skill: ZAP SKILL
+  msg.canteen: CANTEEN
+  msg.lantern: LANTERN
+  msg.red_key: RED KEY

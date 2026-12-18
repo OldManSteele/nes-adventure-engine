@@ -130,7 +130,7 @@ case("ability-name-and-id-duplicate-in-two-files", [],
      add={"abilities.more.yaml": "abilities:\n  - name: Extra_Skill\n    id: 2\n    effect: weapon_unlock\n    message: msg.extra_skill\n"})
 case("ability-effect-unknown", [("abilities.yaml", "name: Extra_Skill\n    id: 2\n    effect: weapon_unlock", "name: Extra_Skill\n    id: 2\n    effect: fly")],
      ("abilities.yaml", "effect: fly", "abilities[Extra_Skill].effect",
-      "one of extra_jump, weapon_unlock, slide, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))     # task 13A.9 added slide
+      "one of extra_jump, weapon_unlock, slide, key, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))     # task 13A.9 added slide, 13A.10 key
 case("ability-undeclared-param", [("abilities.yaml", "    effect: weapon_unlock\n    message: msg.dynamite", "    effect: weapon_unlock\n    params: {x: 1}\n    message: msg.dynamite")],
      ("abilities.yaml", "params: {x", "abilities[Dynamite].params.x", "a parameter that weapon_unlock declares (none)", 'the key "x"'))
 case("ability-message-unknown", [("abilities.yaml", "message: msg.extra_skill", "message: msg.extra_skillx")],

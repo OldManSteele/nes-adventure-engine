@@ -572,6 +572,9 @@ def generate(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], hooks: S
             FLOW_MENU_NAME: format_flow_menu(flow_texts(models), charmap_of(models))}           # task 13A.5 part A: the title menu rows (linked by the --flow ROM only)     # the story is checked by a --flow build only (build.py): the other ROMs never draw it
     from .save import generate as save_generate     # task 13A.4: save_record.h and .inc (the Save_Record layout)
     files.update(save_generate(models, rooms))
+    from .environment import ENV_HEADER_NAME, env_header, has_environments
+    if has_environments(models):                    # task 13A.10: env_generated.h, for a project with Environments only (the --flow ROM compiles env.c with it)
+        files[ENV_HEADER_NAME] = env_header(models, rooms)
     if hook_bank is not None:
         files[HOOK_HEADER_NAME] = format_hook_header(hooks, hook_bank)
     return files

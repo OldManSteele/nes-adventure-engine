@@ -101,6 +101,10 @@ def slide_in_use(ctx: "BuildContext") -> bool:
     """Task 13A.9: -D SLIDE (the SLIDING state of physics.s and its users) only for a project with an Ability whose effect is `slide`; every other ROM keeps its bytes."""
     from .slide import slide_ability
     return slide_ability(ctx.models) is not None
+def env_in_use(ctx: "BuildContext") -> bool:
+    """Task 13A.10: -D ENV (env.c, code bank 7: the Environments of areas.yaml, R10.26) only in the --flow ROM of a project that defines at least one Environment; every other ROM keeps its bytes."""
+    from .environment import has_environments
+    return bool(ctx.flow and has_environments(ctx.models))
 def _inside(path: Path, parent: Path) -> bool:
     return path == parent or parent in path.parents
 
@@ -315,7 +319,7 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
         (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
         (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx))
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), env=env_in_use(ctx))
 
 
 def stage_link(ctx: BuildContext) -> None:

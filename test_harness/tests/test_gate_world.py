@@ -18,7 +18,7 @@ HUB = 1
 TR_NONE, TR_DOORWAY, TR_DOOR, TR_LOCKED = 0, 1, 2, 3
 LASSO, DYNAMITE = 4, 3
 READS = [("wp_result", 0, 1), ("tr_kind", 0, 1), ("tr_gates", 0, 1), ("ability_mask", 0, 2), ("ph_state", 0, 1), ("ov_list", 0, 28)]
-IN_TRANSITION = 7
+IN_TRANSITION = 8                      # PH_ST_IN_TRANSITION (physics.h); task 13A.10 fixed it (it was 7, PH_ST_FROZEN)
 class Built:
     def __init__(self, root):
         assert build_project(PROJECT, root / "build", combat_world=True, boss=True, out=io.StringIO(), err=io.StringIO()) == 0

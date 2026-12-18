@@ -28,6 +28,12 @@ tables:
       fields:
         duration: {type: int, min: 8, max: 32, default: 16}
         speed: {type: number, min: 0.5, max: 8.0, default: 2.5}
+    key:
+      description: >
+        A key item (R39.15, task 13A.10): a permanent flag in the Ability_Mask with no parameters (a canteen, a lantern, a coloured key). It is collected with an Item of
+        the effect grant_ability, is never consumed, is kept by a death, a Continue and a save, can be required by an Ability_Gate, and protects against an `environment`
+        of areas.yaml.
+      fields: {}
 root:
   type: mapping
   fields:

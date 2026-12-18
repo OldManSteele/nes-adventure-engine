@@ -1,0 +1,8 @@
+abilities:
+  - {name: Dynamite, id: 3, effect: weapon_unlock, message: msg.dynamite}
+  - {name: Lasso, id: 4, effect: weapon_unlock, message: msg.lasso}
+  - {name: Melee_Skill, id: 7, effect: weapon_unlock, message: msg.melee_skill}
+  - {name: Zap_Skill, id: 8, effect: weapon_unlock, message: msg.zap_skill}
+  - {name: Canteen, id: 10, effect: key, message: msg.canteen}
+  - {name: Lantern, id: 11, effect: key, message: msg.lantern}
+  - {name: Red_Key, id: 12, effect: key, message: msg.red_key}

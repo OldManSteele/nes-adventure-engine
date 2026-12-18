@@ -1,6 +1,6 @@
 # Task 13A: Slice rework
 ## Overview
-- Tasks 13A.1 to 13A.9 are done. The other sub-tasks of 13A are not started.
+- Tasks 13A.1 to 13A.10 are done. The other sub-tasks of 13A are not started.
 - The Camera keeps the Player at the centre of the screen while a Room scrolls.
 - The Player's shots go up or forward only.
 - An Item can upgrade the melee Main_Weapon, and the lasso draws a rope while it pulls.
@@ -10,6 +10,7 @@
 - The pickaxe, the flare, the sword and the spear are gone; rapid fire counts rounds and every project starts with a melee weapon.
 - Ammo shots fly to the Room edge, armor-piercing ammo (level 2) exists as a test row, and ammo is lost at death and never saved.
 - A slide Ability lets the Player slide under one-Metatile gaps; the new `games/slide_demo` has low passages to try it.
+- Key items (a canteen, a lantern, coloured keys) open gates and protect against a desert that drains Health and a mine that is dark.
 ## Description
 Task 13A changes the slice before the template ROM (task 14): a centred Camera, aiming without diagonals, a knife as the first weapon, saves, the new HUD and animated background Tiles. This overview is completed when the last sub-task is done. The guides are:
 - [13A.1 Camera](13A.1-camera.md): the Player at the centre of the screen while a Room scrolls.
@@ -21,6 +22,7 @@ Task 13A changes the slice before the template ROM (task 14): a centred Camera, 
 - [13A.7 Weapon removals](13A.7-weapon-removals.md): the removed weapons and Abilities, rapid fire in rounds, the melee start.
 - [13A.8 Ammo](13A.8-ammo.md): the range rule for ammo projectiles, armor-piercing ammo, ammo lost at death and not saved.
 - [13A.9 Slide](13A.9-slide.md): the slide Ability, the low hitbox, the low passage check and the slide demo.
+- [13A.10 Key items](13A.10-key-items.md): key items, gates that need them, the drain and the dark Room.
 Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | Sub-task | Status |
 |---|---|
@@ -33,7 +35,7 @@ Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | 13A.7 | Done |
 | 13A.8 | Done |
 | 13A.9 | Done |
-| 13A.10 | Not started |
+| 13A.10 | Done |
 | 13A.11 | Not started |
 | 13A.12 | Not started |
 | 13A.13 | Not started |

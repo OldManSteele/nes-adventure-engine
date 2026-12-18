@@ -453,3 +453,11 @@ Measured in Mesen 2.1.1 with `hook_demo --hooks` (the `--hud --boss-probe` base,
 | `hook_slow_frame` (the overrun test hook, a counted loop) entry to return, worst | 192,732 cycles, an NMI or more inside it; 19 lag frames in 150 | 29,780: reported by function name by `harness.hook_overrun.hook_overruns` (R8.9) | `test_hook_overrun.py::test_an_overrunning_frame_update_hook_is_reported_by_its_function_name` |
 | Transition first and last frame with a real hook call | not measured: the transition figures above (task 9.4) are measured without hooks. A `room_exit` and `room_enter` call adds one `hook_call` (about the 340 cycles of the frame_update site outside its function) once per transition | same | estimate, not measured |
 
+## Environments (task 13A.10, `games/key_world --flow`, `-D ENV`)
+| Item | Figure | Measured by |
+|---|---|---|
+| `env_frame` (code bank 7, once a PLAY frame from `flow_frame`), entry to the next `wait_frame` (an upper bound: it includes the banked call and the rest of `flow_frame`), calls with an NMI or the split IRQ inside left out | a quiet frame about 640 cycles; a drain loss 767; a palette set queued (27 bytes and 3 entry heads straight into `ppu_buf`) 3,356, the worst. Limit of the test 4,000 | `test_environment.py::test_env_frame_stays_inside_its_cycle_row` |
+| The same palette write through three `ppu_queue` calls (the first version) | about 8,300 cycles more (3,460 for each 12 byte entry): not used | same test, before the change |
+| PPU buffer | 36 bytes (3 entries) on the frame the set changes; nothing is queued when fewer than 36 bytes are free, and the next frame tries again | `env.c` `write_set` |
+| Code bank 7 | 1,992 bytes in `checkpoint_world --flow`, 2,613 in `key_world --flow` (+621, `env.c`) of 8,192; code bank 6 (`flow.c`: the call) 8,171 to 8,186 (+15, **6 free**) | `build/.../key_world-flow.map` |
+| RAM | 10 bytes of zero page (`env_t`, `env_loads`, `env_pal` and the copy loop); BSS and TESTBSS unchanged (1,148 of 1,152) | `test_key_items.py::test_the_key_world_rom_is_reproducible_pinned_and_fits` |

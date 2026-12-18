@@ -1,0 +1,5 @@
+# Task 13A.10 test project (key items and Environments): a copy of games/checkpoint_world with the key items Canteen, Lantern and Red_Key, the Environments desert and mine, and the gate lasso_gate of hub made a Red_Key gate. `nesbuild build games/key_world --flow` builds build/key_world-flow/key_world-flow.nes (test_environment.py); `--combat-world --boss-probe` builds the ROM of test_key_gate.py.
+id: key_world
+config_version: 1
+title: Key World
+player_sprite: hero

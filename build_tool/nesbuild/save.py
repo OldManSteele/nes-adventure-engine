@@ -5,7 +5,7 @@ Sequence_Counter rule, which the Emulator_Test_Harness reuses. Nothing here read
 Record layout, in order (all multi-byte values little endian):
   seq        2   Sequence_Counter (wraps at 65536; of two valid records the larger one in serial-number order wins)
   flags      F   Flag_Bitfield: the Collected_Flags (ceil(flags / 8) bytes), then the Defeated_Flags (ceil(Bosses / 8) bytes)
-  abilities  A   Ability_Mask (ceil(Abilities / 8) bytes, at least 1)
+  abilities  A   Ability_Mask (the bytes that hold the bit of the highest Ability_ID: ceil((highest id + 1) / 8), at least 1; task 13A.10 fix, the count of Abilities was used before)
   ammo       S   Item_Ammo of each Special_Item (one byte each, in weapons.yaml order)
   max_health 1   the Player's maximum Health
   max_ammo   S   the maximum Item_Ammo of each Special_Item (0: infinite)
@@ -36,7 +36,7 @@ class SaveLayout:
     """Sizes of the variable fields; offsets and the record size follow."""
     flag_bits: int          # Collected_Flags (Placed_Items plus Boss rewards)
     defeated_bits: int      # Defeated_Flags (Bosses)
-    ability_count: int
+    ability_count: int      # the Ability_Mask bits to keep: the highest Ability_ID + 1 (task 13A.10: the bit of an Ability is its id, not its position)
     special_count: int      # Special_Items
     @property
     def sizes(self) -> dict[str, int]:
@@ -70,11 +70,14 @@ def layout_of(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom]) -> Save
     from .weapons import _sections
     items = sum(p.kind == "Item" for r in rooms.values() for p in r.placements)
     bosses = sum(any(p.kind == "Boss" for p in r.placements) for r in rooms.values())
-    abilities = len(_records(models, "abilities", "abilities"))
+    records = _records(models, "abilities", "abilities")
+    abilities = len(records)
     if abilities > MAX_ABILITIES:       # the RAM Ability_Mask is 2 bytes (ids 0 to 15, weapon.h): a Save_Record cannot hold more (task 13A.4 part B)
         from .diagnostics import ConfigError, ConfigErrors
         raise ConfigErrors("codegen", [ConfigError("abilities.yaml", 1, "abilities", f"at most {MAX_ABILITIES} Abilities (the Ability_Mask of the Engine holds 2 bytes)", str(abilities))])
-    return SaveLayout(items + bosses, bosses, abilities, len(_sections(models)[1]))
+    ids = [a.get("id") for a in records if isinstance(a.get("id"), int)]
+    bits = max(ids) + 1 if ids else 0     # task 13A.10 (a bug of 13A.4): an Ability is bit `id` of the mask, so the record keeps every byte up to the highest id (Ability_ID 10 of 7 Abilities is in byte 1)
+    return SaveLayout(items + bosses, bosses, bits, len(_sections(models)[1]))
 
 def special_ammo_maxima(models: Mapping[str, Any]) -> list[int]:
     """item_ammo_max of each Special_Item in weapons.yaml order (0 for infinite)."""

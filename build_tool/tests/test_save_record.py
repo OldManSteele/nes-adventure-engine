@@ -259,3 +259,9 @@ def test_more_than_sixteen_abilities_is_a_config_error(template_game):
     with pytest.raises(ConfigErrors) as e:
         save.layout_of(_with_abilities(template_game, 17), template_game.rooms)
     assert "abilities.yaml" in str(e.value) and "at most 16" in str(e.value)
+@pytest.mark.parametrize("ids, size", [((), 1), ((0,), 1), ((7,), 1), ((8,), 2), ((3, 4, 7, 8), 2), ((15,), 2), ((3, 4, 7, 8, 10, 11, 12), 2)])
+def test_the_ability_field_holds_the_byte_of_the_highest_ability_id(ids, size):
+    """Task 13A.10 regression (a bug of 13A.4): the field had ceil(count / 8) bytes, so a project with 7 Abilities kept byte 0 only and an Ability_ID of 8 or more (games/key_world: the Canteen, id 10)
+    was lost by a save and a load. The bit of an Ability is its id, so the field keeps every byte up to the highest id."""
+    models = {"abilities.yaml": {"abilities": [{"name": f"a{i}", "id": i, "effect": "key", "message": "m"} for i in ids]}}
+    assert save.layout_of(models, {}).sizes["abilities"] == size
