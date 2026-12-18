@@ -9,7 +9,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60       # was 20: the host suite outgrew it after task 12, and GitHub reports a job stopped by its time limit as "cancelled"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -31,9 +31,10 @@ jobs:
           PYTEST_ARGS: -m "not emulator"
         run: |
           set +e
-          xvfb-run -a sh scripts/ci.sh > ci.log 2>&1
+          set -o pipefail
+          # tee shows the log live, so a run stopped by the time limit still shows how far it got; pipefail keeps the exit code of ci.sh.
+          xvfb-run -a sh scripts/ci.sh 2>&1 | tee ci.log
           code=$?
-          cat ci.log
           if [ $code -ne 0 ]; then
             # Put the end of the log into an annotation so a failure can be read without opening the log.
             msg=$(tail -c 3500 ci.log | python3 -c "import sys; print(sys.stdin.read().replace('%','%25').replace('\r','%0D').replace('\n','%0A'))")
