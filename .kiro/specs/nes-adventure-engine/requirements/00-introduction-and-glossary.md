@@ -8,7 +8,7 @@ The Engine supports classic Metroid-style play: the Player acquires Abilities th
 
 The repository also includes **Dust & Iron**, a western-themed Game_Project (desert canyons, frontier towns, abandoned mines, saloons). Dust & Iron is the Reference_Game that proves the Engine works. It is an example Game_Project and not part of the Engine.
 
-This version of the Engine supports only the Metatile collision types empty, solid, platform, hazard, and ladder. Sloped collision, moving platforms, elevators, dash, and roll are out of scope. Ladder climbing is always available to the Player and are not gated by an Ability.
+This version of the Engine supports only the Metatile collision types empty, solid, platform, hazard, and ladder. Sloped collision, moving platforms, elevators and dash are out of scope. Ladder climbing is always available to the Player and are not gated by an Ability.
 
 ---
 
@@ -40,7 +40,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Stun**: A Hit_Reaction effect that suspends the Enemy's Enemy_Archetype update for the configured number of frames.
 - **Invulnerable_Flag**: The Enemy parameter that, when true, makes the Enemy take no damage from any weapon.
 - **Weapon**: The Main_Weapon, a Temporary_Weapon, or the attack of a Special_Item, defined in Game_Config with a Weapon_Kind, a damage value, an Armor_Piercing_Level, and the fields of its kind.
-- **Main_Weapon**: The one Weapon that the Player always has and that never runs out (the whip in a western game); it is melee.
+- **Main_Weapon**: The one Weapon that the Player always has and that never runs out (for example a knife); it is melee.
 - **Temporary_Weapon**: A ranged Weapon (a gun) that a pickup gives for a limited number of uses (rounds) and that replaces the Main_Weapon until the rounds run out; the Player holds at most one, and a death removes it.
 - **Special_Item**: An Ability, usually a Boss reward, that gives a selectable Weapon or utility action with an icon on the HUD; it may have Item_Ammo.
 - **Passive_Item**: An Ability with no Weapon or action, shown on the HUD as an icon when held.
@@ -145,7 +145,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Release_Gravity_Multiplier**: The factor, from 1.0 to 8.0, by which the Engine multiplies Gravity while the Player is rising and the jump button is not held.
 - **Full_Jump**: A jump during which the jump button stays held until the Player's vertical velocity is no longer upward.
 - **Tap_Jump**: A jump during which the jump button is held for exactly one frame, the frame on which the jump starts.
-- **Player_Hitbox**: The rectangle, defined as the hitbox of the Player's Sprite_Definition (the one that `player_sprite` names) by width, height, and offset from the Player's position, that the Collision_System uses for the Player in the standing state (the rolling state uses the smaller hitbox of Requirement 18, criterion 13).
+- **Player_Hitbox**: The rectangle, defined as the hitbox of the Player's Sprite_Definition (the one that `player_sprite` names) by width, height, and offset from the Player's position, that the Collision_System uses for the Player in the standing state (the sliding state uses the smaller hitbox of Requirement 18, criterion 13).
 - **Coyote_Time**: The number of frames after the Player loses ground support without jumping during which a jump is still allowed.
 - **Jump_Buffer**: The number of frames before landing during which a jump press that could not execute is remembered and executed on landing.
 - **Drop_Through**: The action in which the Player, standing on a Platform_Metatile, presses down together with jump to pass downward through the Platform_Metatile.

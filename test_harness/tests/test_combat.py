@@ -24,7 +24,7 @@ emulator = pytest.mark.emulator
 RIGHT, LEFT, DOWN, UP, START, SELECT, B, A = 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80
 # wpn_try_fire results, Aim_Directions, Swing phases (weapon.h)
 NONE, SHOT, SWING, WARNING, UTILITY = 0, 1, 2, 3, 4
-FORWARD, UP_FORWARD, UP_AIM, DOWN_FORWARD = 0, 1, 2, 3
+FORWARD, UP_AIM = 0, 1                      # task 13A.2: two Aim_Directions, forward and up (R4.8, R4.21)
 IDLE, STARTUP, ACTIVE, RECOVERY = 0, 1, 2, 3
 # Player_State values and flags (physics.h)
 GROUNDED, CLIMBING = 0, 3
@@ -305,8 +305,11 @@ def ceil_div(a, b):
 
 # ------------------------------------------------------------------------------------------------ R23.8: the aim table
 AIM_TABLE = {0: FORWARD, RIGHT: FORWARD, LEFT: FORWARD, DOWN: FORWARD,                       # "left or right alone, or no direction, or down alone: forward"
-             UP: UP_AIM, UP | RIGHT: UP_FORWARD, UP | LEFT: UP_FORWARD,                      # "up alone: up"; "up and left or right: up-forward"
-             DOWN | RIGHT: DOWN_FORWARD, DOWN | LEFT: DOWN_FORWARD}                          # "down and left or right: down-forward"
+             UP: UP_AIM, UP | RIGHT: UP_AIM, UP | LEFT: UP_AIM,                               # "up held, alone or with left or right: up"
+             DOWN | RIGHT: FORWARD, DOWN | LEFT: FORWARD}                                    # "down with a side: forward"
+def expected_aim(pad):
+    """Task 13A.2: up held (alone or with sides, down or not): up; every other combination: forward."""
+    return UP_AIM if pad & UP else FORWARD
 
 
 @emulator
@@ -342,24 +345,40 @@ def test_a_ranged_weapon_fires_in_each_aim_direction(built):
 
 @emulator
 def test_no_aim_direction_is_straight_down_for_any_buttons(built):
-    """R23.21 side: whatever the buttons, the aim is one of the four, and down-forward needs exactly one horizontal side held (never straight down)."""
+    """R4.21 side: whatever the buttons, the aim is forward or up (no diagonal, never downward)."""
     s = Script()
     idx = [(pad, s.aim(pad)) for pad in range(256)]
     recs = play(built, s.steps)
     for pad, i in idx:
         aim = recs[i]["cp_r"]
-        assert aim in (FORWARD, UP_FORWARD, UP_AIM, DOWN_FORWARD), hex(pad)
+        assert aim in (FORWARD, UP_AIM), hex(pad)
+        assert aim == expected_aim(pad), hex(pad)
+@emulator
+def test_every_direction_pad_combination_fires_up_or_forward_never_diagonally(built):
+    """Task 13A.2 (R4.8): all 16 combinations of up, down, left, right with the attack press: up when up is held (alone, with a side, with both sides, with down), otherwise forward;
+    the facing follows the held horizontal side; the projectile of the shot has vx = 0 going up or vy = 0 going forward (no diagonal)."""
+    s = PScript()
+    s.room(built)
+    cases = []
+    for pad in range(16):
+        new_game(s)
+        s.proj_init()
+        press = s.fire(pad)
+        spawn = s.spawn(PISTOL, expected_aim(pad))
+        cases.append((pad, press, spawn))
+    recs = play(built, s.steps)
+    assert len({p for p, _a, _b in cases}) == 16
+    for pad, press, spawn in cases:
+        r = recs[press]
+        assert r["cp_r"] == SHOT and r["cp_aim"] == expected_aim(pad) and r["wpn_fire_id"] == PISTOL, hex(pad)
         sides = (pad & RIGHT != 0) != (pad & LEFT != 0)
-        if aim == DOWN_FORWARD:
-            assert sides and pad & DOWN and not pad & UP, hex(pad)
-        if aim == UP_FORWARD:
-            assert sides and pad & UP
-        if pad & (UP | DOWN) == DOWN and not sides:
-            assert aim == FORWARD, hex(pad)
-        if pad & (UP | DOWN) == UP:
-            assert aim == (UP_FORWARD if sides else UP_AIM), hex(pad)
-
-
+        if sides:
+            assert bool(r["ph_flags"] & FACING_LEFT) == bool(pad & LEFT), hex(pad)
+        sl = recs[spawn]["slots"][0]
+        if pad & UP:
+            assert sl["vx"] == 0 and sl["vy"] == -BULLET_SPEED, hex(pad)
+        else:
+            assert sl["vy"] == 0 and abs(sl["vx"]) == BULLET_SPEED, hex(pad)
 @emulator
 def test_climbing_ignores_the_attack_press(built):
     s = Script(state=CLIMBING)
@@ -1077,7 +1096,7 @@ def pl_writes(px=PX, py=PY, left=False, state=GROUNDED):
     return [("ph_x", 0, px << 8, 3), ("ph_y", 0, py << 8, 3), ("ph_hbx", 0, HERO["offset_x"], 1), ("ph_hby", 0, HERO["offset_y"], 1), ("ph_hbw", 0, HERO["width"], 1),
             ("ph_hbh", 0, HERO["height"], 1), ("ph_flags", 0, FACING_LEFT if left else 0, 1), ("ph_state", 0, state, 1)]
 def spawn_point(px=PX, py=PY, left=False, aim=FORWARD):
-    """Design 5.5 and the decision of task 10.1 part D: a shot starts at the edge of the Player_Hitbox that the aim points to, in 1/16 pixel (12.4). Forward and the diagonals: the front
+    """Design 5.5 and the decision of task 10.1 part D: a shot starts at the edge of the Player_Hitbox that the aim points to, in 1/16 pixel (12.4). Forward: the front
     edge at mid-height. Up: the top edge at the horizontal center of the hitbox."""
     if aim == UP_AIM:
         return (px + HERO["offset_x"] + HERO["width"] // 2) * 16, (py + HERO["offset_y"]) * 16
@@ -1087,7 +1106,7 @@ def spawn_point(px=PX, py=PY, left=False, aim=FORWARD):
 def ideal(speed, degrees):
     """The velocity (vx, vy) in 1/16 px/frame of a shot at `degrees` above forward (vy up is negative), as exact reals."""
     return speed * math.cos(math.radians(degrees)), -speed * math.sin(math.radians(degrees))
-AIM_DEGREES = {FORWARD: 0, UP_FORWARD: 45, UP_AIM: 90, DOWN_FORWARD: -45}
+AIM_DEGREES = {FORWARD: 0, UP_AIM: 90}
 class PScript(Script):
     """Script with the projectile operations (ops 14 to 19 of the probe)."""
     def proj_init(self):
@@ -1112,7 +1131,7 @@ class PScript(Script):
                               ("proj_yhi", i, y16 >> 8, 1), ("proj_vx", i, vx, 1), ("proj_vy", i, vy, 1), ("proj_owner", i, owner, 1)])
 def new_game(s, main=PISTOL, **pl):
     return s.add(OP_NEW, main, w=pl_writes(**pl) + [("ability_mask", 0, 0, 2)])
-# ------------------------------------------------------------------------------------------------ the four Aim_Directions, spawn point, mirroring (R23.2, R23.8, R23.21)
+# ------------------------------------------------------------------------------------------------ the two Aim_Directions, spawn point, mirroring (R23.2, R23.8, R23.21)
 @emulator
 def test_a_shot_starts_at_the_edge_the_aim_points_to_in_each_aim_direction_facing_either_way(built):
     s = PScript()
@@ -1145,13 +1164,13 @@ def test_a_shot_starts_at_the_edge_the_aim_points_to_in_each_aim_direction_facin
         assert not (sl["vx"] == 0 and sl["vy"] > 0), where                                        # R23.21: never straight down
 @emulator
 def test_no_shot_of_any_weapon_and_aim_has_a_downward_velocity_with_no_horizontal_one(built):
-    """R23.21 over the projectiles the probe's Weapons fire: bullet (single and 3-shot spread), grenade (arc, lift) and zap, all four aims, both facings."""
+    """R23.21 over the projectiles the probe's Weapons fire: bullet (single and 3-shot spread), grenade (arc, lift) and zap, both aims, both facings."""
     s = PScript()
     s.room(built)
     cases = []
     for left in (False, True):
         for wid_, temp in ((PISTOL, None), (PISTOL, "buckshot"), (DYNAMITE, None), (FLARE, None)):
-            for aim in (FORWARD, UP_FORWARD, UP_AIM, DOWN_FORWARD):
+            for aim in (FORWARD, UP_AIM):
                 new_game(s, left=left)
                 s.proj_init()
                 cases.append((left, wid_, temp, aim, s.spawn(wid_ if temp is None else BUCKSHOT + N, aim)))
@@ -1299,7 +1318,7 @@ def test_p15_a_press_at_zero_item_ammo_leaves_the_live_projectile_count_unchange
         s.proj_init()
         live = rng.randint(1, 3)
         for _k in range(live):
-            s.spawn(PISTOL, rng.choice([FORWARD, UP_FORWARD, UP_AIM, DOWN_FORWARD]))
+            s.spawn(PISTOL, rng.choice([FORWARD, UP_AIM]))
         if temp:
             s.temp(temp, rng.randint(1, 9))
         pos = SPECIAL_ROWS.index(DYNAMITE) + 1
@@ -1327,11 +1346,11 @@ def test_buckshot_fires_a_spread_of_three_for_one_use_and_each_counts_against_th
     s = PScript()
     s.room(built)
     cases = []
-    for aim in (FORWARD, UP_FORWARD, UP_AIM, DOWN_FORWARD):
+    for aim in (FORWARD, UP_AIM):
         new_game(s)
         s.proj_init()
         s.temp("buckshot", 10)
-        press = s.fire(UP if aim == UP_AIM else UP | RIGHT if aim == UP_FORWARD else DOWN | RIGHT if aim == DOWN_FORWARD else 0)
+        press = s.fire(UP if aim == UP_AIM else 0)
         spawn = s.spawn(N + BUCKSHOT, aim)
         cases.append((aim, press, spawn))
     recs = play(built, s.steps)
@@ -1540,7 +1559,7 @@ def test_an_arc_projectile_follows_gravity_and_lift_and_is_limited_to_7_9375_px_
     s = PScript(grants=[AB_DYNAMITE])
     s.room(built)
     cases = []
-    for aim in (FORWARD, UP_FORWARD):
+    for aim in (FORWARD, UP_AIM):
         for left in (False, True):
             new_game(s, left=left)
             s.proj_init()

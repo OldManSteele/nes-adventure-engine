@@ -26,7 +26,7 @@ Binary layouts (little-endian, signed bytes are two's complement):
 `projectile_table`: u8 count N, N x u16 offset, then the entries. One entry:
     u8 motion (0 straight, 1 arc, 2 reserved, 3 custom), u8 speed (1/16 px/frame), u8 sprite index, u8 lifetime, u8 gravity, u8 lift,
     u8 reserved (always 0; was the homing turn rate), u8 fuse (0 none), u8 radius (0 none, 255 screen), u8 pattern count P, then per pattern: u8 shot count C and, for each
-    of the 4 Aim_Directions (forward, up-forward, up, down-forward) and each of the C shots, s8 vx, s8 vy in 1/16 px/frame (for a
+    of the 2 Aim_Directions (forward, up; task 13A.2: the diagonal rows are gone, R4.8, R4.21) and each of the C shots, s8 vx, s8 vy in 1/16 px/frame (for a
     right-facing shot; the Engine mirrors vx when the Player faces left)."""
 from __future__ import annotations
 
@@ -59,9 +59,10 @@ BUILT_IN_ANIMATIONS = ("idle", "walk", "jump", "fall", "land", "climb", "hurt", 
 MOTIONS = {"straight": 0, "arc": 1}      # motion id 2 is reserved (the homing motion was removed: Minibosses and homing removed); 3 is custom
 CUSTOM_MOTION = 3
 RADIUS_SCREEN = 255
-# The four Aim_Directions as a heading in half steps of the 64-step circle (128 half steps = a full turn, 0 = forward, positive = up).
-AIM_HEADINGS = (0, 16, 32, -16)
-AIM_NAMES = ("forward", "up-forward", "up", "down-forward")
+# The two Aim_Directions as a heading in half steps of the 64-step circle (128 half steps = a full turn, 0 = forward, positive = up). Task 13A.2: no diagonal, no downward (R4.8, R4.21).
+# Enemies share the table: an Enemy shot (eproj_spawn) uses the same two entries (the engine fires Enemy shots forward, aim 0).
+AIM_HEADINGS = (0, 32)
+AIM_NAMES = ("forward", "up")
 STRAIGHT_DOWN = 96                      # the heading of straight down, in half steps
 
 

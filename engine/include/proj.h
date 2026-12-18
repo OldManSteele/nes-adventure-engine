@@ -26,7 +26,7 @@ extern unsigned char proj_owner[PROJ_PLAYER_SLOTS];     /* the Weapon id that fi
 #pragma wrapped-call(push, call_bank, 0)
 #endif
 void proj_init(void);                                                       /* every slot free */
-unsigned char __fastcall__ proj_spawn(unsigned char weapon_id, unsigned char aim);   /* creates the projectiles of one shot (aim 0 to 3, weapon.h AIM_*); returns how many */
+unsigned char __fastcall__ proj_spawn(unsigned char weapon_id, unsigned char aim);   /* creates the projectiles of one shot (aim 0 or 1, weapon.h AIM_*); returns how many */
 unsigned char __fastcall__ proj_spawn_swing(unsigned char weapon_id);                /* the swing projectile of a melee Weapon, forward (R23.36); returns how many */
 void proj_update(void);                                                     /* one frame of the Player projectiles (part E: moves, targets, walls, fuse, detonation; combat.h) */
 #ifndef ARENA

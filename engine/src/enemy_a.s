@@ -442,8 +442,8 @@ _eproj_spawn:
     beq es_none
     sta tmp4
     lda tmp3
-    cmp #4
-    bcs es_none                 ; aim above 3
+    cmp #2
+    bcs es_none                 ; aim above 1 (task 13A.2: the table has 2 aims: forward, up)
     ldx #PROJ_ENEMY_FIRST
 :   lda _proj_kind,x
     beq es_slot

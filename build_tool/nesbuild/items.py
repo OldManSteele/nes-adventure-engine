@@ -1,10 +1,10 @@
 """Items, Drops and Boss rewards for the Build_Tool (task 11.3 part A; R40.9, R41.1 to R41.5, R42.1, R42.2, R42.7, R42.8, R42.19, R43.3 to R43.5, R43.12; design 5.8, 5.18, 5.21).
 Only a combat build (or the `--hud --boss-probe` ROM) packs these tables, and only when `items.yaml` exists, so every ROM of a project without Items stays byte-identical.
 `item_table`: u8 count N, then N rows of 6 bytes, in sorted Item name order (the Item id; at most 255 Items):
-    0 effect (restore_health 0, add_temporary_weapon 1, add_item_ammo 2, raise_max_health 3, grant_ability 4, extra_life 5),
-    1 amount (the Ability id for grant_ability; 1 for extra_life; else the Item's amount, 1 to 255),
-    2 Weapon row (add_temporary_weapon: the `temp_weapon_table` row; add_item_ammo: the `weapon_table` row of the Special_Item; else 0xFF),
-    3 requires Ability (the Ability id, 0xFF none), 4 Sprite_Definition index (the `sprite_table` row), 5 flags (bit 0 Protected_Item by effect: grant_ability or raise_max_health, R41.2).
+    0 effect (restore_health 0, add_temporary_weapon 1, add_item_ammo 2, raise_max_health 3, grant_ability 4, extra_life 5, upgrade_main_weapon 6),
+    1 amount (the Ability id for grant_ability; 1 for extra_life and upgrade_main_weapon; else the Item's amount, 1 to 255),
+    2 Weapon row (add_temporary_weapon: the `temp_weapon_table` row; add_item_ammo: the `weapon_table` row of the Special_Item; upgrade_main_weapon: the `weapon_table` row of the replacement Main_Weapon; else 0xFF),
+    3 requires Ability (the Ability id, 0xFF none), 4 Sprite_Definition index (the `sprite_table` row), 5 flags (bit 0 Protected_Item by effect: grant_ability, raise_max_health or upgrade_main_weapon, R41.2 and design 04 "Main_Weapon upgrade").
     A Placed_Item or a Boss reward is protected whatever its effect (R41.2); the Engine adds that from the context.
 `enemy_drop_table`: 2 bytes an Enemy in the order of `enemy_table`: Item id (0xFF no drop), probability in percent (0 to 100). Empty when no Enemy has a `drop` or the project has no Items.
 Boss section extension (see `bosses.py`, 6 bytes without Items): the Boss section grows to 12 bytes for a Boss whose project has `items.yaml`: byte 6 reward Item id, 7 reward Collected_Flag
@@ -20,8 +20,8 @@ from .sprites import METATILE, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH, _by_name, _fil
 NONE = 0xFF
 ROW = 6
 EXTENSION_SIZE = 6
-EFFECTS = ("restore_health", "add_temporary_weapon", "add_item_ammo", "raise_max_health", "grant_ability", "extra_life")
-PROTECTED_EFFECTS = ("grant_ability", "raise_max_health")
+EFFECTS = ("restore_health", "add_temporary_weapon", "add_item_ammo", "raise_max_health", "grant_ability", "extra_life", "upgrade_main_weapon")
+PROTECTED_EFFECTS = ("grant_ability", "raise_max_health", "upgrade_main_weapon")      # upgrade_main_weapon: design 04 "Main_Weapon upgrade" (task 13A.3)
 DEFAULT_DROP_LIFETIME = 480
 DEFAULT_DROP_BLINK = 120
 MAX_ITEMS = 255
@@ -49,6 +49,7 @@ def emit_item_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) 
         return b""
     from .weapons import _ability_ids, _sections
     _mains, specials, temps = _sections(models)
+    main_row = {w["name"]: i for i, (_f, w) in enumerate(_mains)}
     temp_row = {w["name"]: i for i, (_f, w) in enumerate(temps)}
     special_row = {s["name"]: len(_mains) + i for i, (_f, s) in enumerate(specials)}
     abilities = _ability_ids(models)
@@ -56,8 +57,8 @@ def emit_item_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) 
     for name in sorted(items):
         it = items[name]
         effect = it["effect"]
-        amount = abilities.get(it.get("ability"), NONE) if effect == "grant_ability" else 1 if effect == "extra_life" else it["amount"]
-        weapon = temp_row.get(it.get("temporary_weapon"), NONE) if effect == "add_temporary_weapon" else special_row.get(it.get("special_item"), NONE) if effect == "add_item_ammo" else NONE
+        amount = abilities.get(it.get("ability"), NONE) if effect == "grant_ability" else 1 if effect in ("extra_life", "upgrade_main_weapon") else it["amount"]
+        weapon = temp_row.get(it.get("temporary_weapon"), NONE) if effect == "add_temporary_weapon" else special_row.get(it.get("special_item"), NONE) if effect == "add_item_ammo" else main_row.get(it.get("main_weapon"), NONE) if effect == "upgrade_main_weapon" else NONE
         row = bytes([EFFECTS.index(effect), amount, weapon, abilities.get(it.get("requires_ability"), NONE), sprite_index[it["sprite"]], int(effect in PROTECTED_EFFECTS)])
         assert len(row) == ROW
         rows.append(row)
@@ -132,6 +133,23 @@ def check_items(models: Mapping[str, Any], errors: ErrorList) -> None:
                 if isinstance(start, int) and start + raised > 255:
                     errors.add_text(f"config/{file}", _line(it, "amount"), f"items[{it['name']}].amount",
                                     f"raise Items that keep max_health ({start}) of starting_state.yaml plus every raise_max_health amount at most 255 (R40.9)", f"{start} + {raised} = {start + raised}")
+    from .weapons import _sections
+    mains = {w["name"]: w for _f, w in _sections(models)[0]}
+    melee = {n: w.get("kind") == "melee" for n, w in mains.items()}
+    start = (models.get("starting_state.yaml") or {}).get("main_weapon")
+    start_width = (mains[start].get("melee_hitbox") or {}).get("width") if melee.get(start) else None
+    for file, data in _files(models, "items"):
+        for it in data.get("items", ()):
+            name = it.get("main_weapon")
+            if it.get("effect") != "upgrade_main_weapon" or name not in melee:      # an unknown name or a name that is no Main_Weapon is the Schema's reference error
+                continue
+            if not melee[name]:
+                errors.add_text(f"config/{file}", _line(it, "main_weapon"), f"items[{it['name']}].main_weapon", "a melee Main_Weapon (an upgrade replaces the melee Main_Weapon, task 13A.3)", f"{name}, a ranged Main_Weapon")
+                continue
+            width = (mains[name].get("melee_hitbox") or {}).get("width")
+            if isinstance(start_width, int) and isinstance(width, int) and width <= start_width:      # R23.43; a ranged start Main_Weapon has no width to compare (R4.22 check: task 13A.7)
+                errors.add_text("config/weapons.yaml", _line(mains[name], "melee_hitbox"), f"main_weapons[{name}].melee_hitbox.width",
+                                f"a Melee_Hitbox width greater than the width of the start Main_Weapon {start} ({start_width}) for the upgrade {name} that items[{it['name']}] names (R23.43)", str(width))
     for file, data in _files(models, "enemies"):
         for e in data.get("enemies", ()):
             p = (e.get("drop") or {}).get("probability")

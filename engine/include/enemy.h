@@ -103,7 +103,7 @@ unsigned char __fastcall__ enemy_walk(unsigned char i);
 void __fastcall__ enemy_random_set(unsigned int state);
 unsigned char enemy_random_next(void);
 void enemy_random_room(unsigned int seed, unsigned char room);
-/* Task 10.3 part E (enemy.c, eproj.s): Enemy i fires its ranged Enemy_Weapon in Aim_Direction aim (0 to 3, as proj_spawn); 1 when a projectile was made, 0 with no weapon or all 4 Enemy slots (4 to 7
+/* Task 10.3 part E (enemy.c, eproj.s): Enemy i fires its ranged Enemy_Weapon in Aim_Direction aim (0 or 1, as proj_spawn); 1 when a projectile was made, 0 with no weapon or all 4 Enemy slots (4 to 7
  * of the proj.h pool) in use. enemy_frame updates the live ones once a frame (after the Enemy loop). Engine/docs: the update order is at the top of eproj.s. */
 unsigned char __fastcall__ eproj_spawn(unsigned char i, unsigned char aim);
 void __fastcall__ enemy_on_hit(unsigned char i);            /* the Archetype's on-hit function (a stub until task 10.3) */

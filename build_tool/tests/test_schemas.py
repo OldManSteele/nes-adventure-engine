@@ -292,7 +292,7 @@ case("weapon-seven-special-items", [("weapons.yaml", None, _seven), ("abilities.
 # ---- items.yaml
 case("item-effect-unknown", [("items.yaml", "effect: restore_health", "effect: heal")],
      ("items.yaml", "effect: heal", "items[heart].effect",
-      "one of restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life", '"heal"'))
+      "one of restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life, upgrade_main_weapon", '"heal"'))
 case("item-amount-missing", [("items.yaml", "    amount: 10\n", "")], ("items.yaml", "- name: heart", "items[heart].amount", "an integer from 1 to 255", "missing"))
 case("item-amount-high", [("items.yaml", "amount: 10", "amount: 256")], ("items.yaml", "amount: 256", "items[heart].amount", "an integer from 1 to 255", "256"))
 case("item-extra-life-with-amount", [("items.yaml", "    effect: extra_life\n", "    effect: extra_life\n    amount: 1\n")],
@@ -743,7 +743,7 @@ def test_physics_text_start_and_item_defaults(tmp_path):
     assert (physics["max_spawns_per_frame"], physics["drop_lifetime"], physics["drop_blink_period"], physics["boss_rotation_exemption"]) == (1, 480, 120, True)
     assert physics["spawn_grace"] == 25 and "spawn_grace" not in m["enemies.yaml"]["enemies"][0]            # R29.1: the default is 25 frames; an Enemy has none of its own unless it sets one (task 10.8a item 15)
     assert (physics["title_idle_frames"], physics["story_scroll_step"], physics["ready_frames"], physics["game_over_frames"]) == (900, 2, 180, 240)
-    assert dict(physics["sprite_budget"]) == {"player": 8, "player_projectiles": 8, "bosses": 12, "enemies": 20, "enemy_projectiles": 8, "drops_items": 4, "effects": 4}
+    assert dict(physics["sprite_budget"]) == {"player": 8, "player_projectiles": 8, "bosses": 12, "enemies": 20, "enemy_projectiles": 8, "drops_items": 4, "effects": 4, "rope": 8}
     assert "gravity" in physics and "coyote_frames" not in physics            # Player physics defaults are task 7.1
     text = m["text.yaml"]
     assert text["menu"]["new_game"] == "NEW GAME"

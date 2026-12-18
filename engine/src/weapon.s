@@ -67,10 +67,8 @@ WF_SHOT      = 1
 WF_SWING     = 2
 WF_WARNING   = 3
 WF_UTILITY   = 4
-AIM_FORWARD      = 0
-AIM_UP_FORWARD   = 1
-AIM_UP           = 2
-AIM_DOWN_FORWARD = 3
+AIM_FORWARD      = 0                                ; task 13A.2: two Aim_Directions (R4.8, R4.21)
+AIM_UP           = 1
 SW_IDLE      = 0
 SW_STARTUP   = 1
 SW_ACTIVE    = 2
@@ -533,12 +531,11 @@ _wpn_select:
     tax
     rts
 
-; ---- unsigned char wpn_aim(unsigned char pad): R23.8, R23.17. The facing is first set to the held horizontal side (neither or both: kept); then up with one side is
-; up-forward, up alone (or with both sides) is up, down with one side is down-forward, anything else is forward. X = 0.
+; ---- unsigned char wpn_aim(unsigned char pad): R4.8, R4.21 (task 13A.2). The facing is first set to the held horizontal side (neither or both: kept); then up held (alone or with
+; a side) is AIM_UP, anything else (including down, alone or with a side) is AIM_FORWARD. No diagonal, no downward. X = 0.
 _wpn_aim:
     sta tmp1
     and #PAD_LEFT | PAD_RIGHT
-    sta tmp2
     cmp #PAD_RIGHT
     bne @not_right
     lda _ph_flags
@@ -552,42 +549,15 @@ _wpn_aim:
     ora #FACING_LEFT
     sta _ph_flags
 @vertical:
+    ldx #0
     lda tmp1
-    and #PAD_UP | PAD_DOWN
-    cmp #PAD_UP
-    bne @not_up
-    jsr @one_side
-    bne @up
-    lda #AIM_UP_FORWARD
-    ldx #0
-    rts
-@up:
+    and #PAD_UP
+    beq @forward
     lda #AIM_UP
-    ldx #0
-    rts
-@not_up:
-    cmp #PAD_DOWN
-    bne @forward
-    jsr @one_side
-    bne @forward                                    ; down alone: forward (no Aim_Direction straight down, R23.8, R23.21)
-    lda #AIM_DOWN_FORWARD
-    ldx #0
     rts
 @forward:
     lda #AIM_FORWARD
-    tax
     rts
-@one_side:                                          ; Z set when exactly one horizontal side is held
-    lda tmp2
-    beq @no_side
-    cmp #PAD_LEFT | PAD_RIGHT
-    beq @no_side
-    lda #0                                          ; Z = 1
-    rts
-@no_side:
-    lda #1                                          ; Z = 0
-    rts
-
 ; ---- Spend one fire event of Weapon tmp4, whose row is at ptr1 (R23.15, R23.29): one Item_Ammo of the selected Special_Item when it has a maximum, else one use of a
 ; Temporary_Weapon with a use limit (removed at 0). The Main_Weapon, a timed Temporary_Weapon and a Special_Item without Item_Ammo spend nothing. The caller has checked
 ; that the Item_Ammo is above 0.

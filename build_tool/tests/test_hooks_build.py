@@ -21,7 +21,7 @@ from test_sprites_build import SPRITES_SHA256_PREFIX
 PROJECT = REPO_ROOT / "games" / "hook_demo"
 NAME = "hook_demo-hooks"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the hooks ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-HOOKS_SHA256_PREFIX = "4ff4a42a"      # task 13A.1 (the Camera follows the Player on the centre, world.s): was d34b1423, now 4ff4a42a; task 13.8 part C (set_area_banks in rload.c): was db5312a8, now d34b1423; part B (area_chr_table in the fixed bank, nothing else changed): was 73faacde, now db5312a8; task 13.6 part C1: game_start, frame_update, player_damaged and player_death fire too (part B: "2b2abfd6", room_exit and room_enter only)
+HOOKS_SHA256_PREFIX = "d27d41d7"      # task 13A.3 (the Item effect upgrade_main_weapon: item.c, flow.c): was f7269006, now d27d41d7; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was 4ff4a42a, now f7269006; task 13A.1 (the Camera follows the Player on the centre, world.s): was d34b1423, now 4ff4a42a; task 13.8 part C (set_area_banks in rload.c): was db5312a8, now d34b1423; part B (area_chr_table in the fixed bank, nothing else changed): was 73faacde, now db5312a8; task 13.6 part C1: game_start, frame_update, player_damaged and player_death fire too (part B: "2b2abfd6", room_exit and room_enter only)
 HOOK_SYMBOLS = {"_hook_call", "_hook_mask", "_hook_n", "_hook_log", "_hook_frames", "_hook_room_enter", "_hook_room_exit", "_hook_slow_frame"}
 def build(project, root, **flags):
     out, err = io.StringIO(), io.StringIO()

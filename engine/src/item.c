@@ -37,6 +37,7 @@ extern const unsigned char item_jingle[];       /* sound.inc (audio_events.inc):
 #define IE_RAISE        3
 #define IE_ABILITY      4
 #define IE_LIFE         5
+#define IE_UPGRADE      6       /* task 13A.3: upgrade_main_weapon, r[2] is the weapon_table row of the replacement Main_Weapon */
 #define IR_ROW          6
 #define W_ROW           20      /* weapon_table row (weapons.py) */
 #define W_ABILITY       3
@@ -394,6 +395,9 @@ void __fastcall__ item_apply(unsigned char item)
 #else
         lives = v > 255 ? 255 : (unsigned char)v;
 #endif
+        break;
+    case IE_UPGRADE:                    /* task 13A.3: the Main_Weapon is replaced for good; wpn_death, a Checkpoint respawn and CONTINUE leave wpn_main alone, only wpn_new_game sets it */
+        wpn_main = r[2];
         break;
     }
 #ifdef SOUND_EVENTS

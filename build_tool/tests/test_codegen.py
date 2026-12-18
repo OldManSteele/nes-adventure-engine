@@ -303,7 +303,7 @@ def test_the_budget_table_has_the_seven_categories_in_r30_6_order_and_the_exempt
     text = files[SPRITE_BUDGET_FILE]
     assert ".export _sprite_budget_table" in text
     row = re.search(r"(?m)^    \.byte (.*)$", text).group(1)
-    assert [int(x) for x in row.split(", ")] == [*(d[n] for n in SPRITE_BUDGET_NAMES), d["CFG_BOSS_ROTATION_EXEMPTION"]]
+    assert [int(x) for x in row.split(", ")] == [*(d[n] for n in SPRITE_BUDGET_NAMES), d["CFG_BOSS_ROTATION_EXEMPTION"], d["SPRITE_BUDGET_ROPE"]]
 def test_the_budget_table_follows_physics_yaml(tmp_path):
     import shutil
     proj = tmp_path / "g"

@@ -1,0 +1,33 @@
+items:
+  - name: heart
+    effect: restore_health
+    amount: 10
+    sprite: spark
+  # task 11.3 part C: one Item per effect for test_harness/tests/test_item.py (ids in name order: ammo_box 0, heart 1, heart_container 2, lasso_item 3, one_up 4, rapid_pack 5)
+  - name: ammo_box
+    effect: add_item_ammo
+    amount: 4
+    special_item: dynamite_blast
+    sprite: spark
+  - name: rapid_pack
+    effect: add_temporary_weapon
+    amount: 30
+    temporary_weapon: rapid_fire
+    sprite: spark
+  - name: heart_container
+    effect: raise_max_health
+    amount: 5
+    requires_ability: Lasso    # task 11.3 part E: the Enemy zetagated's Drop (a Protected effect Item that needs the Lasso)
+    sprite: spark
+  - name: lasso_item
+    effect: grant_ability
+    ability: Lasso
+    sprite: spark
+  - name: one_up
+    effect: extra_life
+    sprite: spark
+  # task 13A.3 part B: the upgrade Item of this fixture (name order: it is the last row, id 6)
+  - name: upgrade_knife
+    effect: upgrade_main_weapon
+    main_weapon: bowie_knife
+    sprite: spark

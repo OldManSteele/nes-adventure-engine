@@ -29,10 +29,8 @@
 #define WU_RANGE_HALF   1       /* the damage column */
 #define WU_PULL_16      7       /* the fire interval column */
 #define WU_MISS_SFX     16      /* the swing pattern column (never read for a utility row: its swing projectile, column 15, is 0xFF) */
-#define AIM_FORWARD       0     /* the four Aim_Directions, in the order of the projectile table's velocities (sprites.py AIM_NAMES) */
-#define AIM_UP_FORWARD    1
-#define AIM_UP            2
-#define AIM_DOWN_FORWARD  3
+#define AIM_FORWARD       0     /* the two Aim_Directions (R4.8, R4.21; task 13A.2), in the order of the projectile table's velocities (sprites.py AIM_NAMES) */
+#define AIM_UP            1
 #define SW_IDLE         0       /* wpn_swing_phase */
 #define SW_STARTUP      1
 #define SW_ACTIVE       2       /* the Melee_Hitbox is active in these frames (part D) */
@@ -65,7 +63,7 @@ void __fastcall__ wpn_death(void);                              /* the Player di
 void __fastcall__ wpn_pickup_temp(unsigned char type, unsigned char amount);   /* R23.28, R23.41: same type adds (capped at its maximum), another type replaces; equips it */
 void __fastcall__ wpn_pickup_special(unsigned char row);        /* R23.32: Item_Ammo of the weapon_table row = its start value (the Ability_Mask is the Ability pickup's) */
 unsigned char __fastcall__ wpn_select(void);                    /* the SELECT cycle (R23.16, R23.9); 1 when the position changed */
-unsigned char __fastcall__ wpn_aim(unsigned char pad);          /* the Aim_Direction of R23.8 for the buttons held; sets the facing bit of ph_flags to the held horizontal side */
+unsigned char __fastcall__ wpn_aim(unsigned char pad);          /* the Aim_Direction of R4.8 for the buttons held (AIM_UP when up is held, else AIM_FORWARD); sets the facing bit of ph_flags to the held horizontal side */
 unsigned int __fastcall__ wpn_try_fire(unsigned char pad);      /* the attack gate: low byte a WF_* value (see above), high byte the Aim_Direction of a shot; spends the use or the Item_Ammo */
 unsigned char __fastcall__ wpn_timed(void);                     /* 1 when a Temporary_Weapon with a time limit is active (wpn_tmp_val counts frames) */
 void __fastcall__ wpn_frame(void);                              /* one frame of the timers: fire timer, Ammo_Warning flash, Swing phases, time of a timed Temporary_Weapon */

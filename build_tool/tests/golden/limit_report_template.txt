@@ -19,7 +19,7 @@ Sprites:
   Shared_Sprite_Bank Tiles                                             9 /       64   14.1%
   Area Meadow sprite Tiles                                             0 /      192    0.0%
   sprite_table (bytes)                                                81
-  projectile_table (bytes)                                            22
+  projectile_table (bytes)                                            18
 Flags:
   Placed_Items plus Boss rewards (Max_Flagged_Items)                   0 /      256    0.0%
   Bosses placed (Max_Defeated_Flags)                                   0 /       32    0.0%

@@ -7,7 +7,7 @@ Terms used across several tasks are in [../glossary.md](../glossary.md).
 | Temporary_Weapon | A weapon picked up in the game. It lasts for a number of uses or seconds. |
 | Special_Item | A tool such as dynamite. It needs an unlocked Ability and has its own ammo. |
 | Item_Ammo | The ammo of a Special_Item. The Player keeps it after dying. |
-| Aim_Direction | The way a shot goes: forward, up, up-forward or down-forward. |
+| Aim_Direction | The way a shot goes: forward or up only. |
 | Swing | One melee attack. It has a startup, an active and a recovery part. |
 | Detonation | An explosion that hurts every target in an area around a projectile. |
 | Ammo_Warning | A short flash when the Player tries a Special_Item that has no ammo. |

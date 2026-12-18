@@ -220,8 +220,8 @@ local function plan(t)       -- returns distance, tolerance, aim bits, jump firs
   if cls == 'straight' then
     if t.arch == 'flyer' then return 0, 2, PAD.UP, false end            -- straight above it: the bullet climbs through the column of the flyer
     if math.abs(dy) <= 3 then return 40, 30, 0, false end
-    if dy > 0 then return dy + MUZZLE_X, 3, PAD.DOWN, false end          -- a bullet flies down-forward at 45 degrees
-    return -dy + MUZZLE_X, 3, PAD.UP, false
+    if dy > 0 then return 40, 30, 0, false end                           -- task 13A.2: no downward aim; a forward shot, the Enemy walks into it
+    return 0, 2, PAD.UP, false                                           -- task 13A.2: no up-forward; straight above it
   elseif cls == 'screen' then
     return 80, 70, 0, false                                                   -- no aiming: the zap detonates over the whole screen; a shot is fired at once while an Enemy is on its side (Minibosses and homing removed: the flare flies straight)
   elseif cls == 'arc' then
@@ -257,7 +257,7 @@ local function attack(arch, o)
     if (pad == PAD.LEFT and px() <= lo) or (pad == PAD.RIGHT and px() >= hi) then pad = 0; blocked = true end
     stuck = blocked and stuck + 1 or 0
     local aim = vaim
-    local sd = (aim == PAD.UP and CLASS[wname()] ~= 'arc') and 0 or side          -- an arc throw aimed up goes up and forward
+    local sd = (aim == PAD.UP and CLASS[wname()] ~= 'arc') and 0 or side          -- an arc throw aimed up goes up and forward (the arc's lift)
     local inband = d <= dist + tol and d >= dist - tol
     if ready == false then inband = false; pad = 0 end
     if stuck > 10 and d <= 24 then inband = true; aim = aim | side; sd = side end          -- the Enemy hugs a wall that the Player cannot reach: fire from the nearest place

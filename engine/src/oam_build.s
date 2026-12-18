@@ -53,6 +53,7 @@ NOTEST = 1                      ; task 13.3 part E2: the boss sprite ROM draws t
 .endif
 .ifdef ARENA
 .import _pk_mask, _rl_blob, _ex_r, pk_bits
+.import _ph_gp_index, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .endif
 .import _ph_x, _ph_y, _ph_flags, _ph_state, _rl_cam, _rl_type, _tx_px, _tx_py, _tf_mode
 .import _ph_vx, _ph_vy, _ph_land, _ph_inv, _playtest_frames
@@ -108,6 +109,9 @@ AD_TILE         = $5B           ; chr.s, ARENA: the solid colour 2 Tile above 63
 AD_BAR_TILE     = $5C           ; the top 4 rows filled: the Swing of a Melee_Hitbox of height 4 or less
 AD_SWING_ATTR   = 3
 GD_TILE         = $5D           ; the Grapple_Point ring
+RP_TILE         = $5E           ; task 13A.3 part C: the lasso rope (chr.s, ARENA)
+RP_TOTAL        = 16            ; the most rope positions on the line (a pull starts within 128 pixels, 8 pixels apart); more than the rope cap of them flicker
+ST_GRAPPLING    = 9             ; physics.h ST_GRAPPLING (grapple.s)
 GD_ATTR         = 1
 EX_ATTR         = 1
 PK_ATTR         = 2             ; the pickup's letter Tile
@@ -253,6 +257,21 @@ el_x            = w_abl         ; the element being made (put): x, the OAM Y, th
 el_y            = w_abh
 el_a            = w_dx
 el_k            = w_d1
+rp_n            = w_u           ; the rope: the Tiles on the line this frame (0 when the state is not GRAPPLING)
+rp_ql           = w_e           ; the minor axis step per pixel of the major axis, 7 fractional bits (0 to 128); rope_setup uses it as |dy| first
+rp_rem          = w_slot        ; the rope (category 6): the Tiles that may still be written this frame; the zero page bytes that no category 6 code uses
+rp_f            = w_end         ; bit 0: x is the major axis; bit 1: the point is left of the Player; bit 2: above it
+rp_t0           = w_xm          ; scratch of rope_setup and gen_rope
+rp_t1           = w_y31
+rp_t2           = w_s
+rp_sxl          = w_attr        ; the Player's hitbox center less the Camera less 4 (x), and less the Camera plus 27 (y), 16 bit, as BXL..BYH of the explosion (the center in Room pixels first)
+rp_sxh          = w_c3
+rp_syl          = w_sx
+rp_syh          = w_d0
+rp_cxl          = rp_sxl
+rp_cxh          = rp_sxh
+rp_cyl          = rp_syl
+rp_cyh          = rp_syh
 .endif
 
 .ifndef NOTEST
@@ -2616,6 +2635,7 @@ cat_effects:
 @none:
     sta gp_n                            ; 0
 @ex:
+    jsr rope_setup                      ; rp_n: the rope Tiles of a pull (0 otherwise)
     lda ob_bl
     sta ptr1
     lda ob_bl + 1
@@ -2624,8 +2644,10 @@ cat_effects:
     lda (ptr1),y
     bne @blast
     lda gp_n
+    clc
+    adc rp_n
     beq @ret
-    bne @run                            ; rings only
+    bne @run                            ; rings and rope only
 @blast:
     tax                                 ; t
     lda _ex_r,x
@@ -2679,6 +2701,7 @@ cat_effects:
     inc BYH
 :   lda gp_n
     clc
+    adc rp_n
     adc #8
 @run:
     ldx #6
@@ -2689,7 +2712,7 @@ cat_effects:
 ; The effect element A: a ring (A below the number of rings) or the explosion's Sprite A - gp_n.
 gen_effect:
     cmp gp_n
-    bcs @expl
+    bcs @notring
     sta el_k
     asl a
     asl a
@@ -2717,10 +2740,10 @@ gen_effect:
     sta el_x
     txa
     sbc w_cxh
-    bne @ret
+    bne @rret
     lda el_x
     cmp #249
-    bcs @ret
+    bcs @rret
     iny                                 ; y - 4 - Camera y: 0 to 200
     lda (ptr1),y
     sec
@@ -2736,18 +2759,25 @@ gen_effect:
     sta el_y
     txa
     sbc w_cyh
-    bne @ret
+    bne @rret
     lda el_y
     cmp #201
-    bcs @ret
+    bcs @rret
     adc #PLAYFIELD_TOP - 1              ; C is clear
     ldx #GD_TILE
     ldy #GD_ATTR
     sty el_a
     jmp put
-@expl:
+@rret:
+    rts
+@notring:
     sec
     sbc gp_n
+    cmp rp_n
+    bcs @expl
+    jmp gen_rope
+@expl:
+    sbc rp_n                            ; (carry set) the explosion's Sprite
     sta el_k
     tax
     ldy sel_x,x                         ; the x offset of Sprite k: V[sel_x[k]]
@@ -2787,6 +2817,281 @@ gen_effect:
     jmp put
 @ret:
     rts
+; ---- Task 13A.3 part C, the lasso rope. rope_setup (once a build, from cat_effects): while ph_state is GRAPPLING the rope is rp_n Tiles, one every 8 pixels (the larger of |dx| and |dy|) on the line from the center of
+; the Player_Hitbox to the Grapple_Point ph_gp_index (up to RP_TOTAL); otherwise rp_n = 0 (no rope on a miss: the state is never GRAPPLING then; none after the pull). gen_rope writes Tile k (1 to rp_n) of the line at
+; 8 * k pixels along the major axis and (slope * 8 * k) along the minor axis; at most sprite_budget.rope (table byte 8, at most 8) are written in a frame, and the rope elements rotate with the flicker start like every other element, so the ones
+; over the budget (the category's, or the rope cap) flicker.
+.segment "CODE"                         ; bank 6 is full: the rope code is in the fixed bank (like pt_touching_hazard)
+rope_setup:
+    lda #0
+    sta rp_n
+    lda _ph_state
+    cmp #ST_GRAPPLING
+    bne @ret
+    lda gp_n
+    beq @ret
+    lda _sprite_budget_table + 8        ; the rope Tile cap (sprite_budget.rope, at most 8): 0 draws no rope
+    bne @go
+@ret:
+    rts
+@go:
+    lda _ph_gp_index                    ; ptr1 = the point: gp + 9 * index
+    asl a
+    asl a
+    asl a
+    clc
+    adc _ph_gp_index
+    clc
+    adc gp_l
+    sta ptr1
+    lda gp_h
+    adc #0
+    sta ptr1 + 1
+    lda _ph_hbw                         ; the center of the Player_Hitbox in Room pixels (as grapple.s)
+    lsr a
+    clc
+    adc _ph_hbx
+    clc
+    adc _ph_x + 1
+    sta rp_cxl
+    lda _ph_x + 2
+    adc #0
+    sta rp_cxh
+    lda _ph_hbh
+    lsr a
+    clc
+    adc _ph_hby
+    clc
+    adc _ph_y + 1
+    sta rp_cyl
+    lda _ph_y + 2
+    adc #0
+    sta rp_cyh
+    lda #0
+    sta rp_f
+    ldy #0                              ; |x of the point - center x|
+    lda rp_cxl
+    sta rp_t0
+    lda rp_cxh
+    sta rp_t1
+    lda #2
+    sta rp_t2
+    jsr rope_axis
+    pha                                 ; |dx|
+    ldy #2
+    lda rp_cyl
+    sta rp_t0
+    lda rp_cyh
+    sta rp_t1
+    lda #4
+    sta rp_t2
+    jsr rope_axis
+    sta rp_ql                           ; |dy|
+    pla
+    cmp rp_ql                           ; the major axis is the larger (x on a tie)
+    bcc @ymajor
+    sta rp_t0                           ; x major: D = |dx|, minor = |dy|
+    lda rp_ql
+    sta rp_t1
+    lda rp_f
+    ora #1
+    sta rp_f
+    jmp @div
+@ymajor:
+    sta rp_t1                           ; y major: minor = |dx|, D = |dy|
+    lda rp_ql
+    sta rp_t0
+@div:
+    lda rp_t0                           ; the number of Tiles: D / 8, at most RP_TOTAL; none below 8 pixels
+    lsr a
+    lsr a
+    lsr a
+    beq @end
+    cmp #RP_TOTAL + 1
+    bcc :+
+    lda #RP_TOTAL
+:   sta rp_n
+    lda #0                              ; slope = minor * 128 / D (7 fractional bits, 0 to 128): the integer bit, then 7 bits of long division by D
+    sta rp_ql
+    lda rp_t1                           ; the remainder
+    cmp rp_t0
+    bcc :+
+    sbc rp_t0                           ; (carry set) minor = D
+    inc rp_ql
+:   sta rp_t2
+    ldx #7
+@d: asl rp_ql
+    asl rp_t2                           ; C: the ninth bit of 2 * remainder
+    bcs @sub
+    lda rp_t2
+    cmp rp_t0
+    bcc @nosub
+@sub:
+    lda rp_t2
+    sec
+    sbc rp_t0
+    sta rp_t2
+    inc rp_ql
+@nosub:
+    dex
+    bne @d
+    lda _sprite_budget_table + 8
+    sta rp_rem
+    lda rp_cxl                          ; the Tile's x (top left) less the Camera: center - Camera - 4; y: center - Camera + 27 (the OAM Y of Playfield row 0 less 4)
+    sec
+    sbc w_cxl
+    sta rp_sxl
+    lda rp_cxh
+    sbc w_cxh
+    sta rp_sxh
+    lda rp_sxl
+    sec
+    sbc #4
+    sta rp_sxl
+    bcs :+
+    dec rp_sxh
+:   lda rp_cyl
+    sec
+    sbc w_cyl
+    sta rp_syl
+    lda rp_cyh
+    sbc w_cyh
+    sta rp_syh
+    lda rp_syl
+    clc
+    adc #EX_BYADD
+    sta rp_syl
+    bcc @end
+    inc rp_syh
+@end:
+    rts
+; The absolute difference of the point's coordinate (Y = 0 for x, 2 for y; ptr1 the point) and the center (rp_t1:rp_t0), at most 255, in A; rp_f gets the sign mask rp_t2 when the point is below the center.
+rope_axis:
+    lda (ptr1),y
+    sec
+    sbc rp_t0
+    sta rp_t0
+    iny
+    lda (ptr1),y
+    sbc rp_t1
+    sta rp_t1
+    bpl @pos
+    lda #0
+    sec
+    sbc rp_t0
+    sta rp_t0
+    lda #0
+    sbc rp_t1
+    sta rp_t1
+    lda rp_f
+    ora rp_t2
+    sta rp_f
+@pos:
+    lda rp_t1
+    beq :+
+    lda #$FF
+    rts
+:   lda rp_t0
+    rts
+; The rope Tile A + 1 (A = the element's index less the rings): written when the rope still has allowance and the Tile is inside the Playfield.
+gen_rope:
+    ldx rp_rem
+    bne @go
+    rts
+@go:
+    clc
+    adc #1
+    sta el_k                            ; k
+    asl a
+    asl a
+    asl a
+    sta rp_t0                           ; the offset on the major axis: 8 * k (at most 128)
+    lda #0                              ; the offset on the minor axis: (slope * k) >> 4 (slope has 7 fractional bits and the step is 8 pixels)
+    sta rp_t1
+    sta rp_t2
+    ldx el_k
+:   clc
+    lda rp_t1
+    adc rp_ql
+    sta rp_t1
+    bcc :+
+    inc rp_t2
+:   dex
+    bne :--
+    lda rp_t1
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta rp_t1
+    lda rp_t2
+    asl a
+    asl a
+    asl a
+    asl a
+    ora rp_t1
+    sta rp_t1                           ; the minor offset
+    lda rp_f
+    and #1
+    bne :+
+    lda rp_t0                           ; y is the major axis: swap
+    ldx rp_t1
+    stx rp_t0
+    sta rp_t1
+:   lda rp_f                            ; rp_t0 = the x offset, rp_t1 = the y offset
+    and #2
+    bne @xneg
+    lda rp_sxl
+    clc
+    adc rp_t0
+    sta el_x
+    lda rp_sxh
+    adc #0
+    jmp @xc
+@xneg:
+    lda rp_sxl
+    sec
+    sbc rp_t0
+    sta el_x
+    lda rp_sxh
+    sbc #0
+@xc:
+    bne @end
+    lda el_x
+    cmp #249
+    bcs @end
+    lda rp_f
+    and #4
+    bne @yneg
+    lda rp_syl
+    clc
+    adc rp_t1
+    sta el_y
+    lda rp_syh
+    adc #0
+    jmp @yc
+@yneg:
+    lda rp_syl
+    sec
+    sbc rp_t1
+    sta el_y
+    lda rp_syh
+    sbc #0
+@yc:
+    bne @end
+    lda el_y
+    cmp #PLAYFIELD_TOP - 1
+    bcc @end
+    cmp #232
+    bcs @end
+    ldy #GD_ATTR
+    sty el_a
+    dec rp_rem
+    ldx #RP_TILE
+    jmp put
+@end:
+    rts
+.segment "BANK6"
 sel_x: .byte 0, 1, 2, 1, 0, 3, 4, 3                 ; the index in V of off[k]: 0, d, r, d, 0, -d, -r, -d
 sel_y: .byte 4, 3, 0, 1, 2, 1, 0, 3                 ; the index in V of -off[(k + 2) & 7]
 .segment "RODATA"

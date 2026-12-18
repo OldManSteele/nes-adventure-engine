@@ -75,7 +75,10 @@
     .byte $FF, $FF, $FF, $FF, $00, $00, $00, $00     ; tile $5C, bit plane 1
     .byte $3C, $42, $81, $99, $99, $81, $42, $3C     ; tile $5D, bit plane 0
     .byte $3C, $42, $81, $81, $81, $81, $42, $3C     ; tile $5D, bit plane 1
-    .res $800 - $5E * 16, $00
+    ; Tile $5E (task 13A.3 part C): the lasso rope, a round knot of colour 3 (a Tile every 8 pixels on the line from the Player to the Grapple_Point while the pull runs; oam_build.s gen_rope).
+    .byte $00, $00, $18, $3C, $3C, $18, $00, $00     ; tile $5E, bit plane 0
+    .byte $00, $00, $18, $3C, $3C, $18, $00, $00     ; tile $5E, bit plane 1
+    .res $800 - $5F * 16, $00
 .else
     .res $800 - 80, $00
 .endif

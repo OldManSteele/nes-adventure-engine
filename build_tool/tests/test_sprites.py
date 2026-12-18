@@ -13,7 +13,7 @@ from nesbuild.chrconv import read_indexed_png
 from nesbuild.diagnostics import ConfigErrors, ErrorList
 from nesbuild.sprites import (AREA_TILE_BASE, AREA_TILES, SHARED_TILES, Hitbox, SpriteDef, animation_ids, build_sprites, chr_bank_for_area,
                               decode_frame_pixels, decode_projectile_table, decode_sprite_table, emit_projectile_table, place_tiles,
-                              read_sprite_defs, room_scanlines, shot_velocities)
+                              read_sprite_defs, room_scanlines, shot_headings, shot_velocities, AIM_HEADINGS, AIM_NAMES)
 FIXTURE = Path(__file__).parent / "fixtures" / "schema" / "valid_game"
 
 
@@ -313,12 +313,39 @@ def test_velocities_keep_the_speed_within_one_sixteenth_and_never_point_straight
 
 
 def test_a_shot_pattern_that_heads_straight_down_is_refused(project):
-    edit(project, "weapons.yaml", "shot_pattern: {count: 3, angle_step: 2}", "shot_pattern: {count: 3, angle_step: 8}")
+    edit(project, "weapons.yaml", "shot_pattern: {count: 3, angle_step: 2}", "shot_pattern: {count: 5, angle_step: 8}")
     _sb, errs, _ = build(project)
     assert len(errs.errors) == 1 and errs.errors[0].field == "temporary_weapons[buckshot].shot_pattern"
-    assert "straight down" in errs.errors[0].found and "down-forward" in errs.errors[0].found
+    assert "straight down" in errs.errors[0].found and "aiming forward" in errs.errors[0].found
 
 
+def test_the_player_aim_table_has_two_entries_forward_and_up(project):
+    """Task 13A.2 (R4.8, R4.21): per pattern, 2 Aim_Directions (forward, up); no up-forward and no down-forward rows."""
+    sb, _e, _ctx = build(project)
+    assert AIM_NAMES == ("forward", "up") and AIM_HEADINGS == (0, 32)
+    for e in decode_projectile_table(sb.projectile_table):
+        for count, aims in e.patterns:
+            assert len(aims) == 2 and all(len(a) == count for a in aims)
+    bullet = decode_projectile_table(sb.projectile_table)[0]
+    assert bullet.patterns[0][1] == (((48, 0),), ((0, -48),))              # single shot: forward, then straight up
+    for count, step in ((1, 0), (3, 2), (5, 8)):
+        assert len(shot_velocities(48, count, step)) == 2 and len(shot_headings(count, step)) == 2
+    # the entry's size: 10 header bytes, then per pattern 1 + 2 aims x count shots x 2 bytes
+    from nesbuild.sprites import _entries
+    for raw, dec in zip(_entries(sb.projectile_table), decode_projectile_table(sb.projectile_table)):
+        assert len(raw) == 10 + sum(1 + 2 * 2 * c for c, _a in dec.patterns)
+@settings(max_examples=200, deadline=None)
+@given(st.integers(1, 127), st.integers(1, 5), st.integers(1, 8))
+def test_no_aim_direction_of_a_ranged_weapon_has_a_downward_component_without_a_horizontal_one(speed, count, step):
+    """R4.21 (13A.2): on both Aim_Directions and any shot pattern, no shot has a downward velocity with no horizontal one, and the fan stays around the aim: the mean heading of
+    each aim's shots is the aim itself (forward 0, up 32 half steps)."""
+    rows = shot_velocities(speed, count, step)
+    heads = shot_headings(count, step)
+    assert len(rows) == len(heads) == len(AIM_HEADINGS) == 2
+    for base, row, hs in zip(AIM_HEADINGS, rows, heads):
+        assert sum(hs) == base * count
+        for vx, vy in row:
+            assert not (vx == 0 and vy > 0)
 # ------------------------------------------------------------------------------------------------ Sprite_Budget and scanlines
 
 def test_a_boss_with_more_sprites_than_the_bosses_budget_is_refused(project):

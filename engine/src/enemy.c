@@ -141,10 +141,10 @@ void __fastcall__ enemy_contact(unsigned char i)                     /* called b
 }
 /* ---- the Enemy projectiles (task 10.3 part E; R23.24, R23.25, R27.1, R19.1; eproj.s has the per-frame update). Slots 4 to 7 of the pool of proj.s. */
 extern const unsigned char projectile_table[];                   /* fixed bank (sprites.py): u8 count, u16 offsets, then the entries; entry byte 0 motion, 5 lift, 10 the first pattern */
-/* Enemy i fires its ranged Enemy_Weapon in Aim_Direction aim (0 forward, 1 up-forward, 2 up, 3 down-forward; mirrored when the Enemy faces left, as for the Player): `eproj_spawn` in enemy_a.s
+/* Enemy i fires its ranged Enemy_Weapon in Aim_Direction aim (0 forward, 1 up; mirrored when the Enemy faces left, as for the Player): `eproj_spawn` in enemy_a.s
  * (task 10.8 part 3b; it was a C function that cost about 2,600 cycles a shot). The projectile starts at the center of the Enemy hitbox (R27.1: "the Enemy's position"; there is no muzzle
  * offset) with the velocity of the projectile_table's first (single shot) pattern for that aim, minus the lift of an arc projectile. The first free slot of 4 to 7 is used. Returns 1, or 0
- * when the Enemy has no ranged weapon, aim is above 3, or the 4 slots are full (task 10.8 decision 37: no queue) (the caller tries again on the next frame, R27.2). */
+ * when the Enemy has no ranged weapon, aim is above 1, or the 4 slots are full (task 10.8 decision 37: no queue) (the caller tries again on the next frame, R27.2). */
 /* A hit of the Enemy projectile in slot s on the Player (called by eproj_update, eproj.s, when the Player can be hurt): damage_player with the damage of the Enemy_Weapon, whose projectile
  * index is the slot's kind - 1, and the center x of the projectile as the Hit_Source. The slot carries no owner byte (no RAM for it, ram-budget.md), so the damage is the one of the first
  * Enemy whose weapon fires that projectile. */

@@ -1,7 +1,7 @@
 schema: items
 split: true
 description: >
-  The Items (R41.1, R41.6, R42.21, R51.9). The effect decides which of amount (1 to 255), ability, temporary_weapon and special_item the Item needs.
+  The Items (R41.1, R41.6, R42.21, R51.9). The effect decides which of amount (1 to 255), ability, temporary_weapon, special_item and main_weapon the Item needs (upgrade_main_weapon names the replacement melee Main_Weapon, task 13A.3).
 kinds:
   item: Item
 root:
@@ -18,7 +18,7 @@ root:
           effect:
             type: str
             required: true
-            choices: [restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life]
+            choices: [restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life, upgrade_main_weapon]
           amount:
             type: int
             required: true
@@ -28,6 +28,7 @@ root:
           ability: {type: str, required: true, nonempty: true, ref: ability, when: {effect: [grant_ability]}}
           temporary_weapon: {type: str, required: true, nonempty: true, ref: temporary_weapon, when: {effect: [add_temporary_weapon]}}
           special_item: {type: str, required: true, nonempty: true, ref: special_item, when: {effect: [add_item_ammo]}}
+          main_weapon: {type: str, required: true, nonempty: true, ref: main_weapon, when: {effect: [upgrade_main_weapon]}}
           requires_ability: {type: str, nonempty: true, ref: ability}
           sprite: {type: str, required: true, nonempty: true, ref: sprite}
           jingle: {type: str, nonempty: true, ref: track}

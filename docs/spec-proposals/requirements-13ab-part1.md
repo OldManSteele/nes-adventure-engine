@@ -8,13 +8,13 @@ Ids: the shorthand "R2.13", "R4.8", "R4.22" names the file (02, 04) and the crit
 
 ### R10.13 (R2.13)
 **Current:** "13. WHILE a Horizontal_Scrolling Room is active, THE Camera SHALL change only its horizontal position and keep the Player within the central third of the screen width."
-**Proposed:** "13. WHILE a Horizontal_Scrolling Room is active, THE Camera SHALL change only its horizontal position and keep the horizontal centre of the standing Player_Hitbox (the Player_Position, not the smaller hitbox of a roll) at the horizontal centre of the screen (pixel 128), except where the Camera is clamped by criterion 15 or 16."
+**Proposed:** "13. WHILE a Horizontal_Scrolling Room is active, THE Camera SHALL change only its horizontal position and keep the horizontal centre of the standing Player_Hitbox (the Player_Position, not the smaller hitbox of a slide) at the horizontal centre of the screen (pixel 128), except where the Camera is clamped by criterion 15 or 16."
 **Effect:** Camera tests and the 50-sequence Room tests change their expected Camera values (13A.1); no dead zone, so Streaming still needs one column per 16 pixels.
 
 ### R10.14 (R2.14)
 **Current:** "14. WHILE a Vertical_Scrolling Room is active, THE Camera SHALL change only its vertical position and keep the Player within the central third of the Playfield height, measured against the 208-scanline Playfield (the visible area below the HUD_Band) and not against the full 240-scanline screen."
-**Proposed:** "14. WHILE a Vertical_Scrolling Room is active, THE Camera SHALL change only its vertical position and keep the vertical centre of the standing Player_Hitbox (the Player_Position, not the smaller hitbox of a roll) at the vertical centre of the 208-scanline Playfield (the visible area below the HUD_Band, not the full 240-scanline screen), except where the Camera is clamped by criterion 15 or 16."
-**Effect:** as R10.13 (13A.1, 13A.9: the Camera does not jump when the roll hitbox shrinks).
+**Proposed:** "14. WHILE a Vertical_Scrolling Room is active, THE Camera SHALL change only its vertical position and keep the vertical centre of the standing Player_Hitbox (the Player_Position, not the smaller hitbox of a slide) at the vertical centre of the 208-scanline Playfield (the visible area below the HUD_Band, not the full 240-scanline screen), except where the Camera is clamped by criterion 15 or 16."
+**Effect:** as R10.13 (13A.1, 13A.9: the Camera does not jump when the slide hitbox shrinks).
 
 R10.15 to R10.17 stay unchanged. The Camera initialisation of R14.17 and the Camera after a Room_Transition or Direct_Load centre the Player where the bounds allow (no new criterion).
 
@@ -51,12 +51,12 @@ Other places that name diagonals or down-forward: R23.35 (shot pattern, "heading
 
 ### R23.2 and R23.17 (adjusted for the whip)
 **Current R23.17:** "17. WHILE the Player is climbing, THE Engine SHALL ignore attack presses (assumption stated for review)."
-**Proposed R23.17:** "17. WHILE the Player is climbing or rolling, THE Engine SHALL ignore attack presses."
+**Proposed R23.17:** "17. WHILE the Player is climbing or sliding, THE Engine SHALL ignore attack presses."
 R23.2 stays: a melee Weapon starts a Swing in the facing direction. The Swing can start in any airborne state (see new R23.42).
-**Effect:** 13A.3, 13A.9; the State_Transition_Table of R22.4 lists "attack while rolling" as a Blocked_Transition.
+**Effect:** 13A.3, 13A.9; the State_Transition_Table of R22.4 lists "attack while sliding" as a Blocked_Transition.
 
 ### R23.42 (new): swing in the air
-"42. THE Player SHALL be able to start a Swing of a melee Weapon while grounded or airborne (jumping or falling, including after a Double_Jump); the Melee_Hitbox follows R23.10 to R23.12 from the Player's current position and facing direction, and the attack SHALL be blocked only WHILE the Player is climbing, rolling, knocked back, dead, frozen or in a Room_Transition."
+"42. THE Player SHALL be able to start a Swing of a melee Weapon while grounded or airborne (jumping or falling, including after a Double_Jump); the Melee_Hitbox follows R23.10 to R23.12 from the Player's current position and facing direction, and the attack SHALL be blocked only WHILE the Player is climbing, sliding, knocked back, dead, frozen or in a Room_Transition."
 **Effect:** 13A.3; tests of a swing in the air hitting a high hitbox (the Weak_Point rule of section 9).
 
 ### R23.43 (new): the whip and the lasso reach
@@ -89,7 +89,7 @@ Also: R23.1 ("the action ... or the utility of criterion 39") loses "or the util
 
 ### R48.6
 **Current:** "6. THE Reference_Game SHALL define the Main_Weapon pistol (ranged), the passive Ability Double_Jump (one additional airborne jump), and the Special_Items Dynamite_Blast (thrown arc projectile, 2-second fuse, 2-Metatile area damage radius, own Item_Ammo, Armor_Piercing_Level 1), Pickaxe (melee Weapon, Armor_Piercing_Level 2), and Lasso (grapple, used at Grapple_Points)."
-**Proposed:** "6. THE Reference_Game SHALL define the Main_Weapon whip (melee), the lasso as the upgrade of the whip (the Item effect `upgrade_main_weapon`, with the property `grapple`, used at Grapple_Points), the passive Ability Double_Jump (one additional airborne jump), the Ability Roll (R17.18), and the Special_Item Dynamite_Blast (thrown arc projectile, 2-second fuse, 2-Metatile area damage radius, own Item_Ammo, Armor_Piercing_Level 1)."
+**Proposed:** "6. THE Reference_Game SHALL define the Main_Weapon whip (melee), the lasso as the upgrade of the whip (the Item effect `upgrade_main_weapon`, with the property `grapple`, used at Grapple_Points), the passive Ability Double_Jump (one additional airborne jump), the Ability Slide (R17.18), and the Special_Item Dynamite_Blast (thrown arc projectile, 2-second fuse, 2-Metatile area damage radius, own Item_Ammo, Armor_Piercing_Level 1)."
 **Effect:** 13A.3, 13A.7. The Abilities with ids 4, 5 and 6 (Pickaxe_Skill 5, Torch 6) stay reserved and are never reused.
 
 ### R48.47
@@ -131,34 +131,34 @@ Also: R23.1 ("the action ... or the utility of criterion 39") loses "or the util
 The first armor-piercing ammo is Armor_Piercing_Level 2 (R48.40 above). R39.11 (armor progression check) stays; its list of "available Weapons" is the whip, the Temporary_Weapons an Item can give, and the Special_Items.
 
 ---
-## 7. Roll (13A.9)
+## 7. Slide (13A.9)
 
-### R18.12 (new): the Ability effect `roll`
-"12. WHERE the Player holds an Ability whose Ability_Effect_Archetype is `roll`, THE Player SHALL roll WHEN the down button and a horizontal direction are held while the Player is grounded and running and the B button is newly pressed; the roll SHALL go in the held direction, SHALL last the roll duration (field `duration`, 8 to 32 frames, default 16, about 40 pixels), SHALL give no invincibility frames, and SHALL apply contact damage, hazards and knockback as normal. WHEN down is held with no horizontal direction (or down alone) and B is pressed, THE Engine SHALL start an attack (R23.2) and no roll."
-Added to R6/R7: the list of Ability_Effect_Archetypes (R7.4, R6.? line 161) gets `roll` and `key` (below).
+### R18.12 (new): the Ability effect `slide`
+"12. WHERE the Player holds an Ability whose Ability_Effect_Archetype is `slide`, THE Player SHALL slide WHEN the down button and a horizontal direction are held while the Player is grounded and running and the B button is newly pressed; the slide SHALL go in the held direction, SHALL last the slide duration (field `duration`, 8 to 32 frames, default 16, about 40 pixels), SHALL give no invincibility frames, and SHALL apply contact damage, hazards and knockback as normal. WHEN down is held with no horizontal direction (or down alone) and B is pressed, THE Engine SHALL start an attack (R23.2) and no slide."
+Added to R6/R7: the list of Ability_Effect_Archetypes (R7.4, R6.? line 161) gets `slide` and `key` (below).
 
-### R18.13 (new): roll hitbox
-"13. WHILE the Player is rolling, THE Collision_System SHALL use a Player_Hitbox of 10 pixels wide and 12 pixels tall with its bottom edge at the bottom edge of the standing Player_Hitbox (standing: 10 by 24), so that a roll passes through a gap one Metatile high; the Camera (R10.13, R10.14) and the Doorway and Door tests that name the standing Player_Hitbox SHALL keep using the standing Player_Hitbox."
+### R18.13 (new): slide hitbox
+"13. WHILE the Player is sliding, THE Collision_System SHALL use a Player_Hitbox of 10 pixels wide and 12 pixels tall with its bottom edge at the bottom edge of the standing Player_Hitbox (standing: 10 by 24), so that a slide passes through a gap one Metatile high; the Camera (R10.13, R10.14) and the Doorway and Door tests that name the standing Player_Hitbox SHALL keep using the standing Player_Hitbox."
 
 ### R18.14 (new): standing up under a low ceiling
-"14. WHEN the roll duration ends and the standing Player_Hitbox would overlap a solid Metatile, THE Engine SHALL continue the roll in the same direction until the standing Player_Hitbox overlaps no solid Metatile, and THEN SHALL return the Player to the grounded standing state. IF a solid Metatile stops the horizontal movement while the Player cannot stand, THEN THE Player SHALL stay low, and only a roll in the other direction (down, the other horizontal direction and B) SHALL be accepted."
+"14. WHEN the slide duration ends and the standing Player_Hitbox would overlap a solid Metatile, THE Engine SHALL continue the slide in the same direction until the standing Player_Hitbox overlaps no solid Metatile, and THEN SHALL return the Player to the grounded standing state. IF a solid Metatile stops the horizontal movement while the Player cannot stand, THEN THE Player SHALL stay low, and only a slide in the other direction (down, the other horizontal direction and B) SHALL be accepted."
 
-### R18.15 (new): roll restrictions
-"15. THE Player SHALL NOT start a roll while airborne, while climbing, while attacking (a Swing in progress), or while knocked back, dead, frozen or in a Room_Transition; WHILE rolling, THE Player SHALL NOT attack, use a Special_Item or climb; WHEN a roll moves the Player off a ledge, THE Engine SHALL switch the Player to the airborne state (a fall)."
+### R18.15 (new): slide restrictions
+"15. THE Player SHALL NOT start a slide while airborne, while climbing, while attacking (a Swing in progress), or while knocked back, dead, frozen or in a Room_Transition; WHILE sliding, THE Player SHALL NOT attack, use a Special_Item or climb; WHEN a slide moves the Player off a ledge, THE Engine SHALL switch the Player to the airborne state (a fall)."
 
 ### R18.16 (new): low passage check
-"16. IF a Room contains a passage whose clear height is below the standing Player_Hitbox height and whose length is greater than the roll distance (the speed times the duration of the Ability `roll`), THEN THE Build_Tool SHALL emit a Config_Error naming the Room and the passage."
+"16. IF a Room contains a passage whose clear height is below the standing Player_Hitbox height and whose length is greater than the slide distance (the speed times the duration of the Ability `slide`), THEN THE Build_Tool SHALL emit a Config_Error naming the Room and the passage."
 
 ### R15.11 (Physics_Report line)
 **Current:** "11. WHEN a build succeeds, THE Build_Tool SHALL print in the Physics_Report the maximum jump height of a Full_Jump in pixels and in Metatiles, the minimum jump height of a Tap_Jump in pixels, the horizontal distance of a Full_Jump at the walking speed in pixels, and, for each Ability whose Ability_Effect_Archetype grants extra airborne jumps, the extra height in pixels that each additional jump adds when performed at the apex of the previous jump, each computed by simulating the per-frame Physics_Step of Requirement 17, criteria 2 and 3."
-**Proposed (addition at the end):** "... and, for each Ability whose Ability_Effect_Archetype is `roll`, the roll distance in pixels, each computed by ..."
+**Proposed (addition at the end):** "... and, for each Ability whose Ability_Effect_Archetype is `slide`, the slide distance in pixels, each computed by ..."
 
 ### Related criteria of Requirement 17 and 22
-- R17.11 (new wording): "THE Collision_System SHALL use the Player_Hitbox for every Player test ... (the rolling hitbox of R18.13 WHILE the Player rolls)". R17.16 (no overlap after a Physics_Step) holds for the rolling hitbox.
-- R22.2: the Player_State set gains `rolling`. R22.4: Blocked_Transitions gain "attack while rolling" and "roll while airborne, climbing or attacking".
-- Glossary Player_Hitbox: "... that the Collision_System uses for the Player in the standing state" gains "(the rolling state uses the smaller hitbox of R18.13)".
-- R11.16 and R20: unchanged (the standing hitbox at an Entry_Position; a roll cannot start on a ladder).
-**Effect:** 13A.9: new Player state, second hitbox, animation, low-passage check; tests of doors, transitions, damage and the vertical Camera with a rolling Player.
+- R17.11 (new wording): "THE Collision_System SHALL use the Player_Hitbox for every Player test ... (the sliding hitbox of R18.13 WHILE the Player slides)". R17.16 (no overlap after a Physics_Step) holds for the sliding hitbox.
+- R22.2: the Player_State set gains `sliding`. R22.4: Blocked_Transitions gain "attack while sliding" and "slide while airborne, climbing or attacking".
+- Glossary Player_Hitbox: "... that the Collision_System uses for the Player in the standing state" gains "(the sliding state uses the smaller hitbox of R18.13)".
+- R11.16 and R20: unchanged (the standing hitbox at an Entry_Position; a slide cannot start on a ladder).
+**Effect:** 13A.9: new Player state, second hitbox, animation, low-passage check; tests of doors, transitions, damage and the vertical Camera with a sliding Player.
 
 ---
 ## 8. Key items and environments (13A.10)
@@ -195,7 +195,7 @@ The default offset y of R35.10 (-16) and the earlier rule "a Weak_Point box is a
 - Armor-piercing ammo: `default_rounds`, maximum rounds, fire interval, maximum simultaneous projectiles, damage (Armor_Piercing_Level 2 is decided).
 - Minimum range of a Temporary_Weapon projectile (this draft uses the 256-pixel width of the Camera_View in R23.47; confirm).
 - Dynamite_Blast: Item_Ammo maximum and starting value, damage (the fuse, radius and level 1 are in R48.6).
-- Roll: `duration` (this draft: 8 to 32 frames, default 16, from the user's "about 16 frames, about 40 pixels") and roll speed (about 2.5 pixels per frame).
+- Slide: `duration` (this draft: 8 to 32 frames, default 16, from the user's "about 16 frames, about 40 pixels") and slide speed (about 2.5 pixels per frame).
 - Environment: `amount` and `interval` per environment (the desert and the mine), the dark palette set colours.
 - Key items: the list (canteen, lantern, coloured keys), their Ability_IDs, and whether 13B.1 widens the Ability_Mask to 24 or 32 bits.
 - Armor_Level of each armored Enemy now that level 3 is not used (the cannon was planned at level 3).
@@ -208,7 +208,7 @@ The default offset y of R35.10 (-16) and the earlier rule "a Weak_Point box is a
 - R11.25 and R45.27, the glossary entry HUD_Message_Line, R47 (message line text): the HUD message line is removed by 13A.11; R11.25 says the locked Door shows `locked_door` in it (the blocked sound only remains). Carried tasks at lines 589, 603 and 729 of tasks.md (the per-gate message override) fall away.
 - R51.9 (`lives_counter` HUD element) is dropped by the HUD decision, not in this part.
 - R45.22 (icons per Ability, highlighted graphic per Special_Item) with the lasso Special_Item removed and key items added.
-- R6.3, R6.4 (Ability count limit) with the 16-bit mask and the new `roll` and `key` Abilities; R7.4 (line 161 of 01: "at least extra airborne jumps and weapon unlock") gains `roll` and `key`.
+- R6.3, R6.4 (Ability count limit) with the 16-bit mask and the new `slide` and `key` Abilities; R7.4 (line 161 of 01: "at least extra airborne jumps and weapon unlock") gains `slide` and `key`.
 - R23.2 and R23.8 say "ranged Weapon" for the aim; they stay true for Temporary_Weapons only.
 - R23.22 versus R23.20 and R23.33 ("the Main_Weapon is never blocked for lack of ammo"): consistent, no change.
 - R10.13, R10.14 versus R14.17 (Camera initialisation) and tasks 13A.1 (the Camera of R2.x: "central third" in `design/03-player-and-world.md` line 90).
@@ -229,8 +229,8 @@ Applied to `.kiro/specs/nes-adventure-engine/requirements/` (`requirements.md` i
 | 4 Grapple | 04: R23.39 replaced; R23.1 loses "or the utility of criterion 39"; 06: R39.13, R39.14 (see deviations) |
 | 5 Removals | 07: R48.6, R48.40, R48.47 replaced; 00: Main_Weapon, Temporary_Weapon |
 | 6 Ammo | 04: R23.1 (Temporary_Weapon is ranged, rounds), R23.46, R23.47 new, R23.31 (lasso upgrade stays) |
-| 7 Roll | 03: R18.12 to R18.16 new; R15.11, R17.11, R22.2, R22.4 extended; 00: Player_Hitbox |
-| 8 Key items, environments | 01: R6.3 extended, R7.4 gains `roll` and `key`; 06: R39.15 new, R39.3 note; 02: R10.26 new |
+| 7 Slide | 03: R18.12 to R18.16 new; R15.11, R17.11, R22.2, R22.4 extended; 00: Player_Hitbox |
+| 8 Key items, environments | 01: R6.3 extended, R7.4 gains `slide` and `key`; 06: R39.15 new, R39.3 note; 02: R10.26 new |
 | 9 Weak_Point | 05: R35.16 new |
 
 Numbers R10.26, R18.12 to R18.16, R23.42 to R23.47, R35.16 and R39.15 were free (the previous last criteria were 25, 11, 41, 15 and 14).
@@ -239,5 +239,5 @@ Deviations:
 - R39.13 and R39.14: the draft gave no text (only "must name the lasso upgrade Item (the flag)"). R39.13 now reads "no Grapple_Point whose lasso upgrade (the Item effect `upgrade_main_weapon`) is not collected guards it"; R39.14 reads "the Collected_Flag of the lasso upgrade Item that uses it". Wording is the applier's; please review.
 - R48.40: added "(the armored cannon has an Armor_Level of 2)" for the answer on the cannon; no other file names the cannon.
 - R22.2, R22.4, R17.11, R15.11, R7.4: the draft gave fragments; they were merged into the existing sentences as drafted.
-- R48.6 uses "Requirement 18, criterion 12" for the draft's "R17.18" (R17.18 does not exist; the Roll Ability effect is R18.12).
+- R48.6 uses "Requirement 18, criterion 12" for the draft's "R17.18" (R17.18 does not exist; the Slide Ability effect is R18.12).
 - Not applied (no proposed text in the draft, listed under "Conflicts found"): R23.9, R23.13, R23.16, R23.18 wording, R11.25, R45.22, R6.4. The R23.46 note "could be merged into R23.28" was not acted on.

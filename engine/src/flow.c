@@ -128,7 +128,11 @@ unsigned char flow_ready_step(void)
 void flow_new_game(void)
 {
     boss_new_game();                    /* the Defeated_Flags, the Collected_Flags, the Items pool, max Health and lives (item_new_game) */
+#ifdef START_MAIN_WEAPON
+    wpn_new_game(START_MAIN_WEAPON);    /* task 13A.3: the Main_Weapon of the Starting_State (an upgrade_main_weapon Item replaced it); no Temporary_Weapon, Item_Ammo at its start */
+#else
     wpn_new_game(0);                    /* no Temporary_Weapon, Item_Ammo at its start */
+#endif
     ability_mask[0] = (unsigned char)START_ABILITIES;                   /* the Abilities of the Starting_State (R51.21) */
     ability_mask[1] = (unsigned char)(START_ABILITIES >> 8);
     ph_health = player_health_max;

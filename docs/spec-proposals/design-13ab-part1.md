@@ -6,8 +6,8 @@ Applied after the user approved the requirement edits of requirements-13ab-part1
 | design.md | 1.2 item 3 (header) | Battery bit set, 8 KB PRG-RAM at $6000 for the Save_Record only (R1.5, R52.1). |
 | design.md | 11, issue 4 | "Continue re-reads SRAM" now says Game Over Continue and death read RAM, title CONTINUE reads the Save_Record (R52.6, R52.7). |
 | design/02 | 3.5 Game modes, BOOT, TITLE row | PRESS START replaced by NEW GAME and CONTINUE, with the erase confirmation (R52.2, R52.6). HUD split lines unchanged (HUD_Band stays 32 pixels). |
-| design/03 | 5.4 states | ROLLING added to the state list and the matrix size note; Blocked_Transitions of R22.4 listed. |
-| design/03 | 5.4 after Physics_Step order | New Roll paragraph (R18.12 to R18.16), 10x12 hitbox, standing hitbox for Camera and triggers; Ability effects list gains roll and key. |
+| design/03 | 5.4 states | SLIDING added to the state list and the matrix size note; Blocked_Transitions of R22.4 listed. |
+| design/03 | 5.4 after Physics_Step order | New Slide paragraph (R18.12 to R18.16), 10x12 hitbox, standing hitbox for Camera and triggers; Ability effects list gains slide and key. |
 | design/03 | 5.19 Camera | Exact centre (pixel 128, Playfield centre), standing Player_Hitbox position, clamped at bounds (R10.13, R10.14). |
 | design/03 | 5.19 Door trigger | Locked Door plays the blocked sound only (R11.25). |
 | design/03 | 5.19 new Environments and key items | 16-bit Ability_Mask, key effect, `drain` and `dark` environments (R6.3, R10.26, R39.15). |
@@ -19,4 +19,4 @@ Applied after the user approved the requirement edits of requirements-13ab-part1
 | design/04 | 5.7 Boss framework | New Weak_Point reachability warning (R35.16). |
 | design/04 | 5.18 Items | `upgrade_main_weapon` is a Protected_Item (R41.2). |
 
-Not decided: the State_Byte id of ROLLING (the design lists 4 reserved ids after CLIMBING; the id is left to task 13A.9).
+Not decided: the State_Byte id of SLIDING (the design lists 4 reserved ids after CLIMBING; the id is left to task 13A.9).

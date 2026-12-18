@@ -103,7 +103,7 @@ def test_a_shot_starts_at_the_center_of_the_enemy_hitbox_with_the_velocity_of_th
     s = S()
     s.start(built)
     s.enemy(GUN, 100, 60, left=left)
-    shots = [(aim, s.shot(0, aim)) for aim in (tc.FORWARD, tc.UP_FORWARD, tc.UP_AIM, tc.DOWN_FORWARD)]
+    shots = [(aim, s.shot(0, aim)) for aim in (tc.FORWARD, tc.UP_AIM)]
     r = play(built, s.steps)
     cx, cy = gunner_center(100, 60, left)
     for n, (aim, k) in enumerate(shots):
@@ -160,10 +160,10 @@ def test_a_shot_matches_the_model_for_patched_hitboxes_lifts_and_velocities_faci
         left = bool(n & 1)
         motion = rng.choice([0, 1, 1])
         lift = rng.choice([0, 1, 20, 100, 128, 200, 255])
-        vels = [rng.choice([-128, -127, -48, -1, 0, 1, 48, 126, 127]) for _ in range(8)]
-        aim = rng.randrange(4)
+        vels = [rng.choice([-128, -127, -48, -1, 0, 1, 48, 126, 127]) for _ in range(4)]
+        aim = rng.randrange(2)
         w = [("projectile_table", off + 0, motion, 1), ("projectile_table", off + 5, lift, 1)]
-        w += [("projectile_table", off + 11 + k, vels[k], 1) for k in range(8)]
+        w += [("projectile_table", off + 11 + k, vels[k], 1) for k in range(4)]
         w += [("enemy_table", 1 + 24 * GUN + 4, box[2], 1), ("enemy_table", 1 + 24 * GUN + 5, box[3], 1), ("enemy_table", 1 + 24 * GUN + 6, box[0], 1), ("enemy_table", 1 + 24 * GUN + 7, box[1], 1)]
         s.proj_init()
         s.pool_init()
@@ -234,7 +234,7 @@ def test_an_enemy_without_a_ranged_weapon_makes_no_projectile_and_a_bad_aim_make
     a = s.shot(0, 0)
     s.pool_init()
     s.enemy(GUN, 100, 60)
-    b = s.shot(0, 4)
+    b = s.shot(0, 2)
     r = play(built, s.steps)
     assert r[a]["cp_r"] == 0 and r[b]["cp_r"] == 0
     assert all(slot_gone(sl) for sl in r[b]["slots"])

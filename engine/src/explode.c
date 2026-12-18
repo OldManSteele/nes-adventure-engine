@@ -1,5 +1,5 @@
 /* The arena's explosion (engine fix list item 13; -D ARENA only, code bank 2, reached from the bank 6 loop of tour.c through the bank trampoline).
- * A Player projectile with a detonation of a radius in Metatiles (BLAST_KIND, generated/arena_blast.h: the arena's grenade, thrown by dynamite_blast) is followed from the shot
+ * A Player projectile with a detonation of a radius in Metatiles (BLAST_KIND, generated/arena_blast.h: the arena demo's blast weapon) is followed from the shot
  * that created it: each pass its center is copied into the blast record. When its slot is free again it has detonated (on a target, a solid Metatile or its fuse) and the explosion is
  * drawn for BLAST_FRAMES - 1 passes (11): 8 Sprites (Tile $5B, palette 1) on a ring that grows from the center to the edge of the damage square (BLAST_HALF pixels, half its side), by the OAM builder
  * (oam_build.s, effects category; task 13.3 part F2, before it in OAM entries 56 to 63). A pause holds it; a Room change ends it. A projectile that leaves the Room frees its slot the same way and shows the explosion at its last place.

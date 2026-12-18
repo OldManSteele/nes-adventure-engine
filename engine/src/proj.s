@@ -14,8 +14,8 @@
 ; The center is the center of the hitbox (R23.25); the hitbox is the projectile Sprite_Definition's hitbox size (projectile_box_table, sprites.py), w x h, with its first pixel at
 ; center - (w >> 1) and its last pixel w - 1 further: for w = 4 the pixels center - 2 to center + 1. projectile_box_table keeps it as 8 bytes a projectile (sprites.py).
 ;
-; Spawn (R23.2, R23.8, R23.35; task 10.1 decisions 8 and the start point of part D). The center starts at the edge of the Player_Hitbox that the aim points to. Forward, up-forward and
-; down-forward: the front edge at mid-height: x = the Player position + hitbox offset, plus the width when the Player faces right (the boundary between the hitbox and the pixel in
+; Spawn (R23.2, R23.8, R23.35; task 10.1 decisions 8 and the start point of part D). The center starts at the edge of the Player_Hitbox that the aim points to. Forward: the front
+; edge at mid-height: x = the Player position + hitbox offset, plus the width when the Player faces right (the boundary between the hitbox and the pixel in
 ; front of it), y = position + offset + height / 2. Up: the top edge at the horizontal center: x = position + offset + width / 2, y = position + offset. (Straight down does not
 ; exist, R23.8.) A shot pattern creates its projectiles one after another; each counts against the Weapon's maximum (R23.35), so a pattern that does not fit creates fewer; a shot
 ; with no free Player slot creates none. The table's velocities are for a right-facing shot; vx is negated when the Player faces left. An arc projectile subtracts its lift from
@@ -55,7 +55,7 @@ ALL_SLOTS    = 8
 ENEMY_SLOTS  = 4
 NONE         = $FF
 AIM_FORWARD  = 0
-AIM_UP       = 2
+AIM_UP       = 1                                    ; weapon.h: two Aim_Directions (task 13A.2)
 FACING_LEFT  = $02                                  ; physics.h
 MOTION_ARC   = 1                                    ; projectile_table
 COL_SOLID    = 1                                    ; collide.h
@@ -197,8 +197,7 @@ entry_ptr:
     stx pj_ptr
     rts
 
-; ---- unsigned char proj_spawn(unsigned char weapon_id, unsigned char aim): the projectiles of one shot of Weapon weapon_id in Aim_Direction aim (0 forward, 1 up-forward, 2 up,
-; 3 down-forward). A = the number created, 0 for a Weapon without a projectile.
+; ---- unsigned char proj_spawn(unsigned char weapon_id, unsigned char aim): the projectiles of one shot of Weapon weapon_id in Aim_Direction aim (0 forward, 1 up). A = the number created, 0 for a Weapon without a projectile.
 _proj_spawn:
     sta pj_aim
     jsr popa
@@ -249,7 +248,7 @@ _proj_spawn_swing:
 spawn_common:
     lda pj_pidx
     jsr entry_ptr
-    lda pj_ptr                                      ; ptr2 = the first pattern; walk to the Weapon's pattern (1 + 8 x count bytes each)
+    lda pj_ptr                                      ; ptr2 = the first pattern; walk to the Weapon's pattern (1 + 4 x count bytes each: 2 aims x 2 bytes, task 13A.2)
     clc
     adc #E_PATTERNS
     sta ptr2
@@ -261,7 +260,6 @@ spawn_common:
 @walk:
     ldy #0
     lda (ptr2),y
-    asl a
     asl a
     asl a
     sec                                             ; + 1 for the count byte
@@ -289,8 +287,8 @@ spawn_common:
     dex
     bne @aim
 @aimed:
-    lda _ph_x+1                                     ; the spawn point: ptr1 = x, ptr3 = y (pixels, then 12.4): the edge the aim points to (task 10.1 part D). Forward and the
-    sta ptr1                                        ; diagonals: the front edge at mid-height. Up: the top edge at the horizontal center of the Player_Hitbox.
+    lda _ph_x+1                                     ; the spawn point: ptr1 = x, ptr3 = y (pixels, then 12.4): the edge the aim points to (task 10.1 part D). Forward: the
+    sta ptr1                                        ; front edge at mid-height. Up: the top edge at the horizontal center of the Player_Hitbox.
     lda _ph_x+2
     sta ptr1+1
     lda _ph_hbx
@@ -736,7 +734,7 @@ _proj_full:
     sta tmp2                                        ; the pattern index
     lda pj_pidx
     jsr entry_ptr
-    lda pj_ptr                                      ; the pattern: walk to it as spawn_common does (1 + 8 x count bytes each)
+    lda pj_ptr                                      ; the pattern: walk to it as spawn_common does (1 + 4 x count bytes each)
     clc
     adc #E_PATTERNS
     sta ptr2
@@ -748,7 +746,6 @@ _proj_full:
 @walk:
     ldy #0
     lda (ptr2),y
-    asl a
     asl a
     asl a
     sec

@@ -1,16 +1,20 @@
 # Task 13A: Slice rework
 ## Overview
-- Task 13A.1 is done. The other sub-tasks of 13A are not started.
+- Tasks 13A.1 to 13A.3 are done. The other sub-tasks of 13A are not started.
 - The Camera keeps the Player at the centre of the screen while a Room scrolls.
+- The Player's shots go up or forward only.
+- An Item can upgrade the melee Main_Weapon, and the lasso draws a rope while it pulls.
 ## Description
-Task 13A changes the slice before the template ROM (task 14): a centred Camera, aiming without diagonals, the whip as the first weapon, saves, and the new HUD. This overview is completed when the last sub-task is done. The guides are:
+Task 13A changes the slice before the template ROM (task 14): a centred Camera, aiming without diagonals, a knife as the first weapon, saves, the new HUD and animated background Tiles. This overview is completed when the last sub-task is done. The guides are:
 - [13A.1 Camera](13A.1-camera.md): the Player at the centre of the screen while a Room scrolls.
+- [13A.2 Aim](13A.2-aim.md): the Player's shots go up or forward only.
+- [13A.3 Knife and lasso](13A.3-knife-lasso.md): the `upgrade_main_weapon` Item effect, the lasso rope and the swing in the air.
 Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | Sub-task | Status |
 |---|---|
 | 13A.1 | Done |
-| 13A.2 | Not started |
-| 13A.3 | Not started |
+| 13A.2 | Done |
+| 13A.3 | Done |
 | 13A.4 | Not started |
 | 13A.5 | Not started |
 | 13A.6 | Not started |
@@ -21,3 +25,4 @@ Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | 13A.11 | Not started |
 | 13A.12 | Not started |
 | 13A.13 | Not started |
+| 13A.14 | Not started |

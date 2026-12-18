@@ -15,7 +15,7 @@ Status: APPLIED to design/01, design/05 and design/06 to match the approved requ
 | design/05-progression-saves-presentation.md | 5.21 | Title, Starting a game, Respawn location, Continue, Save_Point, Rewards updated; new Environments paragraph (drain, dark). |
 | design/06-verification.md | Property table P32, P33, P34 | P32 save round trip, P33 Continue state, P34 power loss. |
 | design/06-verification.md | 9.2 Save power loss | Cut after every byte, corrupt record ignored, one-frame write. |
-| design/06-verification.md | Build_Tool-only checks | Adds R45.22, R45.27, R45.29, roll low-passage (R18.16), Weak_Point reachability warning (R35.16), HUD Tile bank limit, environment and key item validation, title text keys. |
+| design/06-verification.md | Build_Tool-only checks | Adds R45.22, R45.27, R45.29, slide low-passage (R18.16), Weak_Point reachability warning (R35.16), HUD Tile bank limit, environment and key item validation, title text keys. |
 
 ## Open points
 - The glossary Save_Record entry lists "the lives", but R52.3 and R52.6 save no lives (CONTINUE gives the starting lives). The design follows R52.3; the glossary entry needs the word "lives" removed.

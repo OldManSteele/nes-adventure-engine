@@ -1,6 +1,6 @@
 # Requirement edits for tasks 13A and 13B: index and decisions for the user
 Status: PROPOSED. No file under `.kiro/specs` has been edited. The exact current and proposed wording of every edit is in:
-- `requirements-13ab-part1.md`: camera, aim, the whip and lasso, grapple, weapon removals, ammo, roll, key items and environments, Weak_Point (about 9 changes; tasks 13A.1 to 13A.3, 13A.7 to 13A.10).
+- `requirements-13ab-part1.md`: camera, aim, the whip and lasso, grapple, weapon removals, ammo, slide, key items and environments, Weak_Point (about 9 changes; tasks 13A.1 to 13A.3, 13A.7 to 13A.10).
 - `requirements-13ab-part2.md`: the HUD redesign, lives on the Ready_Screen only, removal of the message line, the new Requirement 52 (Saves) and the hardware checklist item R49.21 (tasks 13A.4 to 13A.6, 13A.11, 13A.12).
 Approval: when the user approves (all, or by group), 13B.5 applies the edits to the requirements and design files and re-checks the tasks that the two "Conflicts found" sections list.
 ## Decisions the drafts need from the user (orchestrator's recommendation first)
