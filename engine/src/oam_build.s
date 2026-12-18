@@ -109,7 +109,7 @@ AD_TILE         = $5B           ; chr.s, ARENA: the solid colour 2 Tile above 63
 AD_BAR_TILE     = $5C           ; the top 4 rows filled: the Swing of a Melee_Hitbox of height 4 or less
 AD_SWING_ATTR   = 3
 GD_TILE         = $5D           ; the Grapple_Point ring
-RP_TILE         = $5E           ; task 13A.3 part C: the lasso rope (chr.s, ARENA)
+RP_TILE         = $5E           ; task 13A.3 part C: the grapple rope (chr.s, ARENA)
 RP_TOTAL        = 16            ; the most rope positions on the line (a pull starts within 128 pixels, 8 pixels apart); more than the rope cap of them flicker
 ST_GRAPPLING    = 9             ; physics.h ST_GRAPPLING (grapple.s)
 GD_ATTR         = 1
@@ -2817,7 +2817,7 @@ gen_effect:
     jmp put
 @ret:
     rts
-; ---- Task 13A.3 part C, the lasso rope. rope_setup (once a build, from cat_effects): while ph_state is GRAPPLING the rope is rp_n Tiles, one every 8 pixels (the larger of |dx| and |dy|) on the line from the center of
+; ---- Task 13A.3 part C, the grapple rope. rope_setup (once a build, from cat_effects): while ph_state is GRAPPLING the rope is rp_n Tiles, one every 8 pixels (the larger of |dx| and |dy|) on the line from the center of
 ; the Player_Hitbox to the Grapple_Point ph_gp_index (up to RP_TOTAL); otherwise rp_n = 0 (no rope on a miss: the state is never GRAPPLING then; none after the pull). gen_rope writes Tile k (1 to rp_n) of the line at
 ; 8 * k pixels along the major axis and (slope * 8 * k) along the minor axis; at most sprite_budget.rope (table byte 8, at most 8) are written in a frame, and the rope elements rotate with the flicker start like every other element, so the ones
 ; over the budget (the category's, or the rope cap) flicker.

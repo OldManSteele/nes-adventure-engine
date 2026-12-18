@@ -147,7 +147,7 @@ add(0, function() kind = nil end)
 -- a Special_Item without Item_Ammo: infinity; then the cycle back to the Main_Weapon
 to_act(ACT.noammo); press(B)
 press(SELECT)
-add(18, function() snap('flare') end)
+add(18, function() snap('noammo_item') end)
 press(SELECT)
 add(18, function() snap('sel_back') end)
 -- the cycle with a Temporary_Weapon equipped: 0 = its uses, 1 = Item_Ammo, 2 = infinity

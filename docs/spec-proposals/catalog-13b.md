@@ -123,16 +123,16 @@ Proposed by the user: a simple HUD that shows the Player Health bar labelled PLA
 | Row 3, columns 6 to 21 | the word BOSS and the Boss Health bar, drawn only while a Boss is active |
 | Row 2, columns 23 to 30 | the Special_Items, 1 x 1 Tile icons, the selected one highlighted, with the ammo digit of the selected one |
 | Row 3, columns 23 to 30 | the inventory icons (keys, canteen, lantern), 1 x 1 Tile, each drawn once held |
-Only the weapon icon is a Metatile. The other icons are 8 x 8 Tiles. If the user wants every icon at 16 x 16, the HUD needs more height (a HUD_Band of 48 pixels, which makes the Playfield 192 pixels, 12 Metatile rows instead of 13, and changes every Room map, the Scroll_Split and the vertical Camera: not recommended), or the bars move into Tile rows 0 and 1, which the television may hide (the user's overscan test decides).
+Only the weapon icon is a Metatile. The other icons are 8 x 8 Tiles. If the user wants every icon at 16 x 16, the HUD needs more height (a HUD_Band of 48 pixels, which makes the Playfield 192 pixels, 12 Metatile rows instead of 13, and changes every Room map, the Scroll_Split and the vertical Camera: not recommended), or the bars move into Tile rows 0 and 1, which the display may hide (the user's overscan test decides).
 ### Questions for the user
 1. Is a Metatile weapon icon with 8 x 8 icons for the rest acceptable?
-2. Is the top 16 pixels (Tile rows 0 and 1) visible on the user's television? If it is, those rows could hold the bars as non-essential text.
+2. Is the top 16 pixels (Tile rows 0 and 1) visible on the user's display? If it is, those rows could hold the bars as non-essential text.
 3. Where does the lives counter go (R51.9, today an element of the HUD)?
 4. Does the message line stay on row 3 and cover the Boss bar or the inventory icons for its 120 frames?
 ### Revision after the user's question (the Special_Item row is redundant)
 The weapon icon (a Metatile) already shows the selected Special_Item, so the separate row of Special_Item icons (row 2, columns 23 to 30) is dropped. Recommended layout now: the weapon icon (columns 1 to 2) shows the equipped weapon or the selected Special_Item; the rounds or ammo of the equipped item are the two digits at columns 3 to 4 of row 3; PLAYER and BOSS as before; the inventory icons (keys, canteen, lantern; 1 x 1 Tile, shown once held) use both Tile rows of columns 23 to 30 (up to 16). The player learns which Special_Items are held by cycling with SELECT. Option, not recommended unless asked: one small pip per held selectable item with the active one lit, in row 2 columns 3 to 4. The HUD Tile bank saves the highlighted graphic of every Special_Item (each item needs one 2 x 2 weapon icon of 4 Tiles).
 ### Decided after the HUD questions
-- The user's television is not a constraint on the HUD (the safe area stays rows 2 and 3).
+- The user's display is not a constraint on the HUD (the safe area stays rows 2 and 3).
 - No lives counter on the HUD: the remaining lives are shown on the Ready_Screen (R51.9's `lives_counter` element is dropped from the HUD proposal; a requirement edit awaits approval).
 ### Messages (the user asked what messages are shown)
 - Today: one HUD message line text, `locked_door` (one line, row 3, 120 frames). Full-screen messages (a freeze): the Ability acquisition message (180 frames) and the Boss title card.

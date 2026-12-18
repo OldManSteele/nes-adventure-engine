@@ -1,8 +1,8 @@
 -- Task 13.5 part F follow-up: the Ability message in a scrolled Room (games/message_demo, `cellar`: Horizontal_Scrolling, 32 Metatile columns). The route is the game's own: annex west into yard, the grant (test action 7) so that the
 -- Door `gate` opens, up at the Door (Fade_Transition into cellar), then RIGHT until the Camera (rl_cam) is at SCROLL_MIN pixels or more (the Player walks, nothing is written to the Camera). Then the loop's test action 10 with
--- hud_msgn = TORCH_ID shows the Torch message (message_ability; the Torch has not been granted here, so the HUD does not change). RIGHT is held through the display (a frozen Player ignores it) and released on the first frame after it.
+-- hud_msgn = LASSO_ID shows the Lasso message (message_ability; the Lasso has not been granted here, so the HUD does not change). RIGHT is held through the display (a frozen Player ignores it) and released on the first frame after it.
 -- Recorded: series "s" = per frame "ph_state:ph_x(3 bytes):ph_y(3 bytes):lag_flag" from the start of the display on; nametables $2000 to $27FF (hex) before (the frame before the first frozen frame), during (frozen frame DURING_AT),
--- late (frozen frame LATE_AT) and after (AFTER_WAIT frames after the last frozen frame), each with "stream_cam_x,stream_cam_nt,rl_cam,rl_w,rl_area" (cam_<when>). Prepended by the test: FROZEN, DURING_AT, LATE_AT, AFTER_WAIT, TORCH_ID, DOOR_X, SCROLL_MIN.
+-- late (frozen frame LATE_AT) and after (AFTER_WAIT frames after the last frozen frame), each with "stream_cam_x,stream_cam_nt,rl_cam,rl_w,rl_area" (cam_<when>). Prepended by the test: FROZEN, DURING_AT, LATE_AT, AFTER_WAIT, LASSO_ID, DOOR_X, SCROLL_MIN.
 local LEFT, RIGHT, UP, B = 0x02, 0x01, 0x08, 0x40
 local pad_now = 0
 emu.addEventCallback(function()
@@ -29,7 +29,7 @@ add(2, function() pad_now = 0 end)
 add(10, function() pad_now = UP end, function() return rd8('rl_index') == 2 and rd8('tf_mode') == 0 end)
 add(0, function() pad_now = RIGHT end, function() return rd16('rl_cam') >= SCROLL_MIN end)
 add(0, function() pad_now = 0 end)
-add(30, function() wr8('hud_msgn', TORCH_ID); wr8('hud_act', 10); pad_now = RIGHT | B; info('cam_start', cam()) end)
+add(30, function() wr8('hud_msgn', LASSO_ID); wr8('hud_act', 10); pad_now = RIGHT | B; info('cam_start', cam()) end)
 add(2, function() pad_now = RIGHT end)
 local idx, left, began = 1, nil, false
 local series, prev, fz, since, frozen_was, started = {}, nil, 0, 0, false, false

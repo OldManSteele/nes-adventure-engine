@@ -1,5 +1,5 @@
 -- Engine fix list item 13: the dynamite of the arena ROM (thrown further, one at a time, an explosion drawn). Controller input only, except the Player's position, the Dynamite Ability,
--- the selection of dynamite_blast and its Item_Ammo (RAM writes, as arena_draw.lua gives the spear), and the Enemy_Pool kept empty so that nothing is hit. In the yard the Player stands
+-- the selection of dynamite_blast and its Item_Ammo (RAM writes, as other tests give a weapon), and the Enemy_Pool kept empty so that nothing is hit. In the yard the Player stands
 -- on the floor facing right and presses B; a second press 5 frames later must be refused. Every pass after the first press, `f_<n>` = Player slots 0 to 3 (kind:x,y), explosion entries (y/x/tile/attr), the Item_Ammo, cam_x, vcam_y, ph_paused. `brk` counts the IRQ entries made by a BRK (engine fix list item 13: cc65 had put data words at the start of explode_frame, and every shot ran them). Then a second throw, START (pause) on its 3rd explosion pass for 20 passes, START again: `p_<n>` lines.
 -- DYN_SEL (the selection of dynamite_blast), DYN_ABILITY (its Ability bit) and KIND (its proj_kind) are prepended by test_arena_blast.py.
 local pad_now = 0

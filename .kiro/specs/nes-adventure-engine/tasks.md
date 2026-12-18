@@ -155,7 +155,7 @@ Goal: prove the hardware risks (HUD split, vertical wrap, audio, RAM, cycles) on
     - _Design: 9.3, 4.2, 4.3_
 
 - [x] 5. Checkpoint: spike gate
-  - Run the demo ROM of task 4.5 on real hardware (NES-001 and Everdrive N8 Pro) with the checklist of 4.5, confirm a stable split in each Room_Type, and commit the filled-in results file
+  - Run the demo ROM of task 4.5 on real hardware (NES-001 and flash cartridge) with the checklist of 4.5, confirm a stable split in each Room_Type, and commit the filled-in results file
   - Record measured RAM, fixed-bank size and cycles in `ram-budget.md` and `engine/docs/cpu-budget.md`
   - Fill in decisions DR1, DR2, DR5 and DR6 in design.md section 12
   - Resolve any budget breach in the requirements before Milestone 2 (R50.5)
@@ -614,7 +614,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - _Design: 5.14_
   - [x] 13.7 Build the overscan test ROM and its hardware checklist item
     - Only if the overscan test ROM of task 5 does not already cover it: keep the ROM in the repository, documented, built by one command, and listed in the Hardware_Test_Checklist (R49.19, R49.20)
-    - Verify: A host test builds the ROM twice with one hash; a harness test checks that the rulers are drawn at the expected positions; the checklist names the item and the results template has the four numbers and the television model.
+    - Verify: A host test builds the ROM twice with one hash; a harness test checks that the rulers are drawn at the expected positions; the checklist names the item and the results template has the four numbers and the display model.
     - Covered by the overscan test ROM of task 5: nothing new built (see the engineering notes)
     - Docs: docs/task-guides/task-13/13.7-overscan-rom.md, docs/engineering-notes/task-13/13.7-overscan-rom.md
     - _Requirements: R49.19, R49.20_
@@ -658,23 +658,28 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Verify: Host tests: schema and Config_Error fixtures for `upgrade_main_weapon`; Harness test: the Player starts with the Starting_State Main_Weapon and its swing hits at its reach; after the upgrade Item the swing hits at the longer reach; the upgrade survives a death and a Continue; a second fixture project with other names (a dagger and a sword) builds and passes the same tests, and a search of `engine/` and `build_tool/nesbuild/` finds no Weapon name from either project; an air swing hits a target higher than a ground swing reaches; the lasso grapples as before from SELECT and B and the attack press near a Grapple_Point swings the equipped knife; the rope has tiles on the line during the pull, at most 8, none after it and none on a miss; no lag frame.
     - Docs: docs/task-guides/task-13a/13A.3-knife-lasso.md, docs/engineering-notes/task-13a/13A.3-knife-lasso.md
     - _Requirements: R4.22, R48.6, R48.14 (amended after approval)_
-  - [ ] 13A.4 Save and load: the Save_Record, the PRG-RAM header and the write and read code
+  - [x] 13A.4 Save and load: the Save_Record, the PRG-RAM header and the write and read code
+    - Done: header battery bit and 8 KB PRG-RAM, segment SAVE at $6000, `build_tool/nesbuild/save.py`, `engine/src/save.c` and `save_a.s` (code bank 7, `--flow` ROMs only; one write about 7,700 to 9,200 cycles); plan: docs/maintainer-notes/task-13a/13A.4-plan.md. Every ROM moved by the header byte change (19 pins, old and new in the technical notes). The `wpn_main` byte is in the record (wording of R52.4 awaits the user)
     - The iNES header sets the battery bit and 8 KB of PRG-RAM; one Save_Slot with two alternating Save_Records (Sequence_Counter, checksum); content, when to write and the rules of the proposal section 4; the Build_Tool sizes the record from the Game_Config; no RAM is used outside the record's buffer
     - Verify: Host test: record layout, checksum and Sequence_Counter round trip; Harness test: write then load restores flags, Abilities, Item_Ammo, maxima and Respawn_Location (lives are not saved: CONTINUE gives the starting lives); a corrupt record is ignored; a power cut at every byte of a write leaves the older record usable; a write takes at most one frame of added time.
     - Docs: docs/task-guides/task-13a/13A.4-save.md, docs/engineering-notes/task-13a/13A.4-save.md
     - Carried from 13A.3: the Save_Record keeps the Main_Weapon upgrade (R23.44: the Collected_Flag of the `upgrade_main_weapon` Item, or the `wpn_main` byte); a load restores `wpn_main` after `wpn_new_game` would have set the start Main_Weapon, and a harness test shows the upgrade survives a save and CONTINUE
     - _Requirements: the new Saves requirement of the proposal, R1 criterion 5 (amended)_
-  - [ ] 13A.5 Title menu NEW GAME and CONTINUE, the automatic save points and the erase confirmation
+  - [x] 13A.5 Title menu NEW GAME and CONTINUE, the automatic save points and the erase confirmation
+    - Done: `engine/src/flow_menu.c` (bank 7), `sv_req` and `rs_record` in `fade.c`, the request in `boss_defeat`, the write from `flow_frame`; the title and the confirmation exist in the `--flow` ROMs only (the playable ROMs have no title); no pin moved; plan: docs/maintainer-notes/task-13a/13A.5-plan.md
+    - Carried from 13A.4: link `save.c` into the playable ROMs (it is linked only into the `--flow` ROMs now; banks 0, 2, 4 and 6 are full, 13A.4 put it in code bank 7); harness tests may need to erase the Save_Slot once the title reads it at power on
     - Write a Save_Record whenever a Checkpoint is recorded (an Area-change entry or a Room Checkpoint) and at a Boss defeat; the title offers NEW GAME and CONTINUE (CONTINUE first when a valid record exists); CONTINUE loads the record, gives the starting lives and does the Direct_Load of the Respawn_Location; NEW GAME with a record asks for a confirmation (NO selected by default); the Game Over CONTINUE stays as it is (R51.19 to R51.22)
     - Verify: Harness test: play, change Area, reset, CONTINUE returns to the saved Respawn_Location with the saved state; NEW GAME with a record needs the confirmation and then erases it; no record gives NEW GAME only; the Game Over CONTINUE is unchanged.
     - Docs: docs/task-guides/task-13a/13A.5-save-menu.md, docs/engineering-notes/task-13a/13A.5-save-menu.md
     - _Requirements: the new Saves requirement, R51.1 to R51.5, R51.19 to R51.22_
-  - [ ] 13A.6 Add the save item to the hardware checklist
-    - One item for the Everdrive N8 Pro in `test_harness/hardware/checklist.md`: save, power off, power on, CONTINUE; no item depends on a number of televisions (R49.19, R49.20 rules)
+  - [x] 13A.6 Add the save item to the hardware checklist
+    - Done: item H10 in `test_harness/hardware/checklist.md` (flow ROM `games/checkpoint_world --flow`: save, power off, power on, CONTINUE, and the erase confirmation) with its row and ROM fields in `results-template.md`; R49.21 reworded without a cartridge name; plan: docs/maintainer-notes/task-13a/13A.6-plan.md. No source or ROM changed
+    - One save item in `test_harness/hardware/checklist.md`: save, power off, power on, CONTINUE; no requirement, item or text of this task names a product brand or a display device
     - Verify: A host test finds the item in the checklist and its results template.
     - Docs: docs/task-guides/task-13a/13A.6-save-hardware.md, docs/engineering-notes/task-13a/13A.6-save-hardware.md
-    - _Requirements: R49.19, R49.20_
-  - [ ] 13A.7 Remove the pickaxe, the flare, the old sword and the spear; make rapid fire a rounds weapon
+    - _Requirements: R49.21_
+  - [x] 13A.7 Remove the pickaxe, the flare, the old sword and the spear; make rapid fire a rounds weapon
+    - Done: `weapons.py` refuses a ranged start Main_Weapon (R23.22/R4.22) and a melee Temporary_Weapon (R23.1); the 14 projects and the fixtures have no removed item or Ability (ids 5 and 6 unused), every project starts melee, rapid fire is 30 rounds a pickup and at most 60; generic probe rows `melee_special`, `zap_special` and `timed_burst` keep the Engine paths covered; `arena.txt` made again; R48.40 and a row of design 06 reworded (decisions: docs/spec-proposals/weapon-removals-13a.md); plan: docs/maintainer-notes/task-13a/13A.7-plan.md. Pins moved: arena, boss_probe, hud_boss, boss_world, boss_sprites, combat_probe, combat_world, hooks, hud, message (old and new in the technical notes)
     - Decided by the user in docs/spec-proposals/catalog-13b.md section 3 and "Melee and the whip". Buckshot STAYS (the user changed their mind: "lets keep buckshot in the game, could be fun"); remove the Special_Items pickaxe and flare, the Abilities Pickaxe_Skill (id 5) and Torch (id 6), and the demo sword and spear (the pocketknife and the Bowie knife of 13A.3 are the melee weapons; the spear stays only if the user asks for a melee ammo upgrade); the lasso Special_Item and its Ability (id 4) STAY (the lasso is a pure grapple) from the Engine tables, the schemas' examples, the demos and the fixtures (14 projects); the ids stay reserved and every table keeps its numbering; update the Ability_Gates of gate_world and the message demo that used the removed Abilities
     - Engine names: the removals happen in the Western demos and fixtures only; no Weapon, Item, Ability, Enemy or Boss name is added to or kept in any Engine table, schema, source file or constant (comments included), and the Build_Tool and the Engine documentation use generic examples
     - Rapid fire uses a use limit (`uses`) instead of `seconds`: a default number of rounds, lost at zero and looted again; a second pickup while active adds the rounds up to the cap (30 rounds a pickup, at most 60: approved defaults of docs/spec-proposals/catalog-13b.md section 6)
@@ -706,6 +711,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Decided and recommended layout: docs/spec-proposals/catalog-13b.md section 5 and its revision. HUD_Safe_Area rows 2 and 3, columns 1 to 30: the weapon icon (a Metatile, 2 x 2 Tiles, one graphic per weapon; the selected Special_Item overrides it; the whip by default) at columns 1 to 2; the rounds or ammo of the equipped item as two digits at columns 3 to 4 of row 3 (blank for the whip and the lasso); the word PLAYER and the Health bar in row 2 and the word BOSS and the Boss bar in row 3 (drawn only while a Boss is active), columns 6 to 21; inventory icons (key items) at columns 23 to 30 of both rows, 1 x 1 Tile each, drawn once held; no Special_Item row, no lives counter (lives are on the Ready_Screen) and no message line; the HUD Tile bank holds the font, the bars and every icon (the Build_Tool reports the Tile count against 128)
     - Verify: Harness test: the HUD Tiles of each row match the layout; the weapon icon changes with the equipped weapon, the picked-up ammo and the selected Special_Item; the digits follow the rounds; an inventory icon appears when its key item is collected and stays after a death; the Boss bar and the BOSS label appear only during a Boss fight; no lag frame; host tests for the new `hud.yaml` keys at each boundary and for a HUD Tile bank over 128 Tiles.
     - Docs: docs/task-guides/task-13a/13A.12-hud.md, docs/engineering-notes/task-13a/13A.12-hud.md
+    - Carried from 13A.7 (decision 6 of docs/spec-proposals/weapon-removals-13a.md): in the arena the Weapon_Meter looks only on frames with `playtest_frames & 3 = 0` and a flash event takes the HUD frame, so in one of four phases the meter keeps the old value until an Ammo_Warning flash ends; the new HUD must update the meter during a flash (`arena_hud.lua` steps around that phase today)
     - Carried from 13A.3: with a `weapon_meter` defined, `hud_a.s` shows the infinity symbol for every Main_Weapon; make the digits blank for a melee Main_Weapon (R45.4) and test it with the two knife fixtures of `test_knife_reach.py`
     - _Requirements: R45.1 to R45.8, R45.22, R45.24, R51.9 (amended after approval)_
   - [ ] 13A.13 Animated background Tiles (Tile_Animation)
@@ -718,6 +724,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - _Requirements: R10.27 to R10.31 (new, approved), R10.2, R10.5_
     - _Design: 4.2 (amended, approved)_
   - [ ] 13A.14 Group check: slice rework
+    - Carried from 13A.5: run the real Boss defeat path with a save (the `--flow` ROM has no Boss update, so 13A.5 sets `sv_req` by hand); find bank space for it or test it in a ROM that links `save.c`
     - Verify: Run the tests of 13A.1 to 13A.13 together with the HUD, sprite and transition tests (no lag frame in the full-feature recording of 13.9) and the full harness suite green.
     - Run before starting the next task group
     - Docs: docs/task-guides/task-13a/13A.14-group-check.md, docs/engineering-notes/task-13a/13A.14-group-check.md
@@ -758,6 +765,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
   - [ ] 14.2 Create the Reference_Game slice with the content listed in R50.3
     - Carried from 11.3: retire the arena's own `pickup.c`/`pickups.txt` (`-D ARENA`) when a real game uses the general Items (`-D ITEMS`); this changes the arena ROM pin on purpose
     - Include a dead-end Room that holds an Item
+    - Carried from 13A.6: run the save item H10 of the hardware checklist on the slice ROM with the full state (saved Abilities, Item_Ammo and maximum values, and a defeated Boss that stays defeated, R49.21); the flow ROM of H10 has no Boss and no Items to collect by hand
     - Carried from 13A.3: the Western rows (the pocketknife start Main_Weapon, the Bowie knife and its `upgrade_main_weapon` Item, the lasso with its rope) go into the Reference_Game project, copied from `test_harness/fixtures/knife_projects/western_knives/`; the arena build keeps the Main_Weapon as a constant (no `wpn_main` byte), so a playable ROM with the upgrade Item uses the `-D ITEMS` build with `wpn_main`
     - Verify: The slice builds with no Config_Errors; the Limit_Report is checked against the R50.3 minimums by a script.
     - Docs: docs/task-guides/task-14/14.2-.md

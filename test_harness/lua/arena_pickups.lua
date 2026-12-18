@@ -1,7 +1,7 @@
 -- Task 10.7 parts C and E1: pickups of the arena ROM. A sequence of steps over frames: the Player is put on a pickup (Room pixels, the top left of the Sprite), a few frames run, and the weapon state,
 -- the collected bits (pk_mask) and the pickup Tiles in the OAM are written as `info` lines (step_<name> = type,val,sel,mask,tiles,ammo0,ammo1,room,loads; tiles = the letter Tiles of the drawn pickups joined by '/'). The Player walks from Room to Room
 -- through the Doorways (put next to the Doorway, direction held) or, for the tower, jumps from plank D of the yard into the hole at column 7. Route: yard, armory (rapid_fire, buckshot, lasso), yard,
--- armory again (the bits are cleared), yard, range (dynamite_blast), yard, tower (spear, pickaxe). Used by test_arena_pickups.py.
+-- armory again (the bits are cleared), yard, range (dynamite_blast), yard, tower (timed_burst, melee_special). Used by test_arena_pickups.py.
 -- Engine fix list item 5: on entering the armory, the range and the tower, `tiles_<step>` = y/tile of every OAM entry that is a pickup (task 13.3 part F2: the builder draws them in the drops and Items category,
 -- compact behind the other categories, so they are found by their palette 2 and a letter Tile $41 to $5A).
 local pad_now = 0
@@ -84,7 +84,7 @@ go(2, 112, 24, 0x80)                                    -- a Full_Jump from plan
 add(0, function() snap('tower_enter') end)
 add(0, function() poke(100, 120) end)                   -- engine fix list item 5: up the tower so that both pickups (y 40 and 232) are on the screen for tiles_tower_mid
 add(40, function() poke(100, 120); snap('tower_mid') end)
-collect('spear', 40, 232); collect('pickaxe', 40, 40); cycle('pickaxe', 2); cycle(nil, 0)
+collect('timed', 40, 232); collect('melee', 40, 40); cycle('melee', 2); cycle(nil, 0)
 add(0, function() finish() end)
 local idx, left, began = 1, nil, false
 on_frame(function(f)

@@ -97,7 +97,7 @@ case("start-health-zero", [("starting_state.yaml", "max_health: 50", "max_health
      ("starting_state.yaml", "max_health", "max_health", "an integer from 1 to 255", "0"))
 case("start-entry-negative", [("starting_state.yaml", "entry_x: 24", "entry_x: -1")],
      ("starting_state.yaml", "entry_x", "entry_x", "an integer from 0 to 65535", "-1"))
-case("start-main-weapon-is-temporary", [("starting_state.yaml", "main_weapon: pistol", "main_weapon: rapid_fire")],
+case("start-main-weapon-is-temporary", [("starting_state.yaml", "main_weapon: short_blade", "main_weapon: rapid_fire")],
      ("starting_state.yaml", "main_weapon", "main_weapon", "the name of a Main_Weapon defined in weapons.yaml", '"rapid_fire"'))
 case("start-room-unknown", [("starting_state.yaml", "room: start", "room: nowhere")],
      ("starting_state.yaml", "room:", "room", "the name of a Room (a file in maps/ without .json)", '"nowhere"'))
@@ -125,16 +125,16 @@ case("ability-name-duplicate-same-file",
      ("abilities.yaml", ("name: Dynamite", 2), "abilities[Dynamite].name", "an Ability name that appears once",
       '"Dynamite", already defined in config/abilities.yaml:{L:name: Dynamite}'))
 case("ability-name-and-id-duplicate-in-two-files", [],
-     ("abilities.more.yaml", "name: Torch", "abilities[Torch].name", "an Ability name that appears once", '"Torch", already defined in config/abilities.yaml:{L:abilities.yaml|name: Torch}'),
-     ("abilities.more.yaml", "id: 2", "abilities[Torch].id", "an Ability_ID that appears once", "2, already defined in config/abilities.yaml:{L:abilities.yaml|id: 2}"),
-     add={"abilities.more.yaml": "abilities:\n  - name: Torch\n    id: 2\n    effect: weapon_unlock\n    message: msg.torch\n"})
-case("ability-effect-unknown", [("abilities.yaml", "name: Torch\n    id: 2\n    effect: weapon_unlock", "name: Torch\n    id: 2\n    effect: fly")],
-     ("abilities.yaml", "effect: fly", "abilities[Torch].effect",
+     ("abilities.more.yaml", "name: Extra_Skill", "abilities[Extra_Skill].name", "an Ability name that appears once", '"Extra_Skill", already defined in config/abilities.yaml:{L:abilities.yaml|name: Extra_Skill}'),
+     ("abilities.more.yaml", "id: 2", "abilities[Extra_Skill].id", "an Ability_ID that appears once", "2, already defined in config/abilities.yaml:{L:abilities.yaml|id: 2}"),
+     add={"abilities.more.yaml": "abilities:\n  - name: Extra_Skill\n    id: 2\n    effect: weapon_unlock\n    message: msg.extra_skill\n"})
+case("ability-effect-unknown", [("abilities.yaml", "name: Extra_Skill\n    id: 2\n    effect: weapon_unlock", "name: Extra_Skill\n    id: 2\n    effect: fly")],
+     ("abilities.yaml", "effect: fly", "abilities[Extra_Skill].effect",
       "one of extra_jump, weapon_unlock, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))
 case("ability-undeclared-param", [("abilities.yaml", "    effect: weapon_unlock\n    message: msg.dynamite", "    effect: weapon_unlock\n    params: {x: 1}\n    message: msg.dynamite")],
      ("abilities.yaml", "params: {x", "abilities[Dynamite].params.x", "a parameter that weapon_unlock declares (none)", 'the key "x"'))
-case("ability-message-unknown", [("abilities.yaml", "message: msg.torch", "message: msg.torchx")],
-     ("abilities.yaml", "msg.torchx", "abilities[Torch].message", "the name of a text string defined in text.yaml", '"msg.torchx"'))
+case("ability-message-unknown", [("abilities.yaml", "message: msg.extra_skill", "message: msg.extra_skillx")],
+     ("abilities.yaml", "msg.extra_skillx", "abilities[Extra_Skill].message", "the name of a text string defined in text.yaml", '"msg.extra_skillx"'))
 case("ability-jump-count-high", [("abilities.yaml", "count: 1", "count: 5")],
      ("abilities.yaml", "count: 5", "abilities[Double_Jump].params.count", "an integer from 1 to 4", "5"))
 
@@ -232,40 +232,40 @@ case("weapon-ranged-without-max-projectiles", [("weapons.yaml", "    max_project
 case("weapon-projectile-unknown", [("weapons.yaml", "projectile: bullet\n    max_projectiles: 3", "projectile: rocket\n    max_projectiles: 3")],
      ("weapons.yaml", "projectile: rocket", "main_weapons[pistol].projectile", "the name of a projectile defined in projectiles.yaml", '"rocket"'))
 case("weapon-melee-with-projectile", [("weapons.yaml", "      kind: melee\n", "      kind: melee\n      projectile: bullet\n")],
-     ("weapons.yaml", "      projectile: bullet", "special_items[pickaxe].weapon.projectile", "no field 'projectile' (it applies only when kind is ranged)", '"bullet"'))
+     ("weapons.yaml", "      projectile: bullet", "special_items[melee_item].weapon.projectile", "no field 'projectile' (it applies only when kind is ranged)", '"bullet"'))
 case("weapon-melee-without-hitbox", [("weapons.yaml", "      melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}\n", "")],
-     ("weapons.yaml", ("    weapon:", 2), "special_items[pickaxe].weapon.melee_hitbox", "a mapping", "missing"))
+     ("weapons.yaml", ("    weapon:", 2), "special_items[melee_item].weapon.melee_hitbox", "a mapping", "missing"))
 case("weapon-ranged-with-melee-field", [("weapons.yaml", "    max_projectiles: 3\n", "    max_projectiles: 3\n    active_frames: 6\n")],
      ("weapons.yaml", "active_frames: 6", "main_weapons[pistol].active_frames", "no field 'active_frames' (it applies only when kind is melee)", "6"))
 case("weapon-melee-hitbox-width-high", [("weapons.yaml", "width: 20", "width: 65")],
-     ("weapons.yaml", "width: 65", "special_items[pickaxe].weapon.melee_hitbox.width", "an integer from 1 to 64", "65"))
+     ("weapons.yaml", "width: 65", "special_items[melee_item].weapon.melee_hitbox.width", "an integer from 1 to 64", "65"))
 case("weapon-melee-startup-high", [("weapons.yaml", "      armor_piercing: 2\n", "      armor_piercing: 2\n      startup_frames: 61\n")],
-     ("weapons.yaml", "startup_frames", "special_items[pickaxe].weapon.startup_frames", "an integer from 0 to 60", "61"))
+     ("weapons.yaml", "startup_frames", "special_items[melee_item].weapon.startup_frames", "an integer from 0 to 60", "61"))
 case("weapon-melee-active-zero", [("weapons.yaml", "      armor_piercing: 2\n", "      armor_piercing: 2\n      active_frames: 0\n")],
-     ("weapons.yaml", "active_frames", "special_items[pickaxe].weapon.active_frames", "an integer from 1 to 60", "0"))
+     ("weapons.yaml", "active_frames", "special_items[melee_item].weapon.active_frames", "an integer from 1 to 60", "0"))
 case("weapon-swing-projectile-unknown", [("weapons.yaml", "swing_projectile: {projectile: bullet}", "swing_projectile: {projectile: wave}")],
-     ("weapons.yaml", "projectile: wave", "special_items[pickaxe].weapon.swing_projectile.projectile", "the name of a projectile defined in projectiles.yaml", '"wave"'))
+     ("weapons.yaml", "projectile: wave", "special_items[melee_item].weapon.swing_projectile.projectile", "the name of a projectile defined in projectiles.yaml", '"wave"'))
 case("weapon-swing-sprite-unknown", [("weapons.yaml", "      armor_piercing: 2\n", "      armor_piercing: 2\n      swing_sprite: slash\n")],
-     ("weapons.yaml", "swing_sprite", "special_items[pickaxe].weapon.swing_sprite", SPRITE, '"slash"'))
+     ("weapons.yaml", "swing_sprite", "special_items[melee_item].weapon.swing_sprite", SPRITE, '"slash"'))
 case("weapon-fire-interval-zero", [("weapons.yaml", "    fire_interval: 6", "    fire_interval: 0")],
      ("weapons.yaml", "fire_interval: 0", "temporary_weapons[rapid_fire].fire_interval", "an integer from 1 to 255", "0"))
 case("weapon-shot-count-high", [("weapons.yaml", "count: 3", "count: 6")], ("weapons.yaml", "count: 6", "temporary_weapons[buckshot].shot_pattern.count", "an integer from 1 to 5", "6"))
 case("weapon-shot-angle-high", [("weapons.yaml", "angle_step: 2", "angle_step: 9")],
      ("weapons.yaml", "angle_step: 9", "temporary_weapons[buckshot].shot_pattern.angle_step", "an integer from 1 to 8", "9"))
 case("weapon-temporary-no-limit", [("weapons.yaml", "    seconds: 20\n", "")],
-     ("weapons.yaml", "- name: rapid_fire", "temporary_weapons[rapid_fire]", "exactly one of uses, seconds", "none of them"))
+     ("weapons.yaml", "- name: timed_burst", "temporary_weapons[timed_burst]", "exactly one of uses, seconds", "none of them"))
 case("weapon-temporary-both-limits", [("weapons.yaml", "    seconds: 20\n", "    seconds: 20\n    uses: 5\n")],
-     ("weapons.yaml", "- name: rapid_fire", "temporary_weapons[rapid_fire]", "exactly one of uses, seconds", "all of them"))
+     ("weapons.yaml", "- name: timed_burst", "temporary_weapons[timed_burst]", "exactly one of uses, seconds", "all of them"))
 case("weapon-temporary-uses-high", [("weapons.yaml", "    uses: 10\n", "    uses: 256\n")],
      ("weapons.yaml", "uses: 256", "temporary_weapons[buckshot].uses", "an integer from 1 to 255", "256"))
 case("weapon-temporary-seconds-high", [("weapons.yaml", "    seconds: 20\n", "    seconds: 100\n")],
-     ("weapons.yaml", "seconds: 100", "temporary_weapons[rapid_fire].seconds", "an integer from 1 to 99", "100"))
+     ("weapons.yaml", "seconds: 100", "temporary_weapons[timed_burst].seconds", "an integer from 1 to 99", "100"))
 case("weapon-temporary-max-missing", [("weapons.yaml", "    max: 60\n", "")],
      ("weapons.yaml", "- name: rapid_fire", "temporary_weapons[rapid_fire].max", "an integer from 1 to 255", "missing"))
 case("weapon-name-duplicate-across-sections", [("weapons.yaml", "- name: buckshot", "- name: pistol")],
      ("weapons.yaml", ("name: pistol", 2), "temporary_weapons[pistol].name", "a Weapon name that appears once", '"pistol", already defined in config/weapons.yaml:{L:name: pistol}'))
 case("weapon-special-ability-shared", [("weapons.yaml", "ability: Triple_Jump", "ability: Dynamite")],
-     ("weapons.yaml", ("ability: Dynamite", 2), "special_items[pickaxe].ability", "an ability that appears once in this list", '"Dynamite" again (first at line {L:ability: Dynamite})'))
+     ("weapons.yaml", ("ability: Dynamite", 2), "special_items[melee_item].ability", "an ability that appears once in this list", '"Dynamite" again (first at line {L:ability: Dynamite})'))
 case("weapon-special-ability-unknown", [("weapons.yaml", "ability: Lasso", "ability: Rope")],
      ("weapons.yaml", "ability: Rope", "special_items[lasso].ability", "the name of an Ability defined in abilities.yaml", '"Rope"'))
 case("weapon-ammo-start-above-max", [("weapons.yaml", "item_ammo_start: 3", "item_ammo_start: 10")],
@@ -531,10 +531,10 @@ case("text-area-name-unknown-area", [("text.yaml", "  Frontier Town: FRONTIER TO
      ("text.yaml", "Desert", "areas.Desert", "the name of an Area defined in areas.yaml", '"Desert"'))
 case("text-area-name-missing", [("text.yaml", "areas:\n  Frontier Town: FRONTIER TOWN\n", "areas: {}\n")],
      ("areas.yaml", "name: Frontier Town", "areas[Frontier Town].name", "an Area name that has an entry under areas in text.yaml", '"Frontier Town"'))
-case("text-string-key-invalid", [("text.yaml", "  msg.torch: TORCH\n", "  \"bad key!\": TORCH\n")],
+case("text-string-key-invalid", [("text.yaml", "  msg.extra_skill: EXTRA SKILL\n", "  \"bad key!\": EXTRA SKILL\n")],
      ("text.yaml", "bad key", "strings.bad key!", "a key of letters, digits, underscores and dots", '"bad key!"'),
-     ("abilities.yaml", "message: msg.torch", "abilities[Torch].message", "the name of a text string defined in text.yaml", '"msg.torch"'))
-case("text-string-empty", [("text.yaml", "  msg.torch: TORCH\n", "  msg.torch: ''\n")], ("text.yaml", "msg.torch", "strings.msg.torch", "a non-empty string", '""'))
+     ("abilities.yaml", "message: msg.extra_skill", "abilities[Extra_Skill].message", "the name of a text string defined in text.yaml", '"msg.extra_skill"'))
+case("text-string-empty", [("text.yaml", "  msg.extra_skill: EXTRA SKILL\n", "  msg.extra_skill: ''\n")], ("text.yaml", "msg.extra_skill", "strings.msg.extra_skill", "a non-empty string", '""'))
 case("text-menu-label-not-string", [("text.yaml", "areas:", "menu: {new_game: 5}\nareas:")], ("text.yaml", "menu:", "menu.new_game", "a non-empty string", "5"))
 
 
@@ -722,10 +722,10 @@ def test_weapon_defaults(tmp_path):
     m = models_of(tmp_path)["weapons.yaml"]
     pistol = m["main_weapons"][0]
     assert (pistol["armor_piercing"], pistol["fire_interval"]) == (0, 15)
-    assert m["temporary_weapons"][1]["shot_pattern"] == {"count": 3, "angle_step": 2}
-    pickaxe = m["special_items"][1]
-    assert pickaxe["action"] == "weapon" and (pickaxe["weapon"]["startup_frames"], pickaxe["weapon"]["active_frames"], pickaxe["weapon"]["recovery_frames"]) == (2, 6, 8)
-    assert pickaxe["weapon"]["swing_projectile"] == {"projectile": "bullet"}
+    assert m["temporary_weapons"][2]["shot_pattern"] == {"count": 3, "angle_step": 2}
+    item = m["special_items"][1]
+    assert item["action"] == "weapon" and (item["weapon"]["startup_frames"], item["weapon"]["active_frames"], item["weapon"]["recovery_frames"]) == (2, 6, 8)
+    assert item["weapon"]["swing_projectile"] == {"projectile": "bullet"}
     assert m["special_items"][2]["utility"] == {"archetype": "grapple", "range": 64, "pull_speed": 4.0, "miss_sfx": 0}
     assert m["special_items"][0]["item_ammo_max"] == 9
 
@@ -754,7 +754,7 @@ def test_physics_text_start_and_item_defaults(tmp_path):
 
 
 def test_starting_state_defaults(tmp_path):
-    text = "room: start\nentry_x: 1\nentry_y: 2\nmax_health: 9\nmain_weapon: pistol\n"
+    text = "room: start\nentry_x: 1\nentry_y: 2\nmax_health: 9\nmain_weapon: short_blade\n"
     project, _ = make_project(tmp_path)
     (project / "config" / "starting_state.yaml").write_text(text)
     ctx, errors = run_load(project)

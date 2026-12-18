@@ -1,5 +1,5 @@
 -- Task 10.8 part 5: a 5-minute scripted fight in the cap Room (`cellar`, 4 Enemies) of the arena ROM. FIGHT_FRAMES (18,000 NTSC frames) from the first arrival in the cellar. The Player keeps firing
--- (B in bursts), walks left and right, jumps now and then and presses SELECT every 120 frames (a Special_Item cycle: dynamite, pickaxe, lasso, back; the Temporary_Weapon rapid_fire is present in every
+-- (B in bursts), walks left and right, jumps now and then and presses SELECT every 120 frames (a Special_Item cycle: dynamite, melee_special, lasso, back; the Temporary_Weapon rapid_fire is present in every
 -- other 600 frames, else the Main_Weapon); Health and Item_Ammo are topped up. The Enemies are not kept alive: they die and are filled in from the queue. When the pool is empty (all defeated), or the
 -- cycle has run LEAVE_AFTER frames, or at most LEAVE_AT live Enemies are left and no placement is queued (the pool cannot be filled again), the Player leaves through the Door to the yard and enters the cellar again (all 7 placements armed again).
 -- Prepended by the test: FIGHT_FRAMES, PLACEMENTS (placements of the cellar), RAPID_ROW, START_HEALTH, LEAVE_AFTER, LEAVE_AT, UNOWNED (a table of RAM addresses that no segment, the software stack or the hardware stack uses), POOL (Max_Active_Enemies),
@@ -123,7 +123,7 @@ emu.addMemoryCallback(function()
   end
   if over_pending then
     local ex = (cost['explode_frame'] and cost['explode_frame'].sum > 0) and 'explosion' or 'no_explosion'
-    local key = ex .. ' ' .. ((n > last_n) and 'spawn' or 'no_spawn') .. ' ' .. (rd8('wpn_tmp_type') == 255 and 'pistol' or 'rapid_fire')
+    local key = ex .. ' ' .. ((n > last_n) and 'spawn' or 'no_spawn') .. ' ' .. (rd8('wpn_tmp_type') == 255 and 'main_weapon' or 'rapid_fire')
     local r = over_keys[key]
     if not r then r = { 0, 0 }; over_keys[key] = r end
     r[1] = r[1] + 1; if over_pending > r[2] then r[2] = over_pending end

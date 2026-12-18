@@ -1,0 +1,38 @@
+# Task 13A.3 part B fixture project 2: other names and another start (dagger), upgrade long_dagger. Overlay of games/boss_probe: weapons.yaml, items.yaml, starting_state.yaml.
+main_weapons:
+  - name: dagger
+    kind: melee
+    damage: 2
+    melee_hitbox: {width: 12, height: 10, offset_x: 6, offset_y: 0}
+    startup_frames: 2
+    active_frames: 4
+    recovery_frames: 6
+  - name: long_dagger
+    kind: melee
+    damage: 3
+    melee_hitbox: {width: 26, height: 10, offset_x: 6, offset_y: 0}
+    startup_frames: 2
+    active_frames: 4
+    recovery_frames: 6
+temporary_weapons:
+  - {name: rapid_fire, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, uses: 30, max: 60}
+  - name: buckshot
+    kind: ranged
+    damage: 3
+    armor_piercing: 1
+    projectile: bullet
+    max_projectiles: 5
+    shot_pattern: {count: 3, angle_step: 2}
+    uses: 10
+    max: 30
+special_items:
+  - name: dynamite_blast
+    ability: Dynamite
+    action: weapon
+    weapon: {kind: ranged, damage: 8, armor_piercing: 1, projectile: grenade, max_projectiles: 1}
+    item_ammo_max: 9
+    item_ammo_start: 3
+  - name: lasso
+    ability: Lasso
+    action: utility
+    utility: {archetype: grapple, range: 64, pull_speed: 4.0}

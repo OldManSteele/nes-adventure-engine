@@ -4,21 +4,21 @@ Status: draft for the user's approval. Nothing in `.kiro/specs/` has been change
 
 ## 1. Findings
 
-The hardware test on 2026-12-04 (Magnavox CRT, composite) showed the first HUD text row clipped and the top stripe row hidden, with some loss at the right and bottom. NESdev research (https://www.nesdev.org/wiki/Overscan and a NESdev forum thread on the render area) gives these figures, paraphrased:
+The hardware test on 2026-12-04 (Magnavox display, composite) showed the first HUD text row clipped and the top stripe row hidden, with some loss at the right and bottom. NESdev research (https://www.nesdev.org/wiki/Overscan and a NESdev forum thread on the render area) gives these figures, paraphrased:
 
-* The PPU draws 256 by 240 pixels. Emulators and many TVs show the middle 256 by 224 (8 lines hidden at the top and bottom).
-* A bad case that TVs made since the 1980s respect: hidden left 8, right 8, top 16, bottom 11 pixels.
-* Measured CRTs hide 12 to 15 lines at the top and 8 to 11 at the bottom, more at the corners than at the centre.
+* The PPU draws 256 by 240 pixels. Emulators and many displays show the middle 256 by 224 (8 lines hidden at the top and bottom).
+* A bad case that displays made since the 1980s respect: hidden left 8, right 8, top 16, bottom 11 pixels.
+* Measured displays hide 12 to 15 lines at the top and 8 to 11 at the bottom, more at the corners than at the centre.
 * Nintendo's own planning sheets used a conservative title-safe area of 224 by 192 pixels (24 lines at the top and bottom, 16 pixels at the left and right).
-* Keep text away from the rounded corners of CRTs.
+* Keep text away from the rounded corners of displays.
 
-The HUD_Band is 32 pixels tall (tile rows 0 to 3, pixels 0 to 31). By these figures tile row 0 is hidden on nearly every CRT, tile row 1 is hidden or clipped on common ones, and tile rows 2 and 3 (pixels 16 to 31) are inside the bad case.
+The HUD_Band is 32 pixels tall (tile rows 0 to 3, pixels 0 to 31). By these figures tile row 0 is hidden on nearly every display, tile row 1 is hidden or clipped on common ones, and tile rows 2 and 3 (pixels 16 to 31) are inside the bad case.
 
 ## 2. Definitions
 
 * **HUD_Safe_Area**: tile rows 2 and 3 of the HUD_Band (pixels 16 to 31) and tile columns 1 to 30 (pixels 8 to 247), a 240 by 16 pixel area.
 * **Title_Safe_Area**: pixels 16 to 239 across and 24 to 215 down (224 by 192), for full-screen text.
-* **Action_Safe_Margin**: the left 8, right 8, top 16, and bottom 11 pixels that some TVs hide.
+* **Action_Safe_Margin**: the left 8, right 8, top 16, and bottom 11 pixels that some displays hide.
 
 ## 3. Requirements
 
@@ -33,8 +33,8 @@ The HUD_Band is 32 pixels tall (tile rows 0 to 3, pixels 0 to 31). By these figu
 
 ### Requirement 49 (Hardware test), new criteria 19 and 20
 
-19. "THE Engine repository SHALL provide an overscan test ROM, built by a documented Build_Tool command, that draws a numbered grid along each screen edge; THE Hardware_Test_Checklist SHALL include an item in which the tester records the number of pixel rows hidden at the top and bottom and of columns hidden at the left and right on the television used."
-20. "THE results file of Requirement 49, criterion 16 SHALL record those four numbers and the television model."
+19. "THE Engine repository SHALL provide an overscan test ROM, built by a documented Build_Tool command, that draws a numbered grid along each screen edge; THE Hardware_Test_Checklist SHALL include an item in which the tester records the number of pixel rows hidden at the top and bottom and of columns hidden at the left and right on the display used."
+20. "THE results file of Requirement 49, criterion 16 SHALL record those four numbers and the display model."
 
 ### Requirement 48 (Reference_Game), new criterion 48
 
@@ -48,7 +48,7 @@ Add HUD_Safe_Area, Title_Safe_Area, Action_Safe_Margin and Overscan as defined a
 
 * design 5.10 (HUD): the HUD file lays essential elements in tile rows 2 and 3 and columns 1 to 30. Rows 0 and 1 and the outer columns hold decoration only (the border and stripe art of the spike demo is an example). The name, Health bar, Weapon_Meter, lives counter and the icon strip must fit 240 by 16 pixels: a layout check is part of the Build_Tool warning.
 * Nothing in the Scroll_Split changes: the HUD_Band stays 32 pixels tall, so the Playfield stays 208 pixels (13 Metatile rows) and the second split is unchanged.
-* New `docs/overscan.md` in the Engine documentation, with the table of margins, the sources, and the measured numbers of the user's television once the overscan test has run.
+* New `docs/overscan.md` in the Engine documentation, with the table of margins, the sources, and the measured numbers of the user's display once the overscan test has run.
 
 ## 5. Tasks
 
@@ -58,7 +58,7 @@ Add HUD_Safe_Area, Title_Safe_Area, Action_Safe_Margin and Overscan as defined a
 * 16.2 (Limit_Report checks and warnings): add the placement warning of R10.22.
 * New 13.7 "Build the overscan test ROM and the checklist item" (R49.19, R49.20); the group check becomes 13.8.
 * 23.1 (Reference_Game definitions): HUD layout inside the safe area (R48.48).
-* Task 5 (spike gate) keeps its current ROM and checklist. The spike demo's HUD text sits in the hidden rows, so its mode name and top stripe row cannot be read on some TVs. The results file records that, and the demo is not changed now, so that the ROM hash and the hardware run stay valid.
+* Task 5 (spike gate) keeps its current ROM and checklist. The spike demo's HUD text sits in the hidden rows, so its mode name and top stripe row cannot be read on some displays. The results file records that, and the demo is not changed now, so that the ROM hash and the hardware run stay valid.
 
 ## 6. Assumptions to confirm
 

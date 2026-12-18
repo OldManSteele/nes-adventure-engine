@@ -80,6 +80,21 @@ unsigned char mu_area;
 unsigned char mu_seq;
 unsigned char rs_room;
 unsigned int  rs_x, rs_y;
+#ifdef FLOW
+unsigned char sv_req;               /* task 13A.5 part B: 1 when a Checkpoint changed the Respawn_Location (or a Boss was defeated, boss.c); flow_frame writes the Save_Record and clears it */
+/* The Respawn_Location becomes room/x/y: a change asks for a Save_Record, the same value again (a respawn, a Direct_Load of the Checkpoint Room) does not. */
+static void rs_record(unsigned char room, unsigned int x, unsigned int y)
+{
+    if (rs_room != room || rs_x != x || rs_y != y) {
+        sv_req = 1;
+    }
+    rs_room = room;
+    rs_x = x;
+    rs_y = y;
+}
+#else
+#define rs_record(room, x, y) (rs_room = (room), rs_x = (x), rs_y = (y))
+#endif
 #ifdef CHECKPOINTS
 #define HEADER_CHECKPOINTS  21      /* the count of the Checkpoint section (rooms.py, emit_room_blob): 4 bytes a Checkpoint, x u16 and y u16, just before the Metatile_Map */
 #define HEADER_MAP_OFFSET   36
@@ -92,9 +107,7 @@ void checkpoint_load(void)
     rl_cp = p[HEADER_CHECKPOINTS] != 0;
     if (rl_cp) {
         p += (p[HEADER_MAP_OFFSET] | ((unsigned int)p[HEADER_MAP_OFFSET + 1] << 8)) - 4;
-        rs_room = rl_index;
-        rs_x = p[0] | ((unsigned int)p[1] << 8);
-        rs_y = p[2] | ((unsigned int)p[3] << 8);
+        rs_record(rl_index, p[0] | ((unsigned int)p[1] << 8), p[2] | ((unsigned int)p[3] << 8));
     }
 }
 #endif
@@ -363,9 +376,7 @@ unsigned char fade_step(void)
 #else
     if (fd_flags & FD_CHECK) {                          /* the entry to an Area is its own Checkpoint (R13.8); RAM only */
 #endif
-        rs_room = fd_dest;
-        rs_x = fd_ex;
-        rs_y = fd_ey;
+        rs_record(fd_dest, fd_ex, fd_ey);
     }
     ph_state = ST_GROUNDED;                             /* Direct_Load: standing with zero velocity, the timers at zero (R14.16, R14.21) */
     ph_drop = 0;

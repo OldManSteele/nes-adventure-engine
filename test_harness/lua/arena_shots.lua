@@ -1,10 +1,10 @@
--- Task 10.7 fix pass H1: the shots of the arena ROM are drawn and a forward pistol shot hits a floor Enemy. Controller input only, except the Player's position for the Room changes
--- (as arena_cycles.lua). Route: the yard (the walker at x 170, walking left, the Player at the start x 96): RIGHT 2 frames, then B (the pistol, forward); every frame from the press
+-- Task 10.7 fix pass H1: the shots of the arena ROM are drawn and a forward shot of rapid_fire (a Temporary_Weapon given by RAM writes: the Main_Weapon is melee) hits a floor Enemy. Controller input only, except the Player's position for the Room changes
+-- (as arena_cycles.lua). Route: the yard (the walker at x 170, walking left, the Player at the start x 96): RIGHT 2 frames, then B (rapid_fire, forward); every frame from the press
 -- until frame + 50 a `y_<n>` line: proj_kind 0, its centre x and y (pixels), cam_x, vcam_y, the yard walker's pool entry (state, health), rl_index, then every OAM entry of 6 to 39 (the OAM builder's
 -- entries after the Player's, task 13.3 part F1) as y/tile/attr/x.
 -- Then the cellar (Door) until an Enemy projectile is live: `e_<n>` lines for 30 frames, the live Enemy slots 4 to 7 (kind, centre x, y), the flicker counter and the OAM entries 6 to 39.
--- Then the tower (a Full_Jump from plank D) and back to the yard by the bottom Doorway (the Camera of the tower was not 0), and the same pistol shot again: `t_<n>` lines.
--- Used by test_arena_shots.py.
+-- Then the tower (a Full_Jump from plank D) and back to the yard by the bottom Doorway (the Camera of the tower was not 0), and the same shot again: `t_<n>` lines.
+-- Used by test_arena_shots.py (RAPID_ROW is prepended).
 local pad_now = 0
 emu.addEventCallback(function()
   local m = pad_now
@@ -36,6 +36,7 @@ local function go(room, x, y, pad)
   add(2, function() pad_now = 0 end)
 end
 local function fire_right(tag)
+  add(0, function() wr8('wpn_tmp_type', RAPID_ROW); wr16('wpn_tmp_val', 30) end)
   add(0, function() pad_now = 0x01 end)
   add(2, function() pad_now = 0 end)
   add(1, function() pad_now = 0x40 end)

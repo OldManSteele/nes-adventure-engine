@@ -1,6 +1,6 @@
 """Engine fix list item 11: the sound effects of the arena ROM. games/arena/config/audio.yaml lists seven effects (shot, hurt, lasso_hit, lasso_miss, swing, death, no_ammo: effect index 0 to 6; task 13.4 part D1), made from
 the FamiStudio text files of games/arena/audio by build_tool/scripts/make_arena.py. One emulator run (test_harness/lua/arena_sounds.lua) records every call of famistudio_sfx_play while the
-Player fires the pistol, takes one real hit in the cellar, grapples to a point, presses B with no point near and swings the spear; the build output checks that the five effects are different from each other.
+Player fires rapid_fire, takes one real hit in the cellar, grapples to a point, presses B with no point near and swings the Main_Weapon (the thin melee blade); the build output checks that the five effects are different from each other.
 Needs cc65, FamiStudio and Mesen like the other harness tests."""
 from pathlib import Path
 import pytest
@@ -15,7 +15,7 @@ NAMES = [s["name"] for s in AUDIO["sounds"]]
 SPECIALS = [s["name"] for s in yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())["special_items"]]
 GRAPPLING = 9
 TEMPS = sorted(w["name"] for w in yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())["temporary_weapons"])
-LUA = f"local LASSO_SEL = {SPECIALS.index('lasso') + 1}\nlocal GRAPPLING = {GRAPPLING}\nlocal SPEAR_ROW = {TEMPS.index('spear')}\n" + (HARNESS_DIR / "lua" / "arena_sounds.lua").read_text()
+LUA = f"local LASSO_SEL = {SPECIALS.index('lasso') + 1}\nlocal GRAPPLING = {GRAPPLING}\nlocal RAPID_ROW = {TEMPS.index('rapid_fire')}\n" + (HARNESS_DIR / "lua" / "arena_sounds.lua").read_text()
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     root = tmp_path_factory.mktemp("arena_sounds")

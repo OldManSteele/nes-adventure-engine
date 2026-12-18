@@ -1,5 +1,5 @@
 """Task 13A.3 part A: the Item effect `upgrade_main_weapon` in the Items schema, the item table and the Config_Errors. Build_Tool only, no emulator.
-The project is a copy of the schema fixture `valid_game` with a melee Main_Weapon `knife` added (the fixture's pistol is ranged) and the Items below. The names are the fixture's; no Weapon name is in the Engine."""
+The project is a copy of the schema fixture `valid_game` with the melee Main_Weapons `knife` (8 wide, the upgrade) and `base_blade` (4 wide, the new Starting_State: the fixture's short_blade is 12 wide) added and the Items below. The names are the fixture's; no Weapon name is in the Engine."""
 from __future__ import annotations
 import shutil
 import pytest
@@ -12,7 +12,8 @@ KNIFE = "  - name: knife\n    kind: melee\n    damage: 1\n    melee_hitbox: {wid
 def project(tmp_path):
     proj = tmp_path / "game"
     shutil.copytree(FIXTURE, proj)
-    edit(proj, "weapons.yaml", "temporary_weapons:\n", KNIFE + "temporary_weapons:\n")
+    edit(proj, "weapons.yaml", "temporary_weapons:\n", KNIFE + KNIFE.replace("knife", "base_blade").replace("width: 8", "width: 4") + "temporary_weapons:\n")
+    edit(proj, "starting_state.yaml", "main_weapon: short_blade", "main_weapon: base_blade")
     (proj / "config" / "items.yaml").write_text(
         (proj / "config" / "items.yaml").read_text() + "  - name: sharper\n    effect: upgrade_main_weapon\n    main_weapon: knife\n    sprite: coin\n")
     return proj
@@ -32,7 +33,7 @@ def test_an_upgrade_item_loads_and_its_table_row_names_the_weapon_table_row_of_t
     rows = dict(zip(names, decode_item_table(emit_item_table(ctx.models, index))))
     mains = sorted(w["name"] for w in ctx.models["weapons.yaml"]["main_weapons"])
     assert rows["sharper"] == (EFFECTS.index("upgrade_main_weapon"), 1, mains.index("knife"), NONE, index["coin"], 1)      # a Protected_Item by effect (design 04 "Main_Weapon upgrade")
-    assert mains.index("knife") == 0                              # the Main_Weapons are the first rows in sorted name order: knife before pistol
+    assert mains.index("knife") == 1                              # the Main_Weapons are the first rows in sorted name order: base_blade, knife, pistol, short_blade
 def test_the_replacement_may_be_any_melee_main_weapon_and_the_row_follows_the_sorted_names(project):
     edit(project, "weapons.yaml", "main_weapons:\n", "main_weapons:\n" + KNIFE.replace("knife", "zzz_dagger"))
     edit(project, "items.yaml", "main_weapon: knife", "main_weapon: zzz_dagger")
@@ -40,7 +41,7 @@ def test_the_replacement_may_be_any_melee_main_weapon_and_the_row_follows_the_so
     index = {d.name: i for i, d in enumerate(read_sprite_defs(ctx.models))}
     names = sorted(i["name"] for i in ctx.models["items.yaml"]["items"])
     row = dict(zip(names, decode_item_table(emit_item_table(ctx.models, index))))["sharper"]
-    assert row[2] == 2                                            # knife, pistol, zzz_dagger
+    assert row[2] == 4                                            # base_blade, knife, pistol, short_blade, zzz_dagger
 def test_an_unknown_weapon_name_is_a_config_error(project):
     edit(project, "items.yaml", "main_weapon: knife", "main_weapon: laser")
     (e,) = errors_of(project)
@@ -74,7 +75,7 @@ def test_the_field_is_refused_on_another_effect_and_an_amount_on_the_upgrade(pro
 def _start_with(project, start: str, width: int) -> None:
     """The Starting_State names a melee start `start` (Melee_Hitbox `width` wide); the upgrade Item names knife (8 wide)."""
     edit(project, "weapons.yaml", "main_weapons:\n", "main_weapons:\n" + KNIFE.replace("knife", start).replace("width: 8", f"width: {width}"))
-    edit(project, "starting_state.yaml", "main_weapon: pistol", f"main_weapon: {start}")
+    edit(project, "starting_state.yaml", "main_weapon: base_blade", f"main_weapon: {start}")
 @pytest.mark.parametrize("width", [8, 9])
 def test_an_upgrade_that_is_not_wider_than_the_start_main_weapon_is_a_config_error_naming_both(project, width):
     _start_with(project, "aaa_start", width)

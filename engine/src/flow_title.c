@@ -54,7 +54,7 @@ static void ring_row(unsigned char i, unsigned char id)
 }
 static unsigned char picture_id(unsigned char i)
 {
-    return (i == 13) ? FR_TITLE : (i == 15) ? FR_PRESS : FR_BLANK;
+    return (i == 13) ? FR_TITLE : (i == 15 && !fl_rec) ? FR_PRESS : FR_BLANK;     /* with a record (task 13A.5 part A) the menu rows are not in the ring: the title redraws them when the scroll ends */
 }
 static void to_title(void)
 {

@@ -23,8 +23,8 @@ inclusion: always
 - Sub-agents do not change task checkboxes in tasks.md; the orchestrator does that.
 
 ## Hardware
-- The user handles their own television and CRT testing. Do not write requirements, tasks or checklist items that depend on a particular number of televisions.
-- The user's hardware: NTSC NES front-loader (NES-001) and an Everdrive N8 Pro flash cartridge (its MMC3 is an FPGA mapper core, not a real MMC3 chip).
+- The user handles their own screen testing. Do not write requirements, tasks or checklist items that depend on a particular number of screens.
+- The user's hardware: NTSC NES front-loader (NES-001) and a flash cartridge (its MMC3 is an FPGA mapper core, not a real MMC3 chip).
 - The demo ROM for hardware tests is built with `.venv/bin/python -m nesbuild build-demo --out build/demo` and run in the Mesen GUI with `tools/mesen/darwin-arm64/Mesen.app/Contents/MacOS/Mesen build/demo/demo.nes`. The checklist is test_harness/hardware/checklist.md.
 - Playable ROMs for Mesen: the 8.7 hub demo `.venv/bin/python -m nesbuild build games/template --playtest` (build/template-playtest/template-playtest.nes); the tour `.venv/bin/python -m nesbuild build games/tour --tour` (build/tour-tour/tour-tour.nes); the random tours `games/tour_r1` to `tour_r3` the same way (build/tour_rN-tour/tour_rN-tour.nes). Open with `tools/mesen/darwin-arm64/Mesen.app/Contents/MacOS/Mesen --doNotSaveSettings <rom>`.
 

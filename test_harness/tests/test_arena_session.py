@@ -6,7 +6,7 @@ Part G2 checks, on the replayed per-frame state, the rule of every mark class (t
 starting_state.yaml; see MARK_RULES below) and, over the whole replay, the pool of Enemies (never above Max_Active_Enemies), the Health, the SELECT cycle order and the cycles of every
 main-loop pass (the frame figure of test_arena_cycles.py: from the NMI that released the pass to frame_end, limit 29,780 of engine/docs/cpu-budget.md).
 LAG ALLOWANCE (decision 22 of docs/spec-proposals/combat-10-7.md, carried to task 10.8): the three shooting cases that lag (the cellar while shooting with live Enemies, the 4 Enemy projectiles live (8 before task 10.8 decision 37),
-a pickaxe Swing in the cellar) are all passes in the cellar with a live Enemy, so a pass in the cellar with at least one live Enemy may lag; every lag frame is printed with its Room.
+a melee_special Swing in the cellar) are all passes in the cellar with a live Enemy, so a pass in the cellar with at least one live Enemy may lag; every lag frame is printed with its Room.
 Task 10.8 removes the allowance (ALLOWED_LAG_ROOMS) when it brings those cases under 29,780. Load passes (a Room or tf_mode change in the pass, and the boot pass) are outside the limit.
 The FOURTH CASE of decision 27 (a wisp_pair shot in range) is gone: engine fix list item 5 removed wisp_pair from the arena (wisp followed in Minibosses and homing removed).
 SIXTH CASE (decision 31) REMOVED in task 10.8 part 3a: with at most 4 Enemy projectiles (decision 37) and the arena recording made again (test_harness/record_arena.py), no pass in range lags, so only
@@ -29,11 +29,11 @@ emulator = pytest.mark.emulator
 FRAME_LIMIT = 20000                       # the target of task 10.7 part G1
 WEAPONS = yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())
 PICKUPS = [w["name"] for w in WEAPONS["temporary_weapons"]] + [s["name"] for s in WEAPONS["special_items"]]
-FIRED = [w["name"] for w in WEAPONS["main_weapons"][:1]] + [w["name"] for w in WEAPONS["temporary_weapons"]] + [s["name"] for s in WEAPONS["special_items"] if s["name"] != "lasso"]
+FIRED = [yaml.safe_load((ARENA / "config" / "starting_state.yaml").read_text())["main_weapon"]] + [w["name"] for w in WEAPONS["temporary_weapons"]] + [s["name"] for s in WEAPONS["special_items"] if s["name"] != "lasso"]
 ARCHETYPES = ["patrol", "shooter", "flyer"]
 ROOMS = [r for a in yaml.safe_load((ARENA / "config" / "areas.yaml").read_text())["areas"] for r in a["rooms"]]
 WANT = (["boot"] + [f"pickup_{n}" for n in PICKUPS] + [f"fire_{w}_{a}" for w in FIRED for a in ARCHETYPES] + ["fire_lasso", "grapple_landed_1", "grapple_landed_2"]
-        + [f"kill_{a}" for a in ARCHETYPES] + ["cap_reached", "runout_buckshot", "runout_spear", "expired_rapid_fire", "ammo_warning", "ammo_warning_dynamite_blast", "select_cycle",
+        + [f"kill_{a}" for a in ARCHETYPES] + ["cap_reached", "runout_buckshot", "runout_rapid_fire", "expired_timed_burst", "ammo_warning", "ammo_warning_dynamite_blast", "select_cycle",
                                               "death", "respawned", "death_weapon_cleared"] + [f"room_{r}" for r in ROOMS] + ["final"])
 def read_marks(path=RECORDING):
     """(the controller bytes of the frames, {mark name: number of frames before the mark})."""
@@ -185,7 +185,7 @@ def rule_fire(rp, name, n, marks):
     w, a = re.fullmatch(r"fire_(\w+)_(patrol|shooter|flyer)", name).groups()
     assert a in PLACED_ARCH[ROOMS[rp.at(n, "room")]], (name, "the Room places no such Enemy")
     assert any(a in rp.archetypes(k) for k in range(max(1, n - 2), n + 1)), (name, "no Enemy of the Archetype in the pool")
-    if w == WEAPONS["main_weapons"][0]["name"]:                            # the Main_Weapon is equipped (no count)
+    if w == START["main_weapon"]:                                          # the Main_Weapon of the Starting_State is equipped (no count)
         assert rp.at(n, "sel") == 0 and rp.at(n, "tmptype") == NONE
     elif w in TEMP:                                                        # the Temporary_Weapon is equipped; one use less, or the time limit is counting down
         assert rp.at(n, "sel") == 0 and rp.at(n, "tmptype") == TEMP_ROW[w]

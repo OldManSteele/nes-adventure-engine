@@ -1,6 +1,6 @@
 """Task 13A.3 part B: the reach of a melee Main_Weapon, the upgrade, the swing in the air, the swing while climbing, two fixture projects with other names, the name search and the HUD.
 The ROM is the Boss test ROM (`nesbuild build <copy of games/boss_probe> --boss-probe`: the combat probe, the Boss and the Items code) of a copy of games/boss_probe whose weapons.yaml, items.yaml and
-starting_state.yaml come from an overlay of test_harness/fixtures/knife_projects/<name>/ (two projects: western_knives = pocketknife start and bowie_knife upgrade; dagger_sword = dagger start, sword upgrade; the
+starting_state.yaml come from an overlay of test_harness/fixtures/knife_projects/<name>/ (two projects: western_knives = pocketknife start and bowie_knife upgrade; dagger_pair = dagger start, long_dagger upgrade; the
 fixtures have melee Main_Weapons only). The probe ops: 1 wpn_new_game(row) (what flow.c does with START_MAIN_WEAPON), 2 wpn_death, 52 item_apply(id) (the real Item effect of part A), 23 one frame of the main loop
 (wpn_frame, the attack press, swing_step). Targets are the probe's pool Enemies of 1 by 1 pixel; the expected boxes come from the Weapons' own rows of the overlay (Melee_Hitbox offset from the center of the
 Player_Hitbox, R23.10 to R23.12; the box starts at center + offset_x facing right and mirrors facing left). A Continue does not run wpn_new_game (flow.c choice), so the Main_Weapon of a Continue is the byte after a
@@ -20,7 +20,7 @@ from test_combat import DScript, Step, TF_ACTIVE, play
 REPO = tc.REPO
 BASE = REPO / "games" / "boss_probe"
 OVERLAYS = REPO / "test_harness" / "fixtures" / "knife_projects"
-PROJECTS = ["western_knives", "dagger_sword"]
+PROJECTS = ["western_knives", "dagger_pair"]
 emulator = pytest.mark.emulator
 OP_NEW, OP_DEATH, OP_APPLY, OP_DFRAME = 1, 2, 52, 23
 GROUNDED, AIRBORNE, CLIMBING = 0, 1, 3

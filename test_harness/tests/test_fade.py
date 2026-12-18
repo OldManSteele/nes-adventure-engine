@@ -456,7 +456,7 @@ def test_a_fade_into_a_vertical_room_loads_its_rows_around_the_camera(two, rooms
 @emulator
 def test_no_fade_writes_to_the_battery_backed_ram(two, rooms, chain_run):
     recs, result, spec = chain_run
-    assert int(result.info["sram_writes"]) == 0                                    # R13.8: the Engine writes nothing at $6000 to $7FFF (no PRG-RAM since saves were removed)
+    assert int(result.info["sram_writes"]) == 0                                    # R13.8: the Engine writes nothing at $6000 to $7FFF (the PRG-RAM holds only the Save_Slot, written by save_write of the --flow ROM alone, task 13A.4)
 
 
 @emulator

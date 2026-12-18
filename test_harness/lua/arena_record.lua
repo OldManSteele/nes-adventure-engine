@@ -1,5 +1,5 @@
 -- Task 10.7 part G1: the DRIVER that makes test_harness/recordings/arena.txt. It plays the route of the arena with controller input only, looking at the ROM's state to decide each button
--- (a closed loop, like a person with a TV), and logs the controller byte of every frame and the marks. It writes nothing to the ROM's memory. test_harness/record_arena.py runs it
+-- (a closed loop, like a person with a display), and logs the controller byte of every frame and the marks. It writes nothing to the ROM's memory. test_harness/record_arena.py runs it
 -- (prepending ENEMY_ARCH, ENEMY_NAME, TEMPS, SPECIALS, MAIN, ROOMS, UPTO, DEBUG) and writes the recording; test_arena_session.py replays the recording open loop.
 -- Output (HARNESS INFO keys): pads<k> (the controller bytes of frames 200k+1 to 200k+200, two hex digits each), marks (name:frames done before the mark;...), frames.
 local PAD = {RIGHT = 0x01, LEFT = 0x02, DOWN = 0x04, UP = 0x08, START = 0x10, SELECT = 0x20, B = 0x40, A = 0x80}
@@ -210,8 +210,8 @@ local function proj_dump()
   end
   return table.concat(t, ' ')
 end
-local CLASS = { pistol = 'straight', rapid_fire = 'straight', buckshot = 'straight', flare = 'screen', dynamite_blast = 'arc', spear = 'melee',
-                pickaxe = 'melee' }
+local CLASS = { thin_blade = 'melee', rapid_fire = 'straight', buckshot = 'straight', timed_burst = 'straight', zap_special = 'screen', dynamite_blast = 'arc',
+                melee_special = 'melee' }
 local MUZZLE_X, MUZZLE_DY = 7, 2          -- a bullet starts 7 pixels in front of the middle of the Player's box and 2 below its middle (measured: bullet at (67,167) from a Player at (60,165))
 -- The place and the aim from which the equipped weapon can reach the Enemy t: (distance to keep, tolerance, aim bits, whether to jump first)
 local function plan(t)       -- returns distance, tolerance, aim bits, jump first, ready (false: wait for a better moment)
@@ -223,7 +223,7 @@ local function plan(t)       -- returns distance, tolerance, aim bits, jump firs
     if dy > 0 then return 40, 30, 0, false end                           -- task 13A.2: no downward aim; a forward shot, the Enemy walks into it
     return 0, 2, PAD.UP, false                                           -- task 13A.2: no up-forward; straight above it
   elseif cls == 'screen' then
-    return 80, 70, 0, false                                                   -- no aiming: the zap detonates over the whole screen; a shot is fired at once while an Enemy is on its side (Minibosses and homing removed: the flare flies straight)
+    return 80, 70, 0, false                                                   -- no aiming: the zap detonates over the whole screen; a shot is fired at once while an Enemy is on its side (Minibosses and homing removed: zap_special flies straight)
   elseif cls == 'arc' then
     if t.arch == 'flyer' then return 32, 12, PAD.UP, false, t.cy >= 96 and t.cy <= 150 end   -- engine fix list item 13: thrown up and forward, the stick climbs through the flyer
     return 76, 10, 0, false                                                   -- ground Enemies: the stick comes down on them or beside them
@@ -372,7 +372,7 @@ local function route()
   READY = true
   mark('boot')
   dbg('start x %d y %d hp %d room %d weapon %s', px(), py(), hp(), room(), wname())
-  segment('yard: the pistol kills the Patrol', function()
+  segment('yard: the Main_Weapon (a melee blade) kills the Patrol', function()
     idle(5)
     local e = nearest('patrol')
     dbg('walker at %d,%d box %d,%d w %d h %d; player %d,%d hb %d,%d', e.x, e.y, e.cx, e.cy, e.w, e.h, px(), py(), pcx(), pcy())
@@ -380,7 +380,7 @@ local function route()
     dbg('attack result %s', tostring(r))
     idle(40)
   end)
-  segment('yard to the cellar behind the Door; the pistol against the three Archetypes', function()
+  segment('yard to the cellar behind the Door; the Main_Weapon against the Archetypes', function()
     door_up(186)
     mark('door_in')
     dbg('in the cellar: room %d x %d y %d live %d hp %d', room(), px(), py(), live_count(), hp())
@@ -397,7 +397,7 @@ local function route()
       if live_count() <= 2 then break end
     end
   end)
-  segment('armory: rapid_fire; the cellar with it', function()
+  segment('armory: rapid_fire; the cellar with it, until its rounds run out', function()
     cellar_to_yard()
     dbg('yard: x %d y %d room %d', px(), py(), room())
     through(PAD.RIGHT, 'yard to armory')
@@ -410,11 +410,11 @@ local function route()
     door_up(186)
     equip('rapid_fire')
     cellar_round({ shots = 3 })
+    local n = 0
+    while rd8('wpn_tmp_type') ~= 255 do step(PAD.B | (facing_left() and PAD.LEFT or PAD.RIGHT)); step(0); n = n + 1; if n > 600 then fail('rapid_fire never ran out') end end      -- the rounds run out (task 13A.7: rapid_fire counts rounds)
+    dbg('rapid_fire ran out after %d presses; hp %d', n, hp())
     cellar_to_yard()
     through(PAD.RIGHT, 'yard to armory')
-    local n = 0
-    while rd8('wpn_tmp_type') ~= 255 do step(0); n = n + 1; if n > 1500 then fail('rapid_fire never expired') end end      -- the timed weapon runs out
-    dbg('rapid_fire expired after %d idle frames; hp %d', n, hp())
   end)
   segment('armory: buckshot; the cellar until it runs out', function()
     walk_to(30, 100, 'armory: to rapid_fire')
@@ -432,7 +432,7 @@ local function route()
     burn(30)
     cellar_to_yard()
   end)
-  segment('armory: the Lasso; the lasso Room: two grapples, the flare', function()
+  segment('armory: the Lasso; the lasso Room: two grapples, zap_special', function()
     through(PAD.RIGHT, 'yard to armory')
     walk_to(30, 100, 'armory: to rapid_fire')
     hop_over(PAD.RIGHT)
@@ -457,22 +457,22 @@ local function route()
       dbg('pulled (%s): x %d y %d state %d after %d frames', name, px(), py(), state(), n)
     end
     pull('to_ledge')
-    walk_to(144, 100, 'L1: to its right end, under the left end of L2 (to_flare, x 160)')
+    walk_to(144, 100, 'L1: to its right end, under the left end of L2 (to_zap, x 160)')
     idle(4)
-    pull('to_flare')
+    pull('to_zap')
     local fl = rd16('ability_mask')
-    walk(PAD.RIGHT, function() return rd16('ability_mask') ~= fl end, 200, 'to the flare')
-    dbg('flare collected: x %d ability_mask %d', px(), rd16('ability_mask'))
-    equip('flare')
+    walk(PAD.RIGHT, function() return rd16('ability_mask') ~= fl end, 200, 'to zap_special')
+    dbg('zap_special collected: x %d ability_mask %d', px(), rd16('ability_mask'))
+    equip('zap_special')
     walk(PAD.RIGHT, function() return state() == 1 end, 100, 'off the plank')                -- walk off the end of the plank
     walk(PAD.RIGHT, function() return state() == 0 end, 100, 'down to the floor')
     dbg('lasso room floor: x %d y %d live %d', px(), py(), live_count())
     local w = 0
     while not nearest('shooter') and w < 400 do walk_to(math.min(px() + 40, 360), 100, 'toward the zapper'); w = w + 40 end
     local r = attack('shooter', { shots = 2, limit = 400 })
-    dbg('flare at the zapper: %s', tostring(r))
+    dbg('zap_special at the zapper: %s', tostring(r))
   end)
-  segment('back through the armory and the yard with the flare', function()
+  segment('back through the armory and the yard with zap_special', function()
     through(PAD.LEFT, 'lasso to armory')
     walk_to(176, 300, 'armory: to the lasso pickup')
     hop_over(PAD.LEFT)
@@ -483,10 +483,10 @@ local function route()
     dbg('armory west: x %d wpn %s tmp %d', px(), wname(), rd8('wpn_tmp_type'))
     through(PAD.LEFT, 'armory to yard')
     door_up(186)
-    equip('flare')                                                                                  -- the buckshot picked up above stays in the Temporary_Weapon slot until the death
+    equip('zap_special')                                                                            -- the buckshot picked up above stays in the Temporary_Weapon slot until the death
     cellar_round({ shots = 1, order = { 'flyer' }, kill = not SEEN['kill_flyer'], limit = 600 })      -- task 10.8a: a flyer kill is made here when none was made before (the cellar no longer refills
                                                                                                    -- a killed Enemy on screen, so the earlier rounds meet fewer Enemies)
-    dbg('cellar with the flare done: hp %d live %d', hp(), live_count())
+    dbg('cellar with zap_special done: hp %d live %d', hp(), live_count())
     cellar_to_yard()
   end)
   segment('range, first visit: dynamite_blast', function()
@@ -559,8 +559,8 @@ local function route()
   local function zapper_swings()
     local z = nearest('shooter')
     if not z or math.abs(z.cy - pcy()) > 24 then return false end
-    for _, w in ipairs({ 'pickaxe', 'spear' }) do
-      if nearest('shooter') and not SEEN['fire_' .. w .. '_shooter'] and (w ~= 'spear' or tmp_left() > 0) then
+    for _, w in ipairs({ 'melee_special', 'timed_burst' }) do
+      if nearest('shooter') and not SEEN['fire_' .. w .. '_shooter'] and (w ~= 'timed_burst' or tmp_left() > 0) then
         equip(w)
         local r = attack('shooter', { shots = 1, limit = 250, lo = 20, hi = 125 })
         dbg('%s at the zapper on its plank: %s', w, tostring(r))
@@ -578,28 +578,28 @@ local function route()
     dbg('tower: room %d x %d y %d state %d cam %d', room(), px(), py(), state(), cam())
     stand()
     local n = 0
-    local got_spear, did_flyer = false, false
+    local got_timed, did_flyer = false, false
     while n < 20 do
       dbg('tower row: y %d x %d hp %d live %d', py(), px(), hp(), live_count())
-      if py() == 216 and not got_spear then                                    -- plank row 15: the spear at x 40
+      if py() == 216 and not got_timed then                                    -- plank row 15: timed_burst at x 40
         local before = rd8('wpn_tmp_type')
-        walk(PAD.LEFT, function() return rd8('wpn_tmp_type') ~= before end, 150, 'to the spear')
-        got_spear = true
-        dbg('spear: type %d left %d x %d', rd8('wpn_tmp_type'), tmp_left(), px())
+        walk(PAD.LEFT, function() return rd8('wpn_tmp_type') ~= before end, 150, 'to timed_burst')
+        got_timed = true
+        dbg('timed_burst: type %d left %d x %d', rd8('wpn_tmp_type'), tmp_left(), px())
         walk_to(113, 150, 'back to the climb column')
-      elseif got_spear and not did_flyer and nearest('flyer') and math.abs(nearest('flyer').cy - pcy()) <= 48 and wname() == 'spear' then
+      elseif got_timed and not did_flyer and nearest('flyer') and math.abs(nearest('flyer').cy - pcy()) <= 48 and wname() == 'timed_burst' then
         local r = attack('flyer', { shots = 1, limit = 250, lo = 20, hi = 125 })
         did_flyer = true
-        dbg('spear at the flyer: %s', tostring(r))
+        dbg('timed_burst at the flyer: %s', tostring(r))
         walk_to(113, 150, 'back to the climb column')
       end
       if py() <= 24 then break end
       jump(0); stand(); n = n + 1
     end
-    dbg('tower top: y %d x %d spear left %d', py(), px(), tmp_left())
+    dbg('tower top: y %d x %d timed_burst left %d', py(), px(), tmp_left())
     local mask = rd16('ability_mask')
-    walk(PAD.LEFT, function() return rd16('ability_mask') ~= mask end, 150, 'to the pickaxe')
-    dbg('pickaxe: x %d mask %d ammo %d', px(), rd16('ability_mask'), ammo(2))
+    walk(PAD.LEFT, function() return rd16('ability_mask') ~= mask end, 150, 'to melee_special')
+    dbg('melee_special: x %d mask %d ammo %d', px(), rd16('ability_mask'), ammo(2))
     walk_to(113, 150, 'back to the climb column')
     -- down again: Down plus A drops through each plank; the Swing is tried at the flyer on the way and at the zapper on the bottom plank
     local did_pick_flyer, did_zap = false, false
@@ -610,9 +610,9 @@ local function route()
         if not did_zap then did_zap = zapper_swings() end
         local f = nearest('flyer')
         if not did_pick_flyer and f and math.abs(f.cy - pcy()) <= 48 then
-          equip('pickaxe')
+          equip('melee_special')
           local r = attack('flyer', { shots = 1, limit = 200, lo = 20, hi = 125 })
-          dbg('pickaxe at the flyer: %s ammo %d', tostring(r), ammo(2))
+          dbg('melee_special at the flyer: %s ammo %d', tostring(r), ammo(2))
           did_pick_flyer = true
           walk_to(113, 150, 'back to the drop column')
         end
@@ -638,22 +638,30 @@ local function route()
     arrive(nil)
     dbg('yard again: room %d x %d y %d', room(), px(), py())
   end)
-  segment('the tower again for the pickaxe; the cellar with the spear and the pickaxe', function()
+  segment('the tower again for melee_special; the yard with timed_burst and melee_special', function()
     yard_up()
     stand()
     local n = 0
-    while py() > 24 and n < 20 do jump(0); stand(); n = n + 1 end
+    while py() > 24 and n < 20 do
+      if py() == 216 then                                                      -- plank row 15: timed_burst again (the Room load drew it again; the same type adds 20 seconds); it covers the zapper and the Patrol below
+        local left0 = tmp_left()
+        walk(PAD.LEFT, function() return tmp_left() > left0 or px() <= 44 end, 150, 'to timed_burst again')
+        dbg('timed_burst again: left %d x %d', tmp_left(), px())
+        walk_to(113, 150, 'back to the climb column')
+      end
+      jump(0); stand(); n = n + 1
+    end
     local mask = rd16('ability_mask')
     local ammo_before = ammo(2)
-    walk(PAD.LEFT, function() return ammo(2) ~= ammo_before or px() <= 44 end, 150, 'to the pickaxe')
-    dbg('pickaxe again: x %d ammo %d', px(), ammo(2))
+    walk(PAD.LEFT, function() return ammo(2) ~= ammo_before or px() <= 44 end, 150, 'to melee_special')
+    dbg('melee_special again: x %d ammo %d', px(), ammo(2))
     walk_to(113, 150, 'back to the drop column')
     local drops = 0
     local did_zap = false
     stand()
     while tf() == 0 do
       if state() == 0 then
-        if not did_zap and not (SEEN['fire_spear_shooter'] and SEEN['fire_pickaxe_shooter']) then did_zap = zapper_swings() end
+        if not did_zap and not (SEEN['fire_timed_burst_shooter'] and SEEN['fire_melee_special_shooter']) then did_zap = zapper_swings() end
         if py() == 440 then break end
         step(PAD.DOWN | PAD.A); step(0)
         drops = drops + 1
@@ -672,17 +680,21 @@ local function route()
     end
     if tf() == 0 then fail('no way down from the tower bottom') end
     arrive(nil)
-    dbg('yard: room %d x %d y %d hp %d spear %d pickaxe ammo %d', room(), px(), py(), hp(), tmp_left(), ammo(2))
+    dbg('yard: room %d x %d y %d hp %d timed_burst %d melee_special ammo %d', room(), px(), py(), hp(), tmp_left(), ammo(2))
     walk(PAD.RIGHT, function() return state() == 0 and py() == 152 end, 100, 'drop to the yard floor')      -- (the Player arrives on plank D and walks off its edge when needed)
     door_up(186)
     wait_spawn(5)
-    equip('pickaxe')
-    local r1 = attack('patrol', { shots = 1, limit = 300 })
-    dbg('pickaxe at the Patrol: %s ammo %d', tostring(r1), ammo(2))
-    equip('spear')
+    equip('timed_burst')
     local r2 = attack('patrol', { shots = 1, limit = 300 })
-    dbg('spear at the Patrol: %s left %d', tostring(r2), tmp_left())
-    burn(20)
+    dbg('timed_burst at the Patrol: %s left %d', tostring(r2), tmp_left())
+    equip('melee_special')
+    local r1 = attack('patrol', { shots = 1, limit = 300 })
+    dbg('melee_special at the Patrol: %s ammo %d', tostring(r1), ammo(2))
+    local k = 0
+    while rd8('wpn_sel') ~= 0 do select_press(); k = k + 1; if k > 8 then fail('SELECT did not come back to position 0') end end      -- the cycle back to the Temporary_Weapon (position 0)
+    local n = 0
+    while rd8('wpn_tmp_type') ~= 255 do step(0); n = n + 1; if n > 1500 then fail('timed_burst never expired') end end      -- the time limited weapon runs out (20 seconds)
+    dbg('timed_burst expired after %d idle frames', n)
     idle(10)
   end)
   mark('final')

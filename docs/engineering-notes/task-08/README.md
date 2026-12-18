@@ -74,10 +74,10 @@ cd /Users/jeff.steele/nes-adventure-engine
 .venv/bin/python -m nesbuild build games/template --playtest
 tools/mesen/darwin-arm64/Mesen.app/Contents/MacOS/Mesen --doNotSaveSettings build/template-playtest/template-playtest.nes
 ```
-Everdrive N8 Pro (mapper 4): copy the same file to the SD card.
+flash cartridge (mapper 4): copy the same file to the SD card.
 ```
-cp build/template-playtest/template-playtest.nes /Volumes/EVERDRIVE/
-diskutil eject /Volumes/EVERDRIVE
+cp build/template-playtest/template-playtest.nes /Volumes/CARD/
+diskutil eject /Volumes/CARD
 ```
 Controls: d-pad walks, A jumps (hold for the full jump), Down plus A drops through a platform, START pauses, SELECT stands you up after death, B and Up do nothing. What to try in the Room is in [8.7-playable-demo.md](8.7-playable-demo.md).
 
@@ -141,7 +141,7 @@ Collected from the guides 8.1 to 8.8 and from `tasks.md`. "Decided" means the gu
 
 ### Not verified
 
-* **Hardware.** The cartridge and television runs are the user's own testing, not tracked. The DMC read fault is modelled in the emulator by flipping one bit of one read, not by a real DMC sample fetch (8.4 item 6).
+* **Hardware.** The cartridge and display runs are the user's own testing, not tracked. The DMC read fault is modelled in the emulator by flipping one bit of one read, not by a real DMC sample fetch (8.4 item 6).
 * **GitHub Actions** deselects the emulator tests: decided, Actions runs the host tests and the movement tests run in `scripts/ci.sh` on the user's machine.
 * **The worst step is a measured bound, not a proof.** The worst combined path (a landing step that also ends Knockback) was estimated at about 2,930 cycles and not measured as one step (8.5 item 10).
 * **Not covered by tests:** a Room of width 256 in the movement probe (its buffer holds 256 bytes; the tests use widths 16 and 19, which cover both lookup paths); the heights of extra airborne jumps against the Physics_Report (checked by speed); P7 in mixed play is an upper bound, because a jump cut short by a ceiling or a state change is not followed past the cut.

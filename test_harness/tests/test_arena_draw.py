@@ -1,7 +1,6 @@
 """Task 10.7 part D1: the Enemy and Swing stand-ins of the arena ROM (since task 13.3 part F1 the Enemies are drawn by the OAM builder, oam_build.s, from their sprite_table Sprite; since part F2 the Swing and the pickups too) (`nesbuild build games/arena --arena`, engine/src/arena_draw.c; decisions 2 and 9 of docs/spec-proposals/combat-10-7.md).
-One emulator run (test_harness/lua/arena_draw.lua) fills the Enemy_Pool by RAM writes (the arena Rooms have no placements yet), reads the OAM entries behind the Player's and, after walking into the armory, giving the spear by RAM writes
-and pressing B once, the whole OAM on every frame. Expected values are computed here from the pool bytes, the enemy_table row (read from the ROM by the script) and weapons.yaml
-(spear Melee_Hitbox 24 by 8, offset 8, 6), not from an earlier run. Needs cc65 and Mesen like the other harness tests."""
+One emulator run (test_harness/lua/arena_draw.lua) fills the Enemy_Pool by RAM writes (the arena Rooms have no placements yet), reads the OAM entries behind the Player's and, after walking into the armory and pressing B once with the Main_Weapon (the thin melee blade `thin_blade`), the whole OAM on every frame. Expected values are computed here from the pool bytes, the enemy_table row (read from the ROM by the script) and weapons.yaml
+(thin_blade Melee_Hitbox 24 by 4, offset 5, -2), not from an earlier run. Needs cc65 and Mesen like the other harness tests."""
 from pathlib import Path
 import pytest
 import yaml
@@ -14,9 +13,9 @@ HIDDEN, TOP, SWING_ATTR, PICKUP_ATTR = 0xFF, 31, 3, 2
 PLAYER_BUDGET, ENEMY_BUDGET, PLAYFIELD_ROWS = 6, 8, 208      # games/arena physics.yaml sprite_budget.player and enemies
 SWING_TILES = (0x5B, 0x5C)                                   # chr.s: the solid Tile and the bar Tile of the Swing
 LETTERS = range(0x41, 0x5B)
-TEMPS = sorted(yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())["temporary_weapons"], key=lambda w: w["name"])
-SPEAR = next(w for w in TEMPS if w["name"] == "spear")["melee_hitbox"]
-LUA = f"local SPEAR_ROW = {[w['name'] for w in TEMPS].index('spear')}\n" + (HARNESS_DIR / "lua" / "arena_draw.lua").read_text()
+MAINS = yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())["main_weapons"]
+BLADE = next(w for w in MAINS if w["name"] == "thin_blade")["melee_hitbox"]
+LUA = (HARNESS_DIR / "lua" / "arena_draw.lua").read_text()
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
     root = tmp_path_factory.mktemp("arena_draw")
@@ -75,7 +74,7 @@ def test_a_free_pool_hides_every_enemy_sprite(run):
 @emulator
 def test_the_swing_rectangle_shows_for_twice_the_active_frames_as_entries_of_the_projectiles_and_weapons_category(run):
     """The Swing is drawn at the Player's place of each frame in the active phase and for as many frames again after it (the hit test stays in the active phase). Task 13.3 part F2: its Tiles are entries of
-    the Player projectiles and weapons category (the Tile $5C bar for the spear's height of 4, palette 3), not the entries 40 to 47; each Tile once, and the three pickups of the Room are drawn as before."""
+    the Player projectiles and weapons category (the Tile $5C bar for the height of 4 of the thin_blade, palette 3), not the entries 40 to 47; each Tile once, and the three pickups of the Room are drawn as before."""
     active = drawn = after = 0
     for n in range(20):  # one record per pass of the main loop
         v = [int(x) for x in run.info[f"sw_{n}"].split(",")]
@@ -91,15 +90,15 @@ def test_the_swing_rectangle_shows_for_twice_the_active_frames_as_entries_of_the
         else:
             active += 1
         drawn += 1
-        cx, cy = px + hbx + hbw // 2, py + hby + hbh // 2 + SPEAR["offset_y"]
-        x0 = cx - SPEAR["offset_x"] - SPEAR["width"] if flags & 2 else cx + SPEAR["offset_x"]
-        want = sorted((cy + dy + TOP, x0 + dx - cam) for dx in range(0, SPEAR["width"], 8) for dy in range(0, SPEAR["height"], 8))
+        cx, cy = px + hbx + hbw // 2, py + hby + hbh // 2 + BLADE["offset_y"]
+        x0 = cx - BLADE["offset_x"] - BLADE["width"] if flags & 2 else cx + BLADE["offset_x"]
+        want = sorted((cy + dy + TOP, x0 + dx - cam) for dx in range(0, BLADE["width"], 8) for dy in range(0, BLADE["height"], 8))
         assert swing == want, (n, swing, want)
         assert {tile for y, x, attr, tile in ents if attr == SWING_ATTR and y != HIDDEN} == {0x5C}      # a box of height 4: the bar Tile
         pickups = [tile for y, x, attr, tile in ents if attr == PICKUP_ATTR and tile in LETTERS and y != HIDDEN]
         assert len(pickups) == 3, (n, pickups)                                                 # the three pickups of the Room `armory` are drawn
     assert drawn == 6 and after == 3                                                          # twice the active frames
-    assert active == 3                                                                        # the spear's active frames (weapons.yaml active_frames 3)
+    assert active == 3                                                                        # the thin_blade's active frames (weapons.yaml active_frames 3)
 @emulator
 def test_the_cost_of_the_draw_routines_is_measured(run):
     """Not a limit: the cycles of the calls (entry to return) and of the whole loop pass are written for the part report (plan section 11, run with -s). The pool holds

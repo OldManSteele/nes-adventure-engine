@@ -2,9 +2,9 @@
 -- that is current when it ends (a pass in which the Room or tf_mode changed goes to `load`). Per tag: `c_<tag>` the logic (frame_begin to frame_end), `t_<tag>` the frame (from the NMI that released
 -- the pass to frame_end: the NMI with the audio tick, the split IRQ and the logic; above 29,780 is a lag), `b_<tag>` the cost of each loop routine in the dearest logic pass (entry to the return
 -- address of its jsr, the bank checked), `n_<tag>` the live Enemies then. Tags: cap (60 idle passes, cellar), shoot (300 passes, rapid_fire fired while walking, the Enemies kept alive),
--- proj8 (the tag is kept from the 8-slot pool; since task 10.8 decision 37 it keeps the 4 Enemy projectile slots full), wchg / wchg_cap (SELECT presses, empty pool / cellar), pickup (armory), swing (spear and pickaxe, empty pool), swing_cap (pickaxe, cellar),
+-- proj8 (the tag is kept from the 8-slot pool; since task 10.8 decision 37 it keeps the 4 Enemy projectile slots full), wchg / wchg_cap (SELECT presses, empty pool / cellar), pickup (armory), swing (the Main_Weapon and the melee Special_Item, empty pool), swing_cap (the melee Special_Item, cellar),
 -- grapple (lasso Room), grapple_cap (cellar, no Grapple_Point), room_<name> (the Rooms with their natural Enemies). The Player's Health is topped up every frame.
--- Prepended by the test: SPEAR_ROW, RAPID_ROW (Temporary_Weapon rows), LASSO_SEL, GUNNER (Enemy definition index), START_HEALTH. Optional: PROFILE_TAG (a maintainer's profile run).
+-- Prepended by the test: RAPID_ROW (Temporary_Weapon rows), LASSO_SEL, GUNNER (Enemy definition index), START_HEALTH. Optional: PROFILE_TAG (a maintainer's profile run).
 -- Used by test_arena_cycles.py.
 local pad_now = 0
 emu.addEventCallback(function()
@@ -161,7 +161,7 @@ end)
 record('proj8', 60)
 add(0, function() for k = 4, 7 do wr8(sym('proj_kind') + k, 0) end; keep = function() topup() end end)
 settle(30)
--- 4. weapon changes in the cellar with four Enemies: SELECT through dynamite, pickaxe, lasso and back (Abilities by RAM write)
+-- 4. weapon changes in the cellar with four Enemies: SELECT through dynamite, the melee Special_Item, lasso and back (Abilities by RAM write)
 add(0, function() wr8('ability_mask', 0x38); wr8('wpn_tmp_type', 255); wr16('wpn_tmp_val', 0) end)
 settle(30)
 for k = 1, 4 do
@@ -171,7 +171,7 @@ for k = 1, 4 do
   add(0, function() tag = 'none' end)
   settle(8)
 end
--- 5. a Swing in the cellar: pickaxe (Item_Ammo given), the Player beside the left Enemies
+-- 5. a Swing in the cellar: the melee Special_Item (Item_Ammo given), the Player beside the left Enemies
 add(0, function() wr8('wpn_sel', 2); wr8(sym('wpn_ammo') + 1, 5); poke(60, 152); keep = function() topup(); wr8(sym('wpn_ammo') + 1, 5) end end)
 settle(10)
 for k = 1, 3 do
@@ -210,14 +210,14 @@ for _, p in ipairs({ { 56, 168 }, { 104, 168 }, { 152, 168 }, { 56, 168 } }) do
   add(0, function() poke(16, 152) end)
   settle(12)
 end
--- Swing frames with an empty pool: spear (Temporary_Weapon) and pickaxe
-add(0, function() wr8('wpn_tmp_type', SPEAR_ROW); wr16('wpn_tmp_val', 5); poke(120, 152) end)
+-- Swing frames with an empty pool: the Main_Weapon (the thin melee blade) and the melee Special_Item
+add(0, function() poke(120, 152) end)
 settle(6)
 for k = 1, 3 do
   add(0, function() tag = 'swing'; counts['swing'] = counts['swing'] or 0 end)
   press(0x40, 2)
   add(12, function() end)
-  add(0, function() tag = 'none'; wr16('wpn_tmp_val', 5) end)
+  add(0, function() tag = 'none' end)
   settle(8)
 end
 add(0, function() wr8('wpn_tmp_type', 255); wr8('wpn_sel', 2); wr8(sym('wpn_ammo') + 1, 5) end)
@@ -259,7 +259,7 @@ add(0, function() keep = function() topup() end; poke(104, 152); pad_now = 0x01 
 add(3, function() pad_now = 0 end)
 settle(30)
 for k = 1, 2 do
-  if k == 2 then                                                                          -- the right end of L1, under the left end of L2 (to_flare, x 160), facing right
+  if k == 2 then                                                                          -- the right end of L1, under the left end of L2 (to_zap, x 160), facing right
     add(0, function() poke(144, 104); pad_now = 0x01 end)
     add(2, function() pad_now = 0 end)
     settle(10)

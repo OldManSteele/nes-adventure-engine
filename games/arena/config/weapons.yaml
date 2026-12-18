@@ -1,15 +1,11 @@
-# The combat probe's weapons (task 10.1 part B): one of every kind. Ability ids: Dynamite 3, Lasso 4, Pickaxe_Skill 5, Torch 6.
+# The probe weapons (task 10.1 part B, reduced by task 13A.7): the Main_Weapons (the start is a melee Main_Weapon; the pistol is a ranged Main_Weapon that no Starting_State names), the
+# Temporary_Weapons (rapid_fire counts rounds, timed_burst counts seconds, buckshot is a spread with rounds) and the Special_Items (dynamite_blast, the lasso, and two probe rows for Engine paths no other row reaches: melee_special, a melee Special_Item with a swing projectile, Armor_Piercing_Level 2 and Item_Ammo; zap_special, a ranged Special_Item with no Item_Ammo). Ability ids: Dynamite 3, Lasso 4, Melee_Skill 7, Zap_Skill 8 (5 and 6 stay reserved).
 main_weapons:
   - {name: pistol, kind: ranged, damage: 2, projectile: bullet, max_projectiles: 3, fire_interval: 15}
-  - name: sword
-    kind: melee
-    damage: 3
-    melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}
-    startup_frames: 2
-    active_frames: 6
-    recovery_frames: 8
+  - {name: thin_blade, kind: melee, damage: 4, melee_hitbox: {width: 24, height: 4, offset_x: 5, offset_y: -2}, startup_frames: 0, active_frames: 3, recovery_frames: 2}   # task 13A.7: the arena's start Main_Weapon (a thin melee box from the middle of the Player, so the Swing draws the thin bar of Tile $5C; offset_x 5 is the Player hitbox half width)
 temporary_weapons:
-  - {name: rapid_fire, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, seconds: 20, max: 60}
+  - {name: rapid_fire, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, uses: 30, max: 60}
+  - {name: timed_burst, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, seconds: 20, max: 60}
   - name: buckshot
     kind: ranged
     damage: 3
@@ -20,15 +16,6 @@ temporary_weapons:
     shot_pattern: {count: 3, angle_step: 2}
     uses: 10
     max: 30
-  - name: spear
-    kind: melee
-    damage: 4
-    melee_hitbox: {width: 24, height: 4, offset_x: 5, offset_y: -2}
-    startup_frames: 0
-    active_frames: 3
-    recovery_frames: 2
-    uses: 5
-    max: 9
 special_items:
   - name: dynamite_blast
     ability: Dynamite
@@ -36,8 +23,8 @@ special_items:
     weapon: {kind: ranged, damage: 8, armor_piercing: 1, projectile: grenade, max_projectiles: 1}
     item_ammo_max: 9
     item_ammo_start: 3
-  - name: pickaxe
-    ability: Pickaxe_Skill
+  - name: melee_special
+    ability: Melee_Skill
     weapon:
       kind: melee
       damage: 4
@@ -53,6 +40,6 @@ special_items:
     ability: Lasso
     action: utility
     utility: {archetype: grapple, range: 64, pull_speed: 4.0, miss_sfx: 3}
-  - name: flare
-    ability: Torch
+  - name: zap_special
+    ability: Zap_Skill
     weapon: {kind: ranged, damage: 1, projectile: zap, max_projectiles: 2, fire_interval: 20}

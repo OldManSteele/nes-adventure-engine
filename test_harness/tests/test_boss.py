@@ -183,7 +183,7 @@ TGT_BOSS = 4
 HIT_NONE, HIT_DAMAGE, HIT_DEFLECT, HIT_KILL = 0, 1, 2, 3
 LC_STUNNED, LC_KNOCKED_BACK, LC_DYING = 3, 4, 5
 OP_PINIT, OP_APPLY, OP_HITS, OP_DFRAME = 14, 20, 22, 23
-PISTOL, BUCKSHOT, SWORD = tc.PISTOL, tc.N + tc.BUCKSHOT, tc.SWORD       # Weapon ids; damage 2 / 3 (Armor_Piercing_Level 1) / 3 (0)
+PISTOL, BUCKSHOT, BLADE = tc.PISTOL, tc.N + tc.BUCKSHOT, tc.BLADE       # Weapon ids; damage 2 / 3 (Armor_Piercing_Level 1) / 3 (0)
 DEFLECT_SOUND = 3                                                      # patched into the Boss table row (BR_DEFLECT = 5): the request is the effect index + 1
 BX, BY = 100, 60
 def setup(s, state=LC_ACTIVE, vuln=1, armor=0, health=None, sound=None):
@@ -299,20 +299,20 @@ def boss_spawn_steps(s, x, y):
     s.add(OP_SPAWN, 0, 0, w=[("cp_x", 0, x, 2), ("cp_y", 0, y, 2)])
     return setup(s)
 def test_a_swing_hits_the_boss_once_per_swing(built):
-    sword = tc.wcfg("sword")
-    x0, y0, _x1, _y1 = tc.melee_box(sword, False)
+    short_blade = tc.wcfg("short_blade")
+    x0, y0, _x1, _y1 = tc.melee_box(short_blade, False)
     s = tc.DScript()
     s.room(built)
-    tc.equip(s, "sword")
+    tc.equip(s, "short_blade")
     boss_spawn_steps(s, x0, y0)
-    cycle = sword["startup"] + sword["active"] + sword["recovery"]
-    idx = [s.dframe(0, True) for _ in range(cycle + sword["startup"] + 1)]
+    cycle = short_blade["startup"] + short_blade["active"] + short_blade["recovery"]
+    idx = [s.dframe(0, True) for _ in range(cycle + short_blade["startup"] + 1)]
     rec = play(built, s.steps)
     hp = [rec[i]["boss_health"] for i in idx]
-    first = sword["startup"]                                        # the first active frame of the first Swing
+    first = short_blade["startup"]                                        # the first active frame of the first Swing
     assert hp[:first] == [BOSS["health"]] * first
-    assert hp[first:cycle] == [BOSS["health"] - sword["damage"]] * (cycle - first)      # once per Swing (BF_SWUNG), not once per active frame
-    assert hp[-1] == BOSS["health"] - 2 * sword["damage"]                              # the next Swing hits again
+    assert hp[first:cycle] == [BOSS["health"] - short_blade["damage"]] * (cycle - first)      # once per Swing (BF_SWUNG), not once per active frame
+    assert hp[-1] == BOSS["health"] - 2 * short_blade["damage"]                              # the next Swing hits again
     assert rec[idx[-1]]["boss_reserve"][0] == 2
 def test_a_detonation_that_covers_the_boss_damages_it_once_and_the_grenade_is_destroyed(built):
     s = Script()

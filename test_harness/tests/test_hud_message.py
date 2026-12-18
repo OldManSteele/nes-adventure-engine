@@ -105,7 +105,7 @@ def test_no_message_leaves_the_band_as_the_elements_draw_it(case):
 @emulator
 def test_the_state_under_the_line_is_not_trivial(case):
     state = check(case, "base")
-    assert state["health"] == MAX_HEALTH - 5 and state["mask"] & (1 << 3 | 1 << 6 | 1 << 9) and shows(state) == ("uses", 10)     # a part of the bar, three icons, a number in the meter
+    assert state["health"] == MAX_HEALTH - 5 and state["mask"] & (1 << 3 | 1 << 4 | 1 << 9) and shows(state) == ("uses", 10)     # a part of the bar, three icons, a number in the meter
 
 
 @emulator

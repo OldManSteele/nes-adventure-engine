@@ -42,8 +42,8 @@ def test_ines_header(spike):
     assert h[4] == 4          # 64 KB PRG in 16 KB units
     assert h[5] == 1          # 8 KB CHR
     assert (h[6] >> 4) | (h[7] & 0xF0) == 4   # mapper 4
-    assert not h[6] & 0x02    # no battery (saves removed: no battery, no PRG-RAM; was battery set)
-    assert h[8] == 0          # no PRG-RAM (saves removed; was 1, 8 KB)
+    assert h[6] & 0x02        # battery bit (task 13A.4, R52.1; was clear since saves were removed)
+    assert h[8] == 1          # 8 KB of PRG-RAM (task 13A.4; was 0)
 
 
 def test_rom_size(spike):

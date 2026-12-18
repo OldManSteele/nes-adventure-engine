@@ -6,7 +6,7 @@ The project file `pickups.txt` (in the Game_Project directory, next to config/) 
 The ROM table (`pickup_table` in engine/src/pickup.c) is a byte array of 8 byte records, ended by 0xFF in the room byte:
     room, x low, x high, y low, y high, kind, value, tile
 tile (engine fix list item 5) is the sprite Tile the pickup is drawn with: the ASCII code of the first letter of the weapon's name, upper case (for example a weapon named
-rapid_fire gets R); a stand-in of the arena demo, not an Engine rule. The arena's stand-in sprite bank holds a letter Tile at every capital's ASCII code (pickup_letters_chr, engine/src/chr.s).
+`rope_gun` gets R); a stand-in of the arena demo, not an Engine rule. The arena's stand-in sprite bank holds a letter Tile at every capital's ASCII code (pickup_letters_chr, engine/src/chr.s).
 kind bit 7 = a Special_Item (bits 0 to 6 = row of weapon_table), else a Temporary_Weapon (bits 0 to 6 = row of temp_weapon_table); value = the amount of a Temporary_Weapon; for a Special_Item the Ability id of its weapons.yaml `ability` (abilities.yaml id; pickup_collect grants it, decision 24 of docs/spec-proposals/combat-10-7.md)."""
 from __future__ import annotations
 from dataclasses import dataclass

@@ -1,5 +1,5 @@
 -- Task 13.1 part G: the DRIVER that makes test_harness/recordings/hud.txt. It plays a session of the --hud ROM with controller input only (the test controls: START steps the test action, B does it,
--- SELECT is wpn_select, A jumps, the direction pad moves), looking at the ROM's state to decide each button (a closed loop, like a person with a TV), and logs the controller byte of every frame
+-- SELECT is wpn_select, A jumps, the direction pad moves), looking at the ROM's state to decide each button (a closed loop, like a person with a display), and logs the controller byte of every frame
 -- and the marks. It writes nothing to the ROM's memory. test_harness/record_hud.py runs it and writes the recording; test_hud_session.py replays it open loop on both layouts.
 -- The session: damage, heal, the timed and the use-limited Temporary_Weapon, the three Abilities (icons), a Special_Item with Item_Ammo and one without, SELECT through the weapons, fires down to the
 -- Ammo_Warning of the Item_Ammo and to the flash threshold of the uses, both messages (one while the Player walks), the Door (Fade_Transition with the Area_Intro, there and back), the Doorway
@@ -71,10 +71,10 @@ local function route()
   mark('pick_ammo')
   do_act(ACT.noammo, 40)
   mark('pick_noammo')
-  -- SELECT through the weapons: Main_Weapon (0) -> Special_Item 1 (dynamite, Item_Ammo) -> Special_Item 2 (flare, no Item_Ammo) -> back to 0
+  -- SELECT through the weapons: Main_Weapon (0) -> Special_Item 1 (dynamite, Item_Ammo) -> Special_Item 2 (noammo, no Item_Ammo) -> back to 0
   local n = 0
   while rd8('wpn_sel') ~= 2 do press(PAD.SELECT, 24); n = n + 1; if n > 4 then fail('wpn_sel 2 not reached') end end
-  mark('sel_flare')
+  mark('sel_noammo')
   n = 0
   while rd8('wpn_sel') ~= 1 do press(PAD.SELECT, 24); n = n + 1; if n > 4 then fail('wpn_sel 1 not reached') end end
   mark('sel_dynamite')

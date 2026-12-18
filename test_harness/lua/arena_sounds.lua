@@ -1,6 +1,6 @@
--- Engine fix list item 11: the sound effects of the arena. Every call of famistudio_sfx_play is recorded (effect index, frame): `sfx` = "index@frame;...". The steps press B with the pistol in the
+-- Engine fix list item 11: the sound effects of the arena. Every call of famistudio_sfx_play is recorded (effect index, frame): `sfx` = "index@frame;...". The steps press B with a Temporary_Weapon (rapid_fire, given by RAM writes) in the
 -- yard (shot), put the Player in the armory and select the Lasso, press B in the lasso Room under a Grapple_Point (lasso hit), press B again where no point is near (lasso miss) and lower
--- ph_health by 1 (hurt), then gives the spear by RAM writes and presses B (swing); each step is followed by `m_<name>` = the number of calls so far. Used by test_arena_sounds.py (the constants LASSO_SEL, GRAPPLING and SPEAR_ROW are prepended).
+-- ph_health by 1 (hurt), then drops the Temporary_Weapon by RAM writes and presses B (swing of the Main_Weapon, the thin melee blade); each step is followed by `m_<name>` = the number of calls so far. Used by test_arena_sounds.py (the constants LASSO_SEL, GRAPPLING and RAPID_ROW are prepended).
 local pad_now = 0
 emu.addEventCallback(function()
   local m = pad_now
@@ -26,8 +26,8 @@ local frame_no = 0
 emu.addMemoryCallback(function() calls[#calls + 1] = emu.getState()['cpu.a'] .. '@' .. frame_no end, emu.callbackType.exec, sym('famistudio_sfx_play'))
 emu.addEventCallback(function() frame_no = frame_no + 1 end, emu.eventType.endFrame)
 local function mark(name) info('m_' .. name, #calls) end
-add(30, function() poke(96, 152); mark('start') end)
-add(0, function() pad_now = 0x40 end)                 -- the pistol, B
+add(30, function() poke(96, 152); wr8('wpn_tmp_type', RAPID_ROW); wr16('wpn_tmp_val', 30); mark('start') end)
+add(0, function() pad_now = 0x40 end)                 -- rapid_fire, B
 add(3, function() pad_now = 0; mark('shot') end)
 add(20, function() end)
 -- the hurt sound (task 13.4 part D1): a real hit. Through the yard's Door into the cellar, the Player is put on an Enemy (contact damage, the SOUND_EVENT hook of physics.s), then back out through the Door.
@@ -82,7 +82,7 @@ add(0, function() mark('before_miss'); pad_now = 0x40 end)
 add(2, function() pad_now = 0; mark('miss') end)
 free_pool(20)
 add(0, function() mark('hurt_done') end)
-add(0, function() wr8('wpn_tmp_type', SPEAR_ROW); wr16('wpn_tmp_val', 5); wr8('wpn_sel', 0); wr8('wpn_since_shot', 255) end)
+add(0, function() wr8('wpn_tmp_type', 255); wr16('wpn_tmp_val', 0); wr8('wpn_sel', 0); wr8('wpn_since_shot', 255) end)
 free_pool(80)                                            -- past the invincibility frames
 add(0, function() mark('before_swing'); pad_now = 0x40 end)
 add(2, function() pad_now = 0; mark('swing') end)

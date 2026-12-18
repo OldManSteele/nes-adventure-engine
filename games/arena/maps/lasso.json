@@ -509,7 +509,7 @@
     {
      "id": 3,
      "class": "Grapple_Point",
-     "name": "to_flare",
+     "name": "to_zap",
      "x": 160,
      "y": 80,
      "width": 0,

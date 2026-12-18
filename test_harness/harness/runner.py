@@ -41,7 +41,12 @@ def _lua_recording(frames: list[int]) -> str:
     return f"REC = {{{','.join(map(str, frames))}}}\n"
 
 
-def run_rom(rom: Path, symbols: dict[str, int], body: str, *, recording: list[int] | None = None,
+def _lua_save_ram(data: bytes) -> str:
+    """Lua that puts `data` into the PRG-RAM (the battery save RAM) before the first frame (task 13A.5 part A): Mesen keeps a .sav file per ROM name between runs, so a test whose ROM reads the
+    Save_Slot at power on gives the slot it expects (an erased slot is bytes(8192)) instead of whatever an earlier run left."""
+    hexed = data.hex()
+    return (f'do local h = "{hexed}"\n  for i = 0, {len(data) - 1} do emu.write(i, tonumber(h:sub(2 * i + 1, 2 * i + 2), 16), emu.memType.nesSaveRam) end\nend\n')
+def run_rom(rom: Path, symbols: dict[str, int], body: str, *, recording: list[int] | None = None, save_ram: bytes | None = None,
             timeout_s: int = 60, allow_lag: bool = False, allow_hw_stack: bool = False, allow_soft_stack: bool = False,
             hw_stack_size: int = HW_STACK_SIZE) -> RunResult:
     """Run `body` (a Lua test using lib.lua) against `rom`. A test fails on any FAIL line or non-zero exit.
@@ -51,8 +56,9 @@ def run_rom(rom: Path, symbols: dict[str, int], body: str, *, recording: list[in
     `hw_stack_size` is the bytes reserved for the hardware stack (64, design 3.2); the software stack size is read from the symbols.
 
     With `recording` (one controller byte per frame, see recording.py) lib.lua feeds line k to controller 1 during
-    frame k, and finish() fails the run if it ends at another frame than the last line of the recording."""
-    script = _lua_symbols(symbols) + (_lua_recording(recording) if recording is not None else "") + LIB.read_text() + "\n" + body
+    frame k, and finish() fails the run if it ends at another frame than the last line of the recording.
+    With `save_ram` the PRG-RAM holds these bytes from the first frame (`_lua_save_ram`); without it the run sees the .sav file Mesen kept."""
+    script = (_lua_save_ram(save_ram) if save_ram is not None else "") + _lua_symbols(symbols) + (_lua_recording(recording) if recording is not None else "") + LIB.read_text() + "\n" + body
     exe = mesen_executable()
     with tempfile.TemporaryDirectory() as tmp:
         script_path = Path(tmp) / "test.lua"

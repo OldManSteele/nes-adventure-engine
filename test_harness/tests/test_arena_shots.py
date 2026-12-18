@@ -1,4 +1,4 @@
-"""Task 10.7 fix pass H1: the shots of the arena ROM (`nesbuild build games/arena --arena`) are drawn and a forward pistol shot from a standing Player hits a floor Enemy.
+"""Task 10.7 fix pass H1: the shots of the arena ROM (`nesbuild build games/arena --arena`) are drawn and a forward shot of rapid_fire (given by RAM writes: the Main_Weapon is melee) from a standing Player hits a floor Enemy.
 One emulator run (test_harness/lua/arena_shots.lua): in the yard the Player faces right (the walker is at x 170) and presses B once; then the cellar until an Enemy projectile is live; then the tower and back
 to the yard, and the same shot again. Expected values come from projectiles.yaml and sprites.yaml (the bullet's `spark` Sprite: hitbox 2 by 2 at offset 3, 3, one Tile, palette 1) and the sprite_table of the
 build (task 13.3 part F1: the OAM builder draws the shot with the Tile of the `spark` frame in the Shared_Sprite_Bank, not the stand-in dot Tile $05 of chr.s) and the rule of proj.s (the centre of the
@@ -17,6 +17,7 @@ HIDDEN, PLAYFIELD_TOP = 0xFF, 32
 OLD_STANDIN_TILE = 0x05                        # chr.s, ARENA until task 13.3 part F1: the 2 by 2 dot of the stand-in sprite bank
 SPRITES = {s["name"]: s for s in yaml.safe_load((ARENA / "config" / "sprites.yaml").read_text())["sprites"]}
 BULLET = SPRITES[next(p for p in yaml.safe_load((ARENA / "config" / "projectiles.yaml").read_text())["projectiles"] if p["name"] == "bullet")["sprite"]]
+RAPID_ROW = sorted(w["name"] for w in yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())["temporary_weapons"]).index("rapid_fire")
 HB = BULLET["hitbox"]
 DX, DY = HB["offset_x"] + HB["width"] // 2, HB["offset_y"] + HB["height"] // 2       # the centre's distance from the Sprite origin
 @pytest.fixture(scope="module")
@@ -24,7 +25,7 @@ def run(tmp_path_factory):
     root = tmp_path_factory.mktemp("arena_shots")
     assert build_project(ARENA, root / "build", arena=True) == 0
     out = root / "build" / "arena-arena"
-    result = run_rom(out / "arena-arena.nes", load_symbols(out / "arena-arena.lbl"), (HARNESS_DIR / "lua" / "arena_shots.lua").read_text(), timeout_s=120, allow_lag=True)
+    result = run_rom(out / "arena-arena.nes", load_symbols(out / "arena-arena.lbl"), f"local RAPID_ROW = {RAPID_ROW}\n" + (HARNESS_DIR / "lua" / "arena_shots.lua").read_text(), timeout_s=120, allow_lag=True)
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     names = sorted(SPRITES)
     frame0 = decode_sprite_table((out / "data" / "sprite_table.bin").read_bytes())[names.index(BULLET["name"])].frames[0]
@@ -65,7 +66,7 @@ def check_player_shot(run, rows):
     assert hit, "the forward shot did not hit the walker"
     return live
 @emulator
-def test_a_forward_pistol_shot_is_drawn_and_hits_the_floor_walker_of_the_yard(run):
+def test_a_forward_rapid_fire_shot_is_drawn_and_hits_the_floor_walker_of_the_yard(run):
     x, y, _flags, ex, ey = (int(v) for v in run.info["start"].split(","))
     assert (x, y) == (96, 152) and ey == 176 - 16 and ex > x                                  # the walker stands on the floor (8 by 16), right of the Player (item 14 of task 10.8a: x 170)
     check_player_shot(run, lines(run, "y"))

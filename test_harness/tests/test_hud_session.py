@@ -37,7 +37,7 @@ HUD_PIXELS = 32                           # the HUD_Band is 4 Tile rows: the Pla
 SCROLL, FADEMODE = 1, 2
 YARD, ANNEX, CELLAR = 0, 1, 2
 NONE = 0xFF
-MARKS = ("boot damage heal pick_timed pick_uses grant pick_ammo pick_noammo sel_flare sel_dynamite ammo_warning uses_low message_1 message_2 at_door door_in door_out to_annex to_yard dead respawn end").split()
+MARKS = ("boot damage heal pick_timed pick_uses grant pick_ammo pick_noammo sel_noammo sel_dynamite ammo_warning uses_low message_1 message_2 at_door door_in door_out to_annex to_yard dead respawn end").split()
 def read_marks(path=RECORDING):
     """(the controller bytes of the frames, {mark name: number of frames before the mark})."""
     frames, marks, n = parse_recording(path), {}, 0
@@ -207,16 +207,16 @@ def test_each_pickup_changes_what_the_meter_and_the_icons_show(case):
     assert a.rows23(marks["pick_timed"])[mi: mi + 3] == [m["tile"] + 2, m["tile"], 0]       # "20"
     assert uses["ttype"] != NONE and uses["tval"] == 10                                    # the use-limited one replaces it: 10 uses
     assert a.rows23(marks["pick_uses"])[mi: mi + 3] == [m["tile"] + 1, m["tile"], 0]
-    assert at("grant")["mask0"] == 1 << 3 | 1 << 6 and at("grant")["mask1"] == 1 << 1       # Dynamite 3, Torch 6, Boots 9
+    assert at("grant")["mask0"] == 1 << 3 | 1 << 4 and at("grant")["mask1"] == 1 << 1       # Dynamite 3, Lasso 4, Boots 9
     ammo = at("pick_ammo")
     assert ammo["ammo0"] == 3
-    for name in ("grant", "pick_ammo", "pick_noammo", "sel_flare", "sel_dynamite"):
+    for name in ("grant", "pick_ammo", "pick_noammo", "sel_noammo", "sel_dynamite"):
         s = a.state(marks[name])
         tiles = a.rows23(marks[name])
         for index, want in icon_extra(s["mask"], s["sel"], hud).items():
             assert tiles[index: index + len(want)] == want, (name, index)
-    flare, dyn = a.state(marks["sel_flare"]), a.state(marks["sel_dynamite"])
-    assert flare["sel"] == 2 and dyn["sel"] == 1
+    noammo, dyn = a.state(marks["sel_noammo"]), a.state(marks["sel_dynamite"])
+    assert noammo["sel"] == 2 and dyn["sel"] == 1
     assert icon_extra(dyn["mask"], 1, hud) != icon_extra(dyn["mask"], 2, hud) != icon_extra(dyn["mask"], 0, hud)       # a highlight differs from the normal icons
     hi = [t for index, want in icon_extra(dyn["mask"], 1, hud).items() for t in want]
     assert hi != [t for index, want in icon_extra(dyn["mask"], 0, hud).items() for t in want]

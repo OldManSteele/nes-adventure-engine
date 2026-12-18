@@ -16,17 +16,23 @@ Copy this file to `test_harness/hardware/results/<date>-<ROM build identifier>.m
 
 | Field | Value |
 |---|---|
-| Hardware used | summary, for example "NES-001 with Everdrive N8 Pro" |
+| Hardware used | summary, for example "NES-001 with flash cartridge" |
 | Console model | for example NES-001 (NTSC front-loader), and its serial number or revision if known |
 | Video standard and connection | NTSC; composite, S-Video, RGB or the upscaler used |
-| Cartridge | for example "Everdrive N8 Pro" or the name of the reproduction board |
-| Firmware | the Everdrive OS and firmware version the menu or the update file shows ("not shown" if you cannot find it) |
+| Cartridge | for example "flash cartridge" or the name of the reproduction board |
+| Firmware | the flash cartridge OS and firmware version the menu or the update file shows ("not shown" if you cannot find it) |
 | Mapper core version | the version of the MMC3 core if the menu shows it ("not shown" if not) |
-| MMC3 chip revision | the chip revision where known; "FPGA mapper core, no MMC3 chip" for an Everdrive |
+| MMC3 chip revision | the chip revision where known; "FPGA mapper core, no MMC3 chip" for a flash cartridge |
 | SD card | brand and size |
 | Other | anything that could matter: second power cycle done, controller used, and so on |
 
-A pass on an Everdrive N8 Pro shows that the design works on real console timing through that mapper core. It does not show that it works on both real MMC3 chip revisions.
+A pass on a flash cartridge shows that the design works on real console timing through that mapper core. It does not show that it works on both real MMC3 chip revisions.
+
+## Save item ROM (H10)
+| Field | Value |
+|---|---|
+| ROM build identifier | first 12 characters of the SHA-256 of `build/checkpoint_world-flow/checkpoint_world-flow.nes`, and the commit of the sources |
+| Runs | number of power cycles done in each run (two are required) |
 
 ## Emulator pre-check (checklist section 3)
 
@@ -50,6 +56,7 @@ An emulator pass is a pre-check. It does not count in the table below.
 | H7 | The sound effect plays on its own channel and the music resumes without restarting | | |
 | H8 | Manual control responds | | |
 | H9 | Pause and next mode work | | |
+| H10 | Save, power off, power on, CONTINUE (flow ROM; not part of the spike gate) | | |
 
 ## Result
 

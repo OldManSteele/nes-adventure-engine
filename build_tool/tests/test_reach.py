@@ -34,7 +34,7 @@ def test_a_grapple_point_guards_a_doorway_in_the_reachability_analysis():
     for held in ({LASSO}, ["Lasso"]):                      # ids or names
         with_it = analyse(w, "A", held)
         assert with_it.rooms == {"A", "B", "C"} and with_it.blocked == () and unreachable_rooms(w, with_it) == []
-    assert analyse(w, "A", {ABILITIES["Pickaxe_Skill"]}).rooms == {"A", "C"}        # another Ability does not open it
+    assert analyse(w, "A", {ABILITIES["Other_Skill"]}).rooms == {"A", "C"}        # another Ability does not open it
     # a Door is guarded the same way
     d = fixture(point("g2", guards="vault"))
     assert analyse(d, "A").rooms == {"A", "B"} and analyse(d, "A", {LASSO}).rooms == {"A", "B", "C"}

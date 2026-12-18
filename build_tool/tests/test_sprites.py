@@ -360,7 +360,7 @@ def test_a_boss_with_more_sprites_than_the_bosses_budget_is_refused(project):
 def test_projectiles_times_sprite_count_over_the_player_projectiles_budget_is_refused(project):
     edit(project, "physics.yaml", "  enemies: 20\n", "  enemies: 20\n  player_projectiles: 4\n")
     _sb, errs, _ = build(project)
-    assert msgs(errs) == ["config/weapons.yaml:22: temporary_weapons[buckshot].max_projectiles: expected max_projectiles times the Sprite count of "
+    assert msgs(errs) == ["config/weapons.yaml:34: temporary_weapons[buckshot].max_projectiles: expected max_projectiles times the Sprite count of "
                           "the projectile at most sprite_budget.player_projectiles (4) (R23.35), found 5 x 1 = 5"]
 
 

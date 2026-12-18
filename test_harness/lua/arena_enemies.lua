@@ -1,6 +1,6 @@
 -- Task 10.7 part E2: the Enemies of the arena Rooms. A sequence of steps over frames (the route of arena_rooms.lua): the Player enters each Room by RAM writes of its position and a held direction,
 -- and every frame of a recording phase writes `n,cam` (non-free Enemy_Pool entries, rl_cam) into the list `t_<phase>` (frames separated by `;`), so that the test can check the spawn model
--- (one scan per frame, nearest first, at most 4 live) and that a Room entered again fills its pool again. Also: `shot` (a Main_Weapon bullet at a Patrol), the defeats in the cap Room (entries freed
+-- (one scan per frame, nearest first, at most 4 live) and that a Room entered again fills its pool again. Also: `shot` (a Main_Weapon Swing at a Patrol), the defeats in the cap Room (entries freed
 -- by RAM write: the scan fills them from the queue and the armed placements) and the cycles of the main loop with 4 live Enemies (`loop_cap`, frame_begin to frame_end of every pass).
 -- WALKER (the Enemy definition index of `walker`) is prepended by test_arena_enemies.py. Used by test_arena_enemies.py.
 local pad_now = 0
@@ -49,11 +49,11 @@ emu.addMemoryCallback(function() began = cycles() end, emu.callbackType.exec, sy
 emu.addMemoryCallback(function()
   if counting and #passes < 60 then passes[#passes + 1] = cycles() - began .. ':' .. live() end
 end, emu.callbackType.exec, sym('frame_end'))
--- 1. the yard: the Patrol appears; then a pistol shot at it
+-- 1. the yard: the Patrol appears; then a Swing of the Main_Weapon (the thin melee blade: its box reaches from x 109 to 132 for a Player at x 96) at it
 rec('yard', 60)
 local shot_n = 0
 add(0, function()
-  for i = 0, 3 do                                              -- the walker's entry: in front of the Player, at the height of the bullet
+  for i = 0, 3 do                                              -- the walker's entry: in front of the Player, in the thin blade's box
     if rd8(sym('enemy_def') + i) == WALKER then WIDX = i end
   end
   info('walker_entry', tostring(WIDX))
@@ -62,7 +62,7 @@ end)
 add(2, function() pad_now = 0x40 end)                         -- B
 add(1, function() pad_now = 0 end, function()
   shot_n = shot_n + 1
-  wr8(sym('enemy_xl') + WIDX, 150); wr8(sym('enemy_xyhi') + WIDX, 0); wr8(sym('enemy_yl') + WIDX, 161)
+  wr8(sym('enemy_xl') + WIDX, 118); wr8(sym('enemy_xyhi') + WIDX, 0); wr8(sym('enemy_yl') + WIDX, 161)
   wr8(sym('enemy_yf') + WIDX, 0); wr8(sym('enemy_vyl') + WIDX, 0); wr8(sym('enemy_vyh') + WIDX, 0)
   local st = rd8(sym('enemy_state') + WIDX)
   if st == 0 or shot_n > 40 then

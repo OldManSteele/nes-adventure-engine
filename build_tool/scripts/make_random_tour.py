@@ -519,7 +519,7 @@ def write_tour(out: Path, seed: int) -> dict:
                                  f"title: Tour R{seed}\nplayer_sprite: hero\n")
     text = (template / "config" / "text.yaml").read_text().replace("TEMPLATE GAME", f"TOUR R{seed}")
     (c / "text.yaml").write_text(text.split("areas:")[0] + "areas:\n" + "".join(f"  {n}: {n.upper()}\n" for n in names))
-    (c / "starting_state.yaml").write_text(f"room: {specs[0]['name']}\nentry_x: 32\nentry_y: 152\nmax_health: 50\nmain_weapon: pistol\n")
+    (c / "starting_state.yaml").write_text(f"room: {specs[0]['name']}\nentry_x: 32\nentry_y: 152\nmax_health: 50\nmain_weapon: short_blade\n")
     for name, doc in rooms.items():
         (out / "maps" / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
     problems = check_project(out)

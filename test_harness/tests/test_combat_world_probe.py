@@ -38,8 +38,7 @@ STANDING, FACING_LEFT = 1, 2
 _weapons = yaml.safe_load((PROJECT / "config" / "weapons.yaml").read_text())
 _abilities = {a["name"]: a["id"] for a in yaml.safe_load((PROJECT / "config" / "abilities.yaml").read_text())["abilities"]}
 LASSO_SEL = 1 + [s["name"] for s in _weapons["special_items"]].index("lasso")             # the SELECT cycle position of the Lasso (wpn_sel)
-PICKAXE_SEL = 1 + [s["name"] for s in _weapons["special_items"]].index("pickaxe")
-LASSO, PICKAXE_SKILL = _abilities["Lasso"], _abilities["Pickaxe_Skill"]
+LASSO, OTHER_SKILL = _abilities["Lasso"], _abilities["Dynamite"]                         # the point `dynamite_point` belongs to the Dynamite Ability, not to the Lasso
 GP_READS = [("ph_x", 0, 3), ("ph_y", 0, 3), ("ph_vx", 0, 2), ("ph_vy", 0, 2), ("ph_state", 0, 1), ("ph_flags", 0, 1), ("ph_kb", 0, 1), ("ph_gp_index", 0, 1), ("ph_health", 0, 1),
             ("wp_result", 0, 1), ("audio_sfx_req", 0, 1), ("wpn_sel", 0, 1)]
 # Grapple_Points of the Room `grapple` (maps/grapple.json), in blob order (by x). Engine fix list item 7: each is the top corner of a ledge end, the Lasso reaches it when the hitbox centre
@@ -49,12 +48,12 @@ GP_READS = [("ph_x", 0, 3), ("ph_y", 0, 3), ("ph_vx", 0, 2), ("ph_vy", 0, 2), ("
 #   in_range      (128, 128)  left end of the brick ledge, row 8, columns 8 to 10
 #   behind        (304, 160)  left end of the plank at row 10, columns 19 and 20: level with the hitbox, so it counts only on the side the Player faces
 #   out_of_range  (480, 96)   left end of the plank at row 6, columns 30 and 31: 69 px above the hitbox centre of a Player on the floor
-#   pickaxe       (672, 128)  left end of the plank at row 8, columns 42 and 43 (Pickaxe_Skill)
+#   dynamite_point (672, 128) left end of the plank at row 8, columns 42 and 43 (the Dynamite Ability: a point of another Ability)
 #   tie_a, tie_b  (704, 160), (720, 160): both ends of the one plank at row 10, column 44
 def _gp(index, x, y, ability):
     return dict(index=index, x=x, y=y, landing=(x - 8, y - 24), ability=ability)
 GP = {"doorway": _gp(0, 16, 160, LASSO), "in_range": _gp(1, 128, 128, LASSO), "behind": _gp(2, 304, 160, LASSO), "out_of_range": _gp(3, 480, 96, LASSO),
-      "pickaxe": _gp(4, 672, 128, PICKAXE_SKILL), "tie_a": _gp(5, 704, 160, LASSO), "tie_b": _gp(6, 720, 160, LASSO)}
+      "dynamite_point": _gp(4, 672, 128, OTHER_SKILL), "tie_a": _gp(5, 704, 160, LASSO), "tie_b": _gp(6, 720, 160, LASSO)}
 REACH_X = 16                    # engine fix list item 7 (grapple.s GP_REACH_X)
 FLOOR_Y = 152                   # the Player's y when standing on the floor of the Room; an airborne start 40 pixels above it is y 112
 def px(r, axis="ph_x"):

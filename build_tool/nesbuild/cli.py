@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
     bd = sub.add_parser("build-demo", help="build the demo ROM for the hardware test (task 4.5): a build option of the spike sources")
     bd.add_argument("--out", default="build/demo", help="output directory (demo.nes, demo.map, demo.lbl)")
     bd.set_defaults(func=cmd_build_demo)
-    bo = sub.add_parser("build-overscan", help="build the overscan test ROM (R49.19): a static ruler to measure what a television hides")
+    bo = sub.add_parser("build-overscan", help="build the overscan test ROM (R49.19): a static ruler to measure what a display hides")
     bo.add_argument("--out", default="build/overscan", help="output directory (overscan.nes, overscan.map, overscan.lbl)")
     bo.set_defaults(func=cmd_build_overscan)
     sub.add_parser("setup-tools", help="download and verify the pinned Mesen build and FamiStudio application").set_defaults(func=cmd_setup_tools)

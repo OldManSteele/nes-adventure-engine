@@ -145,10 +145,10 @@ def test_the_pickup_is_the_real_ability_path(run):
     assert fr[b]["mask"] & (1 << DYNAMITE["id"])                # item_apply granted the Dynamite (ability_grant)
 # ---- the Message_Screen in a scrolled Room (task 13.5 part F follow-up) ----------------------------------------------------------------------------------------------------------------------
 # `cellar` of games/message_demo is a Horizontal_Scrolling Room of 32 Metatile columns. The Player walks there through the Door of yard (message_door's route) and on to the right until the Camera is at 50 pixels or more, a value that
-# is not a multiple of 32 (the text rows start at the Camera x rounded down to 32: here 32, so 18 pixels left of the Camera). The Torch message is then shown through the loop's test action 10 (message_ability).
+# is not a multiple of 32 (the text rows start at the Camera x rounded down to 32: here 32, so 18 pixels left of the Camera). The Lasso message is then shown through the loop's test action 10 (message_ability).
 SCROLL_MIN, SCROLL_FROM, SCROLL_TO = 50, 40, 64
-TORCH = next(a for a in yaml.safe_load((CONFIG / "abilities.yaml").read_text())["abilities"] if a["name"] == "Torch")
-TORCH_LINES = lines_of(TORCH["message"])
+LASSO = next(a for a in yaml.safe_load((CONFIG / "abilities.yaml").read_text())["abilities"] if a["name"] == "Lasso")
+LASSO_LINES = lines_of(LASSO["message"])
 YARD_DOOR = next(o for l in json.loads((PROJECT / "maps" / "yard.json").read_text())["layers"] if l["type"] == "objectgroup" for o in l["objects"] if o["name"] == "gate")
 SCROLL_DURING_AT, SCROLL_LATE_AT, SCROLL_AFTER = 12, 170, 4
 @pytest.fixture(scope="module")
@@ -156,7 +156,7 @@ def scroll_run(tmp_path_factory):
     root = tmp_path_factory.mktemp("message_scroll")
     assert build_project(PROJECT, root / "build", message=True) == 0
     out = root / "build" / "message_demo-message"
-    prelude = f"local FROZEN, DURING_AT, LATE_AT, AFTER_WAIT, TORCH_ID, DOOR_X, SCROLL_MIN = {FROZEN}, {SCROLL_DURING_AT}, {SCROLL_LATE_AT}, {SCROLL_AFTER}, {TORCH['id']}, {YARD_DOOR['x'] + 6}, {SCROLL_MIN}\n"
+    prelude = f"local FROZEN, DURING_AT, LATE_AT, AFTER_WAIT, LASSO_ID, DOOR_X, SCROLL_MIN = {FROZEN}, {SCROLL_DURING_AT}, {SCROLL_LATE_AT}, {SCROLL_AFTER}, {LASSO['id']}, {YARD_DOOR['x'] + 6}, {SCROLL_MIN}\n"
     result = run_rom(out / "message_demo-message.nes", load_symbols(out / "message_demo-message.lbl"), prelude + (HARNESS_DIR / "lua" / "message_scroll.lua").read_text(), timeout_s=280, allow_lag=True)
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     return result
@@ -169,14 +169,14 @@ def scroll_frames(run):
 def scroll_snap(run, when):
     return bytes.fromhex(run.info[f"nt_{when}"]), [int(v) for v in run.info[f"cam_{when}"].split(",")]
 def test_the_scroll_model():
-    assert [len(l) for l in TORCH_LINES] == [5]
+    assert [len(l) for l in LASSO_LINES] == [5]
     assert SCROLL_FROM <= SCROLL_MIN < SCROLL_TO and SCROLL_MIN % 32 != 0
 @emulator
 def test_in_a_scrolled_room_the_text_is_drawn_at_the_centred_place(scroll_run):
     for when in ("during", "late"):
         nt, cam = scroll_snap(scroll_run, when)
         assert SCROLL_FROM <= cam[2] < SCROLL_TO and cam[2] % 32 != 0 and cam[3] == 32 and cam[0] == cam[2] % 256 & 0xE0, cam      # the Camera is moved to the rounded x for the display; rl_cam keeps the real one
-        for row, tiles in expected_rows(TORCH_LINES).items():
+        for row, tiles in expected_rows(LASSO_LINES).items():
             assert screen_row(nt, cam, row) == tiles, (when, row)
 @emulator
 def test_in_a_scrolled_room_the_room_is_as_before_and_the_hud_band_never_changes(scroll_run):

@@ -8,10 +8,10 @@ abilities:
     id: 1
     effect: extra_jump
     message: msg.triple_jump
-  - name: Torch
+  - name: Extra_Skill
     id: 2
     effect: weapon_unlock
-    message: msg.torch
+    message: msg.extra_skill
   - name: Dynamite
     id: 3
     effect: weapon_unlock

@@ -29,6 +29,7 @@ SPRITE_BUDGET_FIELDS = ("player", "player_projectiles", "bosses", "enemies", "en
 HEADER_NAME, DISPATCH_NAME, HOOK_NAME, AREA_NAMES_NAME = "config_generated.h", "archetype_dispatch.c", "hook_table.c", "area_names.c"
 HOOK_HEADER_NAME = "hook_table.h"       # task 13.6: written by a --hooks build only (the registered mask and the banked call of hook_call)
 FLOW_ROWS_NAME = "flow_rows.s"
+FLOW_MENU_NAME = "flow_menu.s"
 SPRITE_BUDGET_NAMES = tuple(f"SPRITE_BUDGET_{n.upper()}" for n in SPRITE_BUDGET_FIELDS)     # in the order of R30.6
 BOSS_ROTATION_EXEMPT = "CFG_BOSS_ROTATION_EXEMPTION"      # the constant physics_constants() already writes for the physics.yaml field (R30.15)
 INCLUDE_CONSTS = ("START_MAIN_WEAPON", *SPRITE_BUDGET_NAMES, "SPRITE_BUDGET_TOTAL", BOSS_ROTATION_EXEMPT)
@@ -148,7 +149,7 @@ def hud_constants(models: Mapping[str, Any]) -> list[Const]:
     return [Const(f"HUD_PALETTE_{i + 1}", int(v), f"HUD background palette 3, colour {i + 1} (hud.yaml palette, R45.28)") for i, v in enumerate(pal)]
 
 
-ROPE_NAME = "SPRITE_BUDGET_ROPE"        # task 13A.3 part C: the most rope Tiles of a lasso pull (Tile positions on the line, drawn from the effects category's allowance); not a category, so not in the total of R30.2
+ROPE_NAME = "SPRITE_BUDGET_ROPE"        # task 13A.3 part C: the most rope Tiles of a grapple pull (Tile positions on the line, drawn from the effects category's allowance); not a category, so not in the total of R30.2
 def rope_budget(physics: Mapping[str, Any] | None) -> int:
     spec = _schema_fields("physics")["sprite_budget"]["fields"]["rope"]
     given = (physics or {}).get("sprite_budget") or {}
@@ -188,7 +189,7 @@ def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], 
     budget = sprite_budget(physics)
     c += [Const(f"SPRITE_BUDGET_{n.upper()}", v, "Sprite_Budget category (R30.1)") for n, v in budget]
     c.append(Const("SPRITE_BUDGET_TOTAL", sum(v for _, v in budget), "sum of the categories (R30.2)"))
-    c.append(Const(ROPE_NAME, rope_budget(physics), "most rope Tiles of a lasso pull, taken from the effects allowance (task 13A.3 part C)"))
+    c.append(Const(ROPE_NAME, rope_budget(physics), "most rope Tiles of a grapple pull, taken from the effects allowance (task 13A.3 part C)"))
     if count("items", "items"):         # task 11.3 part A: the Drop timing (R42.6), only with Items so that the header of a project without Items is unchanged
         from .items import drop_timing
         life, blink = drop_timing(models)
@@ -423,6 +424,10 @@ FLOW_TEXTS = (("title", "the title screen", FLOW_TEXT_WIDTH), ("ready", "the Rea
               ("continue", "the Game Over screen", FLOW_MENU_WIDTH), ("end", "the Game Over screen", FLOW_MENU_WIDTH), ("lives", "the Ready_Screen", FLOW_LABEL_WIDTH))
 FLOW_DEFAULTS = {"lives": "LIVES"}
 FLOW_CURSOR_TILE = 30           # the font Tile of ">" (ASCII 62 - 32); the cursor stands two columns before the menu labels
+FLOW_NEW_GAME = "NEW GAME"      # the title menu's label (task 13A.5 part A); an Engine text like FLOW_PRESS
+FLOW_ERASE = "ERASE SAVED GAME"   # the erase confirmation (task 13A.5 part C): the question and the two answers; Engine texts like FLOW_NEW_GAME
+FLOW_YES = "YES"
+FLOW_NO = "NO"
 FLOW_PRESS = "PRESS START"      # the title's second line (task 12.4 part B); an Engine text, not a text.yaml key
 FLOW_STORY_MAX = 30             # lines of the story: the ring of the Story_Scroll holds 30 rows besides the 26 rows of the title picture (flow.c)
 FLOW_FONT_CHARS = AREA_NAME_CHARS
@@ -482,6 +487,38 @@ def flow_rows(texts: Mapping[str, str], charmap: Mapping[str, int] | None = None
     rows = [bytes(32), bytes(row(texts["ready"])), bytes(row(texts["game_over"])), bytes(row(lives)), item(texts["continue"], False), item(texts["continue"], True),
             item(texts["end"], False), item(texts["end"], True), bytes(row(texts["title"])), b"\xff" * 8 + bytes(24), bytes(row(FLOW_PRESS))]
     return rows, (32 - len(lives)) // 2 + len(lives) - 1
+def flow_menu_rows(texts: Mapping[str, str], charmap: Mapping[str, int] | None = None) -> list[bytes]:
+    """The rows of the title menu (task 13A.5 part A; `flow_menu`, FM_ROW_* of flow.h): NEW GAME without and with the cursor, then the `continue` text without and with it, 32 font Tiles each,
+    the labels left aligned at one column so that the two lines stand under each other, the cursor two columns before them (as the Game Over choice of `flow_rows`)."""
+    col = (32 - max(len(texts["continue"]), len(FLOW_NEW_GAME))) // 2
+    def item(s: str, on: bool) -> bytes:
+        r = bytearray(32)
+        for i, tile in enumerate(_row_tiles(s, charmap)):
+            if 0 <= col + i < 32:
+                r[col + i] = tile
+        if on and col >= 2:
+            r[col - 2] = FLOW_CURSOR_TILE
+        return bytes(r)
+    ask = (32 - len(FLOW_YES)) // 2
+    def answer(s: str, on: bool) -> bytes:
+        r = bytearray(32)
+        for i, tile in enumerate(_row_tiles(s, charmap)):
+            r[ask + i] = tile
+        if on:
+            r[ask - 2] = FLOW_CURSOR_TILE
+        return bytes(r)
+    q = bytearray(32)
+    for i, tile in enumerate(_row_tiles(FLOW_ERASE, charmap)):
+        q[(32 - len(FLOW_ERASE)) // 2 + i] = tile
+    return [item(FLOW_NEW_GAME, False), item(FLOW_NEW_GAME, True), item(texts["continue"], False), item(texts["continue"], True),
+            bytes(q), answer(FLOW_YES, False), answer(FLOW_YES, True), answer(FLOW_NO, False), answer(FLOW_NO, True)]
+def format_flow_menu(texts: Mapping[str, str], charmap: Mapping[str, int] | None = None) -> str:
+    """`flow_menu` (flow.h) as an assembler file: the rows of `flow_menu_rows` in data bank 1 (the $A000 window; code bank 2 with `flow_rows` is full). Only the `--flow` ROM assembles and links it."""
+    out = ["; flow_menu.s: generated by the Build_Tool (task 13A.5 part A). Do not edit. The title menu rows: NEW GAME, then the continue text of config/text.yaml, each without and with the cursor (FM_ROW_* in flow.h), 32 bytes each.",
+           ".export _flow_menu", '.segment "BANK1"', "_flow_menu:"]
+    out += ["    .byte " + ", ".join(str(x) for x in r) for r in flow_menu_rows(texts, charmap)]
+    out.append("")
+    return "\n".join(out)
 def flow_constants(models: Mapping[str, Any]) -> list[Const]:
     """`FLOW_LIVES_COL`: the tile column of the lives digit on the Ready_Screen (flow_screen.c patches the digit in), and `FLOW_STORY_LINES`: the lines of the story (0: no Story_Scroll, task 12.4 part B). Only when text.yaml gives the texts."""
     if not (models.get("text.yaml") or {}).get("ready"):
@@ -529,7 +566,10 @@ def generate(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], hooks: S
             HOOK_NAME: format_hook_table(hooks),
             AREA_NAMES_NAME: format_area_names(area_names(models, errors)),
             SPRITE_BUDGET_FILE: format_sprite_budget_table(consts),
-            FLOW_ROWS_NAME: format_flow_rows(flow_texts(models, errors), flow_story(models), charmap_of(models))}     # the story is checked by a --flow build only (build.py): the other ROMs never draw it
+            FLOW_ROWS_NAME: format_flow_rows(flow_texts(models, errors), flow_story(models), charmap_of(models)),
+            FLOW_MENU_NAME: format_flow_menu(flow_texts(models), charmap_of(models))}           # task 13A.5 part A: the title menu rows (linked by the --flow ROM only)     # the story is checked by a --flow build only (build.py): the other ROMs never draw it
+    from .save import generate as save_generate     # task 13A.4: save_record.h and .inc (the Save_Record layout)
+    files.update(save_generate(models, rooms))
     if hook_bank is not None:
         files[HOOK_HEADER_NAME] = format_hook_header(hooks, hook_bank)
     return files

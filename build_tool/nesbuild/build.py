@@ -279,7 +279,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     (out / "tables.map").write_text(format_map(result, flags))
     (out / "tables.lbl").write_text(symbols)
     (out / "game_data.s").write_text(romlib.game_data_source(result, plan))
-    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world or ctx.arena or ctx.hud or ctx.boss))   # task 11.2 part B: boss_a.s is in code bank 6
+    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world or ctx.arena or ctx.hud or ctx.boss, code_bank7=ctx.flow))   # task 11.2 part B: boss_a.s is in code bank 6
     ctx.tables, ctx.pack, ctx.rom_plan = tables, result, rp
     ctx.limit_lines = format_limits(rep)
     ctx.limit_report = rep

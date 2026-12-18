@@ -10,7 +10,7 @@ areas:
 strings:
   msg.double_jump: DOUBLE JUMP
   msg.triple_jump: TRIPLE JUMP
-  msg.torch: TORCH
+  msg.extra_skill: EXTRA SKILL
   msg.dynamite: DYNAMITE
   msg.lasso: LASSO
   boss.stone_giant: THE STONE GIANT

@@ -86,7 +86,7 @@ def test_item_ammo_values_of_one_to_three_digits(run, value):
     assert (kind, shown) == ("ammo", value) and state["sel"] == 1
 @emulator
 def test_a_special_item_without_item_ammo_shows_infinity_and_select_cycles_back(run):
-    state, kind, _v = check(run, "flare")
+    state, kind, _v = check(run, "noammo_item")
     assert state["sel"] == 2 and kind == "inf"
     state, kind, _v = check(run, "sel_back")
     assert state["sel"] == 0 and kind == "inf"

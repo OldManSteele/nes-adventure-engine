@@ -23,6 +23,6 @@ To try it, open the tour ROM. The controls, the route and what to try are in the
 
 We know it works because each part has its own tests, and they compare every frame with a separate model. A recorded play session of the tour and of each generated tour is replayed as a test. Two replays of one recording give the same result on every frame. The whole test suite passed.
 
-Several things are not done yet. Enemies, Items, saves and the real HUD come in tasks 10 to 19. The real Area jingle is task 13.4, and the "get ready" screen after a death is task 12.4. Build-time checks of odd Room sizes are task 16.8, and settings keys are task 16.3. Ladders are task 18.3, and re-measuring time budgets is task 15. Playing on a television or cartridge is your own testing.
+Several things are not done yet. Enemies, Items, saves and the real HUD come in tasks 10 to 19. The real Area jingle is task 13.4, and the "get ready" screen after a death is task 12.4. Build-time checks of odd Room sizes are task 16.8, and settings keys are task 16.3. Ladders are task 18.3, and re-measuring time budgets is task 15. Playing on a display or cartridge is your own testing.
 
 The terms that only task 9 uses are in the [glossary](glossary.md).

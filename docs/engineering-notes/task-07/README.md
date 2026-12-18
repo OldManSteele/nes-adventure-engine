@@ -3,7 +3,7 @@ Plain guide: [../../task-guides/task-07/README.md](../../task-guides/task-07/REA
 
 ## What this task is for
 
-Task 7 finishes the Build_Tool for the first slice. Task 6 read and checked the game's files. Task 7 turns them into the bytes of a ROM and produces a `.nes` file that you can start in an emulator or on the Everdrive. The ROM only **views** the game (it draws the Rooms and scrolls through them), but every byte of it comes from the game's own files (R2.3, R2.4, R5.3; design 2.2, 2.3, section 8 P5).
+Task 7 finishes the Build_Tool for the first slice. Task 6 read and checked the game's files. Task 7 turns them into the bytes of a ROM and produces a `.nes` file that you can start in an emulator or on the flash cartridge. The ROM only **views** the game (it draws the Rooms and scrolls through them), but every byte of it comes from the game's own files (R2.3, R2.4, R5.3; design 2.2, 2.3, section 8 P5).
 
 ## Glossary
 
@@ -69,10 +69,10 @@ Run it in Mesen (watch about 25 seconds: Room 0 scrolls right, Room 1 scrolls do
 ```
 tools/mesen/darwin-arm64/Mesen.app/Contents/MacOS/Mesen --doNotSaveSettings build/template/template.nes
 ```
-On the Everdrive N8 Pro (mapper 4, 128 KB PRG, 16 KB CHR): copy `build/template/template.nes` to the SD card, eject, pick it in the menu.
+On the flash cartridge (mapper 4, 128 KB PRG, 16 KB CHR): copy `build/template/template.nes` to the SD card, eject, pick it in the menu.
 ```
-cp build/template/template.nes /Volumes/EVERDRIVE/
-diskutil eject /Volumes/EVERDRIVE
+cp build/template/template.nes /Volumes/CARD/
+diskutil eject /Volumes/CARD
 ```
 Quick Build_Tool tests (seconds, not the full suite):
 ```

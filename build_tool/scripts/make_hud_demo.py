@@ -55,7 +55,7 @@ STARTING_STATE = """room: yard
 entry_x: 96
 entry_y: 152
 max_health: 50
-main_weapon: pistol
+main_weapon: short_blade
 """
 PROJECTILES = """projectiles:
   - {name: bullet, motion: straight, speed: 48, sprite: spark}
@@ -63,16 +63,16 @@ PROJECTILES = """projectiles:
 """
 ABILITIES = """abilities:
   - {name: Dynamite, id: 3, effect: weapon_unlock, message: msg.dynamite}
-  - {name: Torch, id: 6, effect: weapon_unlock, message: msg.torch}
+  - {name: Lasso, id: 4, effect: weapon_unlock, message: msg.lasso}
   - {name: Boots, id: 9, effect: extra_jump, message: msg.boots}
 """
-WEAPONS = """# The weapons of the HUD demo: every kind of Weapon_Meter. Main_Weapon (infinity), a use-limited and a time-limited Temporary_Weapon (uses, seconds),
-# a Special_Item with Item_Ammo (dynamite_blast) and one without (flare, shown as infinity). Ability ids: Dynamite 3, Torch 6.
+WEAPONS = """# The weapons of the HUD demo: every kind of Weapon_Meter. Main_Weapon (infinity), a use-limited and a time-limited Temporary_Weapon (buckshot rounds, timed_burst seconds),
+# a Special_Item with Item_Ammo (dynamite_blast) and one without (lasso, shown as infinity). Ability ids: Dynamite 3, Lasso 4.
 main_weapons:
-  - {name: pistol, kind: ranged, damage: 2, projectile: bullet, max_projectiles: 3, fire_interval: 15}
+  - {name: short_blade, kind: melee, damage: 3, melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}, startup_frames: 2, active_frames: 6, recovery_frames: 8}
 temporary_weapons:
-  - {name: rapid_fire, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, seconds: 20, max: 60}
   - {name: buckshot, kind: ranged, damage: 3, projectile: bullet, max_projectiles: 3, fire_interval: 30, shot_pattern: {count: 3, angle_step: 2}, uses: 10, max: 30}
+  - {name: timed_burst, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 4, fire_interval: 6, seconds: 20, max: 60}
 special_items:
   - name: dynamite_blast
     ability: Dynamite
@@ -80,20 +80,21 @@ special_items:
     weapon: {kind: ranged, damage: 8, armor_piercing: 1, projectile: grenade, max_projectiles: 1}
     item_ammo_max: 9
     item_ammo_start: 3
-  - name: flare
-    ability: Torch
-    weapon: {kind: ranged, damage: 1, projectile: bullet, max_projectiles: 2, fire_interval: 20}
+  - name: lasso
+    ability: Lasso
+    action: utility
+    utility: {archetype: grapple, range: 64, pull_speed: 4.0}
 """
 # `hud_messages` (task 13.1 part F): the strings of the HUD_Message_Line, the id is the position. 0 is a short one, 1 fills the 28 Tile line exactly (the test action "send message" alternates them).
-STRINGS = ("strings:\n  msg.dynamite: DYNAMITE\n  msg.torch: TORCH\n  msg.boots: BOOTS\n"
+STRINGS = ("strings:\n  msg.dynamite: DYNAMITE\n  msg.lasso: LASSO\n  msg.boots: BOOTS\n"
            "hud_messages:\n  hud.door_locked: DOOR LOCKED\n  hud.full_line: THE DOOR IS LOCKED USE A KEY\n")
 # Tiles of graphics/hud.png (16 Tiles across; Tile n is ASCII n + 32 for the font, as in every game): the font Tiles 0 to 58, the new ones below.
 T_INFINITY = 59            # the infinity symbol in the colours of the font (2 and 3)
 T_BAR_FULL, T_BAR_EMPTY = 60, 61        # the Health bar segments (hud.yaml health_bar tile = the full one; the empty one is the next Tile)
 T_METER = 62               # the 11 Tiles of the Weapon_Meter, colour 1 on colour 2 (decision 7): digits 0 to 9, then the infinity symbol (hud.yaml weapon_meter tile)
 T_ICON_DYNAMITE, T_ICON_DYNAMITE_HI = 80, 82     # 2 by 2 icons in the 16-wide layout (decision 13): tile, tile + 1, tile + 16, tile + 17
-T_ICON_TORCH, T_ICON_TORCH_HI = 84, 86
-T2_DYNAMITE, T2_TORCH, T2_BOOTS = 80, 82, 84     # layout 2: 1 by 1 icons, the normal Tile and the next one the highlighted
+T_ICON_LASSO, T_ICON_LASSO_HI = 84, 86
+T2_DYNAMITE, T2_LASSO, T2_BOOTS = 80, 82, 84     # layout 2: 1 by 1 icons, the normal Tile and the next one the highlighted
 T_ICON_BOOTS = 88          # a Passive_Item's Ability (no Special_Item): no highlighted graphic (R45.22: Passive_Items never highlight)
 HUD_1 = f"""# Positions are in Tiles of the HUD_Band (32 across, 4 down). `graphics` is the 128-Tile HUD bank: the font and the HUD pictures.
 graphics: graphics/hud.png
@@ -108,7 +109,7 @@ elements:
   message_line: {{x: 2, y: 3, width: 28, message_frames: 120}}
 icons:
   - {{ability: Dynamite, x: 14, y: 2, width: 2, height: 2, tile: {T_ICON_DYNAMITE}, highlight_tile: {T_ICON_DYNAMITE_HI}}}
-  - {{ability: Torch, x: 17, y: 2, width: 2, height: 2, tile: {T_ICON_TORCH}, highlight_tile: {T_ICON_TORCH_HI}}}
+  - {{ability: Lasso, x: 17, y: 2, width: 2, height: 2, tile: {T_ICON_LASSO}, highlight_tile: {T_ICON_LASSO_HI}}}
   - {{ability: Boots, x: 20, y: 2, width: 2, height: 2, tile: {T_ICON_BOOTS}}}
 """
 HUD_2 = f"""# Layout 2 (task 13.1 part G). Positions are in Tiles of the HUD_Band (32 across, 4 down). Row 2: the name (columns 1 to 8) and the Health bar (columns 10 to 19) side by side. Row 3: the Weapon_Meter
@@ -121,7 +122,7 @@ elements:
   message_line: {{x: 2, y: 3, width: 28, message_frames: 120}}
 icons:
   - {{ability: Dynamite, x: 7, y: 3, width: 1, height: 1, tile: {T2_DYNAMITE}, highlight_tile: {T2_DYNAMITE + 1}}}
-  - {{ability: Torch, x: 9, y: 3, width: 1, height: 1, tile: {T2_TORCH}, highlight_tile: {T2_TORCH + 1}}}
+  - {{ability: Lasso, x: 9, y: 3, width: 1, height: 1, tile: {T2_LASSO}, highlight_tile: {T2_LASSO + 1}}}
   - {{ability: Boots, x: 11, y: 3, width: 1, height: 1, tile: {T2_BOOTS}}}
 """
 HUDS = {1: HUD_1, 2: HUD_2}
@@ -131,12 +132,12 @@ BAR_EMPTY = ["........", ".333333.", ".3....3.", ".3....3.", ".3....3.", ".3....
 INFINITY = ["........", "........", ".XX..XX.", "X..XX..X", "X..XX..X", ".XX..XX.", "........", "........"]
 DYNAMITE = ["................", "..........33....", "...........3....", "..111111111111..", "..111111111111..", "..133333333331..", "..133333333331..",
             "..111111111111..", "..111111111111..", "..133333333331..", "..133333333331..", "..111111111111..", "..111111111111..", "................", "................", "................"]
-TORCH = [".......33.......", "......3333......", ".....333333.....", "......3333......", ".......33.......", ".......11.......", ".......11.......", "......1111......",
-         "......1111......", ".......11.......", ".......11.......", ".......11.......", ".......11.......", ".......11.......", "......1111......", "................"]
+LASSO = ["................", ".....333333.....", "....33....33....", "...33......33...", "...3........3...", "...3........3...", "...33......33...", "....33....33....",
+         ".....333333.....", "........1.......", ".......11.......", "......11........", ".....11.........", "....11..........", "...11...........", "................"]
 BOOTS = ["................", "................", "...11111........", "...1...1........", "...1...1........", "...1...1........", "...1...1........", "...1...1111.....",
          "...1.......1....", "...1........1...", "...1........1...", "...11111111111..", "................", "................", "................", "................"]
 DYNAMITE_8 = ["........", "......X.", ".....X..", "..XXXX..", "..X..X..", "..X..X..", "..XXXX..", "........"]
-TORCH_8 = ["...XX...", "..XXXX..", "...XX...", "...XX...", "...XX...", "...XX...", "...XX...", "........"]
+LASSO_8 = [".XXXXX..", "X.....X.", "X.....X.", ".XXXXX..", "....X...", "...X....", "..X.....", "........"]
 BOOTS_8 = ["........", "..XX....", "..XX....", "..XX....", "..XXXXX.", "..XXXXXX", "..XXXXXX", "........"]
 def picture(rows: list[str], ink: int) -> list[list[int]]:
     """An 8 by 8 Tile: '.' is colour 2 (the background), a character other than '.' is colour `ink`; a digit is its own colour."""
@@ -167,12 +168,12 @@ def hud_tiles(layout: int = 2) -> list[list[list[int]]]:
         tiles[T_METER + d] = [[1 if v == 3 else v for v in row] for row in tiles[16 + d]]
     tiles[T_METER + 10] = picture(INFINITY, 1)
     if layout == 2:                                             # 1 by 1 icons: the art in colour 3 on colour 2, the highlight the same with the colours swapped (a white box, the art in the band colour)
-        for at, rows, hilite in ((T2_DYNAMITE, DYNAMITE_8, True), (T2_TORCH, TORCH_8, True), (T2_BOOTS, BOOTS_8, False)):
+        for at, rows, hilite in ((T2_DYNAMITE, DYNAMITE_8, True), (T2_LASSO, LASSO_8, True), (T2_BOOTS, BOOTS_8, False)):
             tiles[at] = picture(rows, 3)
             if hilite:
                 tiles[at + 1] = [[5 - v for v in row] for row in picture(rows, 3)]
         return tiles
-    for base, rows, hilite in ((T_ICON_DYNAMITE, DYNAMITE, True), (T_ICON_TORCH, TORCH, True), (T_ICON_BOOTS, BOOTS, False)):
+    for base, rows, hilite in ((T_ICON_DYNAMITE, DYNAMITE, True), (T_ICON_LASSO, LASSO, True), (T_ICON_BOOTS, BOOTS, False)):
         for hi, at in ((False, base), (True, base + 2)):
             if hi and not hilite:
                 continue

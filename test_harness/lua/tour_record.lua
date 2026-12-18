@@ -1,5 +1,5 @@
 -- Task 9.6, part 4: the DRIVER that makes test_harness/recordings/tour.txt. It plays the whole route of the tour (Room 0 to Room 5 and back to Room 0) with controller input only,
--- looking at the ROM's state to decide each button (a closed loop, like a person with a TV), and logs the controller byte of every frame and the marks. It writes nothing to the
+-- looking at the ROM's state to decide each button (a closed loop, like a person with a display), and logs the controller byte of every frame and the marks. It writes nothing to the
 -- ROM's memory. test_harness/record_tour.py runs it and writes the recording; the recording is then replayed open loop by test_tour_session.py (the replay needs no driver).
 -- Output (HARNESS INFO keys): pads<k> (the controller bytes of frames 200k+1 to 200k+200, two hex digits each), marks (name:frames done before the mark;...), frames.
 local PAD = {RIGHT = 0x01, LEFT = 0x02, DOWN = 0x04, UP = 0x08, START = 0x10, SELECT = 0x20, B = 0x40, A = 0x80}

@@ -1,7 +1,7 @@
 """Task 13A.3 part C: the lasso rope (engine/src/oam_build.s, the effects category; Tile $5E of engine/src/chr.s). Built on a copy of games/arena (`nesbuild build <copy> --arena`) whose Starting_State names the melee
-Main_Weapon `sword` and whose lasso has range 120 (so a pull can need more than 8 Tiles; the stock arena's range is 64). One emulator run (test_harness/lua/arena_rope.lua) records, at frame_end of every pass, the
+Main_Weapon `thin_blade` (since task 13A.7 the arena starts melee) and whose lasso has range 120 (so a pull can need more than 8 Tiles; the stock arena's range is 64). One emulator run (test_harness/lua/arena_rope.lua) records, at frame_end of every pass, the
 Player state, the Swing phase, the lag flag and the OAM entries of the rope Tile and of the ring Tile, in four cases in the lasso Room:
- - `atk`: the attack press (B with the Main_Weapon selected) under the first Grapple_Point swings the sword, never grapples (R23.39 unchanged) and draws no rope;
+ - `atk`: the attack press (B with the Main_Weapon selected) under the first Grapple_Point swings the thin_blade, never grapples (R23.39 unchanged) and draws no rope;
  - `pull`: SELECT chooses the lasso, B pulls; during the pull the rope has a Tile every 8 pixels on the line from the hitbox centre to the point, none before or after;
  - `miss`: SELECT then B where no point is in reach: no pull, no rope;
  - `far`: a pull of 85 pixels (10 positions on the line): at most 8 rope Tiles in every pass.
@@ -27,8 +27,6 @@ def run(tmp_path_factory):
     root = tmp_path_factory.mktemp("arena_rope")
     game = root / "arena"
     shutil.copytree(ARENA, game)
-    start = game / "config" / "starting_state.yaml"
-    start.write_text(start.read_text().replace("main_weapon: pistol", "main_weapon: sword"))
     weapons = game / "config" / "weapons.yaml"
     text = weapons.read_text()
     assert "range: 64" in text

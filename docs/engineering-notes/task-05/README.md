@@ -15,7 +15,6 @@ Task 5 is the checkpoint at the end of Milestone 1. It asks one question: do the
 | **Demo ROM** | The spike built with `-D DEMO` (`build-demo`); runs with no harness and goes on the flash cartridge. |
 | **DR1 to DR9** | Numbered decisions in `design.md` section 12. Each has an Outcome. |
 | **Fixed banks** | The two 8 KB areas of the cartridge that are always mapped (`$C000` and `$E000`). Space there is the scarce resource (DR5). |
-| **Everdrive N8 Pro** | The flash cartridge. Its MMC3 is an FPGA core, not a real MMC3 chip. |
 | **Per-song limit** | A song whose worst `famistudio_update` tick, with two effects, is over 3,700 cycles is refused (DR9). |
 
 ## What the task decided
@@ -30,9 +29,9 @@ Task 5 is the checkpoint at the end of Milestone 1. It asks one question: do the
 
 ## The hardware run
 
-Run on 2026-12-04 on an NES-001 with an Everdrive N8 Pro (OS 2.14), NTSC composite into a Magnavox CRT. ROM SHA-256 `d7978968...87c4`. Items H1 to H9 all passed. Results: `test_harness/hardware/results/2026-12-04-d79789682553.md`. The pass is for the Everdrive's FPGA mapper core only. DPCM and real songs were not run on hardware.
+Run on 2026-12-04 on an NES-001 with a flash cartridge (OS 2.14), NTSC composite into a Magnavox display. ROM SHA-256 `d7978968...87c4`. Items H1 to H9 all passed. Results: `test_harness/hardware/results/2026-12-04-d79789682553.md`. The pass is for the flash cartridge's FPGA mapper core only. DPCM and real songs were not run on hardware.
 
-The first run (ROM `cfdda2f5`, `2026-12-04-cfdda2f5920e.md`) showed that the television hides the top HUD rows. That led to the safe-area rules (R45.24, R45.25, R10.22, R10.23), the overscan test ROM (`build-overscan`, `overscan-test.md`) and a demo with its HUD text in tile row 2. On the user's television the hidden area was about 12 rows at the top, 10 at the bottom and 0 to 2 columns at the sides.
+The first run (ROM `cfdda2f5`, `2026-12-04-cfdda2f5920e.md`) showed that the display hides the top HUD rows. That led to the safe-area rules (R45.24, R45.25, R10.22, R10.23), the overscan test ROM (`build-overscan`, `overscan-test.md`) and a demo with its HUD text in tile row 2. On the user's display the hidden area was about 12 rows at the top, 10 at the bottom and 0 to 2 columns at the sides.
 
 ## The parts
 
@@ -63,16 +62,16 @@ Then copy `build/demo/demo.nes` to the SD card and follow `test_harness/hardware
 
 ### What this is for
 
-The hardware test of the demo ROM showed that the user's CRTs hide part of the picture at the top, the right and the bottom. This guide explains the ROM that measures it. You do not need to know the NES. The requirement text is in `docs/spec-proposals/overscan-safe-area.md` (R49.19, R49.20), which is a proposal and not yet part of the spec.
+The hardware test of the demo ROM showed that the user's displays hide part of the picture at the top, the right and the bottom. This guide explains the ROM that measures it. You do not need to know the NES. The requirement text is in `docs/spec-proposals/overscan-safe-area.md` (R49.19, R49.20), which is a proposal and not yet part of the spec.
 
 ### Glossary
 
 | Term | Plain meaning |
 |---|---|
-| **Overscan** | The part of the picture a television draws outside the visible glass or bezel. The NES draws 256 x 240 pixels; a CRT hides some of the edge. |
+| **Overscan** | The part of the picture a display draws outside the visible glass or bezel. The NES draws 256 x 240 pixels; a display hides some of the edge. |
 | **Frame** | A 1-pixel rectangle drawn at a fixed distance (the **inset**) from the edge of the picture. The ROM draws 17 of them, at 0, 2, 4 ... 32 pixels. |
 | **Inset** | The distance of a frame from the edge. The first complete frame you can see on a side tells how many pixels that side hides. |
-| **Bad case** | The margins that TVs since the 1980s are known to hide: left 8, right 8, top 16, bottom 11 pixels. |
+| **Bad case** | The margins that displays since the 1980s are known to hide: left 8, right 8, top 16, bottom 11 pixels. |
 | **Title-safe area** | Nintendo's conservative safe area, 224 x 192 pixels: 16 pixels in at the left and right, 24 at the top and bottom. |
 
 ### What was built, and where
@@ -85,9 +84,9 @@ The hardware test of the demo ROM showed that the user's CRTs hide part of the p
 | `build_tool/tests/test_overscan_build.py` | Host tests (no emulator, about 1 s). |
 | `test_harness/tests/test_overscan.py` | Mesen test (about 1 s) and the stored screenshot. |
 | `docs/task-guides/task-05/images/overscan-test.png` | What the ROM shows in Mesen (256 x 240). |
-| `test_harness/hardware/overscan-checklist.md`, `overscan-results-template.md` | How to run it on a television and where to write the numbers down. A pointer is in section 4 of `checklist.md`. |
+| `test_harness/hardware/overscan-checklist.md`, `overscan-results-template.md` | How to run it on a display and where to write the numbers down. A pointer is in section 4 of `checklist.md`. |
 
-The ROM is a separate build output. It reuses `engine/src/header.s` (the same iNES header as the demo: mapper 4, no battery bit, no PRG-RAM, 64 KB PRG, 8 KB CHR, so the Everdrive starts it the same way) and the linker file `engine/cfg/mmc3_spike.cfg`, and nothing else of the spike. The spike and demo ROM pins changed once when the header lost the battery bit (docs/spec-proposals/feature-removals.md, rule 3).
+The ROM is a separate build output. It reuses `engine/src/header.s` (the same iNES header as the demo: mapper 4, no battery bit, no PRG-RAM, 64 KB PRG, 8 KB CHR, so the flash cartridge starts it the same way) and the linker file `engine/cfg/mmc3_spike.cfg`, and nothing else of the spike. The spike and demo ROM pins changed once when the header lost the battery bit (docs/spec-proposals/feature-removals.md, rule 3).
 
 ### How to run or check it
 
@@ -125,7 +124,7 @@ A yellow or cyan line replaces the white frame line where they coincide (left an
 
 ### Open items and not verified
 
-* Nobody has yet looked at it on a real television. Whether the 5 x 7 labels are readable on composite is not known; if not, the labels need a bigger size (for example 8 x 8 drawn twice as large), which costs Tiles.
+* Nobody has yet looked at it on a real display. Whether the 5 x 7 labels are readable on composite is not known; if not, the labels need a bigger size (for example 8 x 8 drawn twice as large), which costs Tiles.
 * Mesen shows the full 256 x 240. Mesen's own overscan setting (Video menu) can crop the picture and test the reading.
 * Proposal for the spec: R49.19 asks for a "numbered grid along each screen edge"; this ROM uses nested frames with a numbered label every 4 pixels, which gives the same readings.
-* After the first television results, `docs/overscan.md` (design 5.10 of the proposal) should record them.
+* After the first display results, `docs/overscan.md` (design 5.10 of the proposal) should record them.

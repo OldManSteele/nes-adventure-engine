@@ -2,7 +2,7 @@
 -- status line entries that pt_draw_hud (arena_draw_a.s) queues. Every call of the three draws and of pt_draw_hud is recorded: the inputs at its entry and what it wrote at its return.
 -- Forced cases (the tables SW_CASES, PD_CASES, HUD_CASES, prepended by the test) set the inputs at the entry of one call (RAM, and the A register for swing_draw's argument) and put the
 -- game's values back at its return, so the game itself runs on unchanged; a multi-Sprite projectile case writes a Sprite_Definition into the PRG ROM (Mesen's nesPrgRom memory) for the one call and writes the bytes back after it.
--- Prepended by the test: SPEAR_ROW, SW_CASES, PD_CASES, HUD_CASES. HARNESS INFO keys: hb (the Player_Hitbox), rows (w,h,ox,oy,active of every Weapon id), spark (the projectile Sprite_Definition),
+-- Prepended by the test: RAPID_ROW, SW_CASES, PD_CASES, HUD_CASES. HARNESS INFO keys: hb (the Player_Hitbox), rows (w,h,ox,oy,active of every Weapon id), spark (the projectile Sprite_Definition),
 -- sw<n>, pd<n>, hd<n> (one record per call, see rec_* below), counts.
 local pad_now = 0
 emu.addEventCallback(function()
@@ -101,7 +101,7 @@ end)
 -- ---- the projectiles of the OAM builder (task 13.3 part F1: oam_build.s replaces proj_draw and proj_draw_enemy). A forced case sets, for one build, the four slots of one projectile category (the
 -- Player's, slots 0 to 3, or the Enemies', slots 4 to 7; the other four slots and the Enemy_Pool are emptied), the Camera (rl_cam along rl_type: a case with vcam is a Vertical_Scrolling Camera) and
 -- optionally a Sprite_Definition written into the PRG ROM; the definition slots and the projectile constants of the builder are cleared before and after, and every value is put back after the build.
--- A natural record is a build with a live Player projectile (the pistol shots of the route). Record `pd<n>`: name|F or N|cam,vcam,kind,x,y x 4 (the category's slots)|the 10 header bytes of the
+-- A natural record is a build with a live Player projectile (the shots of the route). Record `pd<n>`: name|F or N|cam,vcam,kind,x,y x 4 (the category's slots)|the 10 header bytes of the
 -- definition|its Sprites (tile,dx,dy ...)|the OAM entries 6 to 39 (4 bytes each)|the flicker counter of the build.
 local pd_n = 0
 local PJ = { 'proj_kind', 'proj_xlo', 'proj_xhi', 'proj_ylo', 'proj_yhi' }
@@ -212,8 +212,8 @@ for _, c in ipairs(HUD_CASES) do
   add(10, function() hd_hold = nil end)
   add(10, function() end)                                 -- the real values are queued again
 end
--- natural Swings: the spear (Temporary_Weapon) and the pickaxe (Special_Item), both facings, one with a pause in the frames after the active phase; and shots of the pistol
-add(0, function() wr8('wpn_tmp_type', SPEAR_ROW); wr16('wpn_tmp_val', 9) end)
+-- natural Swings: the Main_Weapon (the thin melee blade) and the melee Special_Item, both facings, one with a pause in the frames after the active phase; and shots of a rapid_fire Temporary_Weapon (RAPID_ROW)
+add(0, function() end)
 add(4, function() end)
 press(0x40, 2); add(20, function() end)
 press(0x02, 3); add(4, function() end)
@@ -227,7 +227,7 @@ press(0x10, 2); add(8, function() end); press(0x10, 2)          -- START: the pa
 add(20, function() end)
 press(0x01, 3)
 press(0x40, 2); add(20, function() end)
-add(0, function() wr8('wpn_sel', 0) end)
+add(0, function() wr8('wpn_sel', 0); wr8('wpn_tmp_type', RAPID_ROW); wr16('wpn_tmp_val', 30) end)          -- rounds of rapid_fire: shots of a ranged weapon
 add(4, function() end)
 press(0x40, 2); add(6, function() end); press(0x40, 2); add(30, function() end)
 add(0, function()

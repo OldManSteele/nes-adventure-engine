@@ -8,5 +8,5 @@ elements:
   message_line: {x: 2, y: 3, width: 28, message_frames: 120}
 icons:
   - {ability: Dynamite, x: 7, y: 3, width: 1, height: 1, tile: 80, highlight_tile: 81}
-  - {ability: Torch, x: 9, y: 3, width: 1, height: 1, tile: 82, highlight_tile: 83}
+  - {ability: Lasso, x: 9, y: 3, width: 1, height: 1, tile: 82, highlight_tile: 83}
   - {ability: Boots, x: 11, y: 3, width: 1, height: 1, tile: 84}

@@ -49,6 +49,19 @@ void flow_row(unsigned char row, unsigned char id, unsigned char digit);   /* ti
 #ifndef IN_BANK2
 #pragma wrapped-call(pop)
 #endif
+#ifndef IN_BANK7
+#pragma wrapped-call(push, call_bank, 7)
+#endif
+void flow_menu_read(void);                          /* flow_menu.c, code bank 7 (task 13A.5 part A): read the Save_Slot, set fl_rec and fl_tsel */
+unsigned char flow_menu_draw(unsigned char step);           /* returns 1 when it drew; 0 for the calls that are the title's (flow_draw). Calls 3 and 4 of the title with a record: rows 18 and 19, CONTINUE and NEW GAME; with the erase confirmation (FM_CONFIRM) calls 2 to 4: rows 17 (the question), 18 (YES) and 19 (NO) */
+unsigned char flow_menu_continue(void);             /* START on CONTINUE: the saved state and the fade's destination; 0 when no valid record (NEW GAME only) */
+unsigned char flow_menu_idle(void);                 /* the idle step of the title: 1 (and the draw counter fl_t runs to 5) while the erase confirmation is shown, so the Story_Scroll cannot begin; else 0 */
+unsigned char flow_menu_start(void);                        /* START on the title: the erase confirmation opens (NEW GAME over a record), or NO returns to the menu, or 1 for the New Game (a YES has erased the Save_Slot; CONTINUE sets fl_load) */
+void flow_menu_begin(void);                         /* after flow_new_game: the Ready_Screen follows, the Respawn_Location and the destination of the fade; fl_load for CONTINUE */
+void flow_menu_move(void);                          /* Up or Down on the title: moves the menu selection, or the YES/NO selection of the confirmation */
+#ifndef IN_BANK7
+#pragma wrapped-call(pop)
+#endif
 extern const unsigned char flow_rows[];             /* generated (flow_rows.s, code bank 2): FR_COUNT rows of 32 Tiles, composed by the Build_Tool from text.yaml (the FR_* ids); FLOW_LIVES_COL is in config_generated.h */
 #define FR_BLANK        0                           /* flow_rows: a blank row */
 #define FR_READY        1                           /* the ready text, centred */
@@ -60,6 +73,10 @@ extern const unsigned char flow_rows[];             /* generated (flow_rows.s, c
 #define FR_ATTR         9                           /* the 8 Attribute_Table bytes of the band, all $FF (palette 3) */
 #define FR_PRESS        10                          /* "PRESS START", centred (part B) */
 #define FR_COUNT        11
+extern const unsigned char flow_menu[];             /* generated (flow_menu.s, data bank 1, the $A000 window): the title menu rows (task 13A.5 part A), 32 Tiles each; flow_menu.c reads them with R7 switched */
+#define FM_ROW_NEW_GAME 0                           /* flow_menu: NEW GAME without the cursor; +1 with it */
+#define FM_ROW_CONT     2                           /* flow_menu: CONTINUE without the cursor, aligned with NEW GAME; +1 with it */
+#define FM_ROW_ASK      4                           /* flow_menu: the erase question; YES without the cursor 5, with it 6; NO 7 and 8 */
 #define FR_STORY        16                          /* ids from here are rows of flow_story (data bank 1, $A000 window, generated): FR_STORY + n is line n of the story (FLOW_STORY_LINES lines) */
 #define FL_PLAY         0
 #define FL_DEATH        1
@@ -70,9 +87,14 @@ extern const unsigned char flow_rows[];             /* generated (flow_rows.s, c
 #define FM_CHOICE       2
 #define FM_TITLE        3                           /* the title screen (part B) */
 #define FM_STORY        4                           /* the Story_Scroll (part B) */
+#define FM_CONFIRM      5                           /* the erase confirmation of NEW GAME with a record (task 13A.5 part C); no Story_Scroll while it is shown */
 #define FLOW_DEATH_FRAMES   60                      /* the death animation; the Player's dead state is drawn by the caller */
 #define FLOW_LIVES_CAP      9                       /* R51.7 */
 extern unsigned char fl_phase;      /* FL_* */
+extern unsigned char fl_rec;        /* the title (task 13A.5 part A): 1 when the Save_Slot holds a valid record (read when the title is shown); the menu is then CONTINUE (row 18) and NEW GAME (row 19) */
+extern unsigned char fl_tsel;       /* the title menu selection: 0 CONTINUE, 1 NEW GAME (always 1 without a record) */
+extern unsigned char fl_load;       /* 1 from START on CONTINUE to the next flow_frame, which loads the Save_Record */
+extern unsigned char fl_yes;        /* the confirmation: 1 when YES is selected (0 on opening: NO) */
 extern unsigned char fl_mode;       /* FM_*: the screen of flow_ready_step */
 extern unsigned int  fl_t;          /* frames of the death animation, or calls of the screen so far */
 extern unsigned char fl_sel;        /* the Continue choice: 0 CONTINUE, 1 END */

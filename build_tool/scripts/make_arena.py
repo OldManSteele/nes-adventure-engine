@@ -1,9 +1,9 @@
 """Write the stub Game_Project `games/arena` (task 10.7 part B1): the tour's output (make_template.py --tour) with the combat configuration of games/combat_world
-(weapons, projectiles, sprites, enemies and the Enemy picture). Since part E1 of task 10.7 the Rooms are the arena's own (below).
+(projectiles, sprites, enemies and the Enemy picture) and the weapons and Abilities of games/combat_probe (task 13A.7: with the two probe rows melee_special and zap_special). Since part E1 of task 10.7 the Rooms are the arena's own (below).
 
     .venv/bin/python build_tool/scripts/make_arena.py [--out DIR]       # default games/arena
 
-It reads games/template and games/combat_world and writes only the output directory."""
+It reads games/template, games/combat_world and games/combat_probe and writes only the output directory."""
 from __future__ import annotations
 import argparse
 import json
@@ -19,9 +19,10 @@ config_version: 1
 title: Arena
 player_sprite: hero
 """
-COMBAT_CONFIG = ("abilities.yaml", "weapons.yaml", "projectiles.yaml", "sprites.yaml", "enemies.yaml", "starting_state.yaml")
+COMBAT_CONFIG = ("projectiles.yaml", "sprites.yaml", "enemies.yaml", "starting_state.yaml")
+PROBE_CONFIG = ("abilities.yaml", "weapons.yaml")                            # from games/combat_probe (the probe rows melee_special and zap_special)
 COMBAT_GRAPHICS = ("giant.png",)
-FIGURE_SPRITE = """  - name: figure             # task 10.7 fix pass H1: the arena Enemy, 1 by 2 Tiles (8 by 16 px); the hitbox is the whole Sprite, so a pistol shot at the Player's height hits it
+FIGURE_SPRITE = """  - name: figure             # task 10.7 fix pass H1: the arena Enemy, 1 by 2 Tiles (8 by 16 px); the hitbox is the whole Sprite, so a shot at the Player's height hits it
     sheet: graphics/figure.png
     frame_width: 1
     frame_height: 2
@@ -44,8 +45,6 @@ BUCKSHOT_OLD = "    max_projectiles: 5\n    shot_pattern: {count: 3, angle_step:
 BUCKSHOT_NEW = "    max_projectiles: 3\n    fire_interval: 30\n    shot_pattern: {count: 3, angle_step: 2}\n"     # engine fix list item 12: one spread at a time, half a second apart
 LASSO_UTILITY_OLD = "utility: {archetype: grapple, range: 64, pull_speed: 4.0}"
 LASSO_UTILITY_NEW = "utility: {archetype: grapple, range: 64, pull_speed: 4.0, miss_sfx: 3}"      # engine fix list item 11: the effect lasso_miss (index 3 of audio.yaml sounds)
-SPEAR_HITBOX_OLD = "melee_hitbox: {width: 24, height: 8, offset_x: 8, offset_y: 6}"
-SPEAR_HITBOX_NEW = "melee_hitbox: {width: 24, height: 4, offset_x: 5, offset_y: -2}"   # engine fix list item 4 (offset_x 5 is the Player hitbox half width, so the spear touches the body): a thin spear from the middle of the Player (rows cy - 2 to cy + 1)
 def spark_png(path: Path) -> None:
     mt.write_indexed(path, 8, 8, [p for row in mt.tile_rows(["........", "........", "........", "...33...", "...33...", "........", "........", "........"]) for p in row])
 def figure_png(path: Path) -> None:
@@ -56,10 +55,10 @@ def figure_png(path: Path) -> None:
 # Two Areas, six Rooms; the order of `rooms` is the Room index: yard 0, range 1, tower 2, armory 3, cellar 4 (Meadow), lasso 5 (Canyon).
 #   yard    Non_Scrolling, the start Room (Main_Weapon only): Doorways west (to range), east (to armory), up (to tower, by four planks) and the Door `gate` (to cellar).
 #   range   Horizontal_Scrolling, 48 by 13: dynamite_blast (detonation, arc), the Player arrives at its east end (Minibosses and homing removed: wisp is gone).
-#   tower   Vertical_Scrolling, 16 by 31: planks every 2 rows (a Full_Jump each): spear (Swing) and pickaxe (hybrid), one Doorway at the bottom.
+#   tower   Vertical_Scrolling, 16 by 31: planks every 2 rows (a Full_Jump each): melee_special (hybrid), one Doorway at the bottom.
 #   armory  Non_Scrolling: rapid_fire (time limited), buckshot (use limited) and the lasso; Doorways west (yard) and east (lasso, a Fade_Transition into Canyon).
 #   cellar  Non_Scrolling, behind the Door; the spawn-cap Room (part E2: 7 Enemy placements for the pool of 5).
-#   lasso   Horizontal_Scrolling, 32 by 13, the `grapple` pattern of games/combat_world: two Grapple_Points (Lasso) lift the Player to two planks that no jump reaches; flare lies on the second.
+#   lasso   Horizontal_Scrolling, 32 by 13, the `grapple` pattern of games/combat_world: two Grapple_Points (Lasso) lift the Player to two planks that no jump reaches; zap_special lies on the second.
 YARD, RANGE, TOWER, ARMORY, CELLAR, LASSO = "yard", "range", "tower", "armory", "cellar", "lasso"
 RANGE_WIDTH, TOWER_HEIGHT, LASSO_WIDTH = 48, mt.TOUR_CLIMB_HEIGHT, 32
 FLOOR_ENTRY = 11 * 16 - mt.STAND                       # entry_y of a Player standing on the floor (top y 176): 152
@@ -141,7 +140,7 @@ def room_lasso(width: int = LASSO_WIDTH) -> dict:
     """Horizontal_Scrolling, `width` by 13. Plank L1 (row 8, cols 7 to 9, x 112 to 159, top y 128) is 48 px above the floor and plank L2 (row 5, cols 10 to 12, x 160 to 207, top y 80)
     48 px above L1 and 96 px above the floor: no jump (38.25 px) reaches either. Engine fix list item 7: a Grapple_Point is the top corner of a ledge end and the Lasso reaches it when the
     hitbox centre is within 16 px of it in x (and within the range, 64, in y). `to_ledge` (112, 128), the left end of L1, pulls a Player standing on the floor with its hitbox centre at
-    x 96 to 128 (x 88 to 120) onto L1, centred on x 112 (landing 104, 104); `to_flare` (160, 80), the left end of L2, pulls a Player on the right end of L1 (centre 144 to 159) onto L2
+    x 96 to 128 (x 88 to 120) onto L1, centred on x 112 (landing 104, 104); `to_zap` (160, 80), the left end of L2, pulls a Player on the right end of L1 (centre 144 to 159) onto L2
     (landing 152, 56). From the floor L2 is 85 px up (centre y 165), out of the range."""
     g = mt.Grid(width, 13)
     for c in range(2, width - 4, 8):
@@ -155,7 +154,7 @@ def room_lasso(width: int = LASSO_WIDTH) -> dict:
     g.hline(5, 10, 12, PLANK)
     doc = mt.tiled_map("Horizontal_Scrolling", g, (16, FLOOR_ENTRY), [doorway("west", "left", (16 * 14, FLOOR_ENTRY))])
     grapple_object(doc, 2, "to_ledge", (112, 128))
-    grapple_object(doc, 3, "to_flare", (160, 80))
+    grapple_object(doc, 3, "to_zap", (160, 80))
     return doc
 # ---------------------------------------------------------------------------------------------------- the Enemies (task 10.7 part E2)
 # Enemy definitions (ARENA_ENEMIES, written to config/enemies.yaml): walker (Patrol), wave (Sine_Flyer), gunner (Shooter, patrols) and zapper (Shooter, stands still), all with the `figure` Sprite
@@ -172,8 +171,8 @@ def room_lasso(width: int = LASSO_WIDTH) -> dict:
 ENEMY_Y = 176 - 16                                       # y of a ground Enemy on the floor (top y 176): the `figure` Sprite is 16 px high and its hitbox starts at the top (fix pass H1)
 ARENA_POOL = "# Enemy_Pool size (R29.1): the arena keeps 4 (default 5); the pool RAM freed goes to the reserve.\nmax_active_enemies: 4\n"
 ARENA_ENEMIES = """# The arena's Enemies (task 10.7 part E2): one Patrol, two Shooters and one Sine_Flyer (definitions of games/combat_world), all with the figure Sprite.
-# Health is chosen so that every weapon kind kills one in a few hits: pistol 2 (walker 1 hit, gunner and zapper 2), rapid_fire and the flare 1 (walker and wave 2 hits), buckshot 3,
-# spear 4, pickaxe 4 and dynamite 8 (one hit each).
+# Health is chosen so that every weapon kind kills one in a few hits: thin_blade 4 (one hit each), pistol 2 (walker 1 hit, gunner and zapper 2), rapid_fire and zap_special 1 (walker and wave 2 hits), buckshot 3,
+# melee_special 4 and dynamite 8 (one hit each).
 enemies:
   - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: figure}
   - {name: wave, archetype: Sine_Flyer, health: 2, contact_damage: 1, speed: 20, sprite: figure, params: {amplitude: 24, period: 100}}
@@ -358,17 +357,20 @@ doors:
 """
 # The pickups (task 10.7 part C, rearranged in part E1; format in build_tool/nesbuild/pickups.py): <room> <x> <y> temp <weapon> <amount> | <room> <x> <y> special <weapon>. Every pickup is 8 by 8
 # and rests on a floor or plank cell (y = the top of that cell minus 8), reached by walking, a Full_Jump or the Lasso. Every kind of tasks 10.1 and 10.6 appears: straight and time limited
-# (rapid_fire), spread and use limited (buckshot), melee Swing (spear), arc with detonation and Item_Ammo (dynamite_blast),
-# hybrid swing projectile with Item_Ammo (pickaxe), the Lasso, and flare (the straight zap with the full-screen detonation, no Item_Ammo). The Lasso lies in the armory, before the Grapple_Points of the lasso Room.
+# (rapid_fire, rounds), spread and use limited (buckshot), arc with detonation and Item_Ammo (dynamite_blast),
+# hybrid swing projectile with Item_Ammo (melee_special), the Lasso, and zap_special (the straight zap with the full-screen detonation, no Item_Ammo). The Lasso lies in the armory, before the Grapple_Points of the lasso Room.
 PICKUPS = """# The arena's pickups: <room> <x> <y> temp <weapon> <amount> | <room> <x> <y> special <weapon>   (task 10.7 parts C and E1; written by build_tool/scripts/make_arena.py)
-armory 56 168 temp rapid_fire 20
+armory 56 168 temp rapid_fire 30
 armory 104 168 temp buckshot 10
 armory 152 168 special lasso
 range 296 104 special dynamite_blast
-tower 40 232 temp spear 5
-tower 40 40 special pickaxe
-lasso 184 72 special flare
+tower 40 232 temp timed_burst 20
+tower 40 40 special melee_special
+lasso 184 72 special zap_special
 """
+SHORT_BLADE_OLD = "  - {name: short_blade, kind: melee, damage: 3, melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}, startup_frames: 2, active_frames: 6, recovery_frames: 8}"
+THIN_BLADE_NEW = ("  - {name: thin_blade, kind: melee, damage: 4, melee_hitbox: {width: 24, height: 4, offset_x: 5, offset_y: -2}, startup_frames: 0, active_frames: 3, recovery_frames: 2}"
+                  "   # task 13A.7: the arena's start Main_Weapon (a thin melee box from the middle of the Player, so the Swing draws the thin bar of Tile $5C; offset_x 5 is the Player hitbox half width)")
 START_STATE = ("room: start\nentry_x: 24\nentry_y: 168\n", f"room: yard\nentry_x: 96\nentry_y: {FLOOR_ENTRY}\n")
 # The HUD of the arena (task 13.1 part H): the Weapon_Meter replaces the weapon field of the status line (row 2, tile columns 19 to 22, at the right of the velocity). Same palette, flash and Tiles as
 # games/hud_demo: colour 1 of palette 3 is the meter's own entry and the one that flashes (normal_color 32 white, highlight_color 22 red), the stripes and every other HUD Tile use colours 2 and 3.
@@ -401,7 +403,7 @@ def arena_hud_png(path: Path) -> None:
         tiles[T_METER + d] = [[1 if v == 3 else v for v in row] for row in tiles[16 + d]]
     tiles[T_METER + 10] = [[2 if ch == "." else 1 for ch in row] for row in INFINITY_8]
     mt.write_indexed(path, *mt.sheet(tiles, 16))
-def write_arena(out: Path, template: Path, combat: Path) -> None:
+def write_arena(out: Path, template: Path, combat: Path, probe: Path) -> None:
     mt.write_tour(out, template)
     (out / "config" / "hud.yaml").write_text(ARENA_HUD)
     arena_hud_png(out / "graphics" / "hud.png")
@@ -416,12 +418,14 @@ def write_arena(out: Path, template: Path, combat: Path) -> None:
     (out / "config" / "audio.yaml").write_text(ARENA_AUDIO)
     for name in COMBAT_CONFIG:
         shutil.copyfile(combat / "config" / name, out / "config" / name)
+    for name in PROBE_CONFIG:
+        shutil.copyfile(probe / "config" / name, out / "config" / name)
     projectiles = (out / "config" / "projectiles.yaml").read_text()
     assert projectiles.count(GRENADE_OLD) == 1
     (out / "config" / "projectiles.yaml").write_text(projectiles.replace(GRENADE_OLD, GRENADE_NEW))
     weapons = (out / "config" / "weapons.yaml").read_text()
-    assert SPEAR_HITBOX_OLD in weapons and LASSO_UTILITY_OLD in weapons and weapons.count(BUCKSHOT_OLD) == 1
-    (out / "config" / "weapons.yaml").write_text(weapons.replace(SPEAR_HITBOX_OLD, SPEAR_HITBOX_NEW).replace(LASSO_UTILITY_OLD, LASSO_UTILITY_NEW).replace(BUCKSHOT_OLD, BUCKSHOT_NEW))
+    assert LASSO_UTILITY_OLD in weapons and weapons.count(BUCKSHOT_OLD) == 1 and SHORT_BLADE_OLD in weapons
+    (out / "config" / "weapons.yaml").write_text(weapons.replace(LASSO_UTILITY_OLD, LASSO_UTILITY_NEW).replace(BUCKSHOT_OLD, BUCKSHOT_NEW).replace(SHORT_BLADE_OLD, THIN_BLADE_NEW))
     for name in COMBAT_GRAPHICS:
         shutil.copyfile(combat / "graphics" / name, out / "graphics" / name)
     figure_png(out / "graphics" / "figure.png")
@@ -439,18 +443,18 @@ def write_arena(out: Path, template: Path, combat: Path) -> None:
     (out / "config" / "connections.yaml").write_text(ARENA_CONNECTIONS)
     state = (out / "config" / "starting_state.yaml").read_text()
     assert START_STATE[0] in state
-    (out / "config" / "starting_state.yaml").write_text(state.replace(*START_STATE))
+    (out / "config" / "starting_state.yaml").write_text(state.replace(*START_STATE).replace("main_weapon: short_blade", "main_weapon: thin_blade"))
     (out / "pickups.txt").write_text(PICKUPS)
     (out / "config" / "enemies.yaml").write_text(ARENA_ENEMIES)
     physics = (out / "config" / "physics.yaml").read_text()
     (out / "config" / "physics.yaml").write_text(physics.rstrip("\n") + "\n" + ARENA_POOL)
-    strings = (combat / "config" / "text.yaml").read_text().split("strings:")[1]      # the Ability messages that abilities.yaml names
+    strings = (probe / "config" / "text.yaml").read_text().split("strings:")[1]      # the Ability messages that abilities.yaml names
     text = (out / "config" / "text.yaml").read_text().replace("TOUR", "ARENA")
     (out / "config" / "text.yaml").write_text(text + "strings:" + strings)
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=ROOT / "games" / "arena", help="the Game_Project directory (default games/arena)")
     a = ap.parse_args()
-    write_arena(a.out, ROOT / "games" / "template", ROOT / "games" / "combat_world")
+    write_arena(a.out, ROOT / "games" / "template", ROOT / "games" / "combat_world", ROOT / "games" / "combat_probe")
 if __name__ == "__main__":
     main()

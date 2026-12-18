@@ -8,7 +8,7 @@ areas:
   Canyon: CANYON
 strings:
   msg.dynamite: DYNAMITE
-  msg.torch: TORCH
+  msg.lasso: LASSO
   msg.boots: BOOTS
 hud_messages:
   hud.door_locked: DOOR LOCKED

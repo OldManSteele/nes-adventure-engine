@@ -1,4 +1,4 @@
 abilities:
   - {name: Dynamite, id: 3, effect: weapon_unlock, message: msg.dynamite}
-  - {name: Torch, id: 6, effect: weapon_unlock, message: msg.torch}
+  - {name: Lasso, id: 4, effect: weapon_unlock, message: msg.lasso}
   - {name: Boots, id: 9, effect: extra_jump, message: msg.boots}

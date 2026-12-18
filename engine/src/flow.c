@@ -8,6 +8,7 @@
 #define IN_BANK6
 #include "config_generated.h"
 #include "flow.h"
+#include "save.h"
 #include "fade.h"
 #include "item.h"
 #include "physics.h"
@@ -27,6 +28,10 @@ unsigned char fl_titles;
 unsigned char fl_mode;
 unsigned int  fl_t;
 unsigned char fl_sel;
+unsigned char fl_rec;
+unsigned char fl_tsel;
+unsigned char fl_yes;
+unsigned char fl_load;      /* task 13A.5 part A: 1 from START on the title CONTINUE to the next flow_frame, which loads the Save_Record */
 unsigned char fl_press;
 unsigned char fl_dirty;
 unsigned char fl_m;                 /* the Story_Scroll: the pixels scrolled so far are 8 * fl_m + fl_sub (448 at the end) */
@@ -49,20 +54,22 @@ static unsigned char title_step(void)
     if (fl_t == 0 && fl_sel == 0) {
         request(MU_TITLE);
         fl_sel = 1;
+        flow_menu_read();                           /* task 13A.5 part A (flow_menu.c, bank 7): each time the title is shown (power on, END); CONTINUE first and selected when a valid record exists */
     }
     if (fl_t < 5) {
-        flow_draw((unsigned char)fl_t);
+        if (!(fl_rec && flow_menu_draw((unsigned char)fl_t))) {      /* the menu rows (flow_menu.c), or the title's */
+            flow_draw((unsigned char)fl_t);
+        }
     }
-    if (fl_press & PH_PAD_START) {                  /* New Game (R51.5): the Starting_State, then the Ready_Screen from the next call and the Direct_Load */
-        flow_new_game();
-        fl_phase = FL_FADE;
-        fd_dest = rs_room = START_ROOM;                 /* the Respawn_Location and the destination of the fade that is running (fade_begin_respawn read them when it began) */
-        fd_ex = rs_x = START_X;
-        fd_ey = rs_y = START_Y;
-        fd_area = room_peek_area(START_ROOM);
+    if (fl_press & PH_PAD_START) {                  /* New Game (R51.5), CONTINUE or the erase confirmation: flow_menu_start (flow_menu.c, bank 7) */
+        if (flow_menu_start()) {
+            flow_new_game();                        /* the Starting_State */
+            flow_menu_begin();
+        }
     } else if (fl_press) {
+        flow_menu_move();                           /* Up or Down: the menu is redrawn by the calls 0 to 4 that fl_t = 0 starts */
         fl_t = 0;
-    } else if (++fl_t >= CFG_TITLE_IDLE_FRAMES) {
+    } else if (!flow_menu_idle() && ++fl_t >= CFG_TITLE_IDLE_FRAMES) {
 #if FLOW_STORY_LINES != 0                           /* no story text: the Story_Scroll never begins (R51.4) */
         fl_mode = FM_STORY;
 #endif
@@ -172,6 +179,9 @@ unsigned char flow_probe(unsigned char item)
     if (item == 0xFE) {
         return flow_title();
     }
+    if (item >= 0xF0) {                 /* task 13A.4 part B: the harness calls the Save_Slot code (save.h): 0xF0 read, 0xF1 write, 0xF2 load, 0xF3 erase */
+        return save_probe((unsigned char)(item - 0xF0));
+    }
     item_apply(item);
     return 0;
 }
@@ -180,6 +190,10 @@ unsigned char flow_frame(unsigned char pad)
     fl_press = (unsigned char)(pad & ~fl_prev);
     fl_prev = pad;
     if (fl_phase == FL_PLAY) {
+        if (sv_req) {                   /* task 13A.5 part B (R52.5, R52.7): a Checkpoint was recorded or a Boss defeated; one write, here (not in the NMI nor inside the fade's banked calls) */
+            sv_req = 0;
+            save_write();
+        }
         if (ph_state == PH_ST_DEAD) {
             if (lives != 0) {
                 --lives;
@@ -197,6 +211,11 @@ unsigned char flow_frame(unsigned char pad)
             }
         }
     } else if (fl_phase == FL_FADE) {
+        if (fl_load) {                  /* CONTINUE on the title (task 13A.5 part A): the saved state and the saved Respawn_Location replace the New Game's while the Ready_Screen is up */
+            fl_load = 0;
+            flow_menu_continue();
+            sv_req = 0;                 /* a CONTINUE writes nothing (R51.22) */
+        }
         if (!fade_step()) {
             ph_health = player_health_max;
             wpn_death();

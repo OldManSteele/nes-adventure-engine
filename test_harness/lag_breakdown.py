@@ -198,7 +198,7 @@ def main():
         src = src.replace("local idx, left, began_step", PASS_PROF + "local idx, left, began_step", 1)
         src = src.replace("if last_key then prof[last_key]", "if last_key and PROF_GATE then prof[last_key]", 1)
         assert "PROF_GATE then" in src
-    lua = (f"PROFILE_TAG = {a.profile!r}\n" if a.profile else "") + (f"PROF_PASSES = {{{','.join('[' + str(int(x)) + '] = true' for x in a.passes.split(','))}}}\n" if a.passes else "") + (f"local SPEAR_ROW = {[w['name'] for w in temps].index('spear')}\nlocal RAPID_ROW = {[w['name'] for w in temps].index('rapid_fire')}\n"
+    lua = (f"PROFILE_TAG = {a.profile!r}\n" if a.profile else "") + (f"PROF_PASSES = {{{','.join('[' + str(int(x)) + '] = true' for x in a.passes.split(','))}}}\n" if a.passes else "") + (f"local RAPID_ROW = {[w['name'] for w in temps].index('rapid_fire')}\n"
            f"local LASSO_SEL = {specials.index('lasso') + 1}\nlocal GUNNER = {enemies.index('gunner')}\nlocal START_HEALTH = {health}\n" + src)
     root = Path(tempfile.mkdtemp(prefix="lagbd"))
     assert build_project(ARENA, root / "build", arena=True) == 0

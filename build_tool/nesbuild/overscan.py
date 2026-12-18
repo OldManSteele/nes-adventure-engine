@@ -1,5 +1,5 @@
 """Overscan test ROM (task 13.7 preview; R49.19, R49.20; docs/spec-proposals/overscan-safe-area.md).
-A static full-screen ruler for measuring how many pixel rows and columns a television hides. The picture is generated here:
+A static full-screen ruler for measuring how many pixel rows and columns a display hides. The picture is generated here:
 a 256 x 240 bitmap of 2-bit pixels is cut into 8 x 8 Tiles, de-duplicated (Tile 0 is blank), and written as a CHR image and a
 nametable. engine/src/overscan.s only copies them to the PPU and turns the background on. The ROM shares nothing with the spike
 and demo ROMs except header.s and the linker configuration, so those two stay byte-identical.
@@ -14,7 +14,7 @@ from .tools import check_tools, format_report
 WIDTH, HEIGHT = 256, 240
 FRAME_INSETS = list(range(0, 33, 2))            # 17 frames, one pixel wide, 0 to 32 pixels from the edge
 LABEL_INSETS = list(range(0, 33, 4))            # a label every 4 pixels, on each of the four sides
-BAD_CASE = {"L": 8, "R": 8, "T": 16, "B": 11}   # pixels some televisions hide (nesdev 'Overscan'): left 8, right 8, top 16, bottom 11
+BAD_CASE = {"L": 8, "R": 8, "T": 16, "B": 11}   # pixels some displays hide (nesdev 'Overscan'): left 8, right 8, top 16, bottom 11
 TITLE_SAFE = {"L": 16, "R": 16, "T": 24, "B": 24}   # Nintendo's title-safe area, 224 x 192
 WHITE, YELLOW, CYAN = 1, 2, 3
 PALETTE = [0x0F, 0x30, 0x28, 0x2C]              # black, white, yellow, cyan (NES colours); the same four entries in every background palette

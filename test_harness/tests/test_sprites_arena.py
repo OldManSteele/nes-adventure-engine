@@ -1,7 +1,7 @@
 """Task 13.3 parts F1 and F2: the arena ROM (`nesbuild build games/arena --arena`) draws every Sprite with the OAM builder (engine/src/oam_build.s, code bank 6; R30.6 to R30.16, R30.22, R30.25,
 R30.26, R3.10 to R3.12, R3.15; decisions 2, 5, 6 and 8 of docs/spec-proposals/sprites-13-3.md): the Player, the Player projectiles and the Swing (category 1), the Enemies (3), the Enemy projectiles (4),
 the pickups (5), the Grapple_Point rings and the explosion (6). The Swing, the rings and the explosion have no sprite_table entry: they are fixed Tiles (decision 8).
-Four emulator runs of test_harness/lua/arena_sprites.lua: route A (the yard with a pistol shot, the cellar with its Enemies and their shots, the tower, a Transition_Scroll back to the yard), route B (the
+Four emulator runs of test_harness/lua/arena_sprites.lua: route A (the yard with a rapid_fire shot, the cellar with its Enemies and their shots, the tower, a Transition_Scroll back to the yard), route B (the
 cellar only, with the Enemies row of the Sprite_Budget patched to 4 in the ROM image, two Enemies' worth, so that the four Enemies of the pool flicker), route C (the lasso Room with every category forced busy at
 every build: 4 Enemies, 8 projectiles, a Swing box of 6 Tiles, 3 pickups, an explosion and the Room's 2 rings) and route D (the same on a ROM whose Sprite_Budget rows are smaller than the demand, so that every
 category flickers). Every frame's state at the entry of `oam_build` and all its 64 OAM entries at its end are compared with a Python model of the builder written from the rules of the Requirements and the
@@ -30,6 +30,7 @@ SCROLL, FADE = 1, 2
 FIELDS = 15
 SWING_TILE, SWING_BAR, SWING_ATTR, RING_TILE, RING_ATTR, EX_TILE, EX_ATTR, PICKUP_ATTR = 0x5B, 0x5C, 3, 0x5D, 1, 0x5B, 1, 2
 ORDER = [r for a in yaml.safe_load((ARENA / "config" / "areas.yaml").read_text())["areas"] for r in a["rooms"]]      # Room index: yard 0, range 1, tower 2, armory 3, cellar 4, lasso 5
+RAPID_ROW = sorted(w["name"] for w in yaml.safe_load((ARENA / "config" / "weapons.yaml").read_text())["temporary_weapons"]).index("rapid_fire")      # Temporary_Weapon row (task 13A.7: the Main_Weapon is melee)
 def grapple_points(room_index):
     doc = json.loads((ARENA / "maps" / f"{ORDER[room_index]}.json").read_text())
     return [(o["x"], o["y"]) for layer in doc["layers"] if layer["type"] == "objectgroup" for o in layer["objects"] if o.get("class") == "Grapple_Point"][:8]
@@ -56,7 +57,7 @@ class Built:
 def built(tmp_path_factory):
     return Built(tmp_path_factory.mktemp("sprites_arena"))
 def run_route(built, route, rom=None, timeout=240):
-    lua = f"ROUTE = '{route}'\n" + (HARNESS_DIR / "lua" / "arena_sprites.lua").read_text()
+    lua = f"ROUTE = '{route}'\nRAPID_ROW = {RAPID_ROW}\n" + (HARNESS_DIR / "lua" / "arena_sprites.lua").read_text()
     result = run_rom(rom or built.rom, built.sym, lua, timeout_s=timeout, allow_lag=True)
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     frames, n = [], 1

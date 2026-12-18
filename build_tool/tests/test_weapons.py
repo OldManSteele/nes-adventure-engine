@@ -42,24 +42,26 @@ def load_errors(proj) -> list[str]:
 # The only shot pattern with more than one shot is buckshot's 3 shots of bullet, so it is pattern 1 of bullet.
 PISTOL = [0, 2, 0, N, 0, 0, 3, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 0]
 DYNAMITE = [0, 8, 1, 3, 1, 0, 1, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [9, 3]
-PICKAXE = [1, 4, 2, 1, N, 0, 0, 0] + [20, 16, 8, 4] + [2, 6, 8] + [0, 0, N] + [0, 0]
+MELEE_ITEM = [1, 4, 2, 1, N, 0, 0, 0] + [20, 16, 8, 4] + [2, 6, 8] + [0, 0, N] + [0, 0]
 LASSO = [2, 32, 0, 4, N, 0, 0, 64] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 0]     # range 64 / 2, pull speed 4.0 in 1/16 pixel, miss_sfx 0 (byte 16)
 BUCKSHOT = [0, 3, 1, N, 0, 1, 5, 15] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 10, 30]       # a use limit of 10, maximum 30
-RAPID_FIRE = [0, 1, 0, N, 0, 0, 4, 6] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [1, 20, 60]       # a time limit of 20 seconds, maximum 60
+RAPID_FIRE = [0, 1, 0, N, 0, 0, 4, 6] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [0, 30, 60]       # a use limit of 30 rounds, maximum 60
+TIMED_BURST = [0, 1, 0, N, 0, 0, 4, 6] + [0] * 4 + [0, 0, 0] + [N, 0, N] + [1, 20, 60]       # a time limit of 20 seconds, maximum 60
+SHORT_BLADE = [1, 3, 0, N, N, 0, 0, 0] + [12, 10, 6, 2] + [2, 6, 8] + [N, 0, N] + [0, 0]       # a melee Main_Weapon, no Ability, no swing projectile
 
 
 def test_the_weapon_table_bytes_are_the_main_weapons_then_the_special_items_in_file_order(project):
     sb, errs, _ = build(project)
     assert not errs.errors
-    expected = bytes([4] + PISTOL + DYNAMITE + PICKAXE + LASSO)
-    assert len(PISTOL) == len(DYNAMITE) == len(PICKAXE) == len(LASSO) == WEAPON_ROW
+    expected = bytes([5] + PISTOL + SHORT_BLADE + DYNAMITE + MELEE_ITEM + LASSO)
+    assert len(PISTOL) == len(SHORT_BLADE) == len(DYNAMITE) == len(MELEE_ITEM) == len(LASSO) == WEAPON_ROW
     assert sb.weapon_table == expected
 
 
 def test_the_temp_weapon_table_bytes_are_the_temporary_weapons_in_name_order(project):
     sb, _e, _ = build(project)
-    assert len(BUCKSHOT) == len(RAPID_FIRE) == TEMP_ROW
-    assert sb.temp_weapon_table == bytes([2] + BUCKSHOT + RAPID_FIRE)
+    assert len(BUCKSHOT) == len(RAPID_FIRE) == len(TIMED_BURST) == TEMP_ROW
+    assert sb.temp_weapon_table == bytes([3] + BUCKSHOT + RAPID_FIRE + TIMED_BURST)
 
 
 def test_a_swing_sprite_and_a_swing_pattern_are_in_the_row(project):
@@ -67,26 +69,26 @@ def test_a_swing_sprite_and_a_swing_pattern_are_in_the_row(project):
          "swing_projectile: {projectile: bullet, shot_pattern: {count: 3, angle_step: 2}}\n      swing_sprite: spark")
     sb, errs, _ = build(project)
     assert not errs.errors
-    row = list(sb.weapon_table[1 + 2 * WEAPON_ROW: 1 + 3 * WEAPON_ROW])
+    row = list(sb.weapon_table[1 + 3 * WEAPON_ROW: 1 + 4 * WEAPON_ROW])
     assert row[15:18] == [0, 1, sb.sprite_index["spark"]]            # bullet, pattern 1 (the same 3 shots as buckshot), the spark sprite
 
 
 def test_melee_defaults_and_a_negative_offset(project):
     edit(project, "weapons.yaml", "offset_x: 8, offset_y: 4", "offset_x: -12, offset_y: -3")
     sb, _e, _ = build(project)
-    row = decode_weapon_table(sb.weapon_table)[2]
+    row = decode_weapon_table(sb.weapon_table)[3]
     assert (row.melee_x, row.melee_y) == (-12, -3)
-    assert sb.weapon_table[1 + 2 * WEAPON_ROW + 10: 1 + 2 * WEAPON_ROW + 12] == bytes([244, 253])
+    assert sb.weapon_table[1 + 3 * WEAPON_ROW + 10: 1 + 3 * WEAPON_ROW + 12] == bytes([244, 253])
     assert (row.startup, row.active, row.recovery) == (2, 6, 8)      # the defaults of R23.10
 
 
 def test_the_decoders_read_the_fixture_back(project):
     sb, _e, _ = build(project)
     weapons = decode_weapon_table(sb.weapon_table)
-    assert [(w.kind, w.damage, w.armor_piercing, w.ability) for w in weapons] == [(0, 2, 0, N), (0, 8, 1, 3), (1, 4, 2, 1), (2, 32, 0, 4)]
-    assert weapons[1].extra == (9, 3) and weapons[1].projectile == 1
+    assert [(w.kind, w.damage, w.armor_piercing, w.ability) for w in weapons] == [(0, 2, 0, N), (1, 3, 0, N), (0, 8, 1, 3), (1, 4, 2, 1), (2, 32, 0, 4)]
+    assert weapons[2].extra == (9, 3) and weapons[2].projectile == 1
     temps = decode_temp_weapon_table(sb.temp_weapon_table)
-    assert [(t.damage, t.pattern, t.max_projectiles, t.fire_interval, t.extra) for t in temps] == [(3, 1, 5, 15, (0, 10, 30)), (1, 0, 4, 6, (1, 20, 60))]
+    assert [(t.damage, t.pattern, t.max_projectiles, t.fire_interval, t.extra) for t in temps] == [(3, 1, 5, 15, (0, 10, 30)), (1, 0, 4, 6, (0, 30, 60)), (1, 0, 4, 6, (1, 20, 60))]
 
 
 def test_a_table_of_the_wrong_length_is_refused_by_the_decoder():
@@ -209,7 +211,7 @@ def test_a_use_limit_above_the_maximum_is_refused(project):
 def test_a_time_limit_above_the_maximum_is_refused(project):
     edit(project, "weapons.yaml", "    seconds: 20\n    max: 60", "    seconds: 20\n    max: 19")
     errs = load_errors(project)
-    assert len(errs) == 1 and "temporary_weapons[rapid_fire].seconds: expected an integer from 1 to 19 (max), found 20" in errs[0]
+    assert len(errs) == 1 and "temporary_weapons[timed_burst].seconds: expected an integer from 1 to 19 (max), found 20" in errs[0]
 
 
 def test_a_use_limit_equal_to_the_maximum_is_accepted(project):
@@ -269,24 +271,24 @@ def test_exactly_255_weapons_of_the_three_kinds_together_are_accepted():
 
 # ------------------------------------------------------------------------------------------------ R23.18 clauses (one test each)
 def test_a_starting_state_with_a_temporary_weapon_is_refused(project):
-    edit(project, "starting_state.yaml", "main_weapon: pistol", "main_weapon: pistol\ntemporary_weapon: rapid_fire")
+    edit(project, "starting_state.yaml", "main_weapon: short_blade", "main_weapon: short_blade\ntemporary_weapon: rapid_fire")
     errs = load_errors(project)
     assert len(errs) == 1 and errs[0].startswith("config/starting_state.yaml:") and "temporary_weapon" in errs[0]
 
 
 def test_a_starting_state_with_a_special_item_is_refused(project):
-    edit(project, "starting_state.yaml", "main_weapon: pistol", "main_weapon: pistol\nspecial_items: [dynamite_blast]")
+    edit(project, "starting_state.yaml", "main_weapon: short_blade", "main_weapon: short_blade\nspecial_items: [dynamite_blast]")
     errs = load_errors(project)
     assert len(errs) == 1 and errs[0].startswith("config/starting_state.yaml:") and "special_items" in errs[0]
 
 
 def test_a_starting_main_weapon_that_is_a_special_item_is_refused(project):
-    edit(project, "starting_state.yaml", "main_weapon: pistol", "main_weapon: pickaxe")
-    assert load_errors(project) == ["config/starting_state.yaml:7: main_weapon: expected the name of a Main_Weapon defined in weapons.yaml, found \"pickaxe\""]
+    edit(project, "starting_state.yaml", "main_weapon: short_blade", "main_weapon: melee_item")
+    assert load_errors(project) == ["config/starting_state.yaml:7: main_weapon: expected the name of a Main_Weapon defined in weapons.yaml, found \"melee_item\""]
 
 
 def test_a_starting_main_weapon_that_does_not_exist_is_refused(project):
-    edit(project, "starting_state.yaml", "main_weapon: pistol", "main_weapon: laser")
+    edit(project, "starting_state.yaml", "main_weapon: short_blade", "main_weapon: laser")
     assert load_errors(project) == ["config/starting_state.yaml:7: main_weapon: expected the name of a Main_Weapon defined in weapons.yaml, found \"laser\""]
 
 
@@ -299,7 +301,7 @@ def test_a_ranged_weapon_with_a_swing_projectile_is_refused(project):
 def test_a_melee_weapon_with_a_fire_interval_is_refused(project):
     edit(project, "weapons.yaml", "      armor_piercing: 2\n", "      armor_piercing: 2\n      fire_interval: 5\n")
     errs = load_errors(project)
-    assert len(errs) == 1 and "special_items[pickaxe].weapon.fire_interval: expected no field 'fire_interval'" in errs[0]
+    assert len(errs) == 1 and "special_items[melee_item].weapon.fire_interval: expected no field 'fire_interval'" in errs[0]
 
 
 def test_a_ranged_weapon_with_a_melee_hitbox_is_refused(project):
@@ -316,7 +318,7 @@ def test_a_missing_damage_is_refused(project):
 def test_a_melee_offset_outside_the_range_is_refused(project):
     edit(project, "weapons.yaml", "offset_x: 8", "offset_x: 65")
     errs = load_errors(project)
-    assert len(errs) == 1 and "special_items[pickaxe].weapon.melee_hitbox.offset_x: expected an integer from -64 to 64, found 65" in errs[0]
+    assert len(errs) == 1 and "special_items[melee_item].weapon.melee_hitbox.offset_x: expected an integer from -64 to 64, found 65" in errs[0]
 
 
 def test_a_projectile_speed_and_lifetime_outside_the_ranges_are_refused(project):
@@ -348,7 +350,7 @@ def test_the_projectile_table_still_sorts_by_name_for_the_weapon_projectile_inde
     sb, _e, ctx = build(project)
     names = sorted(_by_name(ctx.models, "projectiles", "projectiles"))
     assert names == ["bullet", "grenade", "zap"]
-    assert decode_weapon_table(sb.weapon_table)[1].projectile == names.index("grenade")
+    assert decode_weapon_table(sb.weapon_table)[2].projectile == names.index("grenade")
     assert CORE_SIZE == 18
 # ------------------------------------------------------------------------------------------------ utility (grapple) data, task 10.6 part A
 UTIL = "    utility: {archetype: grapple, range: 64, pull_speed: 4.0}"
@@ -356,7 +358,7 @@ def lasso_row(proj, utility: str | None = None):
     if utility is not None:
         edit(proj, "weapons.yaml", UTIL, f"    utility: {utility}")
     sb, _e, _ = build(proj)
-    return decode_weapon_table(sb.weapon_table)[3], sb.weapon_table[1 + 3 * WEAPON_ROW: 1 + 4 * WEAPON_ROW]
+    return decode_weapon_table(sb.weapon_table)[4], sb.weapon_table[1 + 4 * WEAPON_ROW: 1 + 5 * WEAPON_ROW]
 def test_the_utility_row_carries_range_pull_speed_and_miss_sfx_in_three_zero_bytes(project):
     row, raw = lasso_row(project, "{archetype: grapple, range: 100, pull_speed: 2.5, miss_sfx: 1}")
     assert raw == bytes([2, 50, 0, 4, N, 0, 0, 40] + [0] * 4 + [0, 0, 0] + [N, 1, N] + [0, 0])
@@ -365,9 +367,9 @@ def test_the_utility_row_carries_range_pull_speed_and_miss_sfx_in_three_zero_byt
 def test_the_utility_defaults_are_range_64_pull_speed_4_and_miss_sfx_0(project):
     edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple}")
     sb, _e, _ = build(project)
-    raw = sb.weapon_table[1 + 3 * WEAPON_ROW: 1 + 4 * WEAPON_ROW]
+    raw = sb.weapon_table[1 + 4 * WEAPON_ROW: 1 + 5 * WEAPON_ROW]
     assert raw == bytes(LASSO)
-    row = decode_weapon_table(sb.weapon_table)[3]
+    row = decode_weapon_table(sb.weapon_table)[4]
     assert (row.grapple_range, row.pull_speed_16, row.miss_sfx) == (64, 64, 0)
 @pytest.mark.parametrize("rng", [16, 17, 128])
 def test_the_utility_range_limits_round_trip(project, rng):
@@ -384,7 +386,7 @@ def test_the_miss_sfx_is_the_swing_pattern_byte_of_the_row(project, miss):
 def test_a_miss_sfx_beyond_the_sound_effects_is_refused(project):
     edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple, miss_sfx: 2}")
     errs = load_errors(project)
-    assert errs == ["config/weapons.yaml:48: special_items[lasso].utility.miss_sfx: expected an index of a sound effect of audio.yaml (0 to 1), found 2"]
+    assert errs == ["config/weapons.yaml:60: special_items[lasso].utility.miss_sfx: expected an index of a sound effect of audio.yaml (0 to 1), found 2"]
 def test_a_miss_sfx_above_255_is_refused(project):
     edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple, miss_sfx: 256}")
     errs = load_errors(project)
@@ -408,4 +410,36 @@ def test_the_other_rows_do_not_change_with_the_utility_values(project):
     sb0, _e, _ = build(project)
     edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple, range: 128, pull_speed: 8.0, miss_sfx: 1}")
     sb1, _e, _ = build(project)
-    assert sb0.weapon_table[:1 + 3 * WEAPON_ROW] == sb1.weapon_table[:1 + 3 * WEAPON_ROW] and sb0.temp_weapon_table == sb1.temp_weapon_table
+    assert sb0.weapon_table[:1 + 4 * WEAPON_ROW] == sb1.weapon_table[:1 + 4 * WEAPON_ROW] and sb0.temp_weapon_table == sb1.temp_weapon_table
+# ------------------------------------------------------------------------------------------------ task 13A.7: the start Main_Weapon is melee; removed Items and Abilities
+def test_a_ranged_starting_main_weapon_is_refused_naming_the_file_and_the_field(project):
+    edit(project, "starting_state.yaml", "main_weapon: short_blade", "main_weapon: pistol")
+    assert load_errors(project) == ["config/starting_state.yaml:7: main_weapon: expected the name of a melee Main_Weapon (the Player starts with a melee Weapon, R23.22), found pistol, a ranged Main_Weapon"]
+def test_a_melee_starting_main_weapon_is_accepted(project):
+    load(project)                                               # the fixture starts with the melee short_blade
+def test_a_ranged_main_weapon_that_no_starting_state_names_is_accepted(project):
+    sb, errs, _ = build(project)
+    assert not errs.errors and decode_weapon_table(sb.weapon_table)[0].kind == 0       # the pistol stays a ranged row (an Engine path that the probes use)
+@pytest.mark.parametrize("old, new, shown", [("ability: Triple_Jump", "ability: Pickaxe_Skill", "special_items[melee_item].ability"),
+                                             ("ability: Dynamite", "ability: Torch", "special_items[dynamite_blast].ability")])
+def test_a_weapons_file_that_names_a_removed_ability_is_refused_naming_the_file_and_the_key(project, old, new, shown):
+    edit(project, "weapons.yaml", old, new)
+    errs = load_errors(project)
+    assert len(errs) == 1 and errs[0].startswith("config/weapons.yaml:") and f"{shown}: expected the name of an Ability defined in abilities.yaml, found \"{new.split(': ')[1]}\"" in errs[0]
+@pytest.mark.parametrize("field, name, kind", [("temporary_weapon", "spear", "Temporary_Weapon"), ("special_item", "pickaxe", "Special_Item"), ("special_item", "flare", "Special_Item")])
+def test_an_item_that_names_a_removed_weapon_is_refused_naming_the_file_and_the_key(project, field, name, kind):
+    edit(project, "items.yaml", "name: rapid_fire_pickup", "name: gone_pickup")
+    items = (project / "config" / "items.yaml").read_text()
+    assert "temporary_weapon: rapid_fire" in items
+    edit(project, "items.yaml", "temporary_weapon: rapid_fire", f"{field}: {name}")
+    errs = load_errors(project)
+    assert errs and all(e.startswith("config/items.yaml:") for e in errs) and any(f"{field}" in e and f"found \"{name}\"" in e for e in errs)
+def test_rapid_fire_of_the_fixture_counts_rounds_up_to_the_cap(project):
+    sb, _e, _ = build(project)
+    row = decode_temp_weapon_table(sb.temp_weapon_table)[1]            # buckshot, rapid_fire, timed_burst
+    assert row.extra == (0, 30, 60)                                       # a use limit (0), 30 rounds a pickup, at most 60 held
+def test_a_melee_temporary_weapon_is_refused_naming_the_file_and_the_key(project):
+    edit(project, "weapons.yaml", "  - name: timed_burst\n    kind: ranged\n    damage: 1\n    projectile: bullet\n    max_projectiles: 4\n    fire_interval: 6\n",
+         "  - name: timed_burst\n    kind: melee\n    damage: 1\n    melee_hitbox: {width: 8, height: 8, offset_x: 4, offset_y: 0}\n")
+    errs = load_errors(project)
+    assert len(errs) == 1 and errs[0].startswith("config/weapons.yaml:") and "temporary_weapons[timed_burst].kind: expected ranged (a Temporary_Weapon is a ranged Weapon, R23.1), found melee" in errs[0]

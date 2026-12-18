@@ -71,10 +71,10 @@ def tid(name):
     return wid(name) - N
 
 
-PISTOL, SWORD, DYNAMITE, PICKAXE, LASSO, FLARE = (wid(n) for n in ("pistol", "sword", "dynamite_blast", "pickaxe", "lasso", "flare"))
-BUCKSHOT, RAPID, SPEAR = tid("buckshot"), tid("rapid_fire"), tid("spear")
-SPECIAL_ROWS = [DYNAMITE, PICKAXE, LASSO, FLARE]       # cycle positions 1 to 4 (file order, R23.16)
-AB_DYNAMITE, AB_PICKAXE, AB_LASSO, AB_FLARE = (ABIL[n] for n in ("Dynamite", "Pickaxe_Skill", "Lasso", "Torch"))
+PISTOL, BLADE, DYNAMITE, MELEE_SP, LASSO, ZAP_SP = (wid(n) for n in ("pistol", "short_blade", "dynamite_blast", "melee_special", "lasso", "zap_special"))
+BUCKSHOT, RAPID, TIMED = tid("buckshot"), tid("rapid_fire"), tid("timed_burst")       # rapid_fire counts rounds, timed_burst counts seconds (task 13A.7)
+SPECIAL_ROWS = [DYNAMITE, MELEE_SP, LASSO, ZAP_SP]       # cycle positions 1 to 4 (file order, R23.16)
+AB_DYNAMITE, AB_MELEE, AB_LASSO, AB_ZAP = (ABIL[n] for n in ("Dynamite", "Melee_Skill", "Lasso", "Zap_Skill"))
 
 
 def row_of(wid_):
@@ -403,31 +403,31 @@ def test_the_fire_interval_holds_between_shots_of_the_pistol(built):
 
 @emulator
 def test_one_fire_timer_is_shared_so_select_does_not_fire_sooner(built):
-    """R23.3: a shot of the pistol, SELECT to the flare (interval 20): the flare waits until 20 frames after the pistol's shot, not 20 after the SELECT."""
-    assert WROWS[FLARE]["interval"] == 20 and WROWS[PISTOL]["interval"] == 15
-    s = Script(grants=[AB_FLARE])
+    """R23.3: a shot of the pistol, SELECT to the zap_special (interval 20): the zap_special waits until 20 frames after the pistol's shot, not 20 after the SELECT."""
+    assert WROWS[ZAP_SP]["interval"] == 20 and WROWS[PISTOL]["interval"] == 15
+    s = Script(grants=[AB_ZAP])
     first = s.fire()
-    # dynamite and the others are not held: one SELECT reaches the flare (cycle position 4)
+    # dynamite and the others are not held: one SELECT reaches the zap_special (cycle position 4)
     sel = s.add(OP_PLAY, 0, 2)                      # frame 1: SELECT only
     idx = [s.play() for _ in range(25)]             # frames 2 to 26: presses on every frame
     recs = play(built, s.steps)
     assert recs[first]["cp_r"] == SHOT
-    assert recs[sel]["wpn_sel"] == SPECIAL_ROWS.index(FLARE) + 1
+    assert recs[sel]["wpn_sel"] == SPECIAL_ROWS.index(ZAP_SP) + 1
     shots = [n + 2 for n, i in enumerate(idx) if recs[i]["cp_r"] == SHOT]        # frames after the first shot, which was frame 0
     assert shots == [20]
-    assert recs[idx[18]]["wpn_fire_id"] == FLARE                                 # the shot at frame 20 is the flare's
+    assert recs[idx[18]]["wpn_fire_id"] == ZAP_SP                                 # the shot at frame 20 is the zap_special's
 
 
 @emulator
 def test_a_shorter_interval_weapon_waits_for_its_own_interval(built):
-    """The timer is checked against the Weapon being fired: the temporary rapid_fire (interval 6) after a flare shot waits for 6 frames, not 20."""
-    s = Script(grants=[AB_FLARE])
+    """The timer is checked against the Weapon being fired: the temporary rapid_fire (interval 6) after a zap_special shot waits for 6 frames, not 20."""
+    s = Script(grants=[AB_ZAP])
     s.select()
-    shot = s.fire()                                  # the flare
+    shot = s.fire()                                  # the zap_special
     s.temp("rapid_fire", 5)                          # the pickup equips the Temporary_Weapon
     idx = [s.play() for _ in range(8)]
     recs = play(built, s.steps)
-    assert recs[shot]["cp_r"] == SHOT and recs[shot]["wpn_fire_id"] == FLARE
+    assert recs[shot]["cp_r"] == SHOT and recs[shot]["wpn_fire_id"] == ZAP_SP
     shots = [n + 1 for n, i in enumerate(idx) if recs[i]["cp_r"] == SHOT]
     assert shots == [6]
 
@@ -480,7 +480,7 @@ def test_a_use_limit_counts_down_and_the_main_weapon_returns_at_zero(built):
 @emulator
 def test_a_time_limit_shows_whole_seconds_rounded_up_and_stops_the_weapon_at_zero(built):
     s = Script()
-    s.temp("rapid_fire", 2)                           # 120 frames
+    s.temp("timed_burst", 2)                          # 120 frames
     marks = {}
     marks[0] = s.seconds()
     for n in range(1, 122):
@@ -491,14 +491,14 @@ def test_a_time_limit_shows_whole_seconds_rounded_up_and_stops_the_weapon_at_zer
     for n, i in marks.items():
         remaining = max(0, 2 * FPS - n)
         assert recs[i]["cp_r"] == ceil_div(remaining, FPS), n
-    assert recs[marks[119]]["wpn_tmp_type"] == RAPID and recs[marks[120]]["wpn_tmp_type"] == NO_TEMP       # R23.29: gone when the time reaches 0
+    assert recs[marks[119]]["wpn_tmp_type"] == TIMED and recs[marks[120]]["wpn_tmp_type"] == NO_TEMP       # R23.29: gone when the time reaches 0
     assert recs[marks[60]]["wpn_tmp_val"] == 60
 
 
 @emulator
 def test_the_time_runs_while_a_special_item_is_selected_and_only_in_wpn_frame(built):
     s = Script(grants=[AB_DYNAMITE])
-    s.temp("rapid_fire", 3)
+    s.temp("timed_burst", 3)
     held = s.select()                                 # the Temporary_Weapon is stop 0: the first SELECT goes to the dynamite
     before = s.add(0)                                 # a step with no operation: no frame passes, the time does not move (R23.30)
     s.frames(10)
@@ -517,22 +517,22 @@ def test_the_same_pickup_adds_and_a_different_one_replaces(built):
     b = s.temp("buckshot", 10)
     c = s.temp("buckshot", 20)                        # 10 + 10 + 20 = 40, capped at the maximum 30
     d = s.temp("buckshot", 99)                        # an amount above the maximum: capped as well
-    e = s.temp("rapid_fire", 5)                       # a different type replaces: 5 seconds
+    e = s.temp("timed_burst", 5)                      # a different type replaces: 5 seconds
     e_timed = s.add(OP_TIMED)
     s.frames(30)
-    f = s.temp("rapid_fire", 5)                       # the same type adds in seconds: 270 + 300 frames
-    g = s.temp("rapid_fire", 60)                      # capped at 60 seconds
-    h = s.temp("spear", 4)                            # replaces again; a use limit
+    f = s.temp("timed_burst", 5)                      # the same type adds in seconds: 270 + 300 frames
+    g = s.temp("timed_burst", 60)                     # capped at 60 seconds
+    h = s.temp("rapid_fire", 4)                       # replaces again; a use limit (rounds)
     h_timed = s.add(OP_TIMED)
     i = s.temp("buckshot", 1)
     recs = play(built, s.steps)
     mx = TEMPS[BUCKSHOT]["max"]
     assert (recs[a]["wpn_tmp_val"], recs[b]["wpn_tmp_val"]) == (10, 20)
     assert recs[c]["wpn_tmp_val"] == mx and recs[d]["wpn_tmp_val"] == mx
-    assert recs[e]["wpn_tmp_type"] == RAPID and recs[e]["wpn_tmp_val"] == 5 * FPS and recs[e_timed]["cp_r"] == 1
+    assert recs[e]["wpn_tmp_type"] == TIMED and recs[e]["wpn_tmp_val"] == 5 * FPS and recs[e_timed]["cp_r"] == 1
     assert recs[f]["wpn_tmp_val"] == 5 * FPS - 30 + 5 * FPS
-    assert recs[g]["wpn_tmp_val"] == TEMPS[RAPID]["max"] * FPS
-    assert recs[h]["wpn_tmp_type"] == SPEAR and recs[h]["wpn_tmp_val"] == 4 and recs[h_timed]["cp_r"] == 0
+    assert recs[g]["wpn_tmp_val"] == TEMPS[TIMED]["max"] * FPS
+    assert recs[h]["wpn_tmp_type"] == RAPID and recs[h]["wpn_tmp_val"] == 4 and recs[h_timed]["cp_r"] == 0
     assert recs[i]["wpn_tmp_type"] == BUCKSHOT and recs[i]["wpn_tmp_val"] == 1
 
 
@@ -550,20 +550,32 @@ def test_a_pickup_equips_the_temporary_weapon_while_a_special_item_is_selected(b
 
 
 @emulator
-def test_a_melee_temporary_weapon_spends_uses_and_returns_the_main_weapon(built):
-    s = Script()
-    s.temp("spear", 2)
-    first = s.fire()
-    s.frames(10)                                       # startup 0, active 3, recovery 2: the Swing ends after 5 frames
-    second = s.fire()
-    s.frames(10)
-    third = s.fire()
+def test_rapid_fire_counts_its_rounds_down_a_shot_at_a_time_and_the_main_weapon_returns_at_zero(built):
+    """Task 13A.7: rapid_fire is a rounds weapon (30 a pickup, at most 60). A shot spends one round, the Main_Weapon is equipped again when the last round is spent."""
+    assert not TEMPS[RAPID]["timed"] and TEMPS[RAPID]["max"] == 60
+    s = Script(main=BLADE)
+    pick = s.temp("rapid_fire", 3)
+    shots = []
+    for _ in range(4):
+        s.frames(6)
+        shots.append(s.fire())
     recs = play(built, s.steps)
-    assert [recs[i]["cp_r"] for i in (first, second, third)] == [SWING, SWING, SHOT]       # the third press uses the pistol, the Main_Weapon
-    assert [recs[i]["wpn_fire_id"] for i in (first, second, third)] == [N + SPEAR, N + SPEAR, PISTOL]
-    assert recs[first]["wpn_tmp_val"] == 1 and recs[second]["wpn_tmp_type"] == NO_TEMP
-
-
+    assert recs[pick]["wpn_tmp_type"] == RAPID and recs[pick]["wpn_tmp_val"] == 3 and recs[pick]["tmp_timed"] == 0
+    assert [recs[i]["wpn_tmp_val"] for i in shots[:2]] == [2, 1]
+    assert [recs[i]["wpn_fire_id"] for i in shots] == [N + RAPID] * 3 + [BLADE]
+    assert recs[shots[2]]["wpn_tmp_type"] == NO_TEMP                  # the last round is spent: removed at once, the Main_Weapon equipped again
+    assert recs[shots[3]]["cp_r"] == SWING
+@emulator
+def test_a_second_rapid_fire_pickup_adds_the_rounds_up_to_the_cap_of_60(built):
+    s = Script()
+    first = s.temp("rapid_fire", 30)
+    second = s.temp("rapid_fire", 30)                   # 30 + 30 = 60
+    third = s.temp("rapid_fire", 30)                    # capped at the maximum
+    s.frames(6)
+    shot = s.fire()
+    recs = play(built, s.steps)
+    assert (recs[first]["wpn_tmp_val"], recs[second]["wpn_tmp_val"], recs[third]["wpn_tmp_val"]) == (30, 60, 60)
+    assert recs[shot]["wpn_tmp_val"] == 59 and recs[shot]["wpn_fire_id"] == N + RAPID
 # ------------------------------------------------------------------------------------------------ R23.31, R23.32: death, New Game, Continue, pickup
 @emulator
 def test_death_clears_the_temporary_weapon_and_keeps_the_special_items(built):
@@ -586,28 +598,28 @@ def test_death_clears_the_temporary_weapon_and_keeps_the_special_items(built):
 
 @emulator
 def test_collecting_a_special_item_sets_its_item_ammo_to_the_start_value(built):
-    s = Script(grants=[AB_DYNAMITE, AB_PICKAXE])
+    s = Script(grants=[AB_DYNAMITE, AB_MELEE])
     s.add(0, w=[("wpn_ammo", 0, 0, 1), ("wpn_ammo", 1, 0, 1)])
     a = s.special(DYNAMITE)
-    b = s.special(PICKAXE)
+    b = s.special(MELEE_SP)
     c = s.special(PISTOL)                             # not a Special_Item: nothing changes
     recs = play(built, s.steps)
     assert recs[a]["wpn_ammo"][:2] == [WROWS[DYNAMITE]["ammo_start"], 0]
-    assert recs[b]["wpn_ammo"][:2] == [WROWS[DYNAMITE]["ammo_start"], WROWS[PICKAXE]["ammo_start"]]
+    assert recs[b]["wpn_ammo"][:2] == [WROWS[DYNAMITE]["ammo_start"], WROWS[MELEE_SP]["ammo_start"]]
     assert recs[c]["wpn_ammo"] == recs[b]["wpn_ammo"]
 
 
 @emulator
 def test_new_game_starts_with_the_main_weapon_and_the_chosen_row(built):
-    s = Script(main=SWORD)
+    s = Script(main=BLADE)
     s.add(0, w=[("wpn_tmp_type", 0, 1, 1)])
-    new = s.add(OP_NEW, SWORD)
+    new = s.add(OP_NEW, BLADE)
     swing = s.fire()
     recs = play(built, s.steps)
     r = recs[new]
-    assert (r["wpn_main"], r["wpn_sel"], r["wpn_tmp_type"], r["wpn_since_shot"], r["wpn_swing_phase"]) == (SWORD, 0, NO_TEMP, 255, IDLE)
+    assert (r["wpn_main"], r["wpn_sel"], r["wpn_tmp_type"], r["wpn_since_shot"], r["wpn_swing_phase"]) == (BLADE, 0, NO_TEMP, 255, IDLE)
     assert r["wpn_ammo"] == [WROWS[w]["ammo_start"] for w in SPECIAL_ROWS] + [0, 0]
-    assert recs[swing]["cp_r"] == SWING and recs[swing]["wpn_fire_id"] == SWORD
+    assert recs[swing]["cp_r"] == SWING and recs[swing]["wpn_fire_id"] == BLADE
 
 
 # ------------------------------------------------------------------------------------------------ R23.9, R23.16: the SELECT cycle
@@ -615,23 +627,23 @@ def test_new_game_starts_with_the_main_weapon_and_the_chosen_row(built):
 def test_the_select_cycle_has_the_main_weapon_as_a_stop_and_skips_unheld_abilities(built):
     s = Script()
     none_held = s.select()                           # no Ability held: nothing in the cycle
-    s.grant(AB_PICKAXE)
-    s.grant(AB_FLARE)
+    s.grant(AB_MELEE)
+    s.grant(AB_ZAP)
     seq = [s.select() for _ in range(5)]
     pick = s.temp("buckshot", 4)                     # the Temporary_Weapon is the stop 0 now
     seq_temp = [s.select() for _ in range(3)]
     recs = play(built, s.steps)
     pos = lambda row: SPECIAL_ROWS.index(row) + 1
     assert recs[none_held]["cp_r"] == 0 and recs[none_held]["wpn_sel"] == 0
-    assert [recs[i]["wpn_sel"] for i in seq] == [pos(PICKAXE), pos(FLARE), 0, pos(PICKAXE), pos(FLARE)]      # dynamite and lasso are not held (R23.9)
+    assert [recs[i]["wpn_sel"] for i in seq] == [pos(MELEE_SP), pos(ZAP_SP), 0, pos(MELEE_SP), pos(ZAP_SP)]      # dynamite and lasso are not held (R23.9)
     assert [recs[i]["cp_r"] for i in seq] == [1] * 5
     assert recs[pick]["wpn_sel"] == 0 and recs[pick]["wpn_tmp_type"] == BUCKSHOT
-    assert [recs[i]["wpn_sel"] for i in seq_temp] == [pos(PICKAXE), pos(FLARE), 0]
+    assert [recs[i]["wpn_sel"] for i in seq_temp] == [pos(MELEE_SP), pos(ZAP_SP), 0]
 
 
 @emulator
 def test_the_cycle_visits_every_held_special_item_in_file_order(built):
-    s = Script(grants=[AB_DYNAMITE, AB_PICKAXE, AB_LASSO, AB_FLARE])
+    s = Script(grants=[AB_DYNAMITE, AB_MELEE, AB_LASSO, AB_ZAP])
     seq = [s.select() for _ in range(6)]
     recs = play(built, s.steps)
     assert [recs[i]["wpn_sel"] for i in seq] == [1, 2, 3, 4, 0, 1]
@@ -639,7 +651,7 @@ def test_the_cycle_visits_every_held_special_item_in_file_order(built):
 
 @emulator
 def test_select_is_ignored_while_a_swing_is_in_progress(built):
-    s = Script(main=SWORD, grants=[AB_DYNAMITE])
+    s = Script(main=BLADE, grants=[AB_DYNAMITE])
     swing = s.fire()
     blocked = s.select()
     s.frames(2 + 6 + 8)                              # startup 2, active 6, recovery 8
@@ -706,7 +718,7 @@ def test_the_warning_falls_back_to_the_temporary_weapon(built):
 
 @emulator
 def test_a_warning_during_a_swing_is_ignored(built):
-    s = Script(main=SWORD, grants=[AB_DYNAMITE])
+    s = Script(main=BLADE, grants=[AB_DYNAMITE])
     s.select()
     s.add(0, w=[("wpn_ammo", 0, 0, 1)])
     swing = s.add(0, w=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, 3, 1)])
@@ -730,15 +742,13 @@ def test_the_warning_flash_runs_down(built):
 
 # ------------------------------------------------------------------------------------------------ R23.10, R23.11: the Swing
 @emulator
-@pytest.mark.parametrize("name,row", [("sword", SWORD), ("pickaxe", PICKAXE), ("spear", N + SPEAR)])
+@pytest.mark.parametrize("name,row", [("short_blade", BLADE), ("melee_special", MELEE_SP)])
 def test_a_swing_runs_startup_active_recovery_then_accepts_a_press(built, name, row):
     r_ = row_of(row)
     s_, a_, r_n = r_["startup"], r_["active"], r_["recovery"]
-    s = Script(main=SWORD if name == "sword" else PISTOL, grants=[AB_PICKAXE] if name == "pickaxe" else ())
-    if name == "pickaxe":
+    s = Script(main=BLADE if name == "short_blade" else PISTOL, grants=[AB_MELEE] if name == "melee_special" else ())
+    if name == "melee_special":
         s.select()                                   # cycle position 2
-    if name == "spear":
-        s.temp("spear", 9)
     start = s.fire()
     phases = [s.add(OP_FRAME) for _ in range(s_ + a_ + r_n + 1)]
     recs = play(built, s.steps)
@@ -754,8 +764,8 @@ def test_a_swing_runs_startup_active_recovery_then_accepts_a_press(built, name, 
 
 @emulator
 def test_no_new_swing_until_the_recovery_ends(built):
-    s = Script(main=SWORD)
-    total = WROWS[SWORD]["startup"] + WROWS[SWORD]["active"] + WROWS[SWORD]["recovery"]
+    s = Script(main=BLADE)
+    total = WROWS[BLADE]["startup"] + WROWS[BLADE]["active"] + WROWS[BLADE]["recovery"]
     idx = [s.play() for _ in range(total + 2)]
     recs = play(built, s.steps)
     starts = [n for n, i in enumerate(idx) if recs[i]["cp_r"] == SWING]
@@ -764,22 +774,22 @@ def test_no_new_swing_until_the_recovery_ends(built):
 
 @emulator
 def test_a_swing_spends_one_item_ammo_and_a_ranged_shot_none_for_a_main_weapon(built):
-    s = Script(grants=[AB_PICKAXE])
+    s = Script(grants=[AB_MELEE])
     s.select()                                       # cycle position 2
     first = s.fire()
     s.frames(12)
     second = s.fire()
     recs = play(built, s.steps)
-    start = WROWS[PICKAXE]["ammo_start"]
+    start = WROWS[MELEE_SP]["ammo_start"]
     assert recs[first]["wpn_ammo"][1] == start - 1 and recs[second]["wpn_ammo"][1] == start - 2
 
 
 @emulator
 def test_a_main_weapon_and_a_timed_or_infinite_weapon_spend_no_use(built):
-    s = Script(grants=[AB_FLARE])
+    s = Script(grants=[AB_ZAP])
     s.frames(15)
     main = s.fire()
-    s.temp("rapid_fire", 10)
+    s.temp("timed_burst", 10)
     s.frames(6)
     timed = s.fire()
     s.select()
@@ -788,7 +798,7 @@ def test_a_main_weapon_and_a_timed_or_infinite_weapon_spend_no_use(built):
     recs = play(built, s.steps)
     assert recs[main]["wpn_tmp_type"] == NO_TEMP
     assert recs[timed]["wpn_tmp_val"] == 10 * FPS - 6        # the time ran 6 frames; the shot cost nothing
-    assert recs[infinite]["wpn_fire_id"] == FLARE and recs[infinite]["wpn_ammo"] == recs[timed]["wpn_ammo"]
+    assert recs[infinite]["wpn_fire_id"] == ZAP_SP and recs[infinite]["wpn_ammo"] == recs[timed]["wpn_ammo"]
 
 
 # ------------------------------------------------------------------------------------------------ the Ability check
@@ -938,7 +948,7 @@ def random_script(seed, length):
             m.ammo[SPECIAL_ROWS.index(row)] = WROWS[row]["ammo_start"]
             expect[i] = {}
         elif kind == "grant":
-            ability = rng.choice([AB_DYNAMITE, AB_PICKAXE, AB_LASSO, AB_FLARE])
+            ability = rng.choice([AB_DYNAMITE, AB_MELEE, AB_LASSO, AB_ZAP])
             i = s.grant(ability)
             m.mask |= 1 << ability
             expect[i] = {}
@@ -956,7 +966,7 @@ def random_script(seed, length):
             m.state = st
             expect[i] = {}
         else:
-            wid_, n = rng.choice([PISTOL, DYNAMITE, FLARE, N + BUCKSHOT, N + RAPID]), rng.randint(0, 5)
+            wid_, n = rng.choice([PISTOL, DYNAMITE, ZAP_SP, N + BUCKSHOT, N + RAPID]), rng.randint(0, 5)
             i = s.set_proj(wid_, n)
             m.proj[wid_] = n
             expect[i] = {}
@@ -1009,13 +1019,13 @@ def test_p15_a_press_at_zero_item_ammo_changes_only_the_equipped_weapon(built):
     """R23.20 over many random states: every press with the dynamite selected at zero Item_Ammo leaves the Item_Ammo, the Temporary_Weapon, the Swing state and the
     projectile count (cp_proj, which the Engine never writes) as before; the result is the warning, or nothing during a Swing."""
     rng = random.Random(15)
-    s = Script(grants=[AB_DYNAMITE, AB_PICKAXE, AB_FLARE])
+    s = Script(grants=[AB_DYNAMITE, AB_MELEE, AB_ZAP])
     cases = []
     for n in range(60):
         pad = rng.choice([0, RIGHT, UP | LEFT, DOWN | RIGHT])
-        temp = rng.choice([None, "buckshot", "rapid_fire", "spear"])
+        temp = rng.choice([None, "buckshot", "rapid_fire", "timed_burst"])
         swing = rng.random() < 0.3
-        s.add(OP_NEW, rng.choice([PISTOL, SWORD]))
+        s.add(OP_NEW, rng.choice([PISTOL, BLADE]))
         if temp:
             s.temp(temp, rng.randint(1, 9))
         pos = SPECIAL_ROWS.index(DYNAMITE) + 1
@@ -1047,14 +1057,14 @@ CEILING = {"frame": 200, "fire": 1240, "select": 350, "pickup": 500}
 
 @emulator
 def test_cycles_of_the_weapon_code_are_measured_and_tracked(built):
-    s = Script(grants=[AB_DYNAMITE, AB_PICKAXE, AB_LASSO, AB_FLARE])
-    base = [s.add(OP_HAS, a) for a in (AB_DYNAMITE, AB_FLARE, 0, 15)]
+    s = Script(grants=[AB_DYNAMITE, AB_MELEE, AB_LASSO, AB_ZAP])
+    base = [s.add(OP_HAS, a) for a in (AB_DYNAMITE, AB_ZAP, 0, 15)]
     frames, fires, selects, pickups = [], [], [], []
     for n in range(12):
-        s.add(OP_NEW, SWORD if n % 2 else PISTOL)
+        s.add(OP_NEW, BLADE if n % 2 else PISTOL)
         pickups.append(s.temp("rapid_fire" if n % 3 else "buckshot", 30))
         pickups.append(s.temp("rapid_fire" if n % 3 else "buckshot", 30))        # the same type: the add and the cap
-        pickups.append(s.special(FLARE))
+        pickups.append(s.special(ZAP_SP))
         for k in range(n % 5):
             selects.append(s.select())
         fires.append(s.fire(UP | RIGHT))                                      # a shot or a Swing with a Special_Item, a Temporary_Weapon or the Main_Weapon
@@ -1169,7 +1179,7 @@ def test_no_shot_of_any_weapon_and_aim_has_a_downward_velocity_with_no_horizonta
     s.room(built)
     cases = []
     for left in (False, True):
-        for wid_, temp in ((PISTOL, None), (PISTOL, "buckshot"), (DYNAMITE, None), (FLARE, None)):
+        for wid_, temp in ((PISTOL, None), (PISTOL, "buckshot"), (DYNAMITE, None), (ZAP_SP, None)):
             for aim in (FORWARD, UP_AIM):
                 new_game(s, left=left)
                 s.proj_init()
@@ -1187,7 +1197,7 @@ def test_p16_no_ranged_shot_starts_straight_down_and_shots_are_at_least_the_inte
     horizontal one, before the lift is subtracted) and R23.23 (the frames between two consecutive shots are at least the fire interval of the Weapon fired)."""
     rng = random.Random(16)
     setups = [("pistol", PISTOL, None), ("buckshot", N + BUCKSHOT, ("buckshot", 12)), ("rapid_fire", N + RAPID, ("rapid_fire", 12)),
-              ("dynamite", DYNAMITE, None), ("flare", FLARE, None)]
+              ("dynamite", DYNAMITE, None), ("zap_special", ZAP_SP, None)]
     s = PScript()
     s.room(built)
     runs = []
@@ -1199,8 +1209,8 @@ def test_p16_no_ranged_shot_starts_straight_down_and_shots_are_at_least_the_inte
         sel = 0
         if temp:
             s.temp(*temp)
-        elif name in ("dynamite", "flare"):
-            s.grant(AB_DYNAMITE if name == "dynamite" else AB_FLARE)
+        elif name in ("dynamite", "zap_special"):
+            s.grant(AB_DYNAMITE if name == "dynamite" else AB_ZAP)
             s.special(wid_)
             sel = SPECIAL_ROWS.index(wid_) + 1
         steps = []
@@ -1299,7 +1309,7 @@ def test_the_maximum_is_per_weapon_and_a_blocked_press_spends_nothing(built):
     recs = play(built, s.steps)
     assert recs[first]["cp_n"] == 1 and recs[first]["slots"][0]["kind"] == KIND["grenade"] and recs[first]["slots"][0]["owner"] == DYNAMITE
     assert recs[second]["cp_n"] == 0 and recs[second]["cp_r"] == NONE
-    assert recs[ammo_after]["wpn_ammo"] == recs[ammo_before]["wpn_ammo"] == [2, 2, 0, 0, 0, 0]       # dynamite 3 at the start less the one shot; pickaxe at its start of 2
+    assert recs[ammo_after]["wpn_ammo"] == recs[ammo_before]["wpn_ammo"] == [2, 2, 0, 0, 0, 0]       # dynamite 3 at the start less the one shot; melee_special at its start of 2
     assert recs[cnt]["cp_r"] == 1
 @emulator
 def test_p15_a_press_at_zero_item_ammo_leaves_the_live_projectile_count_unchanged(built):
@@ -1311,7 +1321,7 @@ def test_p15_a_press_at_zero_item_ammo_leaves_the_live_projectile_count_unchange
     cases = []
     for _ in range(40):
         pad = rng.choice([0, RIGHT, UP | LEFT, DOWN | RIGHT, UP, DOWN])
-        temp = rng.choice([None, "buckshot", "rapid_fire", "spear"])
+        temp = rng.choice([None, "buckshot", "rapid_fire", "timed_burst"])
         swing = rng.random() < 0.3
         new_game(s)
         s.add(0, w=[("ability_mask", 0, 1 << AB_DYNAMITE, 2)])
@@ -1415,11 +1425,11 @@ def test_a_press_whose_whole_pattern_does_not_fit_the_free_slots_is_refused(buil
     assert f["cp_r"] == SHOT and len([sl for sl in f["slots"] if sl["kind"]]) == 4                 # 1 + 3: the whole spread
 @emulator
 def test_weapons_without_a_projectile_create_none(built):
-    s = PScript(grants=[AB_LASSO, AB_PICKAXE])
+    s = PScript(grants=[AB_LASSO, AB_MELEE])
     s.room(built)
     new_game(s)
     s.proj_init()
-    idx = [s.spawn(w, FORWARD) for w in (SWORD, LASSO, PICKAXE, N + SPEAR)]       # melee, utility, a melee with a swing projectile (part D), a melee Temporary_Weapon
+    idx = [s.spawn(w, FORWARD) for w in (BLADE, LASSO, MELEE_SP)]       # melee, utility, a melee with a swing projectile (part D)
     recs = play(built, s.steps)
     for i in idx:
         assert recs[i]["cp_n"] == 0 and all(sl["kind"] == 0 for sl in recs[i]["slots"])
@@ -1680,12 +1690,12 @@ class DScript(PScript):
         return self.add(OP_HITS, w=w)
 def equip(s, name, left=False):
     """A new game with the Weapon `name` equipped (a Main_Weapon, a Temporary_Weapon pickup or a Special_Item selected) and the Player at (PX, PY)."""
-    if name in ("sword", "pistol"):
-        new_game(s, main=SWORD if name == "sword" else PISTOL, left=left)
-    elif name == "pickaxe":
+    if name in ("short_blade", "pistol"):
+        new_game(s, main=BLADE if name == "short_blade" else PISTOL, left=left)
+    elif name == "melee_special":
         new_game(s, left=left)
-        s.grant(AB_PICKAXE)
-        s.special(PICKAXE)
+        s.grant(AB_MELEE)
+        s.special(MELEE_SP)
         s.select()
     else:
         new_game(s, left=left)
@@ -1710,14 +1720,14 @@ def test_the_damage_function_applies_the_armor_rule_invulnerability_and_the_boss
     s = DScript()
     new_game(s)
     cases = []
-    weapons = (("pistol", PISTOL), ("buckshot", N + BUCKSHOT), ("dynamite_blast", DYNAMITE), ("pickaxe", PICKAXE))
+    weapons = (("pistol", PISTOL), ("buckshot", N + BUCKSHOT), ("dynamite_blast", DYNAMITE), ("melee_special", MELEE_SP))
     for name, w in weapons:
         for armor in range(4):
             s.target(0, 100, 50, health=20, armor=armor)
             cases.append(("armor", name, armor, s.apply(0, w, srcx=300 + armor), w))
     # Invulnerable_Flag: even the strongest Weapon against armor 0 deals nothing (R26.11, R26.21)
     s.target(1, 100, 50, health=20, armor=0, flags=TF_ACTIVE | TF_INVULN)
-    inv = s.apply(1, PICKAXE)
+    inv = s.apply(1, MELEE_SP)
     # a Boss with the Boss_Vulnerable_Flag clear: no damage (R32.8); set: damage; a non-Boss ignores the flag
     s.target(2, 100, 50, health=20, flags=TF_ACTIVE | TF_BOSS, boss_vuln=0)
     boss_clear = s.apply(2, PISTOL)
@@ -1727,11 +1737,11 @@ def test_the_damage_function_applies_the_armor_rule_invulnerability_and_the_boss
     plain = s.apply(2, PISTOL)
     # the Health never goes below 0 and a killing hit has no Hit_Reaction (R26.10, R26.25): 2 Health, damage 3 and 4; exactly 3 Health against damage 3
     s.target(3, 100, 50, health=2)
-    kill_over = s.apply(3, SWORD)
+    kill_over = s.apply(3, BLADE)
     s.target(3, 100, 50, health=3)
-    kill_exact = s.apply(3, SWORD)
+    kill_exact = s.apply(3, BLADE)
     s.target(3, 100, 50, health=4)
-    survive = s.apply(3, SWORD)
+    survive = s.apply(3, BLADE)
     # an inactive target is not hit
     s.target(4, 100, 50, health=20, flags=0)
     none = s.apply(4, PISTOL)
@@ -1747,7 +1757,7 @@ def test_the_damage_function_applies_the_armor_rule_invulnerability_and_the_boss
     assert (recs[boss_clear]["cp_r"], recs[boss_clear]["tgt_health"][2], recs[boss_clear]["tgt_deflect"][2]) == (HIT_DEFLECT, 20, 1)
     assert (recs[boss_set]["cp_r"], recs[boss_set]["tgt_health"][2]) == (HIT_DAMAGE, 20 - wcfg("pistol")["damage"])
     assert (recs[plain]["cp_r"], recs[plain]["tgt_health"][2]) == (HIT_DAMAGE, 20 - wcfg("pistol")["damage"])
-    dmg = wcfg("sword")["damage"]
+    dmg = wcfg("short_blade")["damage"]
     assert (recs[kill_over]["cp_r"], recs[kill_over]["tgt_health"][3], recs[kill_over]["tgt_react"][3]) == (HIT_KILL, 0, 0)
     assert recs[kill_over]["tgt_flags"][3] == TF_DEAD
     assert (recs[kill_exact]["cp_r"], recs[kill_exact]["tgt_health"][3], recs[kill_exact]["tgt_react"][3]) == (HIT_KILL, 3 - dmg, 0)
@@ -1756,11 +1766,11 @@ def test_the_damage_function_applies_the_armor_rule_invulnerability_and_the_boss
 # ------------------------------------------------------------------------------------------------ the Melee_Hitbox (R23.10 to R23.12)
 @emulator
 def test_the_melee_hitbox_is_offset_from_the_hitbox_center_and_mirrored_when_facing_left(built):
-    """For the sword, the spear and the pickaxe, both facings: 1 pixel targets on each side of each edge of the box. Only the two inside pixels of an axis are hit (R23.25's rule: any pixel)."""
+    """For the short_blade and the melee_special, both facings: 1 pixel targets on each side of each edge of the box. Only the two inside pixels of an axis are hit (R23.25's rule: any pixel)."""
     s = DScript()
     s.room(built)
     runs = []
-    for name in ("sword", "spear", "pickaxe"):
+    for name in ("short_blade", "melee_special"):
         c = wcfg(name)
         for left in (False, True):
             x0, y0, x1, y1 = melee_box(c, left)
@@ -1787,9 +1797,9 @@ def test_the_melee_hitbox_is_offset_from_the_hitbox_center_and_mirrored_when_fac
 def test_a_target_wider_than_a_pixel_is_hit_when_any_pixel_of_it_is_in_the_box(built):
     s = DScript()
     s.room(built)
-    c = wcfg("sword")
+    c = wcfg("short_blade")
     x0, y0, x1, y1 = melee_box(c, False)
-    equip(s, "sword")
+    equip(s, "short_blade")
     s.target(0, x0 - 5, y0, w=6, h=1)         # covers x0 - 5 .. x0: one pixel inside
     s.target(1, x0 - 6, y0, w=6, h=1)         # covers x0 - 6 .. x0 - 1: none
     s.target(2, x1, y1, w=9, h=9)             # the last pixel of the box is the first of the target
@@ -1806,7 +1816,7 @@ def test_a_target_in_the_box_is_hit_only_on_an_active_frame(built):
     s = DScript()
     s.room(built)
     runs = []
-    for name in ("sword", "spear", "pickaxe"):
+    for name in ("short_blade", "melee_special"):
         c = wcfg(name)
         total = c["startup"] + c["active"] + c["recovery"]
         x0, y0, x1, y1 = melee_box(c, False)
@@ -1834,10 +1844,10 @@ def test_the_attacking_flag_is_set_for_the_whole_swing_and_a_second_swing_hits_a
     """R23.11: the Swing holds the attacking qualifier. R23.19: each target loses Health at most once per Swing, and a new Swing may hit it again."""
     s = DScript()
     s.room(built)
-    c = wcfg("sword")
+    c = wcfg("short_blade")
     x0, y0, x1, y1 = melee_box(c, False)
     cycle = c["startup"] + c["active"] + c["recovery"]
-    equip(s, "sword")
+    equip(s, "short_blade")
     s.target(0, x0 + 2, y0 + 2, health=100)
     s.target(1, x0 + 5, y0 + 5, w=6, h=6, health=100)
     idx = [s.dframe(0, True) for _ in range(2 * cycle + c["startup"] + 1)]
@@ -1855,9 +1865,9 @@ def test_the_attacking_flag_is_set_for_the_whole_swing_and_a_second_swing_hits_a
 def test_the_hybrid_swing_creates_its_projectile_once_on_the_first_active_frame_and_both_hits_land(built):
     s = DScript()
     s.room(built)
-    c = wcfg("pickaxe")
+    c = wcfg("melee_special")
     x0, y0, x1, y1 = melee_box(c, False)
-    equip(s, "pickaxe")
+    equip(s, "melee_special")
     ammo0 = len(s.steps) - 1
     # the target is in the box and in the path of the bullet: the bullet starts at the front edge at mid-height (y 53), 4 x 4, 3 pixels a frame
     tx, ty, tw, th = x1 - 5, 54, 10, 7
@@ -1874,7 +1884,7 @@ def test_the_hybrid_swing_creates_its_projectile_once_on_the_first_active_frame_
     # the projectile exists on the first active frame, moved once (it is updated in the frame that makes it)
     r = recs[idx[first]]
     live = [sl for sl in r["slots"] if sl["kind"]]
-    assert len(live) == 1 and live[0]["owner"] == PICKAXE and live[0]["kind"] == KIND["bullet"], live
+    assert len(live) == 1 and live[0]["owner"] == MELEE_SP and live[0]["kind"] == KIND["bullet"], live
     assert (live[0]["x"], live[0]["y"], live[0]["age"]) == (fx + BULLET_SPEED, fy, 1)
     # the melee hit landed on that frame (R23.12), once
     assert r["tgt_health"][0] == 30 - c["damage"]
@@ -1888,7 +1898,7 @@ def test_the_hybrid_swing_creates_its_projectile_once_on_the_first_active_frame_
     assert r["tgt_health"][0] == 30 - 2 * c["damage"]                                  # both hits landed
     assert not [sl for sl in r["slots"] if sl["kind"]]                                 # a projectile that hits is destroyed (R23.4, R23.37)
     assert recs[idx[-1]]["tgt_health"][0] == 30 - 2 * c["damage"]                      # and nothing after
-    assert recs[idx[-1]]["wpn_ammo"][SPECIAL_ROWS.index(PICKAXE)] == CFG["special_items"][1]["item_ammo_start"] - 1     # one Item_Ammo for the whole Swing (R23.36)
+    assert recs[idx[-1]]["wpn_ammo"][SPECIAL_ROWS.index(MELEE_SP)] == CFG["special_items"][1]["item_ammo_start"] - 1     # one Item_Ammo for the whole Swing (R23.36)
 # ------------------------------------------------------------------------------------------------ projectile against target (R23.4, R23.37, R23.25)
 def bullet_center(n, fx=None):
     """The center x pixel of the pistol bullet on frame n of the main loop (n = 0 is the frame of the shot): it moves once in the frame that makes it."""
@@ -1985,11 +1995,11 @@ def test_each_target_loses_health_at_most_once_per_swing_and_armor_blocks_whole_
     s.room(built5)
     runs = []
     for n in range(24):
-        name = rng.choice(["sword", "spear"])
+        name = "short_blade"                                                          # the one melee weapon that has no Item_Ammo (the melee_special has 2 Swings)
         c = wcfg(name)
         left = rng.random() < 0.5
         cycle = c["startup"] + c["active"] + c["recovery"]
-        frames = 4 * cycle if name == "sword" else 4 * cycle                  # the spear has 5 uses: 4 Swings fit
+        frames = 4 * cycle
         x0, y0, x1, y1 = melee_box(c, left)
         targets = [dict(x=rng.randint(x0 - 14, x1 + 6), y=rng.randint(y0 - 14, y1 + 6), w=rng.randint(1, 12), h=rng.randint(1, 12), armor=rng.choice([0, 0, 1, 2, 3]),
                         health=rng.randint(4, 40), swung=False) for _ in range(NT)]
@@ -2019,7 +2029,7 @@ def test_each_target_loses_health_at_most_once_per_swing_and_armor_blocks_whole_
             prev = got
         assert all(v == 1 for v in loss_in_swing.values()), loss_in_swing               # P14: at most once per Swing
 # ------------------------------------------------------------------------------------------------ cycles (design 3.4 row "Projectiles (4 + 8) and hit tests", 1,500)
-# Measured (guide part D): swing_step on the first active frame of the pickaxe with 5 targets in the box (clear, swing projectile, 5 hits), on a later active frame with 5 fresh targets and
+# Measured (guide part D): swing_step on the first active frame of the melee_special with 5 targets in the box (clear, swing projectile, 5 hits), on a later active frame with 5 fresh targets and
 # with none in range; proj_hit_targets with 4 live projectiles and 5 targets (no overlap, x overlap only, 4 hits). Tracked, not a design row: the ceilings are above the figures of the guide.
 # Part E (lazy y box, one ascending pass over the targets): hit pass 2,027 / 3,863 / 3,403 (part D: 2,287 / 4,707 / 4,469); the Swing figures are unchanged. The hit pass of a game frame is the one inside proj_update.
 # Task 10.2 part F: the targets are pool Enemies (box built once a pass and cached). Ceilings reset to the measurement plus about 5 percent; before: 3700, 2700, 1000, 2100, 4000, 3500 (part E figures 2,027 / 3,863 / 3,403).
@@ -2028,26 +2038,26 @@ CEILING_D = {"swing_first": 6040, "swing_later": 5020, "swing_idle": 1990, "hits
 def test_cycles_of_the_swing_and_the_hit_pass_are_measured_and_tracked(built5):
     s = DScript(grants=[AB_DYNAMITE])
     s.room(built5)
-    c = wcfg("pickaxe")
+    c = wcfg("melee_special")
     x0, y0, x1, y1 = melee_box(c, False)
     new_game(s)
     base = [s.add(OP_HAS, a) for a in (AB_DYNAMITE, 0, 15)]
     first, later, idle, nones, xonly, fours = [], [], [], [], [], []
     for rep in range(3):
-        # a Swing of the pickaxe in its first active frame (swing timer = active frames), 5 targets in the box
-        equip(s, "pickaxe")
+        # a Swing of the melee_special in its first active frame (swing timer = active frames), 5 targets in the box
+        equip(s, "melee_special")
         for i in range(NT):
             s.target(i, x0 + 2 * i, y0 + 2 * i, w=3, h=3, health=250)
-        first.append(s.swing_step(w=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, c["active"], 1), ("wpn_fire_id", 0, PICKAXE, 1)]))
+        first.append(s.swing_step(w=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, c["active"], 1), ("wpn_fire_id", 0, MELEE_SP, 1)]))
         # a later active frame, 5 fresh (not yet hit) targets in the box: five hits
-        equip(s, "pickaxe")
+        equip(s, "melee_special")
         for i in range(NT):
             s.target(i, x0 + 2 * i, y0 + 2 * i, w=3, h=3, health=250)
-        later.append(s.swing_step(w=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, c["active"] - 1, 1), ("wpn_fire_id", 0, PICKAXE, 1)]))
+        later.append(s.swing_step(w=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, c["active"] - 1, 1), ("wpn_fire_id", 0, MELEE_SP, 1)]))
         # a later active frame with nobody in range
         for i in range(NT):
             s.target(i, 200, 5 + 10 * i, w=3, h=3, health=250)
-        idle.append(s.swing_step(w=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, c["active"] - 1, 1), ("wpn_fire_id", 0, PICKAXE, 1)]))
+        idle.append(s.swing_step(w=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, c["active"] - 1, 1), ("wpn_fire_id", 0, MELEE_SP, 1)]))
         # the hit pass: 4 live bullets and 5 targets; no x overlap (far to the right), x overlap only (below the bullets), 4 hits (one target under each bullet)
         s.proj_init()
         for i in range(4):
@@ -2081,7 +2091,7 @@ def test_cycles_of_the_swing_and_the_hit_pass_are_measured_and_tracked(built5):
 # pixel plus half its size; a projectile that overlaps a target and a solid Metatile on the same frame hits the target.
 OP_CFRAME, OP_DRAW = 24, 25
 ZAP, GRENADE_K, BULLET_K = KIND["zap"], KIND["grenade"], KIND["bullet"]
-ZAP_W = wcfg("flare")                              # damage 1, Armor_Piercing_Level 0
+ZAP_W = wcfg("zap_special")                              # damage 1, Armor_Piercing_Level 0
 DYN_W = wcfg("dynamite_blast")                        # damage 8, Armor_Piercing_Level 1
 ZAP_SPEED = PROJ["zap"].get("speed", 32)            # R23.24 default (Minibosses and homing removed: the zap was the homing seeker)
 ZAP_FUSE = PROJ["zap"]["detonation"].get("fuse", 60)
@@ -2200,7 +2210,7 @@ def test_a_detonation_damages_no_player(built):
 @emulator
 def test_the_fuse_counts_updates_and_the_projectile_flies_until_then(built):
     # a zap created now (age 0) detonates on its 60th update, not before (R23.6); it flies 2 pixels a frame until then
-    recs, idx = det_run(built, [], dict(i=0, kind=ZAP, cx=20, cy=40, vx=ZAP_SPEED, owner=FLARE, age=0), updates=ZAP_FUSE + 1)
+    recs, idx = det_run(built, [], dict(i=0, kind=ZAP, cx=20, cy=40, vx=ZAP_SPEED, owner=ZAP_SP, age=0), updates=ZAP_FUSE + 1)
     for n, i in enumerate(idx, 1):
         sl = recs[i]["slots"][0]
         assert (sl["kind"] != 0) == (n < ZAP_FUSE), n
@@ -2252,7 +2262,7 @@ def test_a_projectile_that_overlaps_a_target_and_a_solid_metatile_in_the_same_fr
 @emulator
 def test_the_screen_radius_hurts_every_target_that_overlaps_the_camera_view_each_with_its_own_armor_test(built5):
     cam_x, cam_y = 100, 20                                                               # the view: x 100 to 355, y 20 to 227
-    zap = dict(i=0, kind=ZAP, cx=60, cy=60, owner=FLARE, age=ZAP_FUSE - 1)
+    zap = dict(i=0, kind=ZAP, cx=60, cy=60, owner=ZAP_SP, age=ZAP_FUSE - 1)
     far = dict(zap, cx=250)
     d = ZAP_W["damage"]
     edges = [(100, 40), (355, 40), (150, 20), (150, 227), (99, 40)]
@@ -2266,7 +2276,7 @@ def test_the_screen_radius_hurts_every_target_that_overlaps_the_camera_view_each
     # a wide target that starts outside and overlaps the view by one pixel is hurt, however far it is from the projectile
     recs, idx = det_run(built5, [dict(x=50, y=100, w=51, h=2, health=100), dict(x=50, y=100, w=50, h=2, health=100)], far, view=(cam_x, cam_y))
     assert recs[idx[0]]["tgt_health"][:2] == [100 - d, 100]
-    # the armor tests (the flare's Armor_Piercing_Level is 0), the Invulnerable_Flag and the Boss_Vulnerable_Flag of each target
+    # the armor tests (the zap_special's Armor_Piercing_Level is 0), the Invulnerable_Flag and the Boss_Vulnerable_Flag of each target
     assert ZAP_W["pierce"] == 0
     for vuln in (0, 1):
         sc = [dict(x=150, y=100, health=100, armor=0), dict(x=160, y=100, health=100, armor=1), dict(x=170, y=100, health=100, flags=TF_ACTIVE | TF_INVULN),
@@ -2393,11 +2403,11 @@ def test_combat_frame_runs_the_weapon_frame_the_press_the_swing_and_the_projecti
     assert recs[idx[0]]["wpn_since_shot"] == 0 and recs[idx[1]]["wpn_since_shot"] == 1         # wpn_frame ran after the shot, once a frame
 @emulator
 def test_combat_frame_runs_a_melee_swing_and_hits_each_target_once(built):
-    c = wcfg("sword")
+    c = wcfg("short_blade")
     x0, y0, x1, y1 = melee_box(c, False)
     s = EScript()
     s.room(built)
-    equip(s, "sword")
+    equip(s, "short_blade")
     s.target(0, x=x0 + 2, y=y0 + 2, w=3, h=3, health=50)
     idx = [s.cframe(RIGHT, k == 0) for k in range(c["startup"] + c["active"] + c["recovery"] + 3)]
     recs = play(built, s.steps)
@@ -2411,8 +2421,8 @@ def test_a_flare_fired_through_combat_frame_flies_straight_and_its_screen_blast_
     s = EScript()
     s.room(built)
     new_game(s)
-    s.grant(AB_FLARE)
-    s.special(FLARE)
+    s.grant(AB_ZAP)
+    s.special(ZAP_SP)
     s.select()
     s.proj_init()
     s.target(0, x=120, y=30, w=6, h=6, health=50)
@@ -2426,7 +2436,7 @@ def test_a_flare_fired_through_combat_frame_flies_straight_and_its_screen_blast_
     assert 5 < gone <= ZAP_FUSE
     assert all((recs[i]["slots"][0]["vx"], recs[i]["slots"][0]["vy"]) == (ZAP_SPEED, 0) for i in idx[:gone])         # straight right: no steering toward a target
     r = recs[idx[gone]]
-    assert r["tgt_health"][:3] == [50 - ZAP_W["damage"]] * 2 + [50] and r["tgt_deflect"][2] == 1        # all in view, the armored one deflects (the flare's piercing level is 0)
+    assert r["tgt_health"][:3] == [50 - ZAP_W["damage"]] * 2 + [50] and r["tgt_deflect"][2] == 1        # all in view, the armored one deflects (the zap_special's piercing level is 0)
     assert recs[idx[-1]]["tgt_health"][:3] == r["tgt_health"][:3]                    # and nothing happens again
 # ------------------------------------------------------------------------------------------------ cycles of combat_frame (design 3.4 row "Projectiles (4 + 8) and hit tests", 1,500)
 # Before part E (measured in parts C and D, 4 projectiles and 5 targets): proj_update 2,471 typical + hit pass 2,287 with no x overlap = about 4,760; 4,319 (every hitbox on a Metatile corner) + 4,707
@@ -2489,12 +2499,12 @@ def test_cycles_of_combat_frame_are_measured_and_tracked(built):
         found["four_blasts"].append(warm(s, blasts, first=True))
         # the melee Swing in its active frames and 3 bullets and 5 targets
         def swing_and_shots():
-            equip(s, "sword")
+            equip(s, "short_blade")
             for t in range(NT):
                 s.target(t, x=200 + 10 * t, y=16, w=8, h=10, health=250)
             for i in range(3):
                 s.hslot(i, BULLET_K, 30 + 8 * i, 20 + 8 * i, vx=3, vy=1, owner=PISTOL)
-        found["swing_and_shots"].append(warm(s, swing_and_shots, measured=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, 4, 1), ("wpn_fire_id", 0, SWORD, 1)]))
+        found["swing_and_shots"].append(warm(s, swing_and_shots, measured=[("wpn_swing_phase", 0, ACTIVE, 1), ("wpn_swing_timer", 0, 4, 1), ("wpn_fire_id", 0, BLADE, 1)]))
     recs = play(built, s.steps)
     good = lambda idx: [recs[i]["cycles"] for i in idx if recs[i]["cycles"]]
     tramp = max(good(base)) - ABILITY_HAS_BODY

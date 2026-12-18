@@ -1,6 +1,6 @@
 -- Task 9, part B: the DRIVER of the random tour walks. It plays the legs of PLAN (prepended by test_harness/record_random_tour.py: one leg per Doorway or Door that the route uses, each with the
 -- path that the host reachability model found) with controller input only, looking at the ROM's state every frame (Player position, state, velocity, transition mode), like a person with a
--- TV. It writes nothing to the ROM's memory. The controller byte of every frame is logged; record_random_tour.py writes the recording from it.
+-- display. It writes nothing to the ROM's memory. The controller byte of every frame is logged; record_random_tour.py writes the recording from it.
 -- Output (HARNESS INFO keys): pads<k> (frames 200k+1 to 200k+200, two hex digits each), marks (name:frames done before the mark;...), frames, trans (n:name:frame the transition began:tf_flags:tx_flags;...),
 -- failed (empty, or the leg, the move, the positions and the reason of the leg that could not be walked: the route stops there). Variables set before this file: PLAN, MAX_LEG (frame limit of a leg).
 local PAD = {RIGHT = 0x01, LEFT = 0x02, DOWN = 0x04, UP = 0x08, START = 0x10, SELECT = 0x20, B = 0x40, A = 0x80}

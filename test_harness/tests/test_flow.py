@@ -38,6 +38,7 @@ NEW_GAME = FADE + READY + 1 + 17 + FADE + 6
 READS = [("fl_phase", 0, 1), ("fl_mode", 0, 1), ("fl_t", 0, 2), ("fl_sel", 0, 1), ("fl_m", 0, 1), ("fl_sub", 0, 1), ("fl_n", 0, 1), ("stream_cam_y", 0, 1), ("stream_cam_nt", 0, 1), ("ppu_deferred", 0, 1), ("ppu_last_bytes", 0, 1), ("fl_titles", 0, 1), ("fd_phase", 0, 1), ("mu_req", 0, 1), ("mu_seq", 0, 1), ("mu_area", 0, 1),
          ("lives", 0, 1), ("ph_health", 0, 1), ("ph_state", 0, 1), ("rs_room", 0, 1), ("rs_x", 0, 2), ("rs_y", 0, 2), ("rl_index", 0, 1), ("ph_x", 1, 2), ("ph_y", 1, 2), ("collected_flags", 0, 32),
          ("defeated_flags", 0, 4), ("ability_mask", 0, 2), ("player_health_max", 0, 1), ("wpn_tmp_type", 0, 1), ("wpn_ammo", 0, 6), ("wp_result", 0, 1)]
+ERASED_SLOT = bytes(8192)                               # task 13A.5 part A: the title reads the Save_Slot (power on, END); these runs begin with an erased PRG-RAM (NEW GAME only), not the .sav Mesen kept
 KEEP = ("collected_flags", "defeated_flags", "ability_mask", "player_health_max", "wpn_ammo")
 class Built:
     def __init__(self, root):
@@ -89,7 +90,7 @@ class Run:
         self.add(Step(32, pad=pad))
         return self.add(Step(32))
     def run(self):
-        recs, self.result = play(self.b, self.steps, READS, timeout_s=300)
+        recs, self.result = play(self.b, self.steps, READS, timeout_s=300, save_ram=ERASED_SLOT)
         self.recs = recs
         return recs
 def mu_history(recs, first, last):
@@ -425,6 +426,7 @@ def title_run(built):
     s.die(TO_PLAY)
     s.die(TO_PLAY)
     s.die(TO_CHOICE)
+    s.add(Step(31, [("wp_a", 0, 0xF3, 1)]))                                             # task 13A.5 part B: the Checkpoint of hub wrote a Save_Record; erase it (save_erase), so the title after END is the one without a menu, as this test checks (the menu is test_save_title.py's)
     s.press(DOWN)
     k["end_press"] = s.add(Step(32, pad=PAD_START))
     k["end"] = s.frames(30, snap_at=20)
@@ -570,7 +572,7 @@ end)
 def test_the_free_running_rom_boots_to_the_title_starts_a_game_with_start_and_select_is_the_stand_in_death(built):
     from harness.runner import run_rom
     rec = [0] * 80 + [PAD_START] + [0] * 140 + [0x01] * 40 + [0] * 5 + [0x20] + [0] * 20          # START, then Right held (the Player walks), then SELECT
-    result = run_rom(built.rom, built.sym, f"LAST = {len(rec)}\n" + FREE_LUA, recording=rec, timeout_s=120, allow_lag=True)
+    result = run_rom(built.rom, built.sym, f"LAST = {len(rec)}\n" + FREE_LUA, recording=rec, save_ram=ERASED_SLOT, timeout_s=120, allow_lag=True)
     assert result.ok, (result.failed, result.output[-800:])
     rows = [tuple(int(r[2 * j:2 * j + 2], 16) for j in range(6)) + (int(r[12:16], 16),) for r in result.info["records"].split(",")]
     at = lambda f: rows[f - 10]                                                                       # noqa: E731

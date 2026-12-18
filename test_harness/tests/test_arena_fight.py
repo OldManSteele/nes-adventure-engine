@@ -1,7 +1,7 @@
 """Task 10.8 part 5: the Verify item of the group check, "a 5-minute scripted fight with the Max_Active_Enemies cap reached; check pool RAM, cycles". One emulator run
 (test_harness/lua/arena_fight.lua) of the arena ROM (`nesbuild build games/arena --arena`): the Player enters the cap Room (`cellar`, 7 placements, 4 live Enemies at most) and fights there for
 FIGHT_FRAMES = 18,000 NTSC frames (5 minutes). The scripted input: B in bursts (8 frames held, 4 released), walking left and right every 45 frames, a jump every 90, SELECT every 120 frames (the
-Special_Item cycle dynamite, pickaxe, lasso, main; the Temporary_Weapon rapid_fire is carried in every other 600 frames, else the pistol); Health and Item_Ammo are topped up. The Enemies are not
+Special_Item cycle dynamite, melee_special, lasso, main; the Temporary_Weapon rapid_fire is carried in every other 600 frames, else the Main_Weapon); Health and Item_Ammo are topped up. The Enemies are not
 kept alive: they die, the queue fills the entries again (7 placements for a pool of 4), and when the pool is empty (all defeated) or the cycle has run LEAVE_AFTER frames from its first full pool, or the pool is below the cap with no placement queued (7 placements: the third defeat),
 the Player leaves through the Door and enters again (all placements armed again). Per main-loop pass (frame_end; a Room load pass is skipped), the Lua checks and the test asserts:
  (1) the Enemy pool holds at most Max_Active_Enemies live entries, and the pool was full (4) in at least CAP_SHARE of the cellar passes;

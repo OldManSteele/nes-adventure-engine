@@ -51,7 +51,7 @@ local function enter_cellar()           -- the Door of the yard (as arena_fight.
   if n_in % 8 == 1 then poke(186, 152); pad_now = 0 elseif n_in % 8 == 5 then pad_now = 0x08 end
 end
 if SCENE == 'ammo' then
-  -- the dynamite selected with no Item_Ammo and B pressed: WF_WARNING, once (the Weapon falls back to the Main_Weapon); then the pistol's shot
+  -- the dynamite selected with no Item_Ammo and B pressed: WF_WARNING, once (the Weapon falls back to the Main_Weapon); then the Main_Weapon's Swing (a melee blade)
   local state, at = 'wait', 0
   on_frame(function(f)
     if f < 30 then return end

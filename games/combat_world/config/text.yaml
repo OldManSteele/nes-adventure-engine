@@ -9,5 +9,5 @@ areas:
 strings:
   msg.dynamite: DYNAMITE
   msg.lasso: LASSO
-  msg.pickaxe: PICKAXE
-  msg.torch: TORCH
+  msg.melee_skill: MELEE SKILL
+  msg.zap_skill: ZAP SKILL

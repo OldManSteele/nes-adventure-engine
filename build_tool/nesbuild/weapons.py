@@ -64,6 +64,8 @@ def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
         errors.add_text("config/weapons.yaml", 1, "main_weapons", f"at most {MAX_ROWS} Main_Weapons, Special_Items and Temporary_Weapons together (a Weapon id is one byte: "
                         "a weapon_table row, or the weapon_table row count plus a temp_weapon_table row)", f"{len(mains) + len(specials) + len(temps)}")
     _utility_sfx_check(models, errors, specials)
+    _start_weapon_check(models, errors, mains)
+    _temporary_kind_check(errors, temps)
     temp_max = {w["name"]: w["max"] for _f, w in temps}
     ammo_max = {s["name"]: s.get("item_ammo_max") for _f, s in specials}
     for file, data in _files(models, "items"):
@@ -80,6 +82,21 @@ def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
                                 f"an integer from 1 to {ammo_max[rec['special_item']]} (item_ammo_max of the Special_Item {rec['special_item']})", str(amount))
 
 
+def _start_weapon_check(models: Mapping[str, Any], errors: ErrorList, mains) -> None:
+    """R23.22 (R4.22): the Starting_State's `main_weapon` is a melee Weapon. A name that is no Main_Weapon is the Schema's reference error, not this one."""
+    state = models.get("starting_state.yaml") or {}
+    name = state.get("main_weapon")
+    kinds = {w["name"]: w.get("kind") for _f, w in mains}
+    if kinds.get(name) == "ranged":
+        line = getattr(state, "key_lines", {}).get("main_weapon", getattr(state, "line", 1))
+        errors.add_text("config/starting_state.yaml", line, "main_weapon",
+                        "the name of a melee Main_Weapon (the Player starts with a melee Weapon, R23.22)", f"{name}, a ranged Main_Weapon")
+def _temporary_kind_check(errors: ErrorList, temps) -> None:
+    """R23.1: a Temporary_Weapon is a ranged Weapon (task 13A.7: the melee Temporary_Weapon of the demos was removed)."""
+    for file, w in temps:
+        if w.get("kind") == "melee":
+            line = getattr(w, "key_lines", {}).get("kind", getattr(w, "line", 1))
+            errors.add_text(f"config/{file}", line, f"temporary_weapons[{w['name']}].kind", "ranged (a Temporary_Weapon is a ranged Weapon, R23.1)", "melee")
 def _utility_sfx_check(models: Mapping[str, Any], errors: ErrorList, specials) -> None:
     """A `miss_sfx` must name a sound effect of audio.yaml (R23.39, combat-10-6 decision 6) when the project lists any; with none, only 0 (the default) is accepted."""
     sounds = sum(len(d.get("sounds", ())) for _f, d in _files(models, "audio"))

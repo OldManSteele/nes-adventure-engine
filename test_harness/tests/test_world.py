@@ -87,7 +87,7 @@ local function nametables()
   return table.concat(t)
 end
 local out = {}
--- Task 9.3: the writes to $6000 to $7FFF (no PRG-RAM since saves were removed; the Engine uses nothing there): a Fade_Transition writes nothing there (R13.8)
+-- Task 9.3: the writes to $6000 to $7FFF (the PRG-RAM holds only the Save_Slot; only save_write and save_erase of the --flow ROM write it, task 13A.4): a Fade_Transition writes nothing there (R13.8)
 local sram_writes = 0
 emu.addMemoryCallback(function() sram_writes = sram_writes + 1 end, emu.callbackType.write, 0x6000, 0x7FFF)
 at_frame(2, function() wr8("viewer_probe", 3) end)
@@ -209,8 +209,8 @@ def second(tmp_path_factory):
     return Built(game, root)
 
 
-def play(b, steps, reads, timeout_s=250):
-    result = run_rom(b.rom, b.sym, lua_steps(steps, reads), timeout_s=timeout_s, allow_lag=True)
+def play(b, steps, reads, timeout_s=250, save_ram=None):
+    result = run_rom(b.rom, b.sym, lua_steps(steps, reads), timeout_s=timeout_s, allow_lag=True, save_ram=save_ram)
     assert result.ok, (result.failed, result.output[-800:])
     assert int(result.info["steps"]) == len(steps)
     return parse_records(result.info["records"], reads), result

@@ -4,7 +4,7 @@ assembler for the cycle budget; what they draw must not change. One emulator run
 queue entries) at its return. Forced cases set the inputs of one call and put the game's values back after it: the Swing of every Weapon row in both facings at screen edges, scrolled, in a
 Vertical_Scrolling Camera; 0 to 4 live projectiles of every kind at the screen edges, with Sprite_Definitions of 0 to 3 Sprites written into the PRG ROM for one
 call (signed offsets at the 8 bit wrap, a full share); the Health, the vertical velocity (at the 16 bit wrap of the tenths), every Player_State and the pause. The natural calls (real Swings of
-the spear and the pickaxe with a pause, pistol shots) are checked by the same model. The model is the rule of the routines' comments, written from the C code they replaced.
+the thin_blade and the melee Special_Item with a pause, rapid_fire shots) are checked by the same model. The model is the rule of the routines' comments, written from the C code they replaced.
 Needs cc65 and Mesen like the other harness tests. Long tests: none (one run, about half a minute)."""
 from pathlib import Path
 import pytest
@@ -19,7 +19,8 @@ MAINS = WEAPONS["main_weapons"]
 SPECIALS = WEAPONS["special_items"]
 TEMPS = sorted(WEAPONS["temporary_weapons"], key=lambda w: w["name"])
 N_ROWS = len(MAINS) + len(SPECIALS) + len(TEMPS)
-SPEAR_ROW = [w["name"] for w in TEMPS].index("spear")
+RAPID_ROW = [w["name"] for w in TEMPS].index("rapid_fire")
+THIN_ROW = [w["name"] for w in sorted(MAINS, key=lambda w: w["name"])].index("thin_blade")
 HIDDEN, TOP = 0xFF, 31
 SW_ATTR, SW_TILE, SW_BAR = 3, 0x5B, 0x5C      # chr.s, ARENA: Tiles $01 and $06 until task 13.3 part F1 mapped the Shared_Sprite_Bank to Tiles 0 to 63
 PLAYFIELD_TOP = 32
@@ -63,7 +64,7 @@ def lua_table(rows):
             return "{" + ", ".join(one(x) for x in v) + "}"
         return str(int(v))
     return one(rows)
-LUA = (f"local SPEAR_ROW = {SPEAR_ROW}\nlocal SW_CASES = {lua_table(SW_CASES)}\nlocal PD_CASES = {lua_table(PD_CASES)}\nlocal HUD_CASES = {lua_table(HUD_CASES)}\n"
+LUA = (f"local RAPID_ROW = {RAPID_ROW}\nlocal SW_CASES = {lua_table(SW_CASES)}\nlocal PD_CASES = {lua_table(PD_CASES)}\nlocal HUD_CASES = {lua_table(HUD_CASES)}\n"
        + (HARNESS_DIR / "lua" / "arena_fast_draw.lua").read_text())
 @pytest.fixture(scope="module")
 def run(tmp_path_factory):
@@ -127,7 +128,7 @@ def test_the_weapon_rows_are_the_melee_hitboxes_of_weapons_yaml(run):
         box = w.get("melee_hitbox") or (w.get("weapon") or {}).get("melee_hitbox")
         if box:
             assert r[wid][:4] == (box["width"], box["height"], box["offset_x"] & 255, box["offset_y"] & 255), w["name"]
-    assert r[SPEAR_ROW + len(MAINS) + len(SPECIALS)][:2] == (24, 4)
+    assert r[THIN_ROW][:2] == (24, 4)
 def check_swing(run, n, rec, row, case=None):
     kind, inp, a, box = rec
     want_a, want_box = swing_model(inp, row)

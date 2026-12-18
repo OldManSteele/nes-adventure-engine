@@ -3,7 +3,7 @@ the NMI that released it to frame_end (`t_<tag>`: the NMI with the audio tick, t
 figure above 29,780 is a lag frame) and from frame_begin to frame_end (`c_<tag>`, the logic alone, the figure of parts D1 and E2), in:
  - the cap Room (`cellar`) with 5 live Enemies, idle (60 passes) and with the Player firing rapid_fire while the Enemies shoot (300 passes, the Enemies kept alive);
  - the same Room with the 4 Enemy projectile slots kept full (tag proj8, kept from the 8-slot pool; task 10.8 decision 37; a freed slot gets a new projectile at once);
- - the frame of a weapon change (SELECT), a pickup (armory), a Swing (spear, pickaxe) and a grapple press (Lasso), in the cellar with 4 Enemies (`_cap`) and with an empty pool;
+ - the frame of a weapon change (SELECT), a pickup (armory), a Swing (the thin_blade, the melee Special_Item) and a grapple press (Lasso), in the cellar with 4 Enemies (`_cap`) and with an empty pool;
  - every other Room with its natural Enemies (the yard since fix pass H1).
 Passes of a Room load or a transition (tag `load`) are outside the limit and only reported. The figures print with -s.
 Not under the limit after parts D3's levers (questions 1 to 3 of docs/maintainer-notes/task-10/10.7-plan.md section 16; no limit is asserted for them until the user decides, and they are not
@@ -24,7 +24,7 @@ TEMPS = sorted(WEAPONS["temporary_weapons"], key=lambda w: w["name"])
 SPECIALS = [s["name"] for s in WEAPONS["special_items"]]
 ENEMIES = sorted(e["name"] for e in yaml.safe_load((ARENA / "config" / "enemies.yaml").read_text())["enemies"])
 START_HEALTH = int(re.search(r"max_health:\s*(\d+)", (ARENA / "config" / "starting_state.yaml").read_text()).group(1))
-LUA = (f"local SPEAR_ROW = {[w['name'] for w in TEMPS].index('spear')}\nlocal RAPID_ROW = {[w['name'] for w in TEMPS].index('rapid_fire')}\n"
+LUA = (f"local RAPID_ROW = {[w['name'] for w in TEMPS].index('rapid_fire')}\n"
        f"local LASSO_SEL = {SPECIALS.index('lasso') + 1}\nlocal GUNNER = {ENEMIES.index('gunner')}\nlocal START_HEALTH = {START_HEALTH}\n"
        + (HARNESS_DIR / "lua" / "arena_cycles.lua").read_text())
 @pytest.fixture(scope="module")

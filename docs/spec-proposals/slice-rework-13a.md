@@ -28,7 +28,7 @@ The earlier removal (feature-removals.md items 8 and 9) is reversed for saves on
 5. The title screen SHALL offer NEW GAME and CONTINUE, CONTINUE first when a valid record exists. CONTINUE does the Direct_Load of the saved Respawn_Location with full Health, no Area_Intro, as the Game Over CONTINUE does (R51.19 to R51.22). NEW GAME with a valid record asks for a confirmation before it erases the record.
 6. The Game Over CONTINUE of R51.19 stays as it is (from RAM, no write).
 7. A power loss during a write SHALL leave the older valid record usable (power-loss test with the harness cutting the write at every byte).
-8. THE hardware checklist SHALL have an item for the Everdrive N8 Pro: save, power off, power on, CONTINUE. (The Everdrive's MMC3 is an FPGA core; the user tests it.)
+8. THE hardware checklist SHALL have an item for the flash cartridge: save, power off, power on, CONTINUE. (The flash cartridge's MMC3 is an FPGA core; the user tests it.)
 Affected existing text: R1 criterion 5 (no battery bit and no PRG-RAM) and the ROM header tests; the Engine's RAM and the `$6000` window rule; R51.1 (title) and R51.5 (START).
 ## 5. Content catalog (13B)
 No requirement text is proposed here. 13B is a design session with the user. Its output is `docs/spec-proposals/catalog-13b.md` (the final lists of Enemy Archetypes, Boss Archetypes, weapon types, item types, Abilities, flags and options, each with its fields and limits), then the requirement and design edits that the user approves, then new build tasks that 13B adds to `tasks.md` (not done here).

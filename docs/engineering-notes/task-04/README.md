@@ -36,7 +36,7 @@ Task 4 builds the machinery that runs the ROM in the Mesen emulator with no wind
 5. [4.5 Hardware test kit](4.5-hardware-test-kit.md): the demo ROM, `test_harness/hardware/checklist.md` and `results-template.md`.
 ```
 recording --> harness (Mesen, Lua) --> limits (4.2) + scroll check + hashes (4.3, 4.4) --> artifacts on failure
-spike sources --(-D DEMO)--> demo.nes --> Mesen GUI, FCEUX --> Everdrive N8 Pro on a NES-001 --> results file
+spike sources --(-D DEMO)--> demo.nes --> Mesen GUI, FCEUX --> flash cartridge on a NES-001 --> results file
 ```
 
 ## How to run everything

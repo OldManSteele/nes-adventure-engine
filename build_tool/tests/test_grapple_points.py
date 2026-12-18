@@ -13,7 +13,7 @@ from nesbuild.rooms import (GRAPPLE_SIZE, MAX_GRAPPLE_POINTS, World, check_world
 from nesbuild.tiledload import Door, Doorway, Placement
 from test_rooms import SIZES, TABLE, map_json, msgs, read_map, room
 
-ABILITIES = {"Lasso": 4, "Pickaxe_Skill": 5}
+ABILITIES = {"Lasso": 4, "Other_Skill": 5}
 SKY, BRICK, LEDGE, ROPE = 0, 1, 2, 3
 HITBOX = (16, 32, 0, 0)                                          # the World default (rooms.World.hitbox): w, h, ox, oy
 def cells(room_type="Horizontal_Scrolling", **at):
@@ -69,7 +69,7 @@ def test_a_room_without_grapple_points_adds_no_bytes_and_the_count_is_zero():
     assert d["header"]["grapple_points"] == 0 and d["grapple_points"] == []
     assert len(plain) == 38 + 32 * 13 and plain[19] == 0
 def test_grapple_points_round_trip_after_the_map_with_no_new_offset():
-    w = world([point("a", 64, 96), point("b", 304, 96, ability="Pickaxe_Skill")])        # the left end of the platform run, the right end of the brick
+    w = world([point("a", 64, 96), point("b", 304, 96, ability="Other_Skill")])        # the left end of the platform run, the right end of the brick
     plain, b = blob(world()), blob(w)
     d = decode_room_blob(b)
     assert d["header"]["grapple_points"] == 2 and b[19] == 2
@@ -171,8 +171,8 @@ def test_a_missing_ability_is_rejected():
     errs = errors_of(point("g1", ability=None))
     assert len(errs) == 1 and "placements[g1].ability" in errs[0] and "missing" in errs[0] and "maps/r.json" in errs[0]
 def test_an_ability_that_no_special_item_names_is_rejected():
-    errs = errors_of(point("g1", ability="Torch"))
-    assert len(errs) == 1 and "placements[g1].ability" in errs[0] and "Lasso" in errs[0] and "Torch" in errs[0]
+    errs = errors_of(point("g1", ability="Unknown_Skill"))
+    assert len(errs) == 1 and "placements[g1].ability" in errs[0] and "Lasso" in errs[0] and "Unknown_Skill" in errs[0]
     errs = errors_of(point("g1", ability=9))
     assert len(errs) == 1 and "placements[g1].ability" in errs[0]
     errs = errors_of(point("g1"), abilities={})

@@ -124,7 +124,8 @@ extern unsigned char playtest_pad;
 #define HUD_TEST_STEP   5           /* the test controls of the --hud ROM: Health taken or given by one press */
 /* The test controls of the --hud ROM (task 13.1 parts C2 and D; no new hardware): START steps hud_act through the test actions below (it is not the pause here: the pad that the loop reads has no START),
  * B does the selected action once, SELECT is wpn_select, A is jump. The action is not shown anywhere but in hud_act (the harness reads it). Rows of the demo's weapons.yaml:
- * temporary_weapons (rows by name) 0 = buckshot (uses), 1 = rapid_fire (seconds); special_items rows 1 = dynamite_blast (Item_Ammo, Ability Dynamite 3), 2 = flare (no Item_Ammo, Ability Torch 6). */
+ * temporary_weapons (rows by name) 0 = a use-limited one (10 uses), 1 = a time-limited one (seconds); special_items rows 1 = a Special_Item with Item_Ammo (Ability id 3),
+ * 2 = a Special_Item without Item_Ammo (Ability id 4). The three Abilities that have an icon have the ids 3, 4 and 9. */
 #define HUD_ACT_DAMAGE  0           /* 5 damage */
 #define HUD_ACT_HEAL    1           /* heal 5 */
 #define HUD_ACT_TIMED   2           /* pick up the timed Temporary_Weapon: 20 seconds */
@@ -132,11 +133,11 @@ extern unsigned char playtest_pad;
 #define HUD_ACT_AMMO    4           /* pick up the Special_Item with Item_Ammo (its Ability, Item_Ammo at its start) */
 #define HUD_ACT_NOAMMO  5           /* pick up the Special_Item without Item_Ammo */
 #define HUD_ACT_FIRE    6           /* the attack gate, wpn_try_fire: spends a use or an Item_Ammo (no projectile is made in this ROM) */
-#define HUD_ACT_GRANT   7           /* part E: grant the three Abilities that have an icon (Dynamite 3, Torch 6, Boots 9, a Passive_Item's) without a Special_Item; the icons appear (R45.22) */
+#define HUD_ACT_GRANT   7           /* part E: grant the three Abilities that have an icon (ids 3, 4 and 9, the last a Passive_Item's) without a Special_Item; the icons appear (R45.22) */
 #define HUD_ACT_REVOKE  8           /* part E: take those three Abilities out of the Ability_Mask (the stand-in has no revoke: this clears the bits and marks the icons dirty); the icons go */
 #define HUD_ACT_MESSAGE 9           /* part F: send a message to the HUD_Message_Line: message 0, 1, 0, 1, ... of text.yaml hud_messages (hud_msgn counts the sends) */
 #ifdef MESSAGES
-#define HUD_ACT_ABILITY 10          /* task 13.5 part F: the acquisition of the Ability whose id is in hud_msgn (3, 6 or 9): the Dynamite through the Item (item_apply, the real path), the others through message_ability */
+#define HUD_ACT_ABILITY 10          /* task 13.5 part F: the acquisition of the Ability whose id is in hud_msgn (3, 4 or 9): the one with id 3 through the Item (item_apply, the real path), the others through message_ability */
 #define HUD_ACT_COUNT   11
 #else
 #define HUD_ACT_COUNT   10
@@ -232,19 +233,19 @@ static void hud_test_action(unsigned char pad)
         wpn_pickup_special(1);
         break;
     case HUD_ACT_NOAMMO:
-        ability_grant(6);
+        ability_grant(4);
         wpn_pickup_special(2);
         break;
     case HUD_ACT_GRANT:
         ability_grant(3);
-        ability_grant(6);
+        ability_grant(4);
         ability_grant(9);
 #ifdef MESSAGES
         gate_update();                          /* task 13.5 part E: the call item_apply makes on the frame of a grant, so a gate that the Abilities open is drawn open (gate_redraw, bank 0) */
 #endif
         break;
     case HUD_ACT_REVOKE:
-        ability_mask[0] &= (unsigned char)~((1 << 3) | (1 << 6));
+        ability_mask[0] &= (unsigned char)~((1 << 3) | (1 << 4));
         ability_mask[1] &= (unsigned char)~(1 << (9 - 8));
         hud_dirty |= HUD_D_ICONS;
         break;
@@ -255,7 +256,7 @@ static void hud_test_action(unsigned char pad)
 #ifdef MESSAGES
     case HUD_ACT_ABILITY:
         if (hud_msgn == 3) {
-            item_apply(0);                          /* dynamite_item: ability_grant, gate_update, ability_message (item.c) */
+            item_apply(0);                          /* the Item with id 0 (a grant_ability Item): ability_grant, gate_update, ability_message (item.c) */
         } else {
             message_ability(hud_msgn);
         }

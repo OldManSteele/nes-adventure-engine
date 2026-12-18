@@ -11,7 +11,7 @@ invincibility_frames: 60
 max_active_enemies: 4
 # Sprite_Budget (R30.1, task 13.3 parts F1 and F2; the sum is 41, at most 64, R30.2). The rows are the arena's real use; the OAM builder draws every Sprite of the arena from them (the arena has no Boss):
 #   player 6              the hero (6 Sprites)
-#   player_projectiles 10 the four slots of the Player's shots (spark, 1 Sprite each) and the Swing's Tiles: the largest Melee_Hitbox (sword and pickaxe 20 by 16, spear 24 by 4) takes 6 Tiles
+#   player_projectiles 10 the four slots of the Player's shots (spark, 1 Sprite each) and the Swing's Tiles: the largest Melee_Hitbox (short_blade and melee_special, 20 by 16) takes 6 Tiles
 #   enemies 8             R30.5: figure, 2 Sprites x max_active_enemies 4
 #   enemy_projectiles 4   the four Enemy-shot slots (spark, 1 Sprite each)
 #   drops_items 3         the most pickups of a Room (the armory), one Tile each

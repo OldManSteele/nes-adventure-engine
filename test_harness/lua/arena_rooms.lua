@@ -31,14 +31,14 @@ add(3, function() pad_now = 0 end)
 add(4, function() info('g_before', rd8('ph_state') .. ',' .. pos()); pad_now = 0x40 end)   -- B
 add(2, function() pad_now = 0; info('g_press', rd8('ph_state') .. ',' .. pos()) end)
 add(0, function() end, function() return rd8('ph_state') ~= GRAPPLING end)
-add(4, function() info('g_ledge', rd8('ph_state') .. ',' .. pos()); poke(144, 104); pad_now = 0x01 end)   -- the right end of L1: the hitbox centre (152) 8 px from to_flare (160, 80)
+add(4, function() info('g_ledge', rd8('ph_state') .. ',' .. pos()); poke(144, 104); pad_now = 0x01 end)   -- the right end of L1: the hitbox centre (152) 8 px from to_zap (160, 80)
 add(2, function() pad_now = 0 end)
 add(4, function() info('g_l1_end', rd8('ph_state') .. ',' .. pos()); pad_now = 0x40 end)
 add(2, function() pad_now = 0; info('g_press2', rd8('ph_state') .. ',' .. pos()) end)
 add(0, function() end, function() return rd8('ph_state') ~= GRAPPLING end)
-add(4, function() info('g_flare_plank', rd8('ph_state') .. ',' .. pos()); pad_now = 0x01 end)   -- walk right over the flare
-add(20, function() pad_now = 0; info('flare', rd8('pk_mask')); pad_now = 0x20 end)
-add(2, function() pad_now = 0; info('flare_sel', rd16('ability_mask') .. ',' .. rd8('wpn_sel')) end)      -- the flare grants Torch (6); SELECT from the Lasso reaches it
+add(4, function() info('g_zap_plank', rd8('ph_state') .. ',' .. pos()); pad_now = 0x01 end)   -- walk right over zap_special
+add(20, function() pad_now = 0; info('zap', rd8('pk_mask')); pad_now = 0x20 end)
+add(2, function() pad_now = 0; info('zap_sel', rd16('ability_mask') .. ',' .. rd8('wpn_sel')) end)      -- zap_special grants Zap_Skill (8); SELECT from the Lasso reaches it
 go('lasso_back', 3, 16, 152, 0x02)                    -- lasso west -> armory east
 go('yard_back', 0, 24, 152, 0x02)                     -- armory west -> yard east
 go('range', 1, 24, 152, 0x02)                         -- yard west -> range east

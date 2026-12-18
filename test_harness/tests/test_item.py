@@ -369,10 +369,10 @@ def test_item_frame_cycles(pool):
 
 # ---------------------------------------------------------------------------------------------------- part E: Enemy Drops
 # The Enemies of games/boss_probe/config/enemies.yaml with a drop (definitions in name order): zeta100 13 (heart, 100 percent), zeta50 14 (heart, 50), zetagated 15 (heart_container,
-# 100 percent, requires the Lasso). bat 0 has no drop. A kill is op 20 (the sword, damage 3, on an active Enemy of Health 3 in pool entry 0); the Enemy's origin is the Drop's.
+# 100 percent, requires the Lasso). bat 0 has no drop. A kill is op 20 (the short_blade, damage 3, on an active Enemy of Health 3 in pool entry 0); the Enemy's origin is the Drop's.
 OP_DAMAGE, OP_LOAD = 20, 38
 ZETA100, ZETA50, ZETAGATED, BAT = 13, 14, 15, 0
-SWORD = tc.SWORD
+BLADE = tc.BLADE
 ACTIVE = 0x40                       # Lifecycle_State active << 5
 def rand_next(state):
     """Enemy_Random (enemy_a.s): x ^= x << 7; x ^= x >> 9; x ^= x << 8 on 16 bits; returns (the new state, the high byte)."""
@@ -384,7 +384,7 @@ def succeeds(seed, probability):
     state, roll = rand_next(seed)
     return state, (roll * 100) >> 8 < probability
 def kill(s, key, d, seed, x=150, y=70, mask=0):
-    s.add(key, OP_DAMAGE, 0, SWORD, w=[("enemy_def", 0, d, 1), ("enemy_state", 0, ACTIVE, 1), ("enemy_health", 0, 3, 1), ("enemy_flags", 0, 0, 1), ("enemy_xl", 0, x & 255, 1),
+    s.add(key, OP_DAMAGE, 0, BLADE, w=[("enemy_def", 0, d, 1), ("enemy_state", 0, ACTIVE, 1), ("enemy_health", 0, 3, 1), ("enemy_flags", 0, 0, 1), ("enemy_xl", 0, x & 255, 1),
                                          ("enemy_xyhi", 0, (x >> 8) | (y >> 8) << 4, 1), ("enemy_yl", 0, y & 255, 1), ("enemy_rand_state", 0, seed, 2), ("ability_mask", 0, mask, 2),
                                          ("cp_src", 0, x, 2)])
 SEEDS = [0x0001, 0x1234, 0x2BAD, 0x4000, 0x5A5A, 0x7777, 0x9ABC, 0xBEEF, 0xC0DE, 0xDEAD, 0xF00D, 0xFFFF, 0x0F0F, 0x3C3C, 0x6001, 0xA5A5]

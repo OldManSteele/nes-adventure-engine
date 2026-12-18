@@ -15,7 +15,7 @@ Task 13 gives the game what the Player sees and hears. The guides are:
 - [13.4 Audio](13.4-audio.md): sound events, priorities, jingles and the low-health sound.
 - [13.5 Text](13.5-text.md): the character map, `strings` and `hud_messages`, and the Title_Safe_Area limit.
 - [13.6 Hooks](13.6-hooks.md): nine events with your own C functions, and the demo ROM `hook_demo`.
-- [13.7 Overscan ROM](13.7-overscan-rom.md): the test ROM that shows how much a television hides.
+- [13.7 Overscan ROM](13.7-overscan-rom.md): the test ROM that shows how much a display hides.
 - [13.8 CHR banks](13.8-chr-banks.md): the tileset of each Area, changed while the screen is black.
 - [13.9 Group check: presentation](13.9-group-check.md): all the tests together and one full-feature recording.
 Terms are explained in the [task 10 glossary](../task-10/glossary.md).

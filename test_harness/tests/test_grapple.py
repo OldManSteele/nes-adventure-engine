@@ -1,6 +1,6 @@
 """Task 10.6 part F: the grapple (R23.39, R39.14; decisions 5, 7 and 8 of docs/spec-proposals/combat-10-6.md) on the combined ROM (`nesbuild build games/combat_world --combat-world`).
 The ROM runs probe operation 21 (physics_step, then combat_frame with the B press) in the Room `grapple` (index 3; maps/grapple.json), with the Lasso selected (range 64, pull speed 4.0,
-miss_sfx 0). Grapple_Points of the Room, in blob order: doorway, in_range, behind, out_of_range, pickaxe, tie_a, tie_b (test_combat_world_probe.GP). The Player stands at y 152 on the
+miss_sfx 0). Grapple_Points of the Room, in blob order: doorway, in_range, behind, out_of_range, dynamite_point, tie_a, tie_b (test_combat_world_probe.GP). The Player stands at y 152 on the
 floor; the hitbox centre is (x + 8, y + 13). Engine fix list item 7: a point is the top corner of a ledge end, it is reached only when the hitbox centre is within 16 px of it in x
 (REACH_X) and within the range (64) in y, and the Player lands centred on it, standing on the ledge half over the drop. Part E's smoke test stays in test_combat_world_probe.py; this file has the Verify items and the rules around them. The eligibility rule, entry only from
 GROUNDED and AIRBORNE and the Doorway skip are tested here; damage while grappling is in test_player_damage.py; the freeze check of the Grapple_Point index byte is in
@@ -10,7 +10,7 @@ import math
 import pytest
 import yaml
 from harness import load_symbols
-from test_combat_world_probe import (FLOOR_Y, GP, GP_READS, GRAPPLE_ROOM, GRAPPLING, LASSO, LASSO_SEL, OP_GRAPPLE, PAD_B, PICKAXE_SEL, PROJECT, AIRBORNE, GROUNDED, STANDING, FACING_LEFT, built,  # noqa: F401
+from test_combat_world_probe import (FLOOR_Y, GP, GP_READS, GRAPPLE_ROOM, GRAPPLING, LASSO, LASSO_SEL, OP_GRAPPLE, PAD_B, PROJECT, AIRBORNE, GROUNDED, STANDING, FACING_LEFT, built,  # noqa: F401
                                      REACH_X, emulator, fx, grapple_steps, px, vel)
 from test_transition_freeze import region, regions
 from test_world import Step, play, TR_DOORWAY, TR_NONE
@@ -90,7 +90,7 @@ MISS_CASES = {
     "a_point_on_the_players_own_platform": (704, 136, False),                                        # standing on the plank of row 10 (top y 160): `tie_a` (704, 160) is at the feet, 8 px from the centre (engine fix list item 10)
     "a_point_above_the_range": (OUT["x"] - 8, FLOOR_Y, False),           # centred under `out_of_range`, 69 px below it
     "a_point_behind_the_player": (290, FLOOR_Y, True),                   # `behind` (304, 160) is level with the hitbox, 6 px right of its centre; facing left it is behind
-    "a_point_of_another_ability": (GPV["pickaxe"]["x"] - 8, FLOOR_Y, False),   # centred under `pickaxe` (Pickaxe_Skill); tie_a (Lasso) is 32 px away in x
+    "a_point_of_another_ability": (GPV["dynamite_point"]["x"] - 8, FLOOR_Y, False),   # centred under `dynamite_point` (the Dynamite Ability); tie_a (Lasso) is 32 px away in x
     "no_point_at_all": (400, FLOOR_Y, False),                            # the nearest points are 72 and more px away in x
 }
 

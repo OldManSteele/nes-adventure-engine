@@ -1,6 +1,6 @@
 # Task 5 notes: DR5, DR6, issue 9 and the exit tests (before the hardware run)
 
-Status: working notes for the non-hardware part of task 5. Task 5 stays open: the hardware run (demo ROM on the NES-001 with the Everdrive N8 Pro, `test_harness/hardware/checklist.md`) decides DR1, DR2, DR7 and design open issue 1. `docs/task-guides/task-05/README.md` is written after that run. Nothing in `design.md`, the requirements or `milestones.md` has been edited. Every proposal below is text for the user to approve.
+Status: working notes for the non-hardware part of task 5. Task 5 stays open: the hardware run (demo ROM on the NES-001 with the flash cartridge, `test_harness/hardware/checklist.md`) decides DR1, DR2, DR7 and design open issue 1. `docs/task-guides/task-05/README.md` is written after that run. Nothing in `design.md`, the requirements or `milestones.md` has been edited. Every proposal below is text for the user to approve.
 
 Labels used for the basis of a figure: **M** measured (link map, label file or harness run), **D** design figure (design text), **E** my estimate (reason given).
 

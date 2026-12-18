@@ -1,7 +1,7 @@
 -- Task 10.7 part D1: the Enemy and Swing stand-ins of the arena ROM (engine/src/arena_draw.c; since task 13.3 part F1 the Enemies are drawn by the OAM builder, oam_build.s, and since part F2 the Swing and the pickups too). The Enemy_Pool is set by RAM writes:
 -- step `a` (four entries: right, left, free, two more), `free` (all four free), `cap` (all four live and on screen). `snap` lines hold the four pool entries
--- (state,xl,xyhi,yl,flags,def; separated by `;`), then `|` and the OAM entries 6 to 63 (the builder's entries after the Player's) as y/tile/attr/x, then `|` and the flicker counter after the build. The Player walks from the yard into the armory (three pickups, so the three pickups are drawn), the spear is
--- given by RAM writes (SPEAR_ROW, prepended by the test; the pickup path is test_arena_pickups.py), then B is pressed once and the whole OAM (y, x, attr, tile of the 64 entries) is written every frame (`sw_<n>`). Cycles of oam_build (enemy_draw until task 13.3 part F1), pickup_frame and swing_draw are measured from the entry of the routine to its return address (the jsr of tour.c) and written as cost_*.
+-- (state,xl,xyhi,yl,flags,def; separated by `;`), then `|` and the OAM entries 6 to 63 (the builder's entries after the Player's) as y/tile/attr/x, then `|` and the flicker counter after the build. The Player walks from the yard into the armory (three pickups, so the three pickups are drawn), the Player is
+-- put away from the pickups (the Main_Weapon is the thin melee blade of the Starting_State), then B is pressed once and the whole OAM (y, x, attr, tile of the 64 entries) is written every frame (`sw_<n>`). Cycles of oam_build (enemy_draw until task 13.3 part F1), pickup_frame and swing_draw are measured from the entry of the routine to its return address (the jsr of tour.c) and written as cost_*.
 -- Used by test_arena_draw.py.
 local pad_now = 0
 emu.addEventCallback(function()
@@ -95,7 +95,7 @@ on_frame(function(f0)
   end
   local f = f0 - offset
   f_now = f
-  if f == 20 then poke_player(200, 152); wr8('wpn_tmp_type', SPEAR_ROW); wr16('wpn_tmp_val', 5) end     -- the spear, 5 uses, away from the pickups
+  if f == 20 then poke_player(200, 152) end     -- away from the pickups; the Main_Weapon (the thin melee blade) is the one that swings
   if f == 26 then
     local cam = rd16('rl_cam')
     enemy(0, 0, cam + 60, 140, 0); enemy(1, 1, cam + 120, 100, 1); enemy(3, 1, cam + 600, 140, 0)   -- pool of 4 (task 10.8): entry 2 free, entry 3 far to the right

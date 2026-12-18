@@ -152,7 +152,7 @@ def test_checklist_exists_and_names_every_spike_item():
         assert "**Look at:**" in section, f"item {item} has no 'Look at:'"
         assert "**Failure:**" in section, f"item {item} has no 'Failure:' (what counts as a failure)"
     first_two = text.index("## 1.")
-    assert text.index("Mesen") < text.index("FCEUX") < text.index("Everdrive"), "the order must be Mesen, FCEUX, then hardware"
+    assert text.index("Mesen") < text.index("FCEUX") < text.index("Hardware for this gate"), "the order must be Mesen, FCEUX, then hardware"
     assert "more forgiving" in text
     assert "phone" in text.lower() and "video" in text.lower()
     assert "not on both" in text.lower() or "both real mmc3" in text.lower()

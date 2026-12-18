@@ -30,7 +30,7 @@ def run(tmp_path_factory):
     assert build_project(PROJECT, root / "build", flow_sound=True) == 0
     out = root / "build" / "flow_sound-flowsound"
     sym = load_symbols(out / "flow_sound-flowsound.lbl")
-    result = run_rom(out / "flow_sound-flowsound.nes", sym, f"FM_TITLE, FM_STORY, FM_CHOICE = {FM_TITLE}, {FM_STORY}, {FM_CHOICE}\n" + lua("sound_flow.lua"), timeout_s=600, allow_lag=True)
+    result = run_rom(out / "flow_sound-flowsound.nes", sym, f"FM_TITLE, FM_STORY, FM_CHOICE = {FM_TITLE}, {FM_STORY}, {FM_CHOICE}\n" + lua("sound_flow.lua"), save_ram=bytes(8192), timeout_s=600, allow_lag=True)
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     header = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define (\w+) (\d+)", (out / "generated" / "audio_events.h").read_text())}
     return result, header

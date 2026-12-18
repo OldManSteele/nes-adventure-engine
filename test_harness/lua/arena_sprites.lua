@@ -5,8 +5,8 @@
 -- the number of records, pk_mask, 8 records of x, y and the letter Tile) and the explosion (the blast_t that oam_build gets in A and X: x, y, t)) and, when the builder is done, the OAM entries 0 to 63 (`oam_<n>`).
 -- ROUTE 'C' and 'D' (part F2): the lasso Room with every category forced busy at the entry of every build (4 Enemies, 8 projectiles, a Swing box of 6 Tiles, the 3 pickups of the armory's records, an explosion at t 6; the 2 rings are the Room's): C on the
 -- ROM as built, D on a ROM whose Sprite_Budget rows are smaller than the demand (the test patches them), so that every category flickers.
--- ROUTE (prepended by the test) 'A': the yard (a forward pistol shot at the walker), the cellar (Enemies and Enemy shots) until 360 frames, the tower and back to the yard (a Transition_Scroll and fades on
--- the way); 'B': the cellar only for 420 frames. The Player's Health is kept up in the cellar. Used by test_sprites_arena.py.
+-- ROUTE (prepended by the test) 'A': the yard (a forward shot of rapid_fire, given by a RAM write, at the walker), the cellar (Enemies and Enemy shots) until 360 frames, the tower and back to the yard (a Transition_Scroll and fades on
+-- the way); 'B': the cellar only for 420 frames. The Player's Health is kept up in the cellar. Used by test_sprites_arena.py (RAPID_ROW, the rapid_fire Temporary_Weapon row, is prepended).
 local pad_now = 0
 emu.addEventCallback(function()
   local m = pad_now
@@ -111,6 +111,7 @@ elseif ROUTE == 'E' then
   go(4, 186, 152, 0x08)
   wait_frames(310)
 elseif ROUTE == 'A' then
+  add(0, function() wr8('wpn_tmp_type', RAPID_ROW); wr16('wpn_tmp_val', 30) end)          -- rapid_fire rounds: the Main_Weapon is a melee blade
   add(0, function() pad_now = 0x01 end)
   add(2, function() pad_now = 0 end)
   add(1, function() pad_now = 0x40 end)

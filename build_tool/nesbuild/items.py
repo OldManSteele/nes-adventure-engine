@@ -147,7 +147,7 @@ def check_items(models: Mapping[str, Any], errors: ErrorList) -> None:
                 errors.add_text(f"config/{file}", _line(it, "main_weapon"), f"items[{it['name']}].main_weapon", "a melee Main_Weapon (an upgrade replaces the melee Main_Weapon, task 13A.3)", f"{name}, a ranged Main_Weapon")
                 continue
             width = (mains[name].get("melee_hitbox") or {}).get("width")
-            if isinstance(start_width, int) and isinstance(width, int) and width <= start_width:      # R23.43; a ranged start Main_Weapon has no width to compare (R4.22 check: task 13A.7)
+            if isinstance(start_width, int) and isinstance(width, int) and width <= start_width:      # R23.43; a ranged start Main_Weapon is the R23.22 Config_Error of weapons.check_weapons (task 13A.7)
                 errors.add_text("config/weapons.yaml", _line(mains[name], "melee_hitbox"), f"main_weapons[{name}].melee_hitbox.width",
                                 f"a Melee_Hitbox width greater than the width of the start Main_Weapon {start} ({start_width}) for the upgrade {name} that items[{it['name']}] names (R23.43)", str(width))
     for file, data in _files(models, "enemies"):

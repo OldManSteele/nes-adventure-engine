@@ -83,8 +83,8 @@ def test_insufficient_ammo_plays_its_sound_on_the_warning_and_not_on_a_shot(buil
     assert warn_pl[0][1] - warn_ev[0][1] in (0, 1, 2), (warn_ev, warn_pl)                                  # on the frame of the event or the next one
     assert int(r["wpn_sel_after"]) == 0                                                                    # the Weapon fell back to the Main_Weapon (R23.13)
     ev, pl = parse(r["ev"]), parse(r["plays"])
-    assert [e[0] for e in ev] == [h["AEV_INSUFFICIENT_AMMO"], h["AEV_WEAPON_FIRE"]], ev                   # then the pistol: a shot is a weapon fire event, not a warning
-    assert [p[0] for p in pl] == [effect_of("insufficient_ammo"), effect_of("weapon_fire")], pl
+    assert [e[0] for e in ev] == [h["AEV_INSUFFICIENT_AMMO"], h["AEV_MELEE_SWING"]], ev                   # then the Main_Weapon (a melee blade): a Swing is a melee swing event, not a warning
+    assert [p[0] for p in pl] == [effect_of("insufficient_ammo"), effect_of("melee_swing")], pl
 # ---- damage, death and the priorities in a real fight
 @pytest.fixture(scope="module")
 def fight(built):
@@ -97,7 +97,10 @@ def test_a_hit_plays_the_damage_effect_and_the_fatal_hit_the_death_effect(built,
     assert h["AEV_DAMAGE"] in ids and h["AEV_DEATH"] in ids and h["AEV_WEAPON_FIRE"] in ids, ids
     assert ids.count(h["AEV_DAMAGE"]) == 1 and ids.count(h["AEV_DEATH"]) == 1                              # one hit each: the fatal hit plays no damage sound
     assert ids.index(h["AEV_DAMAGE"]) < ids.index(h["AEV_DEATH"])
-    assert h["AEV_MELEE_SWING"] not in ids and h["AEV_INSUFFICIENT_AMMO"] not in ids and h["AEV_GRAPPLE"] not in ids       # nothing else in this fight
+    death_at = ids.index(h["AEV_DEATH"])
+    assert h["AEV_MELEE_SWING"] not in ids[:death_at] and h["AEV_INSUFFICIENT_AMMO"] not in ids and h["AEV_GRAPPLE"] not in ids       # nothing else in this fight
+    assert set(ids[death_at + 1:]) <= {h["AEV_WEAPON_FIRE"], h["AEV_MELEE_SWING"]}                         # after the death: only attack presses (task 13A.7: the dead Player has no Temporary_Weapon,
+                                                                                                             # so B swings the melee Main_Weapon)
     assert int(fight["dead_state"]) == 6                                                                   # PH_ST_DEAD
     effects = [p[0] for p in pl]
     assert effect_of("damage") in effects and effect_of("death") in effects
@@ -118,10 +121,13 @@ def test_damage_wins_over_fire_and_death_over_damage_and_the_lower_ones_are_refu
     fire_during_hurt = [e for e in ev if e[0] == h["AEV_WEAPON_FIRE"] and hurt_f <= e[1] <= death_f]
     assert fire_during_hurt, (hurt_f, death_f)
     assert not [p for p in pl if p[0] == fire and hurt_f < p[1] <= death_f], pl
-    # fire events during the death effect (44 frames, the Player is dead): refused as well
-    fire_during_death = [e for e in ev if e[0] == h["AEV_WEAPON_FIRE"] and death_f <= e[1] < death_f + 40]
-    assert fire_during_death, (death_f, ev)
-    assert not [p for p in pl if p[0] in (fire, hurt) and death_f < p[1] < death_f + 40], pl
+    # attack events during the death effect (44 frames, the Player is dead): refused as well. Task 13A.7: the dead Player's B is a Swing of the melee Main_Weapon (melee_swing, the same
+    # priority 2 as weapon_fire), the pistol fallback of the old start fired weapon_fire
+    swing = effect_of("melee_swing")
+    assert priority_of("melee_swing") == priority_of("weapon_fire")
+    attack_during_death = [e for e in ev if e[0] in (h["AEV_WEAPON_FIRE"], h["AEV_MELEE_SWING"]) and death_f <= e[1] < death_f + 40]
+    assert attack_during_death, (death_f, ev)
+    assert not [p for p in pl if p[0] in (fire, swing, hurt) and death_f < p[1] < death_f + 40], pl
 @emulator
 def test_no_effect_ever_starts_on_a_busy_stream_unless_its_priority_is_higher(built, fight):
     pl = parse(fight["plays"])

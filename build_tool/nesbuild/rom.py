@@ -81,7 +81,7 @@ WORLD_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1280      # the test code of 
 TOUR_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES               # the tour's own code is in bank 4; only its entry point and the stand-ins (tour.c) and playtest.c's data are in the fixed bank
 COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1760     # the test code of the combat ROM (combat_probe.c, TESTCODE) and the lookup probe (+256 in task 10.4 part B: the Enemy_Random probe ops and banked-call stubs; -16 in part C2: the fixed tables of the probe project outgrew the bank, the code had 32 bytes of slack; -16 in task 10.8a item 15: the Spawn_Grace table of the probe project)
 WORLD_COMBAT_FIXED_CODE_BYTES = VIEWER_FIXED_CODE_BYTES + 1600   # the VIEWER code plus the world probe code and the combat probe ops of part C2c (about 5,070 of code with the 2,824 of tables fit the 8,192 bytes); +64 in task 10.6 part E (probe operation 21)
-ARENA_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES + 192 + 455          # task 13A.3 part C: +455 for the lasso rope code (oam_build.s rope_setup, rope_axis, gen_rope; bank 6 is full), from the fixed tables' room; task 13.3 part F1b: +192 for pt_touching_hazard (arena_draw_a.s, TESTCODE; bank 6 is full), taken from the fixed tables' room; task 10.7 part B1: the tour entry point and stand-ins (tour.c), the combat code is in banks 0, 2, 4 and 6; 128 measured (120 too few); re-set after a link measures it
+ARENA_FIXED_CODE_BYTES = WORLD_FIXED_CODE_BYTES + 192 + 455          # task 13A.3 part C: +455 for the grapple rope code (oam_build.s rope_setup, rope_axis, gen_rope; bank 6 is full), from the fixed tables' room; task 13.3 part F1b: +192 for pt_touching_hazard (arena_draw_a.s, TESTCODE; bank 6 is full), taken from the fixed tables' room; task 10.7 part B1: the tour entry point and stand-ins (tour.c), the combat code is in banks 0, 2, 4 and 6; 128 measured (120 too few); re-set after a link measures it
 HUD_FIXED_CODE_BYTES = TOUR_FIXED_CODE_BYTES + 1152 + 576      # task 13.1 part E (+ 640: the flash and the item icons in hud_a.s) after part D: the --hud ROM only; weapon.s, the Weapon_Meter and the seconds table (hud_a.s, TESTCODE) took 5,932 bytes of the code area, 84 left (the tour size had room for 76 of the C2 code)
 BOSS_FIXED_CODE_BYTES = COMBAT_FIXED_CODE_BYTES + 317           # task 13.8 part C: +1 (set_area_banks in rload.c, the --boss-probe ROM was over by 1 byte; the other ROMs fit their reserve); task 11.1 part B: the Boss probe operations (combat_probe.c under -D BOSS); +48 in part D: the boss_room_load banked-call stub in room_load; +42 in the per-Boss title card bits (banked-call stubs of boss_card_seen and boss_card_mark and probe operations 46 and 47); 128 measured (120 too few); re-set after a link measures it
 
@@ -208,7 +208,7 @@ def game_data_source(result: PackResult, plan: Plan) -> str:
     return "\n".join(out) + "\n"
 
 
-def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False) -> str:
+def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False, code_bank7: bool = False) -> str:
     """The ld65 configuration for this ROM. The zero page, RAM, OAM, segment and feature parts are those of engine/cfg/mmc3_spike.cfg
     (a test compares them); the PRG memory areas are made for `prg_banks` banks and the CHR area for `chr_units` 8 KB units."""
     plan = rp.plan
@@ -220,9 +220,10 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False) -> st
              "    ZP:     file = \"\",  start = $0002, size = $00FE, type = rw, define = yes;",
              "    OAM:    file = \"\",  start = $0200, size = $0100, type = rw;",
              "    RAM:    file = \"\",  start = $0300, size = $0480, type = rw, define = yes;   # $0300-$077F, stack at $0780-$07FF",
+             "    SAVERAM: file = \"\", start = $6000, size = $2000, type = rw;   # the 8 KB PRG-RAM (battery): only the Save_Slot lives here (R52.1)",
              "    HEADER: file = %O,  start = $0000, size = $0010, fill = yes;"]
     for b in range(plan.fixed_bank):
-        start = "$8000" if (b < 6 and b % 2 == 0) or (code_bank6 and b == 6) else "$A000"
+        start = "$8000" if (b < 6 and b % 2 == 0) or (code_bank6 and b == 6) or (code_bank7 and b == 7) else "$A000"     # task 13A.4 part B: bank 7 is a code bank of the --flow ROM (save.c)
         lines.append(f"    PRG{b}:{' ' * (3 - len(str(b)))}file = %O,  start = {start}, size = $2000, fill = yes, fillval = $FF;")
     lines += [f"    PRGC:   file = %O,  start = $C000, size = ${plan.fixed_code_bytes:04X}, fill = yes, fillval = $FF;   # the Engine's code in the fixed bank",
               f"    PRGT:   file = %O,  start = ${FIXED_BASE + plan.fixed_code_bytes:04X}, size = ${fixed_free:04X}, fill = yes, fillval = $FF;   # the fixed tables",
@@ -232,8 +233,9 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False) -> st
               "    ZEROPAGE: load = ZP,             type = zp;",
               "    TESTZP:   load = ZP,             type = zp,  optional = yes;",
               "    OAM:      load = OAM,            type = bss, align = $100;",
+              "    SAVE:     load = SAVERAM,        type = bss, optional = yes;   # the Save_Slot, and nothing else (R52.1)",
               "    HEADER:   load = HEADER,         type = ro;"]
-    lines += [f"    BANK{b}:    load = PRG{b},           type = ro,  optional = yes;" for b in range(7 if code_bank6 else 6) if b < plan.fixed_bank]
+    lines += [f"    BANK{b}:    load = PRG{b},           type = ro,  optional = yes;" for b in range(8 if code_bank7 else 7 if code_bank6 else 6) if b < plan.fixed_bank]
     lines += [f"    GD{b}:{' ' * (7 - len(str(b)))}load = PRG{b},{' ' * (10 - len(str(b)))}type = ro,  optional = yes;" for b in data_banks]
     lines += ["    ONCE:     load = PRGC,           type = ro,  optional = yes;",
               "    CODE:     load = PRGC,           type = ro,  define = yes;",
@@ -281,7 +283,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     if boss and items:      # task 11.3 part B: item.c (the Collected_Flags, bank 6) is linked only into a boss ROM of a project with items.yaml
         c_sources = [*c_sources, "item"]
     if flow:        # task 12.4 part A: flow.c (lives, the death sequence; code bank 6) and flow_screen.c (Ready_Screen, Game Over, Continue; code bank 2) is linked into the --flow ROM only
-        c_sources = [*c_sources, "flow", "flow_screen", "flow_title"]
+        c_sources = [*c_sources, "flow", "flow_screen", "flow_title", "save", "flow_menu"]     # task 13A.4 part B: save.c (code bank 7); task 13A.5 part A: flow_menu.c (the title menu, code bank 7)
     if hud:         # task 13.1 part C2: the HUD code (hud.c, hud_a.s) is linked into the --hud ROM only
         c_sources = [*c_sources, "hud"]
     if message:     # task 13.5 part F: the Message_Screen (message.c, code bank 6) is linked into the --message ROM only
@@ -291,6 +293,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     asm_late = [*asm_late, "oam_build"] if sprites else asm_late        # task 13.3 part C1: the OAM builder (a stub for now), linked only under --sprites
     asm_late = [*asm_late, "boss_a"] if boss else asm_late              # task 11.2 part B: the Phase_Runner's phase change and patrol (code bank 4, with boss.c)
     asm_late = [*asm_late, "item_a"] if boss and items else asm_late    # task 11.3 part C: item_frame (code bank 6, with item.c; the Items pool is zero page)
+    asm_late = [*asm_late, "save_a"] if flow else asm_late              # task 13A.4 part B: the Save_Record checksum (code bank 7, with save.c)
     cc_flags = ["-t", "nes", "-O", "-W", "error", "-D", "VIEWER", "-I", str(engine / "include"), "-I", str(generated_dir)]
     if playtest:
         cc_flags += ["-D", "PLAYTEST", "-D", f"PLAYTEST_ROOM={playtest_room}"]
@@ -383,6 +386,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
                                     "--bin-include-dir", str(data_dir), "-I", str(generated_dir), *extra, "-o", str(obj / f"{name}.o"), str(src)], out_dir)
     if flow:        # task 12.4 part A: the generated rows of the Ready_Screen and Game Over screen (codegen.format_flow_rows), assembled into code bank 2
         _run("assemble flow_rows.s", ["ca65", "-t", "nes", "-o", str(obj / "flow_rows.o"), str(generated_dir / "flow_rows.s")], out_dir)
+        _run("assemble flow_menu.s", ["ca65", "-t", "nes", "-o", str(obj / "flow_menu_rows.o"), str(generated_dir / "flow_menu.s")], out_dir)     # task 13A.5 part A: the title menu rows (data bank 1)
     if hud:         # task 13.1 part F: the generated HUD messages (hud.format_hud_messages), assembled into code bank 6
         _run("assemble hud_msgs.s", ["ca65", "-t", "nes", "-o", str(obj / "hud_msgs.o"), str(generated_dir / "hud_msgs.s")], out_dir)
     if message:     # task 13.5 part D: the generated text table of `strings` (message_text.format_message_text), assembled into MESSAGE_SEGMENT
@@ -393,7 +397,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
                                   str(out_dir / "game_data.s")], out_dir)
     return ([obj / f"{n}.o" for n in LINK_ORDER_ASM] + [obj / f"{n}.o" for n in VIEWER_ASM_ONLY] + [obj / f"{n}.o" for n in c_sources] + [obj / f"{n}.o" for n in asm_late]
             + ([obj / f"{n}.o" for n in TOUR_GENERATED_LINKED] if tour else [])
-            + ([obj / "flow_rows.o"] if flow else [])
+            + ([obj / "flow_rows.o", obj / "flow_menu_rows.o"] if flow else [])
             + ([obj / "hud_msgs.o"] if hud else [])
             + ([obj / "hook_table.o", *[obj / f"{n}.o" for n in hook_names]] if hook_bank is not None else [])
             + ([obj / "message_text.o"] if message else [])

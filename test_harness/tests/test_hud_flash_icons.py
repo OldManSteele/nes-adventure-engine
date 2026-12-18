@@ -189,7 +189,7 @@ def check_icons(run, key, held, sel):
     skip = meter_cells()
     assert [t for i, t in enumerate(tiles) if i not in skip] == [t for i, t in enumerate(want) if i not in skip], (key, state)
     return state, tiles
-ALL = ["Dynamite", "Torch", "Boots"]
+ALL = ["Dynamite", "Lasso", "Boots"]
 @emulator
 def test_no_icon_is_drawn_while_no_ability_is_held(run):
     state, tiles = check_icons(run, "boot", [], 0)
@@ -197,7 +197,7 @@ def test_no_icon_is_drawn_while_no_ability_is_held(run):
 @emulator
 def test_a_grant_draws_the_normal_icons_and_a_picked_up_special_item_is_not_highlighted_until_selected(run):
     state, tiles = check_icons(run, "granted", ALL, 0)
-    assert state["ia"] == NONE and state["im"] & 0x248 == 0x248 and state["ih"] == 0             # Abilities 3, 6 and 9 drawn, none highlighted
+    assert state["ia"] == NONE and state["im"] & 0x218 == 0x218 and state["ih"] == 0             # Abilities 3, 4 and 9 drawn, none highlighted (task 13A.7: the Lasso, 4, replaces the Torch, 6)
     dynamite = ICONS[0]
     w, h = dynamite.get("width", 1), dynamite.get("height", 1)
     assert tiles[(dynamite["y"] - 2) * 32 + dynamite["x"]] == dynamite["tile"] and tiles[(dynamite["y"] - 2 + h - 1) * 32 + dynamite["x"] + w - 1] == dynamite["tile"] + 16 * (h - 1) + (w - 1)       # first and last Tile of the icon
@@ -206,12 +206,12 @@ def test_a_grant_draws_the_normal_icons_and_a_picked_up_special_item_is_not_high
 @emulator
 def test_select_moves_the_highlight_to_the_equipped_special_items_ability_and_back(run):
     state, tiles = check_icons(run, "sel1", ALL, 1)
-    dynamite, torch = ICONS[0], ICONS[1]
-    assert tiles[(dynamite["y"] - 2) * 32 + dynamite["x"]] == dynamite["highlight_tile"] and tiles[(torch["y"] - 2) * 32 + torch["x"]] == torch["tile"]
+    dynamite, lasso_icon = ICONS[0], ICONS[1]
+    assert tiles[(dynamite["y"] - 2) * 32 + dynamite["x"]] == dynamite["highlight_tile"] and tiles[(lasso_icon["y"] - 2) * 32 + lasso_icon["x"]] == lasso_icon["tile"]
     assert state["ia"] == ABILITY_IDS["Dynamite"] and state["ih"] == 1 << 3
     state, tiles = check_icons(run, "sel2", ALL, 2)
-    assert tiles[(dynamite["y"] - 2) * 32 + dynamite["x"]] == dynamite["tile"] and tiles[(torch["y"] - 2) * 32 + torch["x"]] == torch["highlight_tile"]
-    assert state["ia"] == ABILITY_IDS["Torch"] and state["ih"] == 1 << 6
+    assert tiles[(dynamite["y"] - 2) * 32 + dynamite["x"]] == dynamite["tile"] and tiles[(lasso_icon["y"] - 2) * 32 + lasso_icon["x"]] == lasso_icon["highlight_tile"]
+    assert state["ia"] == ABILITY_IDS["Lasso"] and state["ih"] == 1 << 4
     state, _t = check_icons(run, "sel0", ALL, 0)
     assert state["ia"] == NONE and state["ih"] == 0
 @emulator
@@ -226,7 +226,7 @@ def test_a_passive_items_icon_never_highlights(run):
 @emulator
 def test_a_revoked_ability_clears_its_icon_and_a_grant_draws_it_again_with_the_highlight_of_the_equipped_item(run):
     state, tiles = check_icons(run, "revoked", [], 1)
-    assert not any(tiles[i] in icon_tiles() for i in icon_cells()) and state["im"] & 0x248 == 0 and state["ih"] == 0
+    assert not any(tiles[i] in icon_tiles() for i in icon_cells()) and state["im"] & 0x218 == 0 and state["ih"] == 0
     check_icons(run, "regranted", ALL, 1)                                                      # Special_Item 1 is still equipped: its icon is highlighted again
 @emulator
 def test_an_icon_row_that_does_not_fit_the_ring_stays_dirty_for_the_next_frame(run):

@@ -1,24 +1,32 @@
 # Task 13A: Slice rework
 ## Overview
-- Tasks 13A.1 to 13A.3 are done. The other sub-tasks of 13A are not started.
+- Tasks 13A.1 to 13A.7 are done. The other sub-tasks of 13A are not started.
 - The Camera keeps the Player at the centre of the screen while a Room scrolls.
 - The Player's shots go up or forward only.
 - An Item can upgrade the melee Main_Weapon, and the lasso draws a rope while it pulls.
+- The Engine can save progress to the cartridge in two alternating records.
+- The title menu offers CONTINUE and NEW GAME, and the Engine saves at each new Checkpoint and Boss defeat.
+- The hardware checklist has a save item (H10).
+- The pickaxe, the flare, the sword and the spear are gone; rapid fire counts rounds and every project starts with a melee weapon.
 ## Description
 Task 13A changes the slice before the template ROM (task 14): a centred Camera, aiming without diagonals, a knife as the first weapon, saves, the new HUD and animated background Tiles. This overview is completed when the last sub-task is done. The guides are:
 - [13A.1 Camera](13A.1-camera.md): the Player at the centre of the screen while a Room scrolls.
 - [13A.2 Aim](13A.2-aim.md): the Player's shots go up or forward only.
 - [13A.3 Knife and lasso](13A.3-knife-lasso.md): the `upgrade_main_weapon` Item effect, the lasso rope and the swing in the air.
+- [13A.4 Save](13A.4-save.md): the Save_Record, two alternating slots and power-cut safety.
+- [13A.5 Save menu](13A.5-save-menu.md): the title menu (CONTINUE, NEW GAME, erase confirmation) and when the Engine saves.
+- [13A.6 Save hardware item](13A.6-save-hardware.md): the save item H10 on the hardware checklist.
+- [13A.7 Weapon removals](13A.7-weapon-removals.md): the removed weapons and Abilities, rapid fire in rounds, the melee start.
 Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | Sub-task | Status |
 |---|---|
 | 13A.1 | Done |
 | 13A.2 | Done |
 | 13A.3 | Done |
-| 13A.4 | Not started |
-| 13A.5 | Not started |
-| 13A.6 | Not started |
-| 13A.7 | Not started |
+| 13A.4 | Done |
+| 13A.5 | Done |
+| 13A.6 | Done |
+| 13A.7 | Done |
 | 13A.8 | Not started |
 | 13A.9 | Not started |
 | 13A.10 | Not started |

@@ -8,7 +8,7 @@ This page lists terms used across several tasks; each task folder has its own gl
 |---|---|
 | APU | The NES sound chip. The game can send it settings but cannot read anything back. |
 | Bank | One slice of the cartridge's program memory. The NES sees only a few banks at a time, and the game swaps which ones are visible. |
-| Cartridge | The plug-in game board. Here that means a real cartridge or a flash cartridge such as the Everdrive N8 Pro. |
+| Cartridge | The plug-in game board. Here that means a real cartridge or a flash cartridge. |
 | CHR | The picture memory on the cartridge. It holds the small graphics squares (Tiles) that the screen and the sprites are drawn from. |
 | Flicker_Policy | What the OAM builder does when a category has more Sprites than its budget: it drops different ones each frame, so each object blinks instead of one object vanishing for good. |
 | Fixed bank | A bank that is always visible. Startup code and the code that swaps the other banks live there. |
@@ -21,7 +21,7 @@ This page lists terms used across several tasks; each task folder has its own gl
 | NMI | The signal the NES sends at the start of each frame's blank period. The game runs its screen updates and music in response. |
 | OAM | The 64 entries that tell the PPU which Sprites to draw and where. The game builds them in RAM and the NMI copies them to the PPU every frame. |
 | OAM builder | The engine routine that fills the 64 OAM entries once per frame from the Player, projectiles, Bosses, Enemies, drops and effects. |
-| Overscan | The edge of the picture that some televisions cut off. |
+| Overscan | The edge of the picture that some displays cut off. |
 | Palette | A small set of colours. Tiles and sprites each pick one palette. |
 | Playfield offset | The 32 pixels the Playfield starts below the top of the picture (the HUD band). An OAM entry holds y + 31, so a Sprite shows at y + 32. |
 | PPU | The NES picture chip. It draws the background and sprites on the screen. |

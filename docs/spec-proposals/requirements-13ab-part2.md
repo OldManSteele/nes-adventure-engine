@@ -63,7 +63,7 @@ Effect: new harness test (the icon changes on pickup, SELECT and weapon upgrade)
 ### R45.24
 CURRENT: "THE Game_Config HUD file SHALL mark each HUD element as essential or decorative, with every element essential unless the file marks it decorative; the HUD_Safe_Area is tile rows 2 and 3 of the HUD_Band (pixels 16 to 31) and tile columns 1 to 30 (pixels 8 to 247); THE Build_Tool SHALL emit a warning naming the element and its extent WHEN an essential element lies outside the HUD_Safe_Area, and the build SHALL succeed; THE Engine documentation SHALL state the HUD_Safe_Area and the figures of the Action_Safe_Margin."
 
-PROPOSED: no change. The user decided that the television is not a constraint, so the safe area stays rows 2 and 3, and every new element lies inside it by the layout above.
+PROPOSED: no change. The user decided that the display is not a constraint, so the safe area stays rows 2 and 3, and every new element lies inside it by the layout above.
 
 ### R45.27 and R45.28: see section 3 (R45.28 loses "and of the HUD_Message_Line").
 
@@ -204,13 +204,13 @@ Effect: new tests (header, two-record choice, corrupt record, power-loss cut at 
 ---
 ## 5. Hardware checklist
 ### R49.19 and R49.20
-CURRENT R49.19: "THE Engine repository SHALL provide an overscan test ROM, built by a documented Build_Tool command, that draws numbered frames at known insets from every screen edge; THE Hardware_Test_Checklist SHALL include an item in which the tester records the number of pixel rows hidden at the top and bottom and of columns hidden at the left and right on the television used."
-CURRENT R49.20: "THE results file of criterion 16 SHALL record those four numbers and the television model."
+CURRENT R49.19: "THE Engine repository SHALL provide an overscan test ROM, built by a documented Build_Tool command, that draws numbered frames at known insets from every screen edge; THE Hardware_Test_Checklist SHALL include an item in which the tester records the number of pixel rows hidden at the top and bottom and of columns hidden at the left and right on the display used."
+CURRENT R49.20: "THE results file of criterion 16 SHALL record those four numbers and the display model."
 
-PROPOSED: no text change. Both name "the television used" (one), not a number of televisions. The Everdrive item is added as the next criterion so the numbers stay stable.
+PROPOSED: no text change. Both name "the display used" (one), not a number of displays. The flash cartridge item is added as the next criterion so the numbers stay stable.
 
 ### R49.(new 21)
-PROPOSED: "THE Hardware_Test_Checklist SHALL include a save item for the Everdrive N8 Pro flash cartridge: play to a Checkpoint, wait for the save, switch the console off, switch it on, select CONTINUE on the title screen, and check that the Player returns to the saved Respawn_Location with the saved Abilities, Item_Ammo, maximum values, and lives, and that a Boss defeated before the save stays defeated; THE tester SHALL record the result in the results file of criterion 16 (the MMC3 of the Everdrive N8 Pro is an FPGA mapper core and not an MMC3 chip, so only that cartridge is tested for this item)."
+PROPOSED: "THE Hardware_Test_Checklist SHALL include a save item for the flash cartridge: play to a Checkpoint, wait for the save, switch the console off, switch it on, select CONTINUE on the title screen, and check that the Player returns to the saved Respawn_Location with the saved Abilities, Item_Ammo, maximum values, and lives, and that a Boss defeated before the save stays defeated; THE tester SHALL record the result in the results file of criterion 16 (the MMC3 of the flash cartridge is an FPGA mapper core and not an MMC3 chip, so only that cartridge is tested for this item)."
 
 Effect: `test_harness/hardware/checklist.md` gets the item (13A.6); the user does the test.
 

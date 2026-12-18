@@ -13,6 +13,7 @@
 #include "hooks.h"               /* task 13.6: HOOK_FIRE is ((void)0) without -D HOOKS */
 #ifdef ITEMS
 #include "item.h"
+#include "fade.h"                /* sv_req (-D FLOW) */
 #endif
 #ifdef WORLD
 #undef ROOM_COUNT                  /* world.h reads the Room count from room_dir */
@@ -176,6 +177,9 @@ void boss_defeat(void)
     if (boss_state) {
         boss_state = 0;                                 /* despawned (R31.14) */
         flag_set(boss_flag_idx);
+#ifdef FLOW
+        sv_req = 1;                                     /* task 13A.5 part B: flow_frame writes a Save_Record (the flag is in it) */
+#endif
 #ifndef SOUND_EVENTS
         ++boss_victory_seq;                             /* the victory sound */
 #endif

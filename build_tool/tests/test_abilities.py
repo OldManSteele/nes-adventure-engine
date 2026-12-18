@@ -21,7 +21,7 @@ def item(name, x=16, y=16, line=7):
 def test_ability_table_rows(ctx):
     t = decode_ability_table(emit_ability_table(ctx.models))
     keys = sorted(ctx.models["text.yaml"]["strings"])
-    assert t == [(3, 0, keys.index("msg.dynamite")), (4, 0, keys.index("msg.lasso")), (5, 0, keys.index("msg.pickaxe")), (6, 0, keys.index("msg.torch"))]
+    assert t == [(3, 0, keys.index("msg.dynamite")), (4, 0, keys.index("msg.lasso")), (7, 0, keys.index("msg.melee_skill")), (8, 0, keys.index("msg.zap_skill"))]
     assert emit_ability_table({}) == b""
 def test_ability_id_range_and_unique(ctx):
     for bad in (16, -1, 99):

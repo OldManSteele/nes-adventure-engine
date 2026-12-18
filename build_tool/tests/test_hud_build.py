@@ -23,7 +23,7 @@ TEMPLATE = REPO_ROOT / "games" / "template"
 MAKE_HUD_DEMO = REPO_ROOT / "build_tool" / "scripts" / "make_hud_demo.py"
 RAM_LIMIT = 1152            # the bytes of DATA, BSS and TESTBSS that the tour and the arena tests allow
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the HUD demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-HUD_SHA256_PREFIX = "dcd936f9"      # task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was a0c90ecb, now dcd936f9; task 13A.1 (the Camera follows the Player on the centre, world.s): was a90e0471, now a0c90ecb; task 13.8 part C (set_area_banks in rload.c): was ccc56e70, now a90e0471; part B (area_chr_table in the fixed bank, nothing else changed): was cd05412c, now ccc56e70; saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
+HUD_SHA256_PREFIX = "d66b7387"      # task 13A.7 (the pickaxe, the flare, the sword and the spear removed, rapid_fire counts rounds, a melee start Main_Weapon; weapon_table, temp_weapon_table, Ability and text rows): was cc5c5fa7, now d66b7387; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was dcd936f9, now cc5c5fa7; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was a0c90ecb, now dcd936f9; task 13A.1 (the Camera follows the Player on the centre, world.s): was a90e0471, now a0c90ecb; task 13.8 part C (set_area_banks in rload.c): was ccc56e70, now a90e0471; part B (area_chr_table in the fixed bank, nothing else changed): was cd05412c, now ccc56e70; saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
 def segment_sizes(map_file) -> dict:
     text = map_file.read_text()
     return {m.group(1): int(m.group(4), 16) for m in re.finditer(r"^(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+\d+$", text, re.M)}
@@ -56,7 +56,7 @@ def test_the_hud_table_in_the_rom_is_the_hud_table_of_the_build_tool(built):
     ctx = BuildContext(project=PROJECT, out_dir=out / "front", hud=True, tour=True)
     assert run_stages(STAGES[:2], ctx, io.StringIO(), io.StringIO()) == 0                     # prepare and load: the models of the project
     want = hud_table(ctx.models)
-    assert len(want) == 24 + 7 * 3 and want[0] == 0x0E and want[22] == 3                      # three elements (bit 0, the removed player name, is reserved and 0), three icons (Dynamite, Torch, Boots)
+    assert len(want) == 24 + 7 * 3 and want[0] == 0x0E and want[22] == 3                      # three elements (bit 0, the removed player name, is reserved and 0), three icons (Dynamite, Lasso, Boots)
     bank, address = sym["_hud_table_bank"], sym["_hud_table"]
     offset = 16 + bank * 8192 + (address & 0x1FFF)
     assert rom[offset:offset + len(want)] == want

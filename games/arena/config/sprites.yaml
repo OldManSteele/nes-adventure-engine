@@ -46,7 +46,7 @@ sprites:
       - name: idle
         steps:
           - {frame: 0, duration: 30}
-  - name: figure             # task 10.7 fix pass H1: the arena Enemy, 1 by 2 Tiles (8 by 16 px); the hitbox is the whole Sprite, so a pistol shot at the Player's height hits it
+  - name: figure             # task 10.7 fix pass H1: the arena Enemy, 1 by 2 Tiles (8 by 16 px); the hitbox is the whole Sprite, so a shot at the Player's height hits it
     sheet: graphics/figure.png
     frame_width: 1
     frame_height: 2

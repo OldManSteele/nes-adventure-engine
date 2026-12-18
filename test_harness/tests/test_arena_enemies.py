@@ -7,7 +7,7 @@ view on the scroll axis is at most the Spawn_Margin, 2 Metatiles; a Non_Scrollin
  - the cap Room (`cellar`, 7 placements, single screen) holds 4 and no more, filled by the entry wave in the Room load (all 4 on the first recorded frame); two entries freed (a defeat only frees the entry) are not filled again while the Player stays
    (task 10.8a, R29.8, R29.31: no Enemy appears on screen after the Room has appeared);
  - leaving and entering a Room again spawns its Enemies again (spawn_room_enter), also the one that was shot;
- - a Main_Weapon (pistol) bullet kills a walker (Patrol).
+ - a Main_Weapon (thin_blade) Swing kills a walker (Patrol).
 Part of the report: the cycles of the main loop with 4 live Enemies (printed with -s; not a limit, part D3 optimises). Needs cc65 and Mesen like the other harness tests. Long tests: none."""
 import json
 import re
@@ -88,7 +88,7 @@ def test_the_expected_enemies_of_each_room_are_the_placements_of_the_maps(run):
         assert got and all(g in want for g in got), (phase, got, want)
     assert {ARCH[n] for r in ("range", "tower", "lasso") for n, _, _ in room(r)[1]} == {"Patrol", "Shooter", "Sine_Flyer"}
 @emulator
-def test_a_pistol_bullet_kills_a_walker_and_the_room_entered_again_brings_it_back(run):
+def test_a_main_weapon_swing_kills_a_walker_and_the_room_entered_again_brings_it_back(run):
     state, frames, health = (int(v) for v in run.info["shot"].split(","))
     assert state == 0 and frames <= 40, (state, frames)                          # dying, then a free pool entry
     assert run.info["after_shot"].split(",")[0] == "0"                              # the yard's only Enemy is gone

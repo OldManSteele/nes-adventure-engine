@@ -1,5 +1,5 @@
 # Overscan test results
-Copy this file to `test_harness/hardware/results/<date>-overscan-<television>.md`, one copy per television (R49.20). The checklist is `test_harness/hardware/overscan-checklist.md`.
+Copy this file to `test_harness/hardware/results/<date>-overscan-<display>.md`, one copy per display (R49.20). The checklist is `test_harness/hardware/overscan-checklist.md`.
 
 | Field | Value |
 |---|---|
@@ -7,10 +7,10 @@ Copy this file to `test_harness/hardware/results/<date>-overscan-<television>.md
 | Tester | name |
 | ROM build identifier | first 12 characters of the ROM SHA-256, and the commit of the sources |
 | ROM SHA-256 | `shasum -a 256 build/overscan/overscan.nes` |
-| Television model and size | brand, model, size in inches, CRT or flat panel |
+| Display model and size | brand, model, size in inches, tube or flat panel |
 | Input | composite (or the other connection used) |
 | Console | for example NES-001 (NTSC front-loader) |
-| Cartridge | for example Everdrive N8 Pro, and its OS version if shown |
+| Cartridge | for example flash cartridge, and its OS version if shown |
 | Picture settings, if known | zoom, wide, overscan, "screen fit" or similar; value, or "none found" |
 
 ## Result

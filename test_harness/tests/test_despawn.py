@@ -264,7 +264,7 @@ def sized(request, tmp_path_factory):
 def test_no_placement_is_owned_twice_and_a_swing_leaves_the_pool_arrays_alone_for_pool_sizes_3_4_5(sized):
     """The combat loops once ran over the 5 entries of the Reference_Game whatever the pool size (combat.s TGT_COUNT = 5): with Max_Active_Enemies 3 or 4 a Swing cleared EF_SWUNG of the entries
     past the pool, which are the first bytes of the next array (enemy_flags[n] is enemy_place[0]), and a live Enemy lost bits of its placement index, so that two Enemies owned one placement
-    (the arena fight, task 10.8). Room start (8 placements, Horizontal_Scrolling) is spawned by the entry wave into a pool of n entries (the rest is disarmed), the Player swings the sword for 14 frames,
+    (the arena fight, task 10.8). Room start (8 placements, Horizontal_Scrolling) is spawned by the entry wave into a pool of n entries (the rest is disarmed), the Player swings the short_blade for 14 frames,
     the camera leaves (the Enemies despawn, the placements arm again) and returns (they spawn again). After every step: the live entries own distinct placements below the placement count,
     no queued placement is owned, and during the swing the placement and EF_PLACED bytes of the entries do not change (they are set to values with bit 2 set, the bit that EF_SWUNG clears)."""
     n, pl = sized.pool, sized.placements["start"]
@@ -273,7 +273,7 @@ def test_no_placement_is_owned_twice_and_a_swing_leaves_the_pool_arrays_alone_fo
     steps += [Step(OP_SPAWN, 8, 1) for _ in range(8)]
     canary = len(steps)
     steps.append(Step(0, w=[("enemy_place", i, 0x14 + i, 1) for i in range(n)]))        # bit 2 set in every entry: the bit EF_SWUNG (4) clears
-    steps.append(Step(tc.OP_NEW, tc.SWORD, w=[("ph_state", 0, tc.GROUNDED, 1), ("ph_flags", 0, 0, 1), ("ability_mask", 0, 0, 2)]))
+    steps.append(Step(tc.OP_NEW, tc.BLADE, w=[("ph_state", 0, tc.GROUNDED, 1), ("ph_flags", 0, 0, 1), ("ability_mask", 0, 0, 2)]))
     swing = [len(steps) + k for k in range(14)]
     steps += [Step(OP_FRAME, 0, 1 if k == 0 else 0) for k in range(14)]
     steps.append(Step(0, w=[("cam_x", 0, 3000, 2)]))

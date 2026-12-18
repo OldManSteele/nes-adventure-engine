@@ -4,8 +4,20 @@ main_weapons:
     damage: 2
     projectile: bullet
     max_projectiles: 3
+  - name: short_blade
+    kind: melee
+    damage: 3
+    melee_hitbox: {width: 12, height: 10, offset_x: 6, offset_y: 2}
 temporary_weapons:
   - name: rapid_fire
+    kind: ranged
+    damage: 1
+    projectile: bullet
+    max_projectiles: 4
+    fire_interval: 6
+    uses: 30
+    max: 60
+  - name: timed_burst
     kind: ranged
     damage: 1
     projectile: bullet
@@ -34,7 +46,7 @@ special_items:
       max_projectiles: 1
     item_ammo_max: 9
     item_ammo_start: 3
-  - name: pickaxe
+  - name: melee_item
     ability: Triple_Jump
     weapon:
       kind: melee

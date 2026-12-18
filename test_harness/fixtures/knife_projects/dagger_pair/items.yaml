@@ -29,5 +29,5 @@ items:
   # task 13A.3 part B: the upgrade Item of this fixture (name order: it is the last row, id 6)
   - name: upgrade_knife
     effect: upgrade_main_weapon
-    main_weapon: sword
+    main_weapon: long_dagger
     sprite: spark
