@@ -1,9 +1,12 @@
 schema: hud
 description: >
-  The HUD layout (R45.1, R45.15, R45.19, R45.21 to R45.24). Positions and sizes are in Tiles of the HUD_Band, which is
-  32 Tiles wide and 4 Tiles high. Every element is essential unless it is marked decorative. The extent rules of R45.7
-  and R45.22 (an element outside the band, two icons that overlap, the Tile count of the HUD bank), the safe-area warning of
-  R45.24 and the colour rule of R45.28 are checked by the Build_Tool across the file (hud.py), not here.
+  The HUD layout (R45.1, R45.15, R45.19, R45.21 to R45.24; redesigned in task 13A.12). Positions and sizes are in Tiles of the
+  HUD_Band, which is 32 Tiles wide and 4 Tiles high. Every element is essential unless it is marked decorative. The elements
+  are the weapon icon (2 x 2 Tiles, one graphic for each weapon in `weapon_icons`), the Weapon_Meter (2 Tiles: two digits), the
+  PLAYER and BOSS labels (`tile` is the first Tile, `width` the number of letters), the Health bar and the Boss bar. `icons` are
+  the inventory icons of key items. The extent rules of R45.7 and R45.22 (an element outside the band, two icons that overlap,
+  the Tile count of the HUD bank), the weapon_icon, weapon_meter and weapon_icons rules, the safe-area warning of R45.24 and the
+  colour rule of R45.28 are checked by the Build_Tool across the file (hud.py), not here.
 defs:
   element:
     type: mapping
@@ -39,8 +42,25 @@ root:
             flash_frames: {type: int, min: 1, max: 255, default: 30}
             flash_threshold: {type: int, min: 1, max: 15, default: 3}
         boss_health_bar: {use: element}
-        lives_counter: {use: element}
-        temporary_weapon_icon: {use: element}
+        weapon_icon: {use: element}
+        player_label:
+          use: element
+          fields:
+            tile: {type: int, required: true, min: 0, max: 127}
+        boss_label:
+          use: element
+          fields:
+            tile: {type: int, required: true, min: 0, max: 127}
+    weapon_icons:
+      type: list
+      default: []
+      label: weapon
+      unique: [weapon]
+      items:
+        type: mapping
+        fields:
+          weapon: {type: str, required: true, nonempty: true, ref: weapon}
+          tile: {type: int, required: true, min: 0, max: 127}
     icons:
       type: list
       default: []
@@ -55,5 +75,4 @@ root:
           width: {type: int, min: 1, max: 2, default: 1}
           height: {type: int, min: 1, max: 2, default: 1}
           tile: {type: int, required: true, min: 0, max: 127}
-          highlight_tile: {type: int, min: 0, max: 127}
           decorative: {type: bool, default: false}

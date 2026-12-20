@@ -336,12 +336,14 @@ Measured in Mesen by `test_harness/tests/test_hud_name_health.py`, `test_hud_met
 | Part | Cycles (max) | Notes |
 |---|---|---|
 | `ppu_queue` (C, task 4.2 and 13.1 audit) | about 190 per byte, 400 to 500 per entry | a name, Health bar and Weapon_Meter redraw through it is about 5,500: the HUD does not use it (decision 8 of `docs/spec-proposals/hud-13-1.md`) |
-| `hud_update`, steady frame | 76 to 107 | 107 counts the 12-cycle units calculation |
-| Health inside a segment, Health delta, whole bar | 337, 485, 785 (807 by the full count) | one element per frame |
+| `hud_update`, steady frame | 80 (93 after 13A.12 B1/B2, 84 before) | 13A.12 B3: the weapon-icon change test moved from the start of `hud_update` to `hud_hook_wicon`; the steady test is `ora _hud_wsel`, `and _hud_wtmp` |
+| Health inside a segment, Health delta, whole bar | 386, 502, 780 (786 for a new maximum, "full"; 13A.12 B3, measured by `test_hud_name_health.py`) | one element per frame; 802 and 808 after B1/B2, before B3 |
 | Name | 378 | |
 | Weapon_Meter redraw from uses, seconds, Item_Ammo | 756, 794 (821 by the full count), 746 | |
 | Flash palette write, icon row | 353, 697 | |
 | Arena: `hud_update` idle, shooting (mean, worst), weapon change | 49, 113 and 675, 859 | cellar with 4 Enemies; the meter looks every 4th frame |
+| 13A.12 (part B2), `--hud --boss-probe` ROM (`games/hud_boss`): weapon icon (2 entries, 16 units), Weapon_Meter entry (8 units), Boss bar with the BOSS label (2 entries, 26 units) | 711, 655, 1,570 | worst frame of each unit count in an ad hoc run (`hud_update` from its first instruction to its `rts`, plus 12 for `jsr`/`rts`; NMI and IRQ samples dropped), not yet in a harness test: part C adds the rows to `test_hud_boss.py` and `test_hud_meter.py`. The Boss bar alone was not measured before 13A.12; both Boss entries together exceed the 800 row (the frame limit 29,780 is not near). Frames that queue nothing: 312 max |
+| Arena, task 13A.12: meter updated during an Ammo_Warning flash (the frame after the flash event, any phase) | 778 max (739 in a second run) | ad hoc run of `arena_hud.lua` with the empty press and a weapon poke 0 to 7 frames later (the meter showed the new value 2 to 5 frames after the poke in every phase); the meter entry is 8 units, the flash event 7, both within the 40 of `HUD_FRAME_UNITS`. The 859 row (weapon change) is not re-measured: part C and `test_arena_cycles.py` |
 | Worst whole frame in the recorded `--hud` session, loop plus NMI | 14,925 (18,919 in a Transition_Scroll, 17,694 in a Fade_Transition) | limit 29,780; one lag frame, the boot Room load |
 Three frames are over the 800 row (the whole Health bar 807, a seconds redraw 821, the arena weapon change 859): carried to task 15 (decisions 24 and 35 of `docs/spec-proposals/hud-13-1.md`).
 ## The OAM builder (task 13.3 part C2)

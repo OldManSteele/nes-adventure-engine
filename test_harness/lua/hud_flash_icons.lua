@@ -1,6 +1,8 @@
--- Task 13.1 part E: the Weapon_Meter flash and the item icons of the --hud ROM. Recorded per frame: palette 3 colour 1 ($3F0D) with the Temporary_Weapon (type, value) and the Fade_Transition mode
+-- Task 13.1 part E, redesigned in 13A.12 part C1: the Weapon_Meter flash, the weapon icon and the key item icon (the Canteen, Ability 10) of the --hud ROM. The Canteen is granted by a real ability_grant(10) call that the
+-- script makes at the entry of hud_update through call_bank (weapon.s is in bank 0; the rts returns to the main loop, so no extra pass of the loop and no lag), and revoked as the test action does (clear the bit, mark the icons dirty).
+-- (Older text:) the Weapon_Meter flash and the item icons of the --hud ROM. Recorded per frame: palette 3 colour 1 ($3F0D) with the Temporary_Weapon (type, value) and the Fade_Transition mode
 -- (series r_<name> = "colour:type:value:tf_mode;..."), and the other palette 3 entries. Recorded at points: the nametable Tiles of rows 2 and 3 (64 Tiles from $2040) with the Ability_Mask, wpn_sel,
--- hud_ia and the icon bits as drawn (s_<name> = "mask0,mask1,sel,ia,im0,im1,ih0,ih1|tiles"). The test actions (START steps hud_act, B does it, SELECT is wpn_select): 7 grants the three icon Abilities,
+-- the icon bits as drawn (s_<name> = "mask0,mask1,sel,im0,im1|tiles"). The test actions (START steps hud_act, B does it, SELECT is wpn_select): 7 grants the three icon Abilities,
 -- 8 revokes them (the stand-in Ability_Mask has no revoke; the action clears the bits and marks the icons dirty). Also per frame: ring occupancy, hud_units, the NMI's data bytes; the cycles of
 -- hud_update in the windows that matter. Prepended by the test: AREA_R0, AREA_R1 (the CHR banks, as hud_boot.lua), scroll_check.lua.
 local pad_now = 0
@@ -21,8 +23,7 @@ local function rows()
   return table.concat(t, ',')
 end
 local function istate()
-  return table.concat({ rd8('ability_mask'), rd8(sym('ability_mask') + 1), rd8('wpn_sel'), rd8('hud_ia'),
-                        rd8('hud_im'), rd8(sym('hud_im') + 1), rd8('hud_ih'), rd8(sym('hud_ih') + 1) }, ',')
+  return table.concat({ rd8('ability_mask'), rd8(sym('ability_mask') + 1), rd8('wpn_sel'), rd8('hud_im'), rd8(sym('hud_im') + 1), rd8('wpn_tmp_type') }, ',')
 end
 local function snap(key)
   info('s_' .. key, istate() .. '|' .. rows())
@@ -51,7 +52,15 @@ local kind, t0, cyc, noise, samples = nil, nil, {}, nil, {}
 local squeeze, saved_tail, squeeze_free = false, nil, 5
 local function interrupts() return rd8('irq_count') + 256 * rd8('irq2_count') + 65536 * rd8('nmi_frames') end
 local tail0 = 0
+local grant_id, squeeze_after, squeeze_done = nil, false, false
 on_exec('hud_update', function()
+  if grant_id then                                                      -- ability_grant(id) in place of this frame's hud_update: A = id, its rts returns to the loop
+    local id = grant_id; grant_id = nil
+    if squeeze_after then squeeze = true; squeeze_after = false end
+    wr16('ptr4', sym('ability_grant')); wr8('tmp4', 0)                  -- weapon.s is in bank 0: the banked call of the wrapped-call pragma (call_bank), A = the argument
+    emu.setState({ ['cpu.a'] = id, ['cpu.x'] = 0, ['cpu.pc'] = sym('call_bank') })
+    return
+  end
   t0 = cycles(); noise = interrupts(); tail0 = rd8('ppu_tail')
   if squeeze then
     saved_tail = rd8('ppu_tail')
@@ -62,7 +71,7 @@ on_exec('hud_update_done', function()
   if squeeze and saved_tail then
     info('squeeze_tail_moved', rd8('ppu_tail') ~= ((rd8('ppu_head') - 1 - squeeze_free) & 0x7F) and 1 or 0)
     info('squeeze_dirty', rd8('hud_dirty')); info('squeeze_units', rd8('hud_units'))
-    wr8('ppu_tail', saved_tail); saved_tail = nil; squeeze = false
+    wr8('ppu_tail', saved_tail); saved_tail = nil; squeeze = false; squeeze_done = true
   end
   if kind and t0 and noise == interrupts() then
     local c = cycles() - t0 + 12
@@ -72,9 +81,9 @@ on_exec('hud_update_done', function()
   if t0 and noise == interrupts() then                                  -- by what the call queued (part G, two layouts): the entry's address says what it is. $3F0D with 4 ring bytes = the palette entry of the flash (1 byte); an address of ICON_ADDRS
     local queued = (rd8('ppu_tail') - tail0) & 0x7F                      -- (the first Tile of an icon row, the prelude of the test) with 3 + ICON_W ring bytes = an icon row
     local addr = queued > 0 and (rd8(sym('ppu_buf') + ((tail0 + 1) & 0x7F)) * 256 + rd8(sym('ppu_buf') + ((tail0 + 2) & 0x7F))) or 0
-    local k = (queued == 4 and addr == 0x3F0D) and 'q_flash' or ((queued == 3 + ICON_W and ICON_ADDRS[addr]) and 'q_icon' or nil)
+    local k = (queued == 4 and addr == 0x3F0D) and 'q_flash' or ((queued == 3 + ICON_W and ICON_ADDRS[addr]) and 'q_icon' or ((queued == 2 * (3 + 2) and WICON_ADDRS[addr]) and 'q_wicon' or nil))
     if k then
-      if cycles() - t0 + 12 > (cyc[k] or 0) then cyc[k] = cycles() - t0 + 12; info('dbg_' .. k, frame_number() .. ' sel ' .. rd8('wpn_sel') .. ' isel ' .. rd8('hud_isel') .. ' ir ' .. rd8('hud_ir') .. ' dirty ' .. rd8('hud_dirty') .. ' fiv ' .. rd8('hud_fiv')) end
+      if cycles() - t0 + 12 > (cyc[k] or 0) then cyc[k] = cycles() - t0 + 12; info('dbg_' .. k, frame_number() .. ' sel ' .. rd8('wpn_sel') .. ' ir ' .. rd8('hud_ir') .. ' dirty ' .. rd8('hud_dirty') .. ' fiv ' .. rd8('hud_fiv')) end
       samples[k] = (samples[k] or 0) + 1
     end
   end
@@ -99,29 +108,28 @@ local function to_act(n)
   cur_act = n
 end
 local ACT = { damage = 0, heal = 1, timed = 2, uses = 3, ammo = 4, noammo = 5, fire = 6, grant = 7, revoke = 8 }
+local function revoke_canteen() wr8(sym('ability_mask') + 1, rd8(sym('ability_mask') + 1) & ~(1 << 2)); wr8('hud_dirty', rd8('hud_dirty') | 0x10) end     -- Ability 10: byte 1, bit 2 (the test action's way)
 local SETTLE = 24                                   -- frames for the icons to finish: an icon takes a frame to find, one to start and one for each of its two Tile rows; three icons, after the meter's own frame
 -- ---- icons: grant, pick up, select, deselect, revoke
 add(120, function() snap('boot'); info('boot_dirty', rd8('hud_dirty')) end)
 add(0, function() kind = 'steady' end)
 add(20, function() kind = nil end)
-to_act(ACT.grant); add(0, function() kind = 'icons' end); press(B)
+add(0, function() kind = 'icons'; grant_id = 10 end)                    -- the Canteen: the key icon is drawn once it is held
 add(SETTLE, function() snap('granted'); kind = nil end)
-to_act(ACT.ammo); press(B)
-add(SETTLE, function() snap('ammo_picked') end)
+to_act(ACT.ammo); add(0, function() kind = 'wicon' end); press(B)       -- the weapon icon is not the Special_Item's until it is selected
+add(SETTLE, function() snap('ammo_picked'); kind = nil end)
 to_act(ACT.noammo); press(B)
 add(SETTLE, function() snap('noammo_picked') end)
-add(0, function() kind = 'icons_sel' end)
+add(0, function() kind = 'wicon' end)
 press(SELECT, SETTLE); add(0, function() snap('sel1') end)
 press(SELECT, SETTLE); add(0, function() snap('sel2') end)
 press(SELECT, SETTLE); add(0, function() snap('sel0') end)
 add(0, function() kind = nil end)
 press(SELECT, SETTLE); add(0, function() snap('sel1b') end)
-to_act(ACT.revoke); press(B, SETTLE); add(0, function() snap('revoked') end)
--- the ring too full for an icon row (4 free bytes): the icons stay dirty, nothing is queued, then they are drawn
-to_act(ACT.grant)
-add(0, function() squeeze_free = 4; squeeze = true; pad_now = B end)
-add(2, function() pad_now = 0 end)
-add(0, function() end, function() return not squeeze end)
+add(0, function() revoke_canteen() end); add(SETTLE, function() snap('revoked') end)
+-- the ring too full for an icon row (4 free bytes): the icon stays dirty, nothing is queued, then it is drawn
+add(0, function() grant_id = 10; squeeze_free = 3; squeeze_after = true; squeeze_done = false end)     -- the Canteen's icon row is 4 ring bytes (3 + 1 Tile)
+add(0, function() end, function() return squeeze_done end)
 add(0, function() snap('squeezed') end)
 add(SETTLE, function() snap('regranted') end)
 -- ---- the flash after an Ammo_Warning: Special_Item 1 selected at 0 Item_Ammo, fire (the warning deselects it)

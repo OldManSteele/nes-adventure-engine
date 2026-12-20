@@ -1,11 +1,11 @@
--- Task 11.4 part D: the HUD icon of an Ability that an Item grants (R39.4, R43.8, R45.12; games/hud_item = games/hud_boss plus the Item dynamite_item, row 0, which grants Dynamite 3). Prelude (test_hud_item.py):
--- ICON_ADDR (the PPU address of the Dynamite icon cell), NORMAL, HIGHLIGHT (its two Tile numbers), CF (the Collected_Flag index of the Item).
+-- Task 11.4 part D, changed in 13A.12 part C1 (a Special_Item's Ability has no icon any more): the pickup of an Item that grants an Ability, seen by the HUD (R39.4, R43.8, R45.12; games/hud_item = games/hud_boss plus the Item dynamite_item, row 0, which grants Dynamite 3). Prelude (test_hud_item.py):
+-- ICON_ADDR (the PPU address of the first cell of the key icon area, where Dynamite draws nothing), WICON_ADDR (the first Tile of the weapon icon), CF (the Collected_Flag index of the Item).
 -- The route: the ROM boots, a direct write of ability_mask bit 3 (the rule: only ability_grant tells the HUD), the mask is cleared again, the Item is put into pool entry 0 and item_collect(0) (the pickup of
--- item_frame) is called from the main loop at the entry of wait_frame through call_bank (bank 6; its rts returns to the caller of wait_frame). Records: <key> = icon Tile,ability_mask low byte,Collected_Flag byte of CF,hud_dirty.
+-- item_frame) is called from the main loop at the entry of wait_frame through call_bank (bank 6; its rts returns to the caller of wait_frame). Records: <key> = Tile of the icon cell,ability_mask low byte,Collected_Flag byte of CF,hud_dirty,first Tile of the weapon icon.
 local pending = false
 local CPU = emu.memType.nesMemory
 local function snap(key)
-  info(key, table.concat({ ppu_read(ICON_ADDR), rd8('ability_mask'), (rd8(sym('collected_flags') + (CF >> 3)) >> (CF & 7)) & 1, rd8('hud_dirty') }, ','))
+  info(key, table.concat({ ppu_read(ICON_ADDR), rd8('ability_mask'), (rd8(sym('collected_flags') + (CF >> 3)) >> (CF & 7)) & 1, rd8('hud_dirty'), ppu_read(WICON_ADDR) }, ','))
 end
 on_exec('wait_frame', function()
   if not pending then return end

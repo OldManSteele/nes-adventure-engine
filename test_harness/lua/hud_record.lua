@@ -1,7 +1,7 @@
 -- Task 13.1 part G: the DRIVER that makes test_harness/recordings/hud.txt. It plays a session of the --hud ROM with controller input only (the test controls: START steps the test action, B does it,
 -- SELECT is wpn_select, A jumps, the direction pad moves), looking at the ROM's state to decide each button (a closed loop, like a person with a display), and logs the controller byte of every frame
--- and the marks. It writes nothing to the ROM's memory. test_harness/record_hud.py runs it and writes the recording; test_hud_session.py replays it open loop on both layouts.
--- The session: damage, heal, the timed and the use-limited Temporary_Weapon, the three Abilities (icons), a Special_Item with Item_Ammo and one without, SELECT through the weapons, fires down to the
+-- and the marks. It writes nothing to the ROM's memory. test_harness/record_hud.py runs it and writes the recording; test_hud_session.py replays it open loop (re-recorded in task 13A.12 part C2).
+-- The session: damage, heal, the timed and the use-limited Temporary_Weapon, the three Abilities (no icon since 13A.12), a Special_Item with Item_Ammo and one without, SELECT through the weapons, fires down to the
 -- Ammo_Warning of the Item_Ammo and to the flash threshold of the uses, the Door (Fade_Transition with the Area_Intro, there and back), the Doorway
 -- (Transition_Scroll, there and back), a death at 0 Health with a Temporary_Weapon and the respawn.
 -- Output (HARNESS INFO keys): pads<k> (the controller bytes of frames 200k+1 to 200k+200, two hex digits each), marks (name:frames done before the mark;...), frames.

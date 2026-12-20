@@ -1,6 +1,6 @@
 # Task 13A: Slice rework
 ## Overview
-- Tasks 13A.1 to 13A.11 are done. The other sub-tasks of 13A are not started.
+- Tasks 13A.1 to 13A.12 are done. The other sub-tasks of 13A are not started.
 - The Camera keeps the Player at the centre of the screen while a Room scrolls.
 - The Player's shots go up or forward only.
 - An Item can upgrade the melee Main_Weapon, and the lasso draws a rope while it pulls.
@@ -12,6 +12,7 @@
 - A slide Ability lets the Player slide under one-Metatile gaps; the new `games/slide_demo` has low passages to try it.
 - Key items (a canteen, a lantern, coloured keys) open gates and protect against a desert that drains Health and a mine that is dark.
 - The one-line HUD message is removed; a locked Door plays the blocked sound only.
+- The HUD has a 2 x 2 weapon icon, a two-digit counter, the labels PLAYER and BOSS and key item icons; no lives counter and no Special_Item row.
 ## Description
 Task 13A changes the slice before the template ROM (task 14): a centred Camera, aiming without diagonals, a knife as the first weapon, saves, the new HUD and animated background Tiles. This overview is completed when the last sub-task is done. The guides are:
 - [13A.1 Camera](13A.1-camera.md): the Player at the centre of the screen while a Room scrolls.
@@ -25,6 +26,7 @@ Task 13A changes the slice before the template ROM (task 14): a centred Camera, 
 - [13A.9 Slide](13A.9-slide.md): the slide Ability, the low hitbox, the low passage check and the slide demo.
 - [13A.10 Key items](13A.10-key-items.md): key items, gates that need them, the drain and the dark Room.
 - [13A.11 Message line removal](13A.11-message-line-removal.md): the HUD message line is gone, a locked Door gives the blocked sound only.
+- [13A.12 HUD](13A.12-hud.md): the redesigned HUD with the weapon icon, the two-digit counter, the PLAYER and BOSS labels and the key item icons.
 Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | Sub-task | Status |
 |---|---|
@@ -39,6 +41,6 @@ Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | 13A.9 | Done |
 | 13A.10 | Done |
 | 13A.11 | Done |
-| 13A.12 | Not started |
+| 13A.12 | Done |
 | 13A.13 | Not started |
 | 13A.14 | Not started |

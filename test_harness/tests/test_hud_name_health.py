@@ -3,7 +3,7 @@ was removed with naming the Player (docs/spec-proposals/feature-removals.md deci
 One emulator run (test_harness/lua/hud_name_health.lua, with scroll_check.lua before it) records the nametable Tiles of rows 2 and 3 after the Room load, after Health pokes, after real
 damage (B) and heal (START, then B), after a change of the maximum Health, and after each Fade_Transition (and on every frame of it). The expected Tiles are computed here
 from config/hud.yaml and starting_state.yaml by a model that does not use the Engine's method (it tests every segment against `i * segment_size`; the Engine counts with subtraction): row 2
-is blank (the Weapon_Meter shows infinity since part D), row 3 holds the stripe Tiles $7E/$7F by column parity, the bar is one Tile per segment (full = `tile`,
+holds the PLAYER label and the bar (since task 13A.12; the Main_Weapon's 2 x 2 icon and a blank Weapon_Meter in columns 1 to 4), row 3 holds the stripe Tiles $7E/$7F by column parity where nothing is drawn, the bar is one Tile per segment (full = `tile`,
 empty = `tile + 1`, no segment = the space Tile). Also: the PPU buffer never holds more than its 125 bytes and the HUD never queues more than the 40 units that Streaming leaves, on every
 frame of a 600+ frame session; the cycles of hud_update (design 3.4 HUD row, 800); a nearly full ring leaves the bar dirty; the writer hud_queue from a RAM and a ROM source.
 Needs cc65 and Mesen like the other harness tests."""

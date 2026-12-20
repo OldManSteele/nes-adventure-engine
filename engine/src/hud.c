@@ -18,9 +18,9 @@ void hud_new_game(void)
     hud_fiv = 0;
     hud_fph = 0;
     hud_fcur = 0;
-    hud_isel = 0;                       /* the Main_Weapon: no highlight */
-    hud_ia = 0xFF;
-    hud_dirty = HUD_D_HEALTH | HUD_D_METER | HUD_D_ICONS;
+    hud_wsel = 0;                       /* the weapon icon is drawn for the Main_Weapon (no Special_Item, no Temporary_Weapon) */
+    hud_wtmp = 0xFF;
+    hud_dirty = HUD_D_HEALTH | HUD_D_METER | HUD_D_WICON | HUD_D_ICONS;
 }
 #pragma rodata-name(pop)
 #pragma code-name(pop)

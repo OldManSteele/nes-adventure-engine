@@ -1,7 +1,8 @@
-"""Save PNG screenshots of the two HUD layouts in the same emulator states (task 13.1 part G): build/hud-shots/layout1/<name>.png (the older layout, written to a temporary directory) and build/hud-shots/layout2/<name>.png (games/hud_demo, the default).
-Each ROM replays test_harness/recordings/hud.txt in headless Mesen twice: the first run records the state of every frame (as test_hud_session.py), the frames of the shots are chosen from that state,
-the second run takes the screenshots (emu.takeScreenshot, as screenshot_tour.py). The states: start, damage (Health 40 of 50), uses (the use-limited Temporary_Weapon, 10 uses), flash (the first frame of
-the Ammo_Warning flash in the highlight phase), icons (the three icons, the Dynamite's highlighted), fade (the Door's Fade_Transition, 8 frames in).
+"""Save PNG screenshots of the HUD in the emulator states of the recorded session (task 13.1 part G, changed in task 13A.12 part C2: layout 1 is gone, so one set): build/hud-shots/layout2/<name>.png (games/hud_demo).
+The ROM replays test_harness/recordings/hud.txt in headless Mesen twice: the first run records the state of every frame (as test_hud_session.py), the frames of the shots are chosen from that state,
+the second run takes the screenshots (emu.takeScreenshot, as screenshot_tour.py). The states: start (the Main_Weapon's icon, a blank meter), damage (Health 40 of 50), timed (the time-limited Temporary_Weapon,
+its icon and 20 seconds), uses (the use-limited Temporary_Weapon, 10 uses), dynamite (the Special_Item with Item_Ammo selected), flash (the first frame of the Ammo_Warning flash in the highlight phase),
+fade (the Door's Fade_Transition, 8 frames in). No message shot and no highlight shot: the redesigned HUD has neither.
 Run: .venv/bin/python test_harness/screenshot_hud.py"""
 import sys
 import tempfile
@@ -14,7 +15,7 @@ from harness import load_symbols, run_rom                     # noqa: E402
 from harness.hud_model import layout_project                  # noqa: E402
 from nesbuild.build import build_project                      # noqa: E402
 import test_hud_session as hs                                 # noqa: E402
-NAMES = ("start", "damage", "uses", "flash", "icons", "fade")
+NAMES = ("start", "damage", "timed", "uses", "dynamite", "flash", "fade")
 LUA = """on_frame(function(f)
   local name = shots[f]
   if name then
@@ -34,7 +35,7 @@ def shot_frames(a, marks, hud):
     meter = hud["elements"]["weapon_meter"]
     flash = next(f for f in range(marks["sel_dynamite"], len(a.rows) + 1) if a.at(f)["pal1"] == meter["highlight_color"] and a.at(f)["fl"] > 0)
     fade = next(f for f in range(marks["at_door"], len(a.rows) + 1) if a.at(f)["tf"] == hs.FADEMODE) + 8
-    return {"start": marks["boot"], "damage": marks["damage"], "uses": marks["pick_uses"], "flash": flash, "icons": marks["sel_dynamite"], "fade": fade}
+    return {"start": marks["boot"], "damage": marks["damage"], "timed": marks["pick_timed"], "uses": marks["pick_uses"], "dynamite": marks["sel_dynamite"], "flash": flash, "fade": fade}
 def main() -> None:
     frames, marks = hs.read_marks()
     for layout, number in sorted(hs.LAYOUTS.items()):

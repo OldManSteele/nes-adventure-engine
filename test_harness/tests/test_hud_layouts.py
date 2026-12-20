@@ -1,21 +1,31 @@
-"""Task 13.1 parts G and G2: the older layout 1 of the HUD passes the same per-part tests as the default layout 2. The tests of parts C1 to F (test_hud_boot.py, test_hud_name_health.py, test_hud_meter.py, test_hud_flash_icons.py) build and read one Game_Project, chosen by the environment variable HUD_LAYOUT (harness/hud_model.py: 2 = games/hud_demo, the default; 1 = the project that make_hud_demo.py --layout 1 writes to a temporary directory; the models take
-the element positions from that project's hud.yaml). A run of the four files alone covers layout 2. This file runs them with HUD_LAYOUT=1 in a child pytest, so layout 1 stays covered.
-test_hud_session.py has both layouts as parameters of its own. Needs cc65 and Mesen like the other harness tests. Long tests: none (about 1 minute)."""
-import os
-import subprocess
-import sys
+"""Task 13.1 parts G and G2, changed in 13A.12 part C1: layout 1 of the HUD is gone. The generator (build_tool/scripts/make_hud_demo.py) writes one layout since 13A.12 part A (no --layout option), so the child
+pytest run with HUD_LAYOUT=1 that this file made has nothing to run. The per-part tests (test_hud_boot.py, test_hud_name_health.py, test_hud_meter.py, test_hud_flash_icons.py) read games/hud_demo through harness/hud_model.py.
+What stays covered here, without an emulator: the model reads one layout, the Boss demos' HUD files are copies of the HUD demo's layout with the BOSS label and bar (row 3) and no key item, and every element of every
+demo lies inside the HUD_Safe_Area (rows 2 and 3, columns 1 to 30)."""
 from pathlib import Path
 import pytest
-HARNESS_DIR = Path(__file__).resolve().parents[1]
-MODULES = ("test_hud_boot.py", "test_hud_name_health.py", "test_hud_meter.py", "test_hud_flash_icons.py")
-emulator = pytest.mark.emulator
-@emulator
-@pytest.mark.parametrize("layout", ["1"], ids=["layout1"])
-def test_the_per_part_hud_tests_pass_on_the_layout(layout):
-    env = {**os.environ, "HUD_LAYOUT": layout}
-    proc = subprocess.run([sys.executable, "-m", "pytest", "-q", "--timeout=280", "-p", "no:cacheprovider", *[str(HARNESS_DIR / "tests" / m) for m in MODULES]],
-                          cwd=HARNESS_DIR, env=env, capture_output=True, text=True, timeout=290)
-    tail = "\n".join(proc.stdout.splitlines()[-25:])
-    assert proc.returncode == 0, tail
-    assert " passed" in tail and " failed" not in tail and " error" not in tail, tail
-    print(f"layout {layout}:", proc.stdout.splitlines()[-1])
+import yaml
+from harness import hud_model
+REPO = Path(__file__).resolve().parents[2]
+BOSS_DEMOS = ("hud_boss", "hud_item", "message_demo", "hook_demo", "boss_sprites")
+def hud_of(name):
+    return yaml.safe_load((REPO / "games" / name / "config" / "hud.yaml").read_text())
+def test_layout_1_of_the_hud_is_gone():
+    assert hud_model.layout_project(2) == hud_model.HUD_DEMO
+    with pytest.raises(ValueError):
+        hud_model.layout_project(1)
+    assert not hasattr(hud_model, "LAYOUT")
+@pytest.mark.parametrize("name", ["hud_demo", *BOSS_DEMOS])
+def test_every_element_and_icon_of_a_demo_is_inside_the_safe_area(name):
+    hud = hud_of(name)
+    cells = [*hud["elements"].values(), *hud.get("icons", [])]
+    for e in cells:
+        assert 1 <= e["x"] and e["x"] + e.get("width", 1) - 1 <= 30 and 2 <= e["y"] and e["y"] + e.get("height", 1) - 1 <= 3, (name, e)
+@pytest.mark.parametrize("name", BOSS_DEMOS)
+def test_the_boss_demos_share_the_layout_of_the_hud_demo_and_add_the_boss_label_and_bar_in_row_3(name):
+    demo, boss = hud_of("hud_demo")["elements"], hud_of(name)["elements"]
+    for key, element in demo.items():
+        assert boss[key] == element, (name, key)
+    assert boss["boss_label"]["y"] == 3 and boss["boss_label"]["tile"] == 112 and boss["boss_label"]["width"] == 4
+    assert boss["boss_health_bar"]["y"] == 3 and boss["boss_health_bar"]["x"] == 12 and boss["boss_health_bar"]["width"] == 10
+    assert "icons" not in hud_of(name)

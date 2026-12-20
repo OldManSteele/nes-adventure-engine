@@ -9,7 +9,7 @@
 ;
 ; One element that queues data per frame (design 3.4 gives the whole HUD 800 cycles a frame; the dearest element, the whole Health bar, measures about 770): when two are dirty the later one
 ; is drawn on the next frame. An element whose change shows no Tile (Health inside a segment) queues nothing and does not count.
-; Dirty flags (hud_dirty, bit values HUD_D_*): the order of design 5.10 is Weapon_Meter flash, Health, Weapon_Meter, (name: removed, bit reserved), item icons, Boss bar. Parts C2 and D build Health,
+; Dirty flags (hud_dirty, bit values HUD_D_*): the order of design 5.10 is Weapon_Meter flash, Health, Weapon_Meter, weapon icon (13A.12, was the name bit), item icons, Boss bar. Parts C2 and D build Health,
 ; the Weapon_Meter; the others are labelled hooks in hud_update, no code. Health is marked dirty by hud_update itself when ph_health or ph_max_health differs from what is drawn. An element is drawn only when
 ; it fits what is left of the frame's budget (HUD_FRAME_UNITS, the 40 units that the NMI flush leaves after a Streaming column, R45.13: an entry costs its data bytes + 6) and the ring has room;
 ; otherwise its bit stays set and the next frame tries again.
@@ -18,14 +18,19 @@
 ; is full (a partial segment counts as full): the full segments are ceil(ph_health / segment_size). Full = the element's `tile`, empty = tile + 1, no segment = the space Tile. No multiply, no
 ; divide: the counts are made by subtraction (hud_ceil), the segment count of max_health is kept until max_health changes.
 ;
-; The Weapon_Meter (part D, R45.4, R45.15, decision 7): hud_meter_key reads the weapon state (wpn_sel, the Temporary_Weapon, Item_Ammo; weapon.s) once a frame and makes a kind (KIND_*: 0 infinity,
-; 1 uses, 2 seconds, 3 Item_Ammo) and a value; HUD_D_METER is set when either differs from what is shown (hud_mk, hud_mv). The infinity symbol is shown for the Main_Weapon and for a Special_Item
-; without Item_Ammo. Up to three digits, left aligned, the rest of the element's width the space Tile; the digits are the meter's own 11 Tiles (hud table `tile`: digits 0 to 9, then infinity), made by
-; subtraction (no divide, no multiply). Seconds are ceil(frames / 60) of wpn_tmp_val: the second that is shown has cached bounds (60 (S - 1) < frames <= 60 S), and a frame count outside them is searched in a table (hud_ceil60) in a frame of its own. Whether the selected Special_Item has
-; Item_Ammo is a table look-up that is done again only when wpn_sel changes (hud_msel, hud_mam). weapon.s needs wpn_main, proj_active and proj_full: they are stand-ins at the end of this file (this ROM
-; has no projectiles; the Main_Weapon is row 0, set by hud_new_game).
+; The Weapon_Meter (part D, R45.4, R45.15, decision 7; two digits since task 13A.12): hud_meter_key reads the weapon state (wpn_sel, the Temporary_Weapon, Item_Ammo; weapon.s) once a frame and makes a kind
+; (KIND_*: 0 blank, 1 uses, 2 seconds, 3 Item_Ammo) and a value (0 to 99); HUD_D_METER is set when either differs from what is shown (hud_mk, hud_mv). The meter is blank (two space Tiles) for the Main_Weapon
+; and for a Special_Item without Item_Ammo. The value is one or two digits, left aligned, the rest of the element's width (2) the space Tile; the digits are the meter's own 10 Tiles (hud table `tile`: digits
+; 0 to 9), made by subtraction (no divide, no multiply). Seconds are ceil(frames / 60) of wpn_tmp_val: the second that is shown has cached bounds (60 (S - 1) < frames <= 60 S), and a frame count outside them is
+; searched in a table (hud_ceil60) in a frame of its own. Whether the selected Special_Item has Item_Ammo, and its weapon_table row, is a table look-up that is done again only when wpn_sel changes (hud_msel,
+; hud_mam, hud_mrow). weapon.s needs wpn_main, proj_active and proj_full: they are stand-ins at the end of this file (this ROM has no projectiles; the Main_Weapon is row 0, set by hud_new_game).
 ;
-; The flash (part E, R45.15, R45.23, decision 7): the Weapon_Meter's digits and infinity Tiles use colour 1 of background palette 3 only (the stripes and everything else use colours 2 and 3), and the flash
+; The weapon icon (task 13A.12; HUD_D_WICON; --hud ROM only): the 2 x 2 Tiles `first, first + 1, first + 16, first + 17` at the hud table's weapon_icon x, y, where `first` is the byte of `hud_wicons` for the equipped
+; item: the selected Special_Item's weapon_table row (hud_mrow), else the Temporary_Weapon (weapon_table row count + wpn_tmp_type), else the Main_Weapon (wpn_main). hud_update sets the bit when wpn_sel or wpn_tmp_type
+; differs from the pair that was drawn (hud_wsel, hud_wtmp); both Tile rows go into the ring as two entries in one frame (16 units), after the Weapon_Meter in the order of the elements. The PLAYER label (flags bit 0) is static:
+; hud_draw_all writes its Tiles (first Tile, then the consecutive ones) with the room load; it is never queued.
+;
+; The flash (part E, R45.15, R45.23, decision 7): the Weapon_Meter's digit Tiles use colour 1 of background palette 3 only (the stripes and everything else use colours 2 and 3), and the flash
 ; alternates that one entry between normal_color and highlight_color with a 1 byte entry at $3F0D in the ring (7 units). The flash runs while hud_fl (the frames left of an Ammo_Warning flash, set by
 ; hud_warn_hook, which weapon.s calls when it gives the Ammo_Warning; a further one restarts it) is not 0 or while the Temporary_Weapon's remaining uses or seconds are at most flash_threshold (hud_thr).
 ; Each running frame: the phase (hud_fph, 1 = highlight) is written when it differs from the palette's (hud_fcur), then the interval counts down (hud_fiv) and the phase flips at 0, so a phase lasts
@@ -33,25 +38,27 @@
 ; while any of hud_fl, hud_fiv, hud_fph, hud_fcur is not 0, so that the steady frame test does not skip the flash. The Fade_Transition never writes $3F0C to $3F0F (fade.c); the Room load that it makes
 ; writes palette 3 from hud.yaml (colour 1 = normal_color, the Build_Tool's rule for this ROM) and hud_draw_all sets hud_fcur to 0, so a flash that goes on across the fade starts again from the normal colour.
 ;
-; The item icons (part E, R45.22): for each icon record of the hud table (7 bytes from offset 24: Ability id, x, y, width, height, tile, highlight_tile) the Tiles are drawn only while the Ability_Mask
-; (weapon.s ability_mask, bit id & 7 of byte id >> 3) holds the Ability: the normal graphic, or the highlight graphic when that Ability is the equipped Special_Item's (hud_ia, from the weapon_table
-; row of wpn_sel); Tile `tile + 16 * row + column` (decision 13); the space Tile 0 when the Ability is not held. A Passive_Item's Ability is never the equipped Special_Item's, so it never highlights. hud_im and hud_ih
-; are the held and the highlighted bits as drawn. HUD_D_ICONS is set by hud_new_game, by ability_grant (weapon.s, -D HUD), by the revoke test action, and by hud_update when wpn_sel differs from hud_isel;
-; one icon is drawn each frame until none differs. hud_draw_all draws all icons straight to the PPU.
+; The item icons (part E, R45.22; redesigned in 13A.12): for each icon record of the hud table (7 bytes from offset 24: Ability id, x, y, width, height, tile, 0xFF) the Tiles are drawn only while the
+; Ability_Mask (weapon.s ability_mask, bit id & 7 of byte id >> 3) holds the Ability (a key item's icon); Tile `tile + 16 * row + column` (decision 13); the band's own background when the Ability is not held. There is
+; no highlight. hud_im is the held bits as drawn. HUD_D_ICONS is set by hud_new_game, by ability_grant (weapon.s, -D HUD) and by the revoke test action; one icon Tile row is drawn each frame until none differs.
+; hud_draw_all draws all icons straight to the PPU.
 ;
-; hud table (hud.py): 0 flags (bit 0 reserved, was the name; bit 1 health bar), 1 to 3 reserved (0; were the name x, y, length: saves and naming removed), 4 bar x, 5 bar y, 6 bar width, 7 segment_size, 8 bar tile..
+; hud table (hud.py): 0 flags (bit 0 player_label, 1 health_bar, 2 weapon_meter, 3 weapon_icon), 1 to 3 player_label x, y, length, 4 to 8 the bar, 9 to 16 the meter, 17 label tile, 18 and 19 weapon_icon x, y, 22 icon count, 23 meter tile.
 .ifdef ARENA
 ; The arena (task 13.1 part H): the Weapon_Meter and its flash only, in place of the weapon field of the status line (playtest.c, arena_draw_a.s). The same code as the --hud ROM; the Health bar, the icons and the message line are not linked.
 .export _hud_update, _hud_update_done, _hud_update_end, _hud_arena_init, _hud_dirty, _hud_units, _hud_warn_hook, _hud_thf, _hud_fl, _hud_fiv, _hud_fph, _hud_fcur
-.export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mt
+.export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mrow, _hud_mt
 .import _hud_all, _playtest_frames                        ; playtest.c: the pieces of the first full status line still to queue (the meter waits for them); tour.c: the frame counter
 .else
 .export _hud_update, _hud_update_done, _hud_update_end, _hud_draw_all, _hud_queue, _hud_ceil
 .export _ph_max_health, _hud_dirty, _hud_units, _hud_hp, _hud_mx
-.export _hud_warn_hook, _hud_ir, _hud_thf, _hud_fl, _hud_fiv, _hud_fph, _hud_fcur, _hud_ia, _hud_isel, _hud_im, _hud_ih, _hud_mab
-.export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mt, _wpn_main, _proj_active, _proj_full
+.export _hud_warn_hook, _hud_ir, _hud_thf, _hud_fl, _hud_fiv, _hud_fph, _hud_fcur, _hud_im, _hud_wsel, _hud_wtmp
+.export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mrow, _hud_mt, _wpn_main, _proj_active, _proj_full
 .endif
 .import _hud_table, _ph_health, _ppu_buf
+.ifndef ARENA
+.import _hud_wicons                                     ; task 13A.12: the first Tile of the 2 x 2 weapon icon of each weapon_table row, then of each temp_weapon_table row
+.endif
 .ifdef BOSS
 .import _hud_boss_table, _boss_state, _boss_def, _boss_bar_value, _boss_bar, _boss_table      ; task 11.1 part F: the Boss bar (boss.c; hud_boss_table from hud.py boss_bar_table)
 .endif
@@ -69,13 +76,16 @@ HUD_ENTRY_OVERHEAD = 6                                  ; PPU_ENTRY_OVERHEAD (fr
 HUD_STRIPE_TILE = $7E                                   ; the red stripe Tile (chr.s; rload.c HUD_STRIPE_TILE), the white one is the next
 HUD_NT_HI = $20                                         ; the HUD_Band is in the first nametable
 HUD_D_HEALTH = $01
-HUD_D_RESV   = $02                                      ; reserved (was the name; the bit does not move the others)
+HUD_D_MDUE   = $01                                      ; ARENA only (no Health bar there): the flash event took the last frame, the meter looks on this one whatever the phase of playtest_frames
+HUD_D_WICON  = $02                                      ; the weapon icon (task 13A.12; the bit was the reserved player name)
 HUD_D_FLASH  = $04                                      ; the labelled hooks of the elements of later parts (no code yet)
 HUD_D_METER  = $08
 HUD_D_ICONS  = $10
 HUD_D_BOSS   = $20
 T_FLAGS    = 0
-                                                        ; 1 to 3 reserved (0)
+T_LBL_X    = 1                                          ; the PLAYER label: x, y, length (letters), first Tile at T_LBL_TILE
+T_LBL_Y    = 2
+T_LBL_LEN  = 3
 T_BAR_X    = 4
 T_BAR_Y    = 5
 T_BAR_W    = 6
@@ -90,6 +100,9 @@ T_FINT     = 14
 T_FFRM     = 15
 T_FTHR     = 16
 T_MTR_TILE = 23
+T_LBL_TILE = 17
+T_WI_X     = 18                                         ; the weapon icon's x and y (2 x 2 Tiles)
+T_WI_Y     = 19
 T_ICONS    = 22                                         ; the icon count, then the records from T_ICON0
 T_ICON0    = 24
 ICON_BYTES = 7
@@ -98,13 +111,14 @@ I_X        = 1
 I_Y        = 2
 I_W        = 3
 I_H        = 4
-I_TILE     = 5
-I_HI       = 6
+I_TILE     = 5                                          ; (byte 6 is 0xFF: the removed highlight Tile)
 PAL_HI     = $3F                                        ; the palette 3 entry of the flash: $3F0D (colour 1 of background palette 3)
 PAL_LO     = $0D
+FL_LABEL   = $01
 FL_BAR     = $02
 FL_METER   = $04
-KIND_INF   = 0                                          ; the Weapon_Meter kinds
+FL_WICON   = $08
+KIND_BLANK = 0                                          ; the Weapon_Meter kinds (blank: the Main_Weapon, a Special_Item without Item_Ammo)
 KIND_USES  = 1
 KIND_SEC   = 2
 KIND_AMMO  = 3
@@ -122,11 +136,11 @@ _hud_mk:        .res 1                                  ; the kind and value tha
 _hud_mv:        .res 1
 _hud_msel:      .res 1                                  ; the wpn_sel that hud_mam is for (0 = none looked up)
 _hud_mam:       .res 1                                  ; of that Special_Item: 1 it has Item_Ammo, 0 it has none, 2 there is no such Special_Item
-_hud_mab:       .res 1                                  ; the Ability of the Special_Item that hud_sel_lookup found (not used here)
+_hud_mrow:      .res 1                                  ; the weapon_table row of that Special_Item
 _hud_ss:        .res 1                                  ; the seconds that the cached bounds are for (hud_shi = 60 hud_ss)
 _hud_shi:       .res 2
 _hud_slow:      .res 1                                  ; set by hud_meter_key when it had to search the seconds (hud_ceil60)
-_hud_mt:        .res 3                                  ; the digit Tiles of the meter
+_hud_mt:        .res 2                                  ; the digit Tiles of the meter
 _hud_fl:        .res 1                                  ; frames left of the Ammo_Warning flash
 _hud_fiv:       .res 1                                  ; frames left in the flash phase; 0 = the flash is not running
 _hud_fph:       .res 1                                  ; the phase that is showing (0 normal_color, 1 highlight_color)
@@ -158,26 +172,24 @@ _hud_mk:        .res 1                                  ; the kind and value tha
 _hud_mv:        .res 1
 _hud_msel:      .res 1                                  ; the wpn_sel that hud_mam is for (0 = none looked up; hud_new_game clears it)
 _hud_mam:       .res 1                                  ; of that Special_Item: 1 it has Item_Ammo, 0 it has none, 2 there is no such Special_Item
+_hud_mrow:      .res 1                                  ; the weapon_table row of that Special_Item (valid when hud_mam is 0 or 1)
 _hud_ss:        .res 1                                  ; the seconds that the cached bounds are for (hud_shi = 60 hud_ss; hud_new_game sets hud_shi to 0: nothing cached)
 _hud_shi:       .res 2
 _hud_slow:      .res 1                                  ; set by hud_meter_key when it had to search the seconds (hud_ceil60)
-_hud_mt:        .res 3                                  ; the digit Tiles of the meter
+_hud_mt:        .res 2                                  ; the digit Tiles of the meter
 _hud_meter_lo:  .res 1                                  ; low byte of the PPU address of the meter's first Tile
 _hud_fl:        .res 1                                  ; frames left of the Ammo_Warning flash (hud_warn_hook sets it to flash_frames)
 _hud_fiv:       .res 1                                  ; frames left in the flash phase; 0 = the flash is not running
 _hud_fph:       .res 1                                  ; the phase that is showing (0 normal_color, 1 highlight_color); the flash event flips it
 _hud_fcur:      .res 1                                  ; the phase that palette 3 colour 1 holds (they differ only while a write waits for the ring)
 _hud_thf:       .res 1                                  ; 1 while the Temporary_Weapon's remaining uses or seconds are at most flash_threshold (hud_thr_set)
-_hud_ia:        .res 1                                  ; the Ability of the equipped Special_Item (NONE when the Main_Weapon or the Temporary_Weapon is equipped)
-_hud_isel:      .res 1                                  ; the wpn_sel that hud_ia is for
-_hud_mab:       .res 1                                  ; the Ability of the Special_Item that hud_sel_lookup found (for hud_msel)
-_hud_im:        .res 2                                  ; the icons as drawn: the Abilities that show an icon (bit id & 7 of byte id >> 3), and the one that shows the highlight
-_hud_ih:        .res 2
-_hud_ihb:       .res 2                                  ; the bit of hud_ia in the mask
+_hud_wsel:      .res 1                                  ; the wpn_sel and the wpn_tmp_type that the weapon icon was drawn for (the equipped item is a function of these two and wpn_main)
+_hud_wtmp:      .res 1
+_hud_im:        .res 2                                  ; the icons as drawn: the Abilities that show an icon (bit id & 7 of byte id >> 3)
 _hud_idf:       .res 2                                  ; the Abilities whose icon differs from what is drawn (hud_icon_find)
 _hud_iy:        .res 1                                  ; the offset of the icon record being worked on
 _hud_ii:        .res 1                                  ; icons left to look at
-_hud_ist:       .res 1                                  ; the state of that icon: 0 blank, 1 normal, 2 highlight
+_hud_ist:       .res 1                                  ; the state of that icon: 0 blank, 1 drawn
 _hud_it:        .res 1                                  ; the first Tile of the row being drawn
 _hud_iw:        .res 1
 _hud_ir:        .res 1                                  ; Tile rows left
@@ -446,7 +458,7 @@ hud_next_row:
     inc ptr1 + 1
 :   inx
     rts
-; hud_sel_lookup: A = wpn_sel (1 to 6): find the k-th Special_Item (the rows after the Main_Weapons, weapon.s first_special) and set hud_msel = k and hud_mam (see its variable).
+; hud_sel_lookup: A = wpn_sel (1 to 6): find the k-th Special_Item (the rows after the Main_Weapons, weapon.s first_special) and set hud_msel = k, hud_mam and hud_mrow (see the variables).
 hud_sel_lookup:
     sta _hud_msel
     sta tmp1                                            ; k
@@ -473,9 +485,7 @@ hud_sel_lookup:
     sta _hud_mam
     rts
 @at:
-    ldy #W_ABILITY
-    lda (ptr1),y
-    sta _hud_mab
+    stx _hud_mrow                                       ; X = the row
     ldy #W_AMMO_MAX
     lda (ptr1),y
     beq @no
@@ -485,7 +495,32 @@ hud_sel_lookup:
     lda #0
     sta _hud_mam
     rts
-; hud_meter_key: the kind and value of the Weapon_Meter now (R45.4) into hud_nk and hud_nv. The equipped Weapon is the selected Special_Item, else the Temporary_Weapon, else the Main_Weapon
+.ifndef ARENA
+; hud_wicon_tile: A = the first Tile of the 2 x 2 weapon icon of the equipped item: the selected Special_Item's weapon_table row, else the Temporary_Weapon (weapon_table count + its row), else the
+; Main_Weapon's row; the Tile is that index's byte of hud_wicons. Clobbers X, Y, tmp1, ptr1.
+hud_wicon_tile:
+    lda _wpn_sel
+    beq @t
+    cmp _hud_msel
+    beq @c
+    jsr hud_sel_lookup
+@c: lda _hud_mam
+    cmp #2
+    bcs @t                                              ; no such Special_Item
+    ldx _hud_mrow
+    jmp @g
+@t: lda _wpn_tmp_type
+    cmp #NONE
+    beq @m
+    clc
+    adc _weapon_table                                   ; the Temporary_Weapons follow the weapon_table rows in hud_wicons
+    tax
+    jmp @g
+@m: ldx _wpn_main
+@g: lda _hud_wicons,x
+    rts
+.endif
+; hud_meter_key: the kind and value of the Weapon_Meter now (R45.4, two digits or blank) into hud_nk and hud_nv. The equipped Weapon is the selected Special_Item, else the Temporary_Weapon, else the Main_Weapon
 ; (weapon.s equipped). Clobbers A, X, Y, tmp1 to tmp4, ptr1, ptr4.
 hud_meter_key:
     lda _wpn_sel
@@ -497,7 +532,7 @@ hud_meter_key:
     cmp #2
     bcs @tmp                                            ; no such Special_Item: the Temporary_Weapon or the Main_Weapon
     cmp #1
-    bne @inf                                            ; a Special_Item without Item_Ammo: infinity
+    bne @blank                                          ; a Special_Item without Item_Ammo: blank
     ldx _wpn_sel
     lda _wpn_ammo - 1,x
     ldx #KIND_AMMO
@@ -505,19 +540,19 @@ hud_meter_key:
 @tmp:
     lda _wpn_tmp_type
     cmp #NONE
-    beq @inf
+    beq @blank
     lda _wpn_tmp_val + 1
     bmi @time                                           ; bit 15: a time limit
     beq @u
-    lda #255                                            ; (more than 255 uses: the Build_Tool keeps max at most 255)
+    lda #99                                             ; (more than 255 uses: the Build_Tool keeps the maximum at most 99, two digits)
     bne @uset
 @u: lda _wpn_tmp_val
 @uset:
     ldx #KIND_USES
     bne @set
-@inf:
+@blank:
     lda #0
-    ldx #KIND_INF
+    ldx #KIND_BLANK
 @set:
     sta _hud_nv
     stx _hud_nk
@@ -600,55 +635,31 @@ hud_t60:
 .ifdef ARENA
 .segment "BANK6"
 .endif
-; hud_meter_prep: the Tiles of hud_nk and hud_nv into hud_mt: the infinity Tile (meter tile + 10), or the digits without leading zeros (at least one; subtraction of 100 and 10, digit Tile = tile + digit).
-; A = how many Tiles (1 to 3). Clobbers X, Y, tmp1, tmp2.
+; hud_meter_prep: the Tiles of hud_nk and hud_nv into hud_mt: nothing for a blank meter, else the value (0 to 99) as digits without a leading zero (digit Tile = meter tile + digit; the tens by
+; subtraction of 10, no divide). A = how many Tiles (0, 1 or 2). Clobbers X, Y, tmp1, tmp2.
 hud_meter_prep:
-    lda _hud_table + T_MTR_TILE
-    sta tmp1
     lda _hud_nk
     bne @num
-    lda tmp1
-    clc
-    adc #10
-    sta _hud_mt
-    lda #1
-    rts
+    rts                                                 ; blank: no digit Tiles (the ring code writes the space Tile)
 @num:
-    ldx #0                                              ; Tiles so far
+    lda _hud_table + T_MTR_TILE
+    sta tmp1
     lda _hud_nv
-    ldy #0
-@h: cmp #100
-    bcc @hd
-    sbc #100                                            ; C set
-    iny
-    bcs @h                                              ; (always)
-@hd:
-    sta tmp2                                            ; below 100
-    cpy #0
-    beq @t
-    tya
-    clc
-    adc tmp1
-    sta _hud_mt
-    inx
-@t: lda tmp2
     ldy #0
 @tl: cmp #10
     bcc @td
-    sbc #10
+    sbc #10                                             ; C set
     iny
     bcs @tl                                             ; (always)
 @td:
     sta tmp2                                            ; the units
+    ldx #0                                              ; Tiles so far
     cpy #0
-    bne @wt
-    cpx #0
-    beq @u                                              ; no hundreds and no tens: only the units
-@wt:
+    beq @u                                              ; no tens: only the units
     tya
     clc
     adc tmp1
-    sta _hud_mt,x
+    sta _hud_mt
     inx
 @u: lda tmp2
     clc
@@ -657,7 +668,7 @@ hud_meter_prep:
     inx
     txa
     rts
-; The Weapon_Meter into the ring: the Tiles of hud_mt left aligned, the rest of the element's width the space Tile. C set when the ring had no room.
+; The Weapon_Meter into the ring: the Tiles of hud_mt left aligned, the rest of the element's width (2) the space Tile. C set when the ring had no room.
 hud_meter_ring:
     jsr hud_meter_prep
     sta tmp3
@@ -746,7 +757,7 @@ hud_thr:
 @yes:
     lda #1
     rts
-; hud_thr_set: hud_thf = 1 when the Temporary_Weapon is at the flash threshold. Called when the Weapon_Meter's kind or value changed and, with the meter showing infinity or Item_Ammo, every frame
+; hud_thr_set: hud_thf = 1 when the Temporary_Weapon is at the flash threshold. Called when the Weapon_Meter's kind or value changed and, with the meter blank or showing Item_Ammo, every frame
 ; that has a Temporary_Weapon. A meter that shows the Temporary_Weapon's uses or seconds (hud_nk, hud_nv: seconds are rounded up) compares the number; the others use hud_thr. Clobbers X, Y, tmp1.
 hud_thr_set:
     lda _hud_nk
@@ -857,42 +868,6 @@ hud_flash_event:
 .segment "BANK6"
 hud_bit:
     .byte $01, $02, $04, $08, $10, $20, $40, $80
-; hud_isync: hud_isel = wpn_sel, hud_ia = the Ability of the equipped Special_Item (NONE for position 0 or an unknown row).
-hud_isync:
-    lda _wpn_sel
-    sta _hud_isel
-    beq @none
-    cmp _hud_msel
-    beq @c
-    jsr hud_sel_lookup
-@c: lda _hud_mam
-    cmp #2
-    bcs @none
-    lda _hud_mab
-    jmp @set
-@none:
-    lda #NONE
-@set:
-    sta _hud_ia
-    lda #0                                              ; hud_ihb = the bit of that Ability in the mask (none for NONE)
-    sta _hud_ihb
-    sta _hud_ihb + 1
-    lda _hud_ia
-    cmp #16
-    bcs @r
-    pha
-    and #7
-    tax
-    lda hud_bit,x
-    sta tmp1
-    pla
-    lsr
-    lsr
-    lsr
-    tax
-    lda tmp1
-    sta _hud_ihb,x
-@r: rts
 ; hud_icon_bit: Y = the icon's record offset (kept). tmp3 = the Ability's bit, tmp4 = its byte of the mask (an id of 16 or more has bit 0: it is never held, as ability_has says). Clobbers A, X.
 hud_icon_bit:
     lda _hud_table + I_ID,y
@@ -914,37 +889,17 @@ hud_icon_bit:
     lsr
     sta tmp4
     rts
-; hud_icon_state: Y = the icon's record offset (kept). Out: hud_ist and A = what the icon should show (0 blank, 1 normal, 2 highlight), tmp3, tmp4 as hud_icon_bit. Clobbers X.
+; hud_icon_state: Y = the icon's record offset (kept). Out: hud_ist and A = what the icon should show (0 blank, 1 drawn), tmp3, tmp4 as hud_icon_bit. Clobbers X.
 hud_icon_state:
     jsr hud_icon_bit
     ldx tmp4
     lda _ability_mask,x
     and tmp3
     beq @r                                              ; not held: A = 0
-    lda _hud_table + I_ID,y
-    cmp _hud_ia
-    beq @hi
-    lda #1                                              ; another Ability (a Passive_Item's never is the equipped one): normal
-    bne @r                                              ; (always)
-@hi:
-    lda #2
+    lda #1
 @r: sta _hud_ist
     rts
-; hud_icon_shown: tmp3 = bit, tmp4 = byte -> A = the state that the icon is drawn in (0, 1, 2). Clobbers X.
-hud_icon_shown:
-    ldx tmp4
-    lda _hud_im,x
-    and tmp3
-    beq @r
-    lda _hud_ih,x
-    and tmp3
-    beq @one
-    lda #2
-    rts
-@one:
-    lda #1
-@r: rts
-; hud_icon_mark: hud_ist is drawn: set the bits of the Ability (tmp3, tmp4) in hud_im and hud_ih. Clobbers A, X, tmp1.
+; hud_icon_mark: hud_ist is drawn: set or clear the bit of the Ability (tmp3, tmp4) in hud_im. Clobbers A, X, tmp1.
 hud_icon_mark:
     ldx tmp4
     lda tmp3
@@ -953,32 +908,18 @@ hud_icon_mark:
     lda _hud_im,x
     and tmp1
     sta _hud_im,x
-    lda _hud_ih,x
-    and tmp1
-    sta _hud_ih,x
     lda _hud_ist
     beq @r
     lda _hud_im,x
     ora tmp3
     sta _hud_im,x
-    lda _hud_ist
-    cmp #2
-    bne @r
-    lda _hud_ih,x
-    ora tmp3
-    sta _hud_ih,x
 @r: rts
-; hud_icon_find: the first icon whose drawn state differs from the one it should show. First the Abilities that differ as two bytes (held bits, and the highlight bit of the equipped Special_Item's Ability
-; if it is held), then the icons in file order. C set: hud_iy = its record offset, hud_ist = the state it should show. C clear: none.
+; hud_icon_find: the first icon whose drawn state differs from the one it should show. First the Abilities that differ as two bytes (the held bits against the drawn bits), then the icons in file order.
+; C set: hud_iy = its record offset, hud_ist = the state it should show. C clear: none.
 hud_icon_find:
     ldx #1
 @d: lda _ability_mask,x
     eor _hud_im,x
-    sta _hud_idf,x
-    lda _hud_ihb,x
-    and _ability_mask,x
-    eor _hud_ih,x
-    ora _hud_idf,x
     sta _hud_idf,x
     dex
     bpl @d
@@ -1009,7 +950,7 @@ hud_icon_find:
     jsr hud_icon_state
     sec
     rts
-; hud_icon_start: hud_ir = the Tile rows of the icon of hud_iy, hud_ilo = the low address of its first row, hud_it = the first Tile of the state hud_ist (the normal or the highlight graphic). Clobbers A, X, Y.
+; hud_icon_start: hud_ir = the Tile rows of the icon of hud_iy, hud_ilo = the low address of its first row, hud_it = the first Tile of its graphic. Clobbers A, X, Y.
 hud_icon_start:
     ldy _hud_iy
     lda _hud_table + I_H,y
@@ -1026,11 +967,7 @@ hud_icon_start:
     adc _hud_table + I_X,y
     sta _hud_ilo
     lda _hud_table + I_TILE,y
-    ldx _hud_ist
-    cpx #2
-    bne @s
-    lda _hud_table + I_HI,y
-@s: sta _hud_it
+    sta _hud_it
     rts
 ; hud_icon_next_row: the next Tile row: address + 32, Tile + 16 (the PNG's 16 wide layout, decision 13), one row less. Z set when it was the last row.
 hud_icon_next_row:
@@ -1071,18 +1008,12 @@ hud_icon_next_row:
     cpy _hud_iw
     bne @ic
 .endmacro
-; hud_icons_frame: the icons, in steps that each fit the HUD row of design 3.4 (no step queues more than one ring entry): (0) wpn_sel changed: the equipped Ability is looked up, (1) find the icon that differs
-; (hud_ir = $FF), (2) start it and mark it as drawn, (3) one Tile row into the ring for each frame; a 2 by 2 icon takes two. The mark is made before the rows: an icon in progress is finished before the next
-; one is looked for, and a change in the meantime shows as a difference at the next find. Out: A = 0 nothing differs (the icons are as they should be), 1 a row was queued (hud_cost = its units), 2 the ring
-; had no room, 3 a step that queues nothing. hud_ir is the Tile rows left of the icon in progress (0 = none, $FF = found, not started).
+; hud_icons_frame: the icons, in steps that each fit the HUD row of design 3.4 (no step queues more than one ring entry): (1) find the icon that differs (hud_ir = $FF), (2) start it and mark it as drawn,
+; (3) one Tile row into the ring for each frame. The mark is made before the rows: an icon in progress is finished before the next one is looked for, and a change in the meantime shows as a difference at
+; the next find. Out: A = 0 nothing differs (the icons are as they should be), 1 a row was queued (hud_cost = its units), 2 the ring had no room, 3 a step that queues nothing. hud_ir is the Tile rows left
+; of the icon in progress (0 = none, $FF = found, not started).
 hud_icons_frame:
-    lda _wpn_sel
-    cmp _hud_isel
-    beq @s
-    jsr hud_isync                                       ; the equipped Special_Item changed: the highlight moves (a frame of its own: the table look-up can take 250 cycles)
-    lda #3
-    rts
-@s: lda _hud_ir
+    lda _hud_ir
     beq @find
     cmp #$FF
     bne @row
@@ -1119,15 +1050,133 @@ hud_icons_frame:
 @full:
     lda #2
     rts
+; hud_label_all: the PLAYER label straight to the PPU (Room load, rendering off): `length` consecutive Tiles from the first Tile. Nothing without the label element.
+hud_label_all:
+    lda _hud_table + T_FLAGS
+    and #FL_LABEL
+    beq @r
+    ldy _hud_table + T_LBL_LEN
+    beq @r
+    lda _hud_table + T_LBL_Y
+    asl
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc _hud_table + T_LBL_X
+    tax
+    lda #HUD_NT_HI
+    sta PPU_ADDR
+    stx PPU_ADDR
+    lda _hud_table + T_LBL_TILE
+@l: sta PPU_DATA
+    clc
+    adc #1
+    dey
+    bne @l
+@r: rts
+; hud_wicon_ring: the two Tile rows of the weapon icon into the ring, two entries published with one store (the ring has room for both or nothing is written). A = 0 queued, 1 the ring had no room.
+hud_wicon_ring:
+    jsr hud_wicon_tile                                  ; A = the first Tile
+    sta tmp3
+    lda _hud_table + T_WI_Y
+    asl
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc _hud_table + T_WI_X
+    sta tmp2
+    lda #2
+    sta tmp1
+    ldy #HUD_NT_HI
+    lda #2 + 3 + 2                                      ; the first row's data, the second row's header and data
+    jsr hud_open
+    bcc @ok
+    lda #1
+    rts
+@ok:
+    lda tmp3
+    sta _ppu_buf,x
+    RINC
+    clc
+    adc #1
+    sta _ppu_buf,x
+    RINC
+    lda #2
+    sta _ppu_buf,x
+    RINC
+    lda #HUD_NT_HI
+    sta _ppu_buf,x
+    RINC
+    lda tmp2
+    clc
+    adc #32                                             ; the next Tile row (rows 0 to 3: no carry)
+    sta _ppu_buf,x
+    RINC
+    lda tmp3
+    clc
+    adc #16
+    sta _ppu_buf,x
+    RINC
+    clc
+    adc #1
+    sta _ppu_buf,x
+    RINC
+    stx _ppu_tail
+    lda #0
+    rts
+; hud_wicon_all: the weapon icon straight to the PPU (Room load, rendering off); the equipped pair is recorded as drawn. Nothing is drawn without the weapon_icon element.
+hud_wicon_all:
+    lda _wpn_sel
+    sta _hud_wsel
+    lda _wpn_tmp_type
+    sta _hud_wtmp
+    lda _hud_table + T_FLAGS
+    and #FL_WICON
+    beq @r
+    jsr hud_wicon_tile
+    sta tmp3
+    lda _hud_table + T_WI_Y
+    asl
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc _hud_table + T_WI_X
+    sta tmp2
+    lda #HUD_NT_HI
+    sta PPU_ADDR
+    lda tmp2
+    sta PPU_ADDR
+    lda tmp3
+    sta PPU_DATA
+    clc
+    adc #1
+    sta PPU_DATA
+    lda #HUD_NT_HI
+    sta PPU_ADDR
+    lda tmp2
+    clc
+    adc #32
+    sta PPU_ADDR
+    lda tmp3
+    clc
+    adc #16
+    sta PPU_DATA
+    clc
+    adc #1
+    sta PPU_DATA
+@r: rts
 ; hud_icons_all: every icon straight to the PPU (Room load, rendering off).
 hud_icons_all:
     lda #0
     sta _hud_ir
     sta _hud_im
     sta _hud_im + 1
-    sta _hud_ih
-    sta _hud_ih + 1
-    jsr hud_isync
     lda _hud_table + T_ICONS
     beq @r
     sta _hud_ii
@@ -1179,7 +1228,7 @@ _hud_update:
 @go:
     lda #HUD_FRAME_UNITS
     sta _hud_budget
-    lda _hud_dirty                                      ; as the --hud ROM: an element or the flash is dirty, or the weapon is not the Main_Weapon showing infinity: the meter code looks
+    lda _hud_dirty                                      ; as the --hud ROM: an element or the flash is dirty, or the weapon is not the Main_Weapon showing a blank meter: the meter code looks
     bne hud_hook_flash
     lda _wpn_sel
     bne hud_hook_flash
@@ -1223,10 +1272,11 @@ _hud_update:
     lda _hud_dirty
     bne hud_hook_flash                                  ; an element is dirty: it goes first
 @steady:
-    lda _wpn_sel                                        ; nothing is dirty: the steady frame is over when the Main_Weapon is equipped and the meter shows infinity (the Weapon_Meter's own test, below, is for the rest)
-    ora _hud_isel                                       ; (and the icons show no highlight)
+    lda _wpn_sel                                        ; nothing is dirty: the steady frame is over when the Main_Weapon is equipped (and was when the icon was drawn) and the meter is blank (the Weapon_Meter's own test, below, is for the rest)
+    ora _hud_wsel
     bne hud_hook_flash
     lda _wpn_tmp_type
+    and _hud_wtmp
     cmp #NONE
     bne hud_hook_flash
     lda _hud_mk
@@ -1245,6 +1295,11 @@ hud_hook_flash:
     lda _hud_dirty
     and #HUD_D_FLASH
     beq hud_hook_health                                 ; nothing flashes and palette 3 holds the normal colour (HUD_D_FLASH is set by hud_warn_hook, hud_thr_set and the event itself)
+.ifdef ARENA
+    lda _hud_dirty
+    and #HUD_D_MDUE
+    bne hud_hook_health                                 ; the frame after an event is the meter's (a flash interval of 1 frame would otherwise never leave it a frame): the event waits one frame
+.endif
     jsr hud_flash_event
     bcs hud_hook_health                                 ; the ring was full: the event comes again next frame
     lda _hud_cost
@@ -1253,10 +1308,23 @@ hud_hook_flash:
     sec
     sbc _hud_cost                                       ; the 7 units of the entry
     sta _hud_budget
+.ifdef ARENA
+    lda _hud_dirty
+    ora #HUD_D_MDUE                                     ; the event took the frame: the meter looks on the next one, in any phase
+    sta _hud_dirty
+.endif
     jmp _hud_update_done
 .ifdef ARENA
 hud_hook_health:                                        ; (no Health bar in the arena) the meter looks and draws only in the frames with playtest_frames & 3 = 0, the frame of the old weapon field's look (the
-    lda _playtest_frames                                ; spawn frame has another phase, decision 15 of combat-10-7.md: no new lag, decisions 17 and 38); the flash above counts every frame
+    lda _hud_dirty                                      ; spawn frame has another phase, decision 15 of combat-10-7.md: no new lag, decisions 17 and 38); the flash above counts every frame.
+    and #HUD_D_MDUE                                     ; The frame after a flash event that took the frame looks in any phase (task 13A.12)
+    beq @phase
+    lda _hud_dirty
+    and #<~HUD_D_MDUE
+    sta _hud_dirty
+    jmp hud_hook_meter
+@phase:
+    lda _playtest_frames
     and #3
     beq hud_hook_meter
     jmp _hud_update_done
@@ -1298,7 +1366,7 @@ hud_hook_health:
 @health_done:
 .endif
 ; the Weapon_Meter (HUD_D_METER; part D). It looks at the weapon state only when the Health bar queued nothing (that frame is the dearest one, 768 cycles, and stays as in part C2). Steady frame:
-; the Main_Weapon is equipped, infinity is shown and nothing waits: a few loads and compares. Otherwise hud_meter_key makes the kind and value, and the bit is set when they differ from what is shown.
+; the Main_Weapon is equipped, the meter is blank and nothing waits: a few loads and compares. Otherwise hud_meter_key makes the kind and value, and the bit is set when they differ from what is shown.
 ; A key that had to search the seconds (hud_ceil60, hud_slow) ends the frame: the meter is drawn on the next one, when the cached bounds of the second hold.
 hud_hook_meter:
     lda _hud_table + T_FLAGS
@@ -1331,7 +1399,7 @@ hud_hook_meter:
     lda _hud_dirty                                      ; what is shown is what is equipped: nothing to draw
     and #<~HUD_D_METER
     sta _hud_dirty
-    lda _hud_nk                                         ; (part E) the meter shows infinity or Item_Ammo with a Temporary_Weapon in the bag: its threshold is tested every frame
+    lda _hud_nk                                         ; (part E) the meter is blank or shows Item_Ammo with a Temporary_Weapon in the bag: its threshold is tested every frame
     cmp #KIND_USES
     beq @meter_done_far
     cmp #KIND_SEC
@@ -1401,6 +1469,47 @@ hud_hook_meter:
     jmp _hud_update_done                                ; one element that queues data a frame (as the Health bar): the next element waits
 @meter_done:
 .ifndef ARENA
+; the weapon icon (HUD_D_WICON, task 13A.12): both Tile rows of the 2 x 2 icon, two ring entries, in the frame that has no other element queued
+hud_hook_wicon:
+    lda _hud_dirty
+    and #HUD_D_WICON
+    bne @wi_dirty
+    lda _wpn_sel                                        ; the equipped item changed: the weapon icon is redrawn (checked here, after the elements that end the frame, not in every frame's start)
+    cmp _hud_wsel
+    bne @wi_set
+    lda _wpn_tmp_type
+    cmp _hud_wtmp
+    beq @wi_done
+@wi_set:
+    lda _hud_dirty
+    ora #HUD_D_WICON
+    sta _hud_dirty
+@wi_dirty:
+    lda _hud_table + T_FLAGS
+    and #FL_WICON
+    beq @wi_off                                         ; no weapon_icon in hud.yaml: nothing to draw
+    lda _hud_budget
+    cmp #2 * (2 + HUD_ENTRY_OVERHEAD)
+    bcc @wi_done                                        ; the frame's budget does not hold both rows
+    HUD_BANK6 hud_wicon_ring
+    bne @wi_done                                        ; 1: the ring was full: dirty for the next frame
+    lda _wpn_sel
+    sta _hud_wsel
+    lda _wpn_tmp_type
+    sta _hud_wtmp
+    lda _hud_dirty
+    and #<~HUD_D_WICON
+    sta _hud_dirty
+    lda _hud_budget
+    sec
+    sbc #2 * (2 + HUD_ENTRY_OVERHEAD)
+    sta _hud_budget
+    jmp _hud_update_done                                ; one element that queues data a frame
+@wi_off:
+    lda _hud_dirty
+    and #<~HUD_D_WICON
+    sta _hud_dirty
+@wi_done:
 ; hooks, in this order (later parts): Boss bar (HUD_D_BOSS, task 11.1)
 ; the item icons (part E; HUD_D_ICONS): one Tile row of one icon a frame (hud_icons_frame, bank 6)
 hud_hook_icons:
@@ -1408,14 +1517,7 @@ hud_hook_icons:
     beq @icons_done
     lda _hud_dirty
     and #HUD_D_ICONS
-    bne @go
-    lda _wpn_sel
-    cmp _hud_isel
     beq @icons_done                                     ; nothing changed
-    lda _hud_dirty                                      ; the equipped Special_Item changed: the highlight moves
-    ora #HUD_D_ICONS
-    sta _hud_dirty
-@go:
     HUD_BANK6 hud_icons_frame
     cmp #1
     beq @queued
@@ -1447,6 +1549,11 @@ hud_hook_boss:
     beq @boss_clear                                     ; no boss_health_bar: nothing to draw
     clc
     adc #HUD_ENTRY_OVERHEAD
+    ldx _hud_boss_table + 6
+    beq @nolbl
+    adc _hud_boss_table + 6                             ; (C is clear) the BOSS label's entry too
+    adc #HUD_ENTRY_OVERHEAD
+@nolbl:
     sta _hud_cost
     lda _hud_budget
     cmp _hud_cost                                       ; C set when the frame's budget holds the entry
@@ -1508,6 +1615,23 @@ hud_boss_mark:
 ; the stripe Tiles by column). Code bank 6 (HUD_BANK6). A = 0 when queued, 1 when the ring had no room (nothing queued).
 .segment "BANK6"
 hud_boss_ring:
+    lda _ppu_head                                       ; room for the bar and the BOSS label together (two headers), or nothing is queued: the two change in one frame
+    clc
+    sbc _ppu_tail
+    and #$7F
+    sec
+    sbc #6
+    bcc @nofit
+    sec
+    sbc _hud_boss_table + 2
+    bcc @nofit
+    sec
+    sbc _hud_boss_table + 6
+    bcs @fit
+@nofit:
+    lda #1
+    rts
+@fit:
     lda _hud_boss_table + 1
     asl
     asl
@@ -1605,12 +1729,75 @@ hud_boss_ring:
     bne @bl
 @pub:
     stx _ppu_tail
+    lda _hud_cost
+    sta ptr2                                            ; the bar's units
+    ldy _hud_boss_table + 6                             ; the BOSS label (task 13A.12): `length` consecutive Tiles from the first Tile, the band's background when no Boss shows
+    beq @done                                           ; no label element: nothing
+    lda _hud_boss_table + 5
+    asl
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc _hud_boss_table + 4
+    sta tmp2
+    sty tmp1
+    ldy #HUD_NT_HI
+    lda tmp1
+    jsr hud_open                                        ; (the room was tested above: it queues)
+    ldy _hud_boss_table + 6
+    lda _boss_state
+    beq @lbg
+    lda _hud_boss_table + 7
+    sta tmp3
+@ll:
+    lda tmp3
+    sta _ppu_buf,x
+    RINC
+    inc tmp3
+    dey
+    bne @ll
+    beq @lpub                                           ; (always)
+@lbg:
+    lda _hud_boss_table + 5
+    cmp #2
+    beq @lblank
+    lda _hud_boss_table + 4
+    sta tmp3
+@ls:
+    lda tmp3
+    and #1
+    clc
+    adc #HUD_STRIPE_TILE
+    sta _ppu_buf,x
+    RINC
+    inc tmp3
+    dey
+    bne @ls
+    beq @lpub                                           ; (always)
+@lblank:
+    lda #0
+@lb:
+    sta _ppu_buf,x
+    RINC
+    dey
+    bne @lb
+@lpub:
+    stx _ppu_tail
+    lda _hud_cost
+    clc
+    adc ptr2
+    sta _hud_cost                                       ; both entries
+@done:
     lda #0
     rts
 .segment "TESTCODE"
 .endif
 _hud_draw_all:
     jsr hud_pos_cache
+    HUD_BANK6 hud_label_all                             ; the PLAYER label (static: drawn with the room, never queued)
+@bar:
     lda _hud_table + T_FLAGS
     and #FL_BAR
     beq @meter
@@ -1627,7 +1814,7 @@ _hud_draw_all:
 @meter:
     lda _hud_table + T_FLAGS
     and #FL_METER
-    beq @done
+    beq @wicon
     jsr hud_meter_key
     jsr hud_thr_set
     jsr hud_meter_prep
@@ -1652,6 +1839,8 @@ _hud_draw_all:
     sta _hud_mk
     lda _hud_nv
     sta _hud_mv
+@wicon:
+    HUD_BANK6 hud_wicon_all
 @done:
     lda _hud_table + T_ICONS                            ; the item icons (part E)
     beq @idone

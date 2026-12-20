@@ -7,6 +7,7 @@ Counts:
   Boss definitions                                                     0 /       16    0.0%
   Metatile_Table entries                                               7 /      256    2.7%  including 0 dynamic twins of the Metatiles inside Ability_Gate rectangles (R1.34)
   HUD elements                                                         1  elements plus icons; the spec names no maximum (open decision)
+  HUD bank Tiles                                                       0 /      128    0.0%  the highest Tile that hud.yaml names, plus one, out of the 128 Tiles of the HUD bank (R45.22, task 13A.12)
   Enemy_Archetypes                                              not yet available (task 10.3: the Archetype registry, built-in plus custom (R6.23))
   Boss_Archetypes                                               not yet available (task 11.2: the Archetype registry, built-in plus custom (R6.26))
   Custom_Enemy_Archetypes                                       not yet available (task 7.6: the hooks stage)

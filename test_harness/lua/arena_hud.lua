@@ -47,9 +47,7 @@ go(2, 112, 24, 0x80)                                                         -- 
 add(0, function() poke(40 - 6, 232 - 16) end)                               -- timed_burst, 20 seconds
 add(8, function() snap('timed') end)
 add(400, function() snap('timed_later') end)
-add(1, function() wr8('wpn_tmp_type', 255); wr16('wpn_tmp_val', 0) end)         -- the time-limited weapon is dropped by a RAM write: the next steps are about Item_Ammo.
--- (The wait of 1 keeps the empty press off the frame phase where the flash events fall on the meter's look frames (playtest_frames & 3 = 0): there the arena meter waits for the
--- flash to end. Task 13A.7 found this; it is a bullet of task 13A.12.)
+add(0, function() wr8('wpn_tmp_type', 255); wr16('wpn_tmp_val', 0) end)         -- the time-limited weapon is dropped by a RAM write: the next steps are about Item_Ammo.
 go(0, 112, 470, 0x00)                                                        -- tower down -> yard up
 go(1, 24, 152, 0x02)                                                         -- yard west -> range east
 add(0, function() wr8('ability_mask', 0x88); poke(296 - 6, 104 - 16) end)                                    -- dynamite_blast (its Item_Ammo is at its start value from the New Game)
@@ -65,6 +63,19 @@ press(0x40)                                                                  -- 
 add(8, function() snap('warn') end)
 add(45, function() snap('warn_over') end)
 add(10, function() rec = false; info('f_warn', table.concat(series, ',')) end)
+-- Task 13A.12 (carried from 13A.7): the meter updates during an Ammo_Warning flash whatever the frame phase. Four rounds, each starting the empty press on another phase of playtest_frames & 3: SELECT back to
+-- the empty dynamite, wait for the phase, press B (Ammo_Warning), note the phase of the first frame with wpn_warn > 0 (the flash events then fall on that phase every 4 frames), change the weapon state by a RAM
+-- write (rapid_fire, 30 rounds; the Temporary_Weapons are in name order: buckshot 0, rapid_fire 1) and snap the line 12 frames later, still inside the 30 frame flash.
+local warn_first, warn_phase = false, nil
+for k = 0, 3 do
+  press(0x20)                                                                -- SELECT: the dynamite with 0 left
+  add(20, function() end, function() return rd16('playtest_frames') & 3 == k end)
+  add(0, function() warn_first = true; warn_phase = nil end)
+  press(0x40)
+  add(3, function() snap('fl' .. k .. 'a'); wr8('wpn_tmp_type', 1); wr16('wpn_tmp_val', 30) end)
+  add(12, function() snap('fl' .. k .. 'b'); info('ph_fl' .. k, tostring(warn_phase)); warn_first = false; wr8('wpn_tmp_type', 255); wr16('wpn_tmp_val', 0) end)
+  add(50, function() end)                                                    -- the flash ends, the meter is the Main_Weapon's again
+end
 go(0, 736, 152, 0x01)                                                        -- range east -> yard west
 go(2, 112, 24, 0x80)                                                         -- yard -> tower
 add(0, function() poke(40 - 6, 40 - 16) end)                                -- melee_special
@@ -76,6 +87,7 @@ add(0, function() finish() end)
 -- a step waits `wait` frames, runs fn, and (when it has a cond) then waits until cond() is true
 local idx, left, began = 1, nil, false
 on_frame(function(f)
+  if warn_first and not warn_phase and rd8('wpn_warn') > 0 then warn_phase = rd16('playtest_frames') & 3 end
   if rec then series[#series + 1] = ppu_read(0x3F0D) end
   for i = 0, 3 do wr8(sym('enemy_state') + i, 0) end                    -- part E2: the Rooms hold Enemies now; this test is about the HUD field, so the pool stays empty (no hits, no lag from the Enemies)
   if f > 9000 then expect_true('route finished in time', false, tostring(idx)); finish(); return true end

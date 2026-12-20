@@ -203,6 +203,9 @@ def gate_twin_count(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom]) -
     if "items.yaml" not in models or not any(p.kind == "Ability_Gate" for r in rooms.values() for p in r.placements):
         return 0
     return len(twin_sources(rooms, {n: read_gates(models, r) for n, r in rooms.items()}))
+def _hud_bank_tiles(hud: Mapping[str, Any]) -> int:
+    from .hud import bank_tiles
+    return bank_tiles(hud) if hud else 0
 def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors: ErrorList) -> list[Row]:
     g = "Counts"
     bosses = len(_records(models, "bosses", "bosses"))
@@ -219,6 +222,7 @@ def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors
                    f"including {twins} dynamic twins of the Metatiles inside Ability_Gate rectangles (R1.34)"),
         Row(g, "HUD elements", len(hud.get("elements", ()) or ()) + len(hud.get("icons", ()) or ()), None,
             "elements plus icons; the spec names no maximum (open decision)"),
+        Row(g, "HUD bank Tiles", _hud_bank_tiles(hud), 128, "the highest Tile that hud.yaml names, plus one, out of the 128 Tiles of the HUD bank (R45.22, task 13A.12)"),
         Row(g, "Enemy_Archetypes", None, 24, pending="task 10.3: the Archetype registry, built-in plus custom (R6.23)"),
         Row(g, "Boss_Archetypes", None, 14, pending="task 11.2: the Archetype registry, built-in plus custom (R6.26)"),
         Row(g, "Custom_Enemy_Archetypes", None, 16, pending="task 7.6: the hooks stage"),

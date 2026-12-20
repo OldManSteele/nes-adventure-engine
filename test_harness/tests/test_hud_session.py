@@ -1,21 +1,23 @@
-"""Task 13.1 part G: the recorded session of the --hud ROM (test_harness/recordings/hud.txt; R45.2, R45.3, R45.4, R45.14, R45.15, R45.22, R45.27, R23.31, R11.8, R12.1; property P21), on both layouts
-(layout 2 = games/hud_demo and layout 1 = the older layout that make_hud_demo.py --layout 1 writes to a temporary directory; the Rooms and the physics are the same, so one recording serves both). The recording was made by test_harness/record_hud.py (a driver that
-plays with controller input only, no value was written to the ROM): damage and heal, the timed and the use-limited Temporary_Weapon, the three Abilities (icons), a Special_Item with Item_Ammo and one
-without, SELECT through them, fires to the Ammo_Warning and to the flash threshold, the Door (Fade_Transition with the Area_Intro) in and out, the east Doorway
-(Transition_Scroll) to the annex and back, a death at 0 Health with a Temporary_Weapon (the meter keeps showing it while the Player is dead, decision 31), and the respawn (the meter returns to infinity). Replayed twice per layout (test_harness/lua/hud_session.lua); the per-frame hashes of the two
-runs must be equal (P21).
-On EVERY frame from the end of the boot's Room load (frame 15; the band is blank or half drawn before it): the nametable rows 0 to 3 equal the Python reference model (harness/hud_model.py) for the state of the ROM that the frame shows. The ROM draws a change over a few frames (an
-icon row, a message entry, a Health bar a frame after the hit), so a frame in which the model's inputs (Health, weapon state, Ability_Mask) are the same from 24 frames before to 6 frames after must equal the
+"""Task 13.1 part G, redesigned in task 13A.12 part C2: the recorded session of the --hud ROM (test_harness/recordings/hud.txt; R45.2, R45.3, R45.4, R45.14, R45.15, R45.22, R45.27, R23.31, R11.8, R12.1; property P21)
+on games/hud_demo (layout 1 of task 13.1 is gone). The recording was made by test_harness/record_hud.py (a driver that plays with controller input only, no value was written to the ROM): damage and heal,
+the timed and the use-limited Temporary_Weapon, the three Abilities, a Special_Item with Item_Ammo and one without, SELECT through them, fires to the Ammo_Warning and to the flash threshold, the Door
+(Fade_Transition with the Area_Intro) in and out, the east Doorway (Transition_Scroll) to the annex and back, a death at 0 Health with a Temporary_Weapon (the meter and the weapon icon keep showing it while the
+Player is dead, decision 31), and the respawn (the Main_Weapon's icon and a blank meter). Replayed twice (test_harness/lua/hud_session.lua); the per-frame hashes of the two runs must be equal (P21).
+The key item icon (the Canteen, Ability 10) is not in the session: the test controls of the ROM grant only the Abilities 3, 4 and 9, so a key item cannot be picked up by controller input; the key icon
+is covered by test_hud_flash_icons.py and test_hud_redesign.py, and the model here draws none (the Canteen is never held).
+On EVERY frame from the end of the boot's Room load (frame 15; the band is blank or half drawn before it): the nametable rows 0 to 3 equal the Python reference model (harness/hud_model.py: the weapon icon, the two
+digit or blank meter, the PLAYER label, the Health bar, the key icons) for the state of the ROM that the frame shows. The ROM draws a change over a few frames (a Health bar a frame after the hit, the weapon icon
+after the elements that end the frame), so a frame in which the model's inputs (Health, weapon state, Ability_Mask) are the same from 24 frames before to 6 frames after must equal the
 model exactly, and any other frame must hold, in every Tile, a value that the model had for one of the frames from 24 before to 6 after. Also on every frame: the HUD_Band scroll is zero and the Playfield scroll is the Camera's
 (R45.14: scroll_check.lua at the split, and the Camera of the Non_Scrolling Rooms is 0), the PPU buffer never holds more than its 125 bytes, the HUD queues at most 40 units a frame, palette 3 colours 2 and 3 never
 change and colour 1 is the Weapon_Meter's normal or highlight colour, and no frame lags outside the load frames (the figures are printed). Needs cc65 and Mesen like the other harness tests.
-Long tests: none (two replays of 2,900 frames per layout, about 1 minute each; `-k layout1`, `-k layout2`)."""
+Long tests: none (two replays of 2,976 frames, about 1 minute each; `-k layout2`)."""
 import re
 from pathlib import Path
 import pytest
 import yaml
 from harness import load_symbols, parse_recording, run_rom
-from harness.hud_model import ABILITY_IDS, layout_project, band, icon_extra, meter_index, meter_tiles, shows
+from harness.hud_model import layout_project, band, icon_extra, meter_index, meter_tiles, shows, weapon_extra, weapon_name
 from harness.statehash import compare, record_from_info
 from nesbuild.build import build_project
 HARNESS_DIR = Path(__file__).resolve().parents[1]
@@ -27,7 +29,7 @@ emulator = pytest.mark.emulator
 AREA_R0, AREA_R1 = 8, 10
 FIELDS = ("pad room area state x y cam camx camy tf fdphase health maxhp sel ttype tval ammo0 ammo1 ammo2 ammo3 ammo4 ammo5 mask0 mask1 dirty fl act ring units nmibytes "
           "pal1 pal2 pal3 lag cycles nmicycles").split()
-LAYOUTS = {"layout1": 1, "layout2": 2}
+LAYOUTS = {"layout2": 2}                  # only games/hud_demo since 13A.12
 WINDOW = 24                               # frames before a frame that the model may still show (the ROM draws a change over a few frames)
 AHEAD = 6                                 # frames after a frame that the model may already show (a change is drawn over a few frames)
 RING_CAP, UNITS_CAP = 125, 40
@@ -192,29 +194,32 @@ def test_damage_and_heal_change_the_bar_and_the_marks_have_the_expected_state(ca
     tiles = a.rows23(marks["heal"])
     assert tiles[i: i + bar["width"]] == [bar["tile"]] * 9 + [bar["tile"] + 1]            # 45: nine
 @emulator
-def test_each_pickup_changes_what_the_meter_and_the_icons_show(case):
+def test_each_pickup_changes_what_the_meter_and_the_weapon_icon_show(case):
     a, _b, hud, marks = case
     at = lambda m: a.at(marks[m])          # noqa: E731
     mi = meter_index(hud)
     m = hud["elements"]["weapon_meter"]
+    assert m["width"] == 2
     timed, uses = at("pick_timed"), at("pick_uses")
     assert timed["ttype"] != NONE and timed["tval"] & 0x8000                              # the timed Temporary_Weapon (20 seconds)
-    assert a.rows23(marks["pick_timed"])[mi: mi + 3] == [m["tile"] + 2, m["tile"], 0]       # "20"
+    assert a.rows23(marks["pick_timed"])[mi: mi + 2] == [m["tile"] + 2, m["tile"]]         # "20"
     assert uses["ttype"] != NONE and uses["tval"] == 10                                    # the use-limited one replaces it: 10 uses
-    assert a.rows23(marks["pick_uses"])[mi: mi + 3] == [m["tile"] + 1, m["tile"], 0]
+    assert a.rows23(marks["pick_uses"])[mi: mi + 2] == [m["tile"] + 1, m["tile"]]
     assert at("grant")["mask0"] == 1 << 3 | 1 << 4 and at("grant")["mask1"] == 1 << 1       # Dynamite 3, Lasso 4, Boots 9
-    ammo = at("pick_ammo")
-    assert ammo["ammo0"] == 3
-    for name in ("grant", "pick_ammo", "pick_noammo", "sel_noammo", "sel_dynamite"):
+    assert at("pick_ammo")["ammo0"] == 3
+    names = {}
+    for name in ("boot", "pick_timed", "pick_uses", "pick_ammo", "pick_noammo", "sel_noammo", "sel_dynamite"):
         s = a.state(marks[name])
         tiles = a.rows23(marks[name])
-        for index, want in icon_extra(s["mask"], s["sel"], hud).items():
-            assert tiles[index: index + len(want)] == want, (name, index)
+        names[name] = weapon_name(s)
+        for index, want in {**weapon_extra(s, hud), **icon_extra(s["mask"], s["sel"], hud)}.items():
+            assert tiles[index: index + len(want)] == want, (name, index)                 # the weapon icon of the equipped weapon and the key icons (none held)
+    assert names == {"boot": "short_blade", "pick_timed": "timed_burst", "pick_uses": "buckshot", "pick_ammo": "buckshot", "pick_noammo": "buckshot", "sel_noammo": "lasso", "sel_dynamite": "dynamite_blast"}
     noammo, dyn = a.state(marks["sel_noammo"]), a.state(marks["sel_dynamite"])
     assert noammo["sel"] == 2 and dyn["sel"] == 1
-    assert icon_extra(dyn["mask"], 1, hud) != icon_extra(dyn["mask"], 2, hud) != icon_extra(dyn["mask"], 0, hud)       # a highlight differs from the normal icons
-    hi = [t for index, want in icon_extra(dyn["mask"], 1, hud).items() for t in want]
-    assert hi != [t for index, want in icon_extra(dyn["mask"], 0, hud).items() for t in want]
+    assert a.rows23(marks["sel_noammo"])[mi: mi + 2] == [0, 0]                            # a Special_Item without Item_Ammo: a blank meter
+    assert a.rows23(marks["sel_dynamite"])[mi: mi + 2] == [m["tile"] + 3, 0]              # Item_Ammo 3
+    assert icon_extra(dyn["mask"], 1, hud) == icon_extra(dyn["mask"], 2, hud) == icon_extra(dyn["mask"], 0, hud)       # a key icon is never highlighted
 @emulator
 def test_a_fire_to_the_ammo_warning_flashes_the_meter_and_deselects_the_special_item(case):
     a, _b, hud, marks = case
@@ -231,7 +236,7 @@ def test_a_fire_to_the_ammo_warning_flashes_the_meter_and_deselects_the_special_
 @emulator
 def test_the_player_walks_to_the_door_with_the_hud_unchanged_by_it(case):
     a, _b, hud, marks = case
-    assert a.at(marks["at_door"])["x"] > a.at(marks["uses_low"])["x"] + 20                 # the Player walked right to the Door (the stretch where the message line used to show)
+    assert a.at(marks["at_door"])["x"] > a.at(marks["uses_low"])["x"] + 20                 # the Player walked right to the Door
     walking = [f for f in range(marks["uses_low"], marks["at_door"]) if a.at(f)["pad"] & 1]
     assert len(walking) > 10
 @emulator
@@ -251,9 +256,9 @@ def test_a_fade_transition_with_an_area_intro_and_a_transition_scroll_keep_the_h
     assert a.at(marks["to_yard"])["room"] == YARD
     assert {held(r) for r in rows[scroll - 1: marks["to_annex"]]} <= {held(rows[scroll - 2]), held(rows[marks["to_annex"] - 1])}      # the Transition_Scrolls keep the state too (Health is equal; the Door press cost 5 in the cellar)
 @emulator
-def test_while_dead_the_meter_still_shows_the_temporary_weapon_and_the_respawn_returns_it_to_infinity_and_keeps_the_icons_and_ammo(case):
-    """Decision 31 (part G2): `revive` calls `wpn_death`, so the Temporary_Weapon is removed at the respawn and not on the death frame (R23.31). While the Player is dead the Weapon_Meter shows the Temporary_Weapon
-    (the weapon timers do not run); after the respawn it is the infinity symbol; the Abilities (icons) and the Item_Ammo stay throughout."""
+def test_while_dead_the_meter_and_the_weapon_icon_still_show_the_temporary_weapon_and_the_respawn_returns_the_main_weapon(case):
+    """Decision 31 (part G2): `revive` calls `wpn_death`, so the Temporary_Weapon is removed at the respawn and not on the death frame (R23.31). While the Player is dead the Weapon_Meter and the weapon icon show the
+    Temporary_Weapon (the weapon timers do not run); after the respawn the icon is the Main_Weapon's and the meter is blank; the Abilities and the Item_Ammo stay throughout."""
     a, _b, hud, marks = case
     died = first(a, lambda r: r["state"] == DEAD, marks["to_yard"])
     before = a.at(died - 1)
@@ -268,19 +273,21 @@ def test_while_dead_the_meter_still_shows_the_temporary_weapon_and_the_respawn_r
     m = hud["elements"]["weapon_meter"]
     mi = meter_index(hud)
     kind, value = shows(s)
-    assert kind in ("uses", "seconds")                                                       # the meter shows a number, not infinity
+    assert kind in ("uses", "seconds")                                                       # the meter shows a number, not a blank
     tiles = a.rows23(marks["dead"])
-    assert tiles[mi: mi + m["width"]] == meter_tiles(kind, value, hud) != meter_tiles("inf", None, hud)
-    for index, want in icon_extra(s["mask"], s["sel"], hud).items():
-        assert tiles[index: index + len(want)] == want                                      # the icons are drawn
-    assert all(ABILITY_IDS[i["ability"]] < 16 and s["mask"] >> ABILITY_IDS[i["ability"]] & 1 for i in hud["icons"])
+    assert tiles[mi: mi + m["width"]] == meter_tiles(kind, value, hud) != meter_tiles("blank", None, hud)
+    assert weapon_name(s) != "short_blade"
+    for index, want in {**weapon_extra(s, hud), **icon_extra(s["mask"], s["sel"], hud)}.items():
+        assert tiles[index: index + len(want)] == want                                      # the weapon icon (the Temporary_Weapon's) and the key icons are drawn
     assert all(a.at(f)["ttype"] == before["ttype"] for f in range(died, marks["dead"] + 1))   # from the death frame to the mark the weapon is still there
     r = a.at(marks["respawn"])
     assert r["room"] == YARD and r["health"] == r["maxhp"] and r["state"] == GROUNDED
     assert r["ttype"] == NONE                                                                # removed by the respawn
     assert r["mask0"] == before["mask0"] and r["mask1"] == before["mask1"] and r["ammo0"] == 0
     tiles = a.rows23(marks["respawn"])
-    assert tiles[mi: mi + m["width"]] == meter_tiles("inf", None, hud) == [m["tile"] + 10] + [0] * (m["width"] - 1)       # the Weapon_Meter is the infinity symbol again
-    for index, want in icon_extra(r["mask0"] | r["mask1"] << 8, r["sel"], hud).items():
-        assert tiles[index: index + len(want)] == want                                      # and the icons are still drawn
+    assert tiles[mi: mi + m["width"]] == meter_tiles("blank", None, hud) == [0] * m["width"]       # the Weapon_Meter is blank again (the melee Main_Weapon)
+    rs = a.state(marks["respawn"])
+    assert weapon_name(rs) == "short_blade"
+    for index, want in {**weapon_extra(rs, hud), **icon_extra(rs["mask"], rs["sel"], hud)}.items():
+        assert tiles[index: index + len(want)] == want                                      # the Main_Weapon's icon and the key icons
     assert a.at(marks["end"])["ttype"] == NONE

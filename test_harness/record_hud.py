@@ -1,7 +1,7 @@
 """Makes test_harness/recordings/hud.txt (task 13.1 part G): builds the --hud ROM of games/hud_demo, runs the driver test_harness/lua/hud_record.lua (a closed loop that plays the session with
 controller input only) and writes the controller byte of every frame, with `# mark: name` lines. Run it from the repository root:
     .venv/bin/python test_harness/record_hud.py [--out FILE]
-The recording is then fixed; test_hud_session.py replays it open loop on both layouts (layout 2 = games/hud_demo, layout 1 from the script: the Rooms and the physics are the same, so one recording serves both).
+The recording is then fixed; test_hud_session.py replays it open loop. Re-recorded in task 13A.12 part C2 (the redesigned HUD; layout 1 is gone).
 Run this again only when the demo's Rooms, the test controls or the physics change."""
 import argparse
 import sys
@@ -14,10 +14,10 @@ sys.path.insert(0, str(REPO / "build_tool"))
 from harness import load_symbols, run_rom          # noqa: E402
 from nesbuild.build import build_project           # noqa: E402
 from record_tour import line                       # noqa: E402
-HEADER = """# Task 13.1 part G: the recorded session of the --hud ROM (games/hud_demo, both layouts). One line per frame; `# mark: name` lines name the frame count before them, so the state at the end of
+HEADER = """# Task 13.1 part G, re-recorded in task 13A.12 part C2: the recorded session of the --hud ROM (games/hud_demo). One line per frame; `# mark: name` lines name the frame count before them, so the state at the end of
 # the frame of the line before a mark is the state at the mark. It was made by test_harness/record_hud.py (a driver, test_harness/lua/hud_record.lua, that plays the session with controller input
 # only; no value was ever written to the ROM) and is replayed by test_harness/tests/test_hud_session.py. The session: damage and heal (START steps the test action, B does it), the timed and the
-# use-limited Temporary_Weapon, the three Abilities, a Special_Item with Item_Ammo and one without, SELECT through them, fires down to the Ammo_Warning and to the flash threshold, both
+# use-limited Temporary_Weapon, the three Abilities (the test controls grant ids 3, 4 and 9; none has an icon now, the key item icon is not reachable by controller input), a Special_Item with Item_Ammo and one without, SELECT through them, fires down to the Ammo_Warning and to the flash threshold, both
 # the Door (Fade_Transition with the Area_Intro) in and out, the east Doorway (Transition_Scroll) to the annex and back, a death at 0 Health and the respawn.
 """
 def main() -> int:

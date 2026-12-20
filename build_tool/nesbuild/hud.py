@@ -1,33 +1,41 @@
-"""The HUD file across files (task 13.1 part B; R45.7, R45.22, R45.24, R45.28, decision 10 of docs/spec-proposals/hud-13-1.md).
+"""The HUD file across files (task 13.1 part B, redesigned in task 13A.12 part A; R45.7, R45.22, R45.24, R45.28, decision 10 of docs/spec-proposals/hud-13-1.md,
+decisions 1 to 6 of docs/maintainer-notes/task-13a/13A.12-plan.md).
 `engine/schema/hud.schema.yaml` checks each field alone. This module checks what needs the whole file or other files:
-- R45.7 and R45.22: every element and icon lies inside the HUD_Band (32 x 4 Tiles); an icon overlaps no other icon and no element; an icon of a
-  Special_Item's Ability has a `highlight_tile`; every Tile that an element, icon or highlight names is a Tile of the HUD bank (128 Tiles, and no
-  more than the HUD PNG holds).
+- R45.7 and R45.22: every element and icon lies inside the HUD_Band (32 x 4 Tiles); an icon overlaps no other icon and no element; every Tile that an element, icon,
+  label or weapon icon names is a Tile of the HUD bank (128 Tiles, and no more than the HUD PNG holds). The icon of a key item (effect `key`) is 1 x 1 Tile.
+- 13A.12: the `weapon_icon` element is 2 x 2 Tiles and, when it is defined, every Main_Weapon, Temporary_Weapon and Special_Item has a row in `weapon_icons`; the
+  `weapon_meter` is exactly 2 Tiles wide (two digits); a Weapon_Meter value above 99 (Item_Ammo maximum, Temporary_Weapon uses, seconds and maximum) is an error when the
+  file defines a `weapon_meter`; an icon of a Special_Item's Ability is an error (the Special_Item's graphic is its `weapon_icons` row). The elements `lives_counter` and
+  `temporary_weapon_icon` and the icon key `highlight_tile` are gone: the schema reports each as an unknown key naming the file and the key.
 - Decision 10: the Health bar is wide enough for `max_health / segment_size` segments, rounded up, one Tile a segment.
 - R45.24: an essential element outside the HUD_Safe_Area (tile rows 2 and 3, columns 1 to 30) is a warning; the build goes on.
 - R45.28: the HUD PNG uses only the colour indices 1 to 3 (index 0 is the shared backdrop). Only this bank is checked; `chrconv` still allows 0 for the others.
-`hud_table` builds the bytes of the ROM `hud` table (layout below). The `--hud` ROM of task 13.1 (part C1) links it as the fixed-bank table `hud_table` (build.py `stage_pipeline`); no other ROM has it.
-
-Tiles of a picture (decision 13): the HUD PNG is 16 Tiles wide, so an icon of `width` x `height` Tiles uses `tile + 16 * row + column` (a 2 x 2 icon: `tile`,
-`tile + 1`, `tile + 16`, `tile + 17`), and the same from `highlight_tile`. A 2-high icon needs `tile + 16` at most 127. Tiles 126 and 127 are refused for every
-element, icon and highlight (decision 14: the stripes replace them at link time); font Tiles stay allowed. `decorative` on an icon (decision 15) only
-silences the R45.24 warning; it is not in the ROM table (the 7 icon bytes have no flags byte). An element names one Tile with `tile`.
-
+`hud_table`, `weapon_icon_table` and `boss_bar_table` build the bytes of the ROM tables (layouts below). The `--hud` ROM links `hud_table`, `hud_wicons` and (with `--boss-probe`)
+`hud_boss_table` as fixed-bank tables (build.py `stage_pipeline`); the `--arena` ROM links `hud_table` only (it shows the Weapon_Meter and nothing else); no other ROM has them.
+Tiles of a picture (decision 13): the HUD PNG is 16 Tiles wide, so a 2 x 2 weapon icon uses `tile`, `tile + 1`, `tile + 16`, `tile + 17`, and an icon of `width` x `height`
+Tiles uses `tile + 16 * row + column`. A 2-high icon needs `tile + 16` at most 127. Tiles 126 and 127 are refused for every element, icon, label and weapon icon (decision 14:
+the stripes replace them at link time); font Tiles stay allowed. `decorative` on an icon (decision 15) only silences the R45.24 warning; it is not in the ROM table.
 Health bar Tiles (task 13.1 part C2, decision 16): one Tile a segment, `segment_size` Health a segment. The full segment is the element's `tile`, the empty segment is `tile + 1` (the next Tile
 of the HUD bank; the art is the user's), and a bar position past `ceil(max_health / segment_size)` is the space Tile 0. A segment that holds any Health counts as full: the full segments are
-`ceil(health / segment_size)` (health 1 to segment_size = 1 segment, 0 = none). Weapon_Meter `tile` is the first of 11 (digits 0 to 9, infinity).
-Boss bar (task 11.1 part F, R45.8): the `boss_health_bar` element; `boss_bar_table` gives its x, y, width and tile as the 4 byte `hud_boss_table` of the `--hud --boss-probe` ROM only (full Tile `tile`, empty `tile + 1`,
-the bar is proportional to the Boss's Health); the `hud` table below does not carry it. No element means width 0 and no bar.
-ROM `hud` table: 24 header bytes, then 7 bytes for each icon (icons in the order of hud.yaml). 0xFF in a Tile byte means "none". A field of an element that the
-file does not define is 0.
-  0  flags: bit 0 reserved (0; was player_name), bit 1 health_bar, bit 2 weapon_meter, bit 3 reserved (0; was message_line)
-  1 to 3  reserved (0; were the player_name x, y and length: naming the Player was removed, the offsets do not move)
+`ceil(health / segment_size)` (health 1 to segment_size = 1 segment, 0 = none). Weapon_Meter `tile` is the first of 10 (the digits 0 to 9; the infinity Tile is gone, a meter that has
+nothing to show is blank). A label (`player_label`, `boss_label`) is the word spelled by `width` consecutive Tiles from `tile` (one Tile a letter).
+Boss bar (task 11.1 part F, R45.8): the `boss_health_bar` element (full Tile `tile`, empty `tile + 1`, proportional to the Boss's Health) and the `boss_label` element are the 8 byte
+`hud_boss_table` of the `--hud --boss-probe` ROM only; the `hud` table below does not carry them. No element means width 0 and no bar or label.
+ROM `hud` table (the new fields use header bytes that tasks 13.1 and 13A.11 left reserved, so no offset moves and the table keeps its size):
+24 header bytes, then 7 bytes for each icon (icons in the order of hud.yaml). 0xFF in a Tile byte means "none". A field of an element that the file does not define is 0.
+  0  flags: bit 0 player_label, bit 1 health_bar, bit 2 weapon_meter, bit 3 weapon_icon
+  1  player_label x     2  player_label y     3  player_label length (letters)      17 player_label tile (first Tile)
   4  health_bar x       5  health_bar y       6  health_bar width     7  segment_size (1 to 255)     8  health_bar tile
-  9  weapon_meter x     10 weapon_meter y     11 weapon_meter width   12 normal_color  13 highlight_color  (NES colour values 0 to 63)
-  14 flash_interval_frames  15 flash_frames  16 flash_threshold       23 weapon_meter tile
-  17 to 21  reserved (0; were the message_line x, y, width and message_frames: the HUD_Message_Line was removed in task 13A.11, the offsets do not move)
-  22 icon count
-  24 + 7 * i: Ability id (the `id` of abilities.yaml), x, y, width, height, tile, highlight_tile
+  9  weapon_meter x     10 weapon_meter y     11 weapon_meter width (always 2)   12 normal_color  13 highlight_color  (NES colour values 0 to 63)
+  14 flash_interval_frames  15 flash_frames  16 flash_threshold       23 weapon_meter tile (the first of the 10 digit Tiles)
+  18 weapon_icon x   19 weapon_icon y   (the element is 2 x 2 Tiles; its graphic is the `hud_wicons` byte of the equipped weapon)
+  20, 21  reserved (0)
+  22 icon count (the icons of key items and other non-Special_Item Abilities)
+  24 + 7 * i: Ability id (the `id` of abilities.yaml), x, y, width, height, tile, 0xFF (the byte that was `highlight_tile`: removed, kept so that the record stays 7 bytes)
+ROM `hud_wicons` table (`weapon_icon_table`): one byte for each row of `weapon_table` (Main_Weapons by name, then Special_Items in file order: the Weapon id), followed by one
+  byte for each row of `temp_weapon_table` (Temporary_Weapons by name). The byte is the first Tile of the weapon's 2 x 2 icon (`weapon_icons` row), 0xFF = no icon.
+  Size: weapon_table rows + temp_weapon_table rows. Index of a Temporary_Weapon: weapon_table row count + its row number.
+ROM `hud_boss_table` (`boss_bar_table`, 8 bytes): 0 boss_health_bar x, 1 y, 2 width, 3 tile; 4 boss_label x, 5 y, 6 length (letters), 7 tile (first Tile). All 0 for an element that is not defined.
 """
 from __future__ import annotations
 from pathlib import Path
@@ -43,6 +51,11 @@ RESERVED_TILES = (126, 127)             # replaced by the stripes at link time (
 NO_TILE = 0xFF
 FILE = "config/hud.yaml"
 HEADER_BYTES, ICON_BYTES = 24, 7
+METER_WIDTH = 2                         # 13A.12: two digits, 0 to 99
+METER_MAX = 99
+METER_DIGITS = 10                       # the Tiles that the meter owns: the digits 0 to 9
+ICON_TILES = 2                          # a weapon icon is 2 x 2 Tiles
+LABELS = {"player_label", "boss_label"}
 MAX_TILE_ERRORS = 10                    # as in chrconv: a wrong picture is reported with its first Tiles
 
 
@@ -68,21 +81,24 @@ def _extent(rec: Any, w: int, h: int) -> str:
 def _special_abilities(models: Mapping[str, Any]) -> dict[str, str]:
     from .weapons import _sections
     return {s["ability"]: s["name"] for _file, s in _sections(models)[1]}
+def _key_abilities(models: Mapping[str, Any]) -> set[str]:
+    return {a["name"] for a in ((models.get("abilities.yaml") or {}).get("abilities") or []) if a.get("effect") == "key"}
 
 
 def used_tiles(hud: Mapping[str, Any]) -> list[tuple[str, int, int, str]]:
     """Every Tile range that the file names: (path, first Tile, Tile count, what it is). Used by the 128-Tile check."""
     out = []
     for name, rec in (hud.get("elements") or {}).items():
-        for key in ("tile",):
-            if key in rec:
-                out.append((f"elements.{name}.{key}", rec[key], 1, f"the element {name}"))
+        if "tile" in rec:
+            count = rec["width"] if name in LABELS else METER_DIGITS if name == "weapon_meter" else 2 if name in ("health_bar", "boss_health_bar") else 1
+            out.append((f"elements.{name}.tile", rec["tile"], count, f"the element {name}"))
     for icon in hud.get("icons") or []:
         w, h = icon.get("width", 1), icon.get("height", 1)
-        for key, what in (("tile", f"the icon of {icon['ability']}"), ("highlight_tile", f"the highlighted icon of {icon['ability']}")):
-            if key in icon:
-                for row in range(h):                    # one range for each row of the 16-wide PNG layout
-                    out.append((f"icons[{icon['ability']}].{key}", icon[key] + PNG_COLUMNS * row, w, what))
+        for row in range(h):                            # one range for each row of the 16-wide PNG layout
+            out.append((f"icons[{icon['ability']}].tile", icon["tile"] + PNG_COLUMNS * row, w, f"the icon of {icon['ability']}"))
+    for row in hud.get("weapon_icons") or []:
+        for r in range(ICON_TILES):
+            out.append((f"weapon_icons[{row['weapon']}].tile", row["tile"] + PNG_COLUMNS * r, ICON_TILES, f"the weapon icon of {row['weapon']}"))
     return out
 
 
@@ -102,6 +118,8 @@ def check_hud(models: Mapping[str, Any], errors: ErrorList) -> None:
     _check_icons(models, hud, items, outside, errors)
     _check_bar(models, hud, errors)
     _check_meter(hud, errors)
+    _check_weapon_icons(models, hud, errors)
+    _check_meter_values(models, hud, errors)
     for kind, path, rec, w, h, name in items:
         if path in outside or rec.get("decorative"):
             continue
@@ -111,11 +129,13 @@ def check_hud(models: Mapping[str, Any], errors: ErrorList) -> None:
 
 
 def _check_icons(models, hud, items, outside, errors) -> None:
-    special = _special_abilities(models)
+    special, keys = _special_abilities(models), _key_abilities(models)
     icons = [it for it in items if it[0] == "icon"]
     for kind, path, icon, w, h, name in icons:
-        if name in special and "highlight_tile" not in icon:
-            errors.add_text(FILE, _line(icon), f"{path}.highlight_tile", f"an integer from 0 to {BANK_TILES - 1} (the Ability {name} is the Ability of the Special_Item {special[name]}, which needs a highlighted graphic)", "missing")
+        if name in special:
+            errors.add_text(FILE, _line(icon, "ability"), f"{path}.ability", f"the name of an Ability that is not the Ability of a Special_Item (the graphic of the Special_Item {special[name]} is its row in weapon_icons)", f'"{name}"')
+        if name in keys and (w, h) != (1, 1):
+            errors.add_text(FILE, _line(icon, "width" if w != 1 else "height"), f"{path}.{'width' if w != 1 else 'height'}", "1 (the icon of a key item is 1 x 1 Tile)", f"{w} x {h} Tiles")
         if path in outside:
             continue
         for okind, opath, orec, ow, oh, oname in items:
@@ -133,11 +153,12 @@ def _icon_line(hud, tpath: str) -> int:
         _e, name, key = tpath.split(".")
         rec = hud["elements"][name]
         return _line(rec, key)
-    ability = tpath[len("icons["):tpath.index("]")]
+    kind, label = ("weapon_icons", "weapon") if tpath.startswith("weapon_icons[") else ("icons", "ability")
+    name = tpath[len(kind) + 1:tpath.index("]")]
     key = tpath.rsplit(".", 1)[1]
-    for icon in hud["icons"]:
-        if icon["ability"] == ability:
-            return _line(icon, key)
+    for rec in hud.get(kind) or []:
+        if rec[label] == name:
+            return _line(rec, key)
     return 1
 
 
@@ -173,17 +194,52 @@ def _check_bar(models: Mapping[str, Any], hud: Mapping[str, Any], errors: ErrorL
                         f"width {bar['width']}")
 
 
-METER_MIN_WIDTH = 3                     # R45.4: up to three digits (task 13.1 part E)
 def _check_meter(hud: Mapping[str, Any], errors: ErrorList) -> None:
     meter = (hud.get("elements") or {}).get("weapon_meter")
-    if meter is not None and meter["width"] < METER_MIN_WIDTH:
+    if meter is not None and meter["width"] != METER_WIDTH:
         errors.add_text(FILE, _line(meter, "width"), "elements.weapon_meter.width",
-                        f"a width of at least {METER_MIN_WIDTH} Tiles (the Weapon_Meter shows up to three digits, R45.4)", f"width {meter['width']}")
+                        f"a width of exactly {METER_WIDTH} Tiles (the Weapon_Meter shows two digits, 0 to {METER_MAX}, R45.4)", f"width {meter['width']}")
+    icon = (hud.get("elements") or {}).get("weapon_icon")
+    for key in ("width", "height"):
+        if icon is not None and icon[key] != ICON_TILES:
+            errors.add_text(FILE, _line(icon, key), f"elements.weapon_icon.{key}", f"{ICON_TILES} (the weapon icon is {ICON_TILES} x {ICON_TILES} Tiles)", f"{key} {icon[key]}")
     palette = hud.get("palette")
     if meter is not None and palette and palette[0] != meter["normal_color"]:
         # palette 3 colour 1 is the Weapon_Meter's own entry: the Room load writes palette[0] and the flash writes normal_color back at its end (task 13.1 part G, decision 22 item 3)
         errors.add_text(FILE, _line(hud, "palette"), "palette[0]", f"the same colour as elements.weapon_meter.normal_color ({meter['normal_color']}): palette 3 colour 1 is the Weapon_Meter's entry, "
                         "written by the Room load and by the end of a flash", f"palette[0] {palette[0]}")
+def _check_weapon_icons(models: Mapping[str, Any], hud: Mapping[str, Any], errors: ErrorList) -> None:
+    """13A.12 decision 1: with a `weapon_icon` element, every Main_Weapon, Temporary_Weapon and Special_Item has a row in `weapon_icons`. A row that names a weapon that
+    weapons.yaml does not define is the Schema's reference error (`ref: weapon`)."""
+    if "weapon_icon" not in (hud.get("elements") or {}):
+        return
+    from .weapons import _sections
+    mains, specials, temps = _sections(models)
+    have = {row["weapon"] for row in hud.get("weapon_icons") or []}
+    for kind, rows in (("Main_Weapon", mains), ("Special_Item", specials), ("Temporary_Weapon", temps)):
+        for _file, w in rows:
+            if w["name"] not in have:
+                errors.add_text(FILE, _line(hud, "weapon_icons") if "weapon_icons" in hud else _line(hud["elements"]["weapon_icon"]), "weapon_icons",
+                                f"a row for every Main_Weapon, Temporary_Weapon and Special_Item (the element weapon_icon is defined, so the {kind} {w['name']} needs a graphic)",
+                                f"no row for {w['name']}")
+def _check_meter_values(models: Mapping[str, Any], hud: Mapping[str, Any], errors: ErrorList) -> None:
+    """13A.12 decision 3: the Weapon_Meter shows two digits, so a value of at most 99: the Item_Ammo maximum of a Special_Item, and the uses, seconds and maximum of a
+    Temporary_Weapon (only when the file defines a `weapon_meter`). The error names the file of the weapon and its key."""
+    if "weapon_meter" not in (hud.get("elements") or {}):
+        return
+    from .weapons import _sections
+    _mains, specials, temps = _sections(models)
+    why = f"the Weapon_Meter shows two digits, at most {METER_MAX}"
+    for file, s in specials:
+        if s.get("item_ammo_max", 0) > METER_MAX:
+            errors.add_text(f"config/{file}", _line(s, "item_ammo_max"), f"special_items[{s['name']}].item_ammo_max", f"an integer from 1 to {METER_MAX} ({why})", str(s["item_ammo_max"]))
+    for file, w in temps:
+        for key in ("uses", "seconds", "max"):
+            if w.get(key, 0) > METER_MAX:
+                errors.add_text(f"config/{file}", _line(w, key), f"temporary_weapons[{w['name']}].{key}", f"an integer from 1 to {METER_MAX} ({why})", str(w[key]))
+def bank_tiles(hud: Mapping[str, Any]) -> int:
+    """The Tiles that the HUD bank needs for what hud.yaml names: the highest named Tile plus one (0 when the file names none). The Limit_Report shows it against 128."""
+    return max((first + count for _p, first, count, _w in used_tiles(hud)), default=0)
 def check_hud_png(project: Path, models: Mapping[str, Any], errors: ErrorList) -> None:
     """The checks that read the HUD PNG: colour index 0 is never used (R45.28), and a Tile that the file names exists in the PNG (R45.22). A PNG that is missing or
     unreadable is not reported here (the ROM stage reports it)."""
@@ -213,12 +269,16 @@ def check_hud_png(project: Path, models: Mapping[str, Any], errors: ErrorList) -
 
 
 def hud_table(models: Mapping[str, Any]) -> bytes:
-    """The bytes of the ROM `hud` table (layout in the module text). Linked into the `--hud` ROM only (task 13.1 part C1)."""
+    """The bytes of the ROM `hud` table (layout in the module text). Linked into the `--hud` and `--arena` ROMs."""
     hud = models.get("hud.yaml") or {}
     el = hud.get("elements") or {}
     t = bytearray(HEADER_BYTES)
-    bar, meter = el.get("health_bar"), el.get("weapon_meter")
-    t[8] = t[23] = NO_TILE
+    bar, meter, label, wicon = el.get("health_bar"), el.get("weapon_meter"), el.get("player_label"), el.get("weapon_icon")
+    t[8] = t[17] = t[23] = NO_TILE
+    if label is not None:
+        t[0] |= 1
+        t[1:4] = bytes((label["x"], label["y"], label["width"]))
+        t[17] = label["tile"]
     if bar is not None:
         t[0] |= 2
         t[4:8] = bytes((bar["x"], bar["y"], bar["width"], bar["segment_size"]))
@@ -228,31 +288,42 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
         t[9:17] = bytes((meter["x"], meter["y"], meter["width"], meter["normal_color"], meter["highlight_color"],
                          meter.get("flash_interval_frames", 4), meter.get("flash_frames", 30), meter.get("flash_threshold", 3)))
         t[23] = meter.get("tile", NO_TILE)
+    if wicon is not None:
+        t[0] |= 8
+        t[18:20] = bytes((wicon["x"], wicon["y"]))
     icons = hud.get("icons") or []
     t[22] = len(icons)
     ids = {a["name"]: a["id"] for a in ((models.get("abilities.yaml") or {}).get("abilities") or [])}
     for icon in icons:
-        t += bytes((ids[icon["ability"]], icon["x"], icon["y"], icon.get("width", 1), icon.get("height", 1), icon["tile"], icon.get("highlight_tile", NO_TILE)))
+        t += bytes((ids[icon["ability"]], icon["x"], icon["y"], icon.get("width", 1), icon.get("height", 1), icon["tile"], NO_TILE))
     return bytes(t)
-
-
+def weapon_icon_table(models: Mapping[str, Any]) -> bytes:
+    """The ROM `hud_wicons` table (layout in the module text): the first Tile of the 2 x 2 weapon icon for each `weapon_table` row, then for each `temp_weapon_table` row;
+    0xFF for a weapon with no `weapon_icons` row."""
+    from .weapons import _sections
+    tiles = {row["weapon"]: row["tile"] for row in (models.get("hud.yaml") or {}).get("weapon_icons") or []}
+    mains, specials, temps = _sections(models)
+    return bytes(tiles.get(w["name"], NO_TILE) for _f, w in mains + specials + temps)
 def boss_bar_table(models: Mapping[str, Any]) -> bytes:
-    """The ROM `hud_boss_table` of the `--hud --boss-probe` ROM (task 11.1 part F; R45.8): 4 bytes, the `boss_health_bar` element's x, y, width and tile (full Tile; `tile + 1` is the empty one,
-    as the Health bar). Width 0 (and the other bytes 0) when hud.yaml defines no `boss_health_bar`: the Engine draws no Boss bar. No other ROM has this table, and `hud_table` is unchanged."""
-    bar = ((models.get("hud.yaml") or {}).get("elements") or {}).get("boss_health_bar")
-    if bar is None:
-        return bytes(4)
-    return bytes((bar["x"], bar["y"], bar["width"], bar.get("tile", NO_TILE)))
+    """The ROM `hud_boss_table` of the `--hud --boss-probe` ROM (task 11.1 part F; R45.8; task 13A.12): 8 bytes. Bytes 0 to 3: the `boss_health_bar` element's x, y, width and tile (full Tile; `tile + 1`
+    is the empty one, as the Health bar). Bytes 4 to 7: the `boss_label` element's x, y, length (its width, in letters) and first Tile. Each half is 0 when hud.yaml does not define the element
+    (width 0: the Engine draws no Boss bar, length 0: no label). No other ROM has this table."""
+    el = (models.get("hud.yaml") or {}).get("elements") or {}
+    bar, label = el.get("boss_health_bar"), el.get("boss_label")
+    return (bytes((bar["x"], bar["y"], bar["width"], bar.get("tile", NO_TILE))) if bar is not None else bytes(4)) + \
+           (bytes((label["x"], label["y"], label["width"], label["tile"])) if label is not None else bytes(4))
 def format_hud_table(data: bytes) -> str:
     """The table as text, one labelled line for each group of fields (the golden file of the tests)."""
     h = data
-    lines = [f"flags {h[0]:#04x} (reserved {h[0] & 1}, health_bar {h[0] >> 1 & 1}, weapon_meter {h[0] >> 2 & 1})",
-             f"reserved {h[1]} {h[2]} {h[3]}",
+    lines = [f"flags {h[0]:#04x} (player_label {h[0] & 1}, health_bar {h[0] >> 1 & 1}, weapon_meter {h[0] >> 2 & 1}, weapon_icon {h[0] >> 3 & 1})",
+             f"player_label x {h[1]} y {h[2]} length {h[3]} tile {h[17]}",
              f"health_bar x {h[4]} y {h[5]} width {h[6]} segment_size {h[7]} tile {h[8]}",
              f"weapon_meter x {h[9]} y {h[10]} width {h[11]} normal {h[12]} highlight {h[13]} interval {h[14]} frames {h[15]} threshold {h[16]} tile {h[23]}",
+             f"weapon_icon x {h[18]} y {h[19]}",
+             f"reserved {h[20]} {h[21]}",
              f"icons {h[22]}"]
     for i in range(h[22]):
         r = data[HEADER_BYTES + ICON_BYTES * i:HEADER_BYTES + ICON_BYTES * (i + 1)]
-        lines.append(f"icon {i} ability {r[0]} x {r[1]} y {r[2]} width {r[3]} height {r[4]} tile {r[5]} highlight {r[6]}")
+        lines.append(f"icon {i} ability {r[0]} x {r[1]} y {r[2]} width {r[3]} height {r[4]} tile {r[5]} reserved {r[6]}")
     lines.append("bytes " + data.hex(" "))
     return "\n".join(lines) + "\n"

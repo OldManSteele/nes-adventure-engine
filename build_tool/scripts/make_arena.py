@@ -372,11 +372,10 @@ SHORT_BLADE_OLD = "  - {name: short_blade, kind: melee, damage: 3, melee_hitbox:
 THIN_BLADE_NEW = ("  - {name: thin_blade, kind: melee, damage: 4, melee_hitbox: {width: 24, height: 4, offset_x: 5, offset_y: -2}, startup_frames: 0, active_frames: 3, recovery_frames: 2}"
                   "   # task 13A.7: the arena's start Main_Weapon (a thin melee box from the middle of the Player, so the Swing draws the thin bar of Tile $5C; offset_x 5 is the Player hitbox half width)")
 START_STATE = ("room: start\nentry_x: 24\nentry_y: 168\n", f"room: yard\nentry_x: 96\nentry_y: {FLOOR_ENTRY}\n")
-# The HUD of the arena (task 13.1 part H): the Weapon_Meter replaces the weapon field of the status line (row 2, tile columns 19 to 22, at the right of the velocity). Same palette, flash and Tiles as
+# The HUD of the arena (task 13.1 part H): the Weapon_Meter replaces the weapon field of the status line (row 2, tile columns 19 and 20 (two digits, task 13A.12), at the right of the velocity). Same palette, flash and Tiles as
 # games/hud_demo: colour 1 of palette 3 is the meter's own entry and the one that flashes (normal_color 32 white, highlight_color 22 red), the stripes and every other HUD Tile use colours 2 and 3.
-T_METER = 62                                        # the 11 Tiles of the Weapon_Meter in graphics/hud.png: digits 0 to 9, then the infinity symbol (hud.yaml weapon_meter tile)
-INFINITY_8 = ["........", "........", ".XX..XX.", "X..XX..X", "X..XX..X", ".XX..XX.", "........", "........"]
-ARENA_HUD = f"""# Positions are in Tiles of the HUD_Band (32 across, 4 down). `graphics` is the 128-Tile HUD bank: the font and the Weapon_Meter's 11 Tiles.
+T_METER = 62                                        # the 10 Tiles of the Weapon_Meter in graphics/hud.png: digits 0 to 9 (hud.yaml weapon_meter tile; task 13A.12: the infinity Tile is gone)
+ARENA_HUD = f"""# Positions are in Tiles of the HUD_Band (32 across, 4 down). `graphics` is the 128-Tile HUD bank: the font and the Weapon_Meter's 10 Tiles.
 graphics: graphics/hud.png
 # Background palette 3, the HUD's own in every Area (R45.12, R45.28): colour 1 is the Weapon_Meter's own entry and the one that flashes (the same as normal_color), colour 2 black 15 (the stripes and the
 # background of the band), colour 3 white 48 (the text). Colour 0 is the shared backdrop, which no HUD Tile uses.
@@ -384,10 +383,10 @@ palette: [32, 15, 48]
 # Row 2 holds the status line of the arena (a diagnostic, playtest.c) from column 2; the Weapon_Meter sits at the right end of it. The name and the Health bar are the other ROMs' (the arena draws neither).
 elements:
   health_bar: {{x: 1, y: 3, width: 10, height: 1, segment_size: 5}}
-  weapon_meter: {{x: 19, y: 2, width: 4, height: 1, normal_color: 32, highlight_color: 22, tile: {T_METER}}}
+  weapon_meter: {{x: 19, y: 2, width: 2, height: 1, normal_color: 32, highlight_color: 22, tile: {T_METER}}}
 """
 def arena_hud_png(path: Path) -> None:
-    """The template's font (background colour 2, glyphs colour 3) and the 11 Tiles of the Weapon_Meter: the digits in colour 1 on colour 2, the infinity symbol in colour 1."""
+    """The template's font (background colour 2, glyphs colour 3) and the 10 Tiles of the Weapon_Meter: the digits in colour 1 on colour 2."""
     glyphs = mt.font_glyphs()
     tiles = []
     for n in range(128):
@@ -401,7 +400,6 @@ def arena_hud_png(path: Path) -> None:
         tiles.append(rows)
     for d in range(10):
         tiles[T_METER + d] = [[1 if v == 3 else v for v in row] for row in tiles[16 + d]]
-    tiles[T_METER + 10] = [[2 if ch == "." else 1 for ch in row] for row in INFINITY_8]
     mt.write_indexed(path, *mt.sheet(tiles, 16))
 def write_arena(out: Path, template: Path, combat: Path, probe: Path) -> None:
     mt.write_tour(out, template)

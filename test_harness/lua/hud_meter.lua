@@ -1,7 +1,7 @@
 -- Task 13.1 part D: the Weapon_Meter of the --hud ROM. The nametable Tiles of rows 2 and 3 (64 Tiles from $2040) are recorded together with the weapon state as
 -- s_<name> = "wpn_sel,wpn_tmp_type,wpn_tmp_val,ammo0..ammo5|tiles" after New Game, after each test action (START steps hud_act, B does it, SELECT is wpn_select), after
 -- values poked into the weapon state (uses, frames of a timed Temporary_Weapon, Item_Ammo: 0, 9, 10, 99, 100, 255), after expiry and after a Fade_Transition. Also per frame over the whole
--- run: the ring occupancy, `hud_units` and the NMI's data bytes; the cycles of hud_update (steady with infinity, steady with a timed Temporary_Weapon, a meter redraw, a meter redraw
+-- run: the ring occupancy, `hud_units` and the NMI's data bytes; the cycles of hud_update (steady with the Main_Weapon (blank), steady with a timed Temporary_Weapon, a meter redraw, a meter redraw
 -- from Item_Ammo). Prepended by the test: AREA_R0, AREA_R1 (the CHR banks, as hud_boot.lua), scroll_check.lua.
 local pad_now = 0
 emu.addEventCallback(function()
@@ -59,12 +59,12 @@ on_exec('hud_update', function()
   t0 = cycles(); noise = interrupts()
   if squeeze then
     saved_tail = rd8('ppu_tail')
-    wr8('ppu_tail', (rd8('ppu_head') - 1 - 5) & 0x7F)
+    wr8('ppu_tail', (rd8('ppu_head') - 1 - 4) & 0x7F)
   end
 end)
 on_exec('hud_update_done', function()
   if squeeze and saved_tail then
-    info('squeeze_tail_moved', rd8('ppu_tail') ~= ((rd8('ppu_head') - 1 - 5) & 0x7F) and 1 or 0)
+    info('squeeze_tail_moved', rd8('ppu_tail') ~= ((rd8('ppu_head') - 1 - 4) & 0x7F) and 1 or 0)
     info('squeeze_dirty', rd8('hud_dirty')); info('squeeze_units', rd8('hud_units'))
     wr8('ppu_tail', saved_tail); saved_tail = nil; squeeze = false
   end
@@ -95,7 +95,7 @@ local function to_act(n)
 end
 local ACT = { damage = 0, heal = 1, timed = 2, uses = 3, ammo = 4, noammo = 5, fire = 6 }
 add(120, function() snap('boot'); info('boot_dirty', rd8('hud_dirty')); info('boot_room', rd8('rl_index')) end)
--- steady frames with the Main_Weapon (infinity): cycles
+-- steady frames with the Main_Weapon (a blank meter): cycles
 add(0, function() kind = 'steady_inf' end)
 add(20, function() kind = nil end)
 -- a use-limited Temporary_Weapon: 10 uses, three shots (the fire interval of buckshot is 30 frames)
@@ -108,8 +108,8 @@ for i = 1, 3 do
   press(B, 40)
   add(0, function() snap('shot' .. i) end)
 end
--- values poked into the uses: the digits are drawn left aligned (0, 9, 10, 99, 100, 255)
-for _, v in ipairs({ 0, 9, 10, 99, 100, 255, 7 }) do
+-- values poked into the uses: the digits are drawn left aligned (0, 9, 10, 99)
+for _, v in ipairs({ 0, 9, 10, 99, 7 }) do
   add(0, function() wr8('wpn_tmp_type', 0); wr16('wpn_tmp_val', v); kind = 'meter' end)
   add(4, function() snap('u' .. v) end)
 end
@@ -126,7 +126,7 @@ for _, f in ipairs({ 30, 510, 570, 5910, 3030 }) do
   add(0, function() wr8('wpn_tmp_type', 1); wr16('wpn_tmp_val', 0x8000 | f); kind = 'meter_timed' end)
   add(4, function() snap('f' .. f) end)
 end
--- expiry: 3 frames left, then the Main_Weapon is equipped again (infinity)
+-- expiry: 3 frames left, then the Main_Weapon is equipped again (a blank meter)
 add(0, function() kind = nil; wr8('wpn_tmp_type', 1); wr16('wpn_tmp_val', 0x8000 | 3) end)
 add(8, function() snap('expired') end)
 -- a Special_Item with Item_Ammo (3 at the start), selected with SELECT; three shots (its fire interval is the default)
@@ -139,18 +139,18 @@ for i = 2, 0, -1 do
   press(B, 70)
   add(0, function() snap('ammo' .. i) end)
 end
-for _, v in ipairs({ 9, 10, 99, 100, 255, 0, 5 }) do
+for _, v in ipairs({ 9, 10, 99, 0, 5 }) do
   add(0, function() wr8('wpn_ammo', v); kind = 'meter_ammo' end)
   add(4, function() snap('m' .. v) end)
 end
 add(0, function() kind = nil end)
--- a Special_Item without Item_Ammo: infinity; then the cycle back to the Main_Weapon
+-- a Special_Item without Item_Ammo: a blank meter; then the cycle back to the Main_Weapon
 to_act(ACT.noammo); press(B)
 press(SELECT)
 add(18, function() snap('noammo_item') end)
 press(SELECT)
 add(18, function() snap('sel_back') end)
--- the cycle with a Temporary_Weapon equipped: 0 = its uses, 1 = Item_Ammo, 2 = infinity
+-- the cycle with a Temporary_Weapon equipped: 0 = its uses, 1 = Item_Ammo, 2 = a blank meter (the Special_Item without Item_Ammo)
 to_act(ACT.uses); press(B)
 add(18, function() snap('cyc0') end)
 press(SELECT)
@@ -169,10 +169,10 @@ add(30, function() pad_now = 0; snap('yard_back') end)
 -- the ring index at the end of the ring: the meter entry wraps
 local function ring_at(i) wr8('ppu_head', i); wr8('ppu_tail', i) end
 for i, at in ipairs({ 125, 126, 127 }) do
-  add(0, function() ring_at(at); wr16('wpn_tmp_val', 100 + i) end)
+  add(0, function() ring_at(at); wr16('wpn_tmp_val', 90 + i) end)
   add(4, function() snap('wrap' .. i) end)
 end
--- the ring nearly full: the meter stays dirty and nothing is queued, then it is drawn
+-- the ring nearly full (4 free bytes: the two digit entry is 5 ring bytes since 13A.12): the meter stays dirty and nothing is queued, then it is drawn
 add(0, function() wr16('wpn_tmp_val', 42); squeeze = true end)
 add(0, function() end, function() return not squeeze end)
 add(0, function() snap('squeezed') end)

@@ -2,3 +2,4 @@ abilities:
   - {name: Dynamite, id: 3, effect: weapon_unlock, message: msg.dynamite}
   - {name: Lasso, id: 4, effect: weapon_unlock, message: msg.lasso}
   - {name: Boots, id: 9, effect: extra_jump, message: msg.boots}
+  - {name: Canteen, id: 10, effect: key, message: msg.canteen}

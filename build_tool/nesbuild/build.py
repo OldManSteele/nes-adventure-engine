@@ -224,10 +224,11 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if ctx.hud:         # task 13.1 part C1: the `hud` table of config/hud.yaml, in the --hud ROM only (every other ROM keeps its bytes)
         from . import hud as hudlib
         tables.append(Table("hud_table", hudlib.hud_table(ctx.models), "fixed", hudlib.FILE))
+        tables.append(Table("hud_wicons", hudlib.weapon_icon_table(ctx.models) or bytes([hudlib.NO_TILE]), "fixed", hudlib.FILE))     # task 13A.12: the weapon icon Tile of each weapon_table row, then of each temp_weapon_table row (0xFF = none)
         if sprites is None:
             raise BuildError("pipeline", "the --hud ROM needs the sprite sheets of config/sprites.yaml: the weapon tables (Weapon_Meter, task 13.1 part D) are built with the sprites")
         tables += sprites.combat_tables()[:2]       # task 13.1 part D: weapon_table and temp_weapon_table for weapon.s (not the Enemy tables: the --hud ROM has no Enemies)
-        if ctx.boss:    # task 11.1 part F: `--hud --boss-probe` adds the Boss bar element (hud_boss_table) and the Boss definitions (boss_table) for boss.c
+        if ctx.boss:    # task 11.1 part F: `--hud --boss-probe` adds the Boss bar element and (13A.12) the BOSS label (hud_boss_table, 8 bytes) and the Boss definitions (boss_table) for boss.c
             tables.append(Table("hud_boss_table", hudlib.boss_bar_table(ctx.models), "fixed", hudlib.FILE))
             tables += [Table("boss_table", sprites.boss_table, "fixed", "config/bosses.yaml")] if sprites.boss_table else []
             tables += [Table("boss_phase_table", sprites.boss_phase_table, "fixed", "config/bosses.yaml")] if sprites.boss_table else []    # task 11.2 part B: the Phase_Runner phases for boss.c

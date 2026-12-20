@@ -1,5 +1,5 @@
-# The weapons of the HUD demo: every kind of Weapon_Meter. Main_Weapon (infinity), a use-limited and a time-limited Temporary_Weapon (buckshot rounds, timed_burst seconds),
-# a Special_Item with Item_Ammo (dynamite_blast) and one without (lasso, shown as infinity). Ability ids: Dynamite 3, Lasso 4.
+# The weapons of the HUD demo: every kind of Weapon_Meter. Main_Weapon (a melee one: a blank meter), a use-limited and a time-limited Temporary_Weapon (buckshot rounds, timed_burst seconds),
+# a Special_Item with Item_Ammo (dynamite_blast) and one without (lasso, a blank meter). Ability ids: Dynamite 3, Lasso 4.
 main_weapons:
   - {name: short_blade, kind: melee, damage: 3, melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}, startup_frames: 2, active_frames: 6, recovery_frames: 8}
 temporary_weapons:

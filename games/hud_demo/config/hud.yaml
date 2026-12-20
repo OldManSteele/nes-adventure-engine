@@ -1,11 +1,18 @@
-# Layout 2 (task 13.1 part G). Positions are in Tiles of the HUD_Band (32 across, 4 down). Row 2: the name (columns 1 to 8) and the Health bar (columns 10 to 19) side by side. Row 3: the Weapon_Meter
-# (columns 1 to 4) and the three 1 by 1 icons (columns 7, 9, 11). `graphics` is the 128-Tile HUD bank.
+# The HUD of the HUD demo (task 13A.12). Positions are in Tiles of the HUD_Band (32 across, 4 down), all inside the HUD_Safe_Area (rows 2 and 3, columns 1 to 30). `graphics` is the 128-Tile HUD bank.
+# Row 2 and 3, columns 1 and 2: the weapon icon (2 x 2); column 3 and 4, row 3: the Weapon_Meter (two digits); row 2: the label PLAYER (6 Tiles from Tile 106) and the Health bar; columns 23 to 30:
+# the icons of the key items. The Boss label and the Boss bar (row 3) are in the Boss demos' files; this demo has no Boss.
 graphics: graphics/hud.png
 palette: [32, 15, 48]
 elements:
-  health_bar: {x: 10, y: 2, width: 10, height: 1, segment_size: 5, tile: 60}
-  weapon_meter: {x: 1, y: 3, width: 4, height: 1, normal_color: 32, highlight_color: 22, tile: 62}
+  weapon_icon: {x: 1, y: 2, width: 2, height: 2}
+  weapon_meter: {x: 3, y: 3, width: 2, height: 1, normal_color: 32, highlight_color: 22, tile: 62}
+  player_label: {x: 6, y: 2, width: 6, height: 1, tile: 106}
+  health_bar: {x: 12, y: 2, width: 10, height: 1, segment_size: 5, tile: 60}
+weapon_icons:
+  - {weapon: short_blade, tile: 80}
+  - {weapon: buckshot, tile: 82}
+  - {weapon: timed_burst, tile: 84}
+  - {weapon: dynamite_blast, tile: 86}
+  - {weapon: lasso, tile: 88}
 icons:
-  - {ability: Dynamite, x: 7, y: 3, width: 1, height: 1, tile: 80, highlight_tile: 81}
-  - {ability: Lasso, x: 9, y: 3, width: 1, height: 1, tile: 82, highlight_tile: 83}
-  - {ability: Boots, x: 11, y: 3, width: 1, height: 1, tile: 84}
+  - {ability: Canteen, x: 23, y: 2, width: 1, height: 1, tile: 116}

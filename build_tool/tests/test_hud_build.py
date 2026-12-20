@@ -10,7 +10,7 @@ import subprocess
 import sys
 import pytest
 from nesbuild.build import build_project, hash_tree
-from nesbuild.hud import hud_table
+from nesbuild.hud import hud_table, weapon_icon_table
 from nesbuild.rom import HUD_FIXED_CODE_BYTES
 from nesbuild.tools import REPO_ROOT
 from test_arena_build import ARENA_SHA256_PREFIX
@@ -23,7 +23,7 @@ TEMPLATE = REPO_ROOT / "games" / "template"
 MAKE_HUD_DEMO = REPO_ROOT / "build_tool" / "scripts" / "make_hud_demo.py"
 RAM_LIMIT = 1152            # the bytes of DATA, BSS and TESTBSS that the tour and the arena tests allow
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the HUD demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-HUD_SHA256_PREFIX = "9490263c"      # task 13A.11 (the HUD message line removed from the Engine and the hud table): was d66b7387, now 9490263c; task 13A.7 (the pickaxe, the flare, the sword and the spear removed, rapid_fire counts rounds, a melee start Main_Weapon; weapon_table, temp_weapon_table, Ability and text rows): was cc5c5fa7, now d66b7387; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was dcd936f9, now cc5c5fa7; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was a0c90ecb, now dcd936f9; task 13A.1 (the Camera follows the Player on the centre, world.s): was a90e0471, now a0c90ecb; task 13.8 part C (set_area_banks in rload.c): was ccc56e70, now a90e0471; part B (area_chr_table in the fixed bank, nothing else changed): was cd05412c, now ccc56e70; saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
+HUD_SHA256_PREFIX = "78a2e573"      # task 13A.12 part C2 (the redesigned HUD: weapon icon, two digit meter, PLAYER and BOSS labels, key icons; Engine parts B1 to B3, hud_table and hud.yaml of part A): was 9490263c, now 78a2e573; task 13A.11 (the HUD message line removed from the Engine and the hud table): was d66b7387, now 9490263c; task 13A.7 (the pickaxe, the flare, the sword and the spear removed, rapid_fire counts rounds, a melee start Main_Weapon; weapon_table, temp_weapon_table, Ability and text rows): was cc5c5fa7, now d66b7387; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was dcd936f9, now cc5c5fa7; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was a0c90ecb, now dcd936f9; task 13A.1 (the Camera follows the Player on the centre, world.s): was a90e0471, now a0c90ecb; task 13.8 part C (set_area_banks in rload.c): was ccc56e70, now a90e0471; part B (area_chr_table in the fixed bank, nothing else changed): was cd05412c, now ccc56e70; saves removed: no battery, no PRG-RAM, and the player name drawing removed: was 35bd8cea, now cd05412c; crawl and water removed: was 671ab9d8, now 35bd8cea; task 13.1 part G2 (was eca92516 at part G): games/hud_demo is layout 2 (name and Health bar on row 2, meter and 1 by 1 icons on row 3), and `revive` calls wpn_death (tour.c, -D HUD; decision 31)
 def segment_sizes(map_file) -> dict:
     text = map_file.read_text()
     return {m.group(1): int(m.group(4), 16) for m in re.finditer(r"^(\w+)\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+([0-9A-F]{6})\s+\d+$", text, re.M)}
@@ -56,11 +56,16 @@ def test_the_hud_table_in_the_rom_is_the_hud_table_of_the_build_tool(built):
     ctx = BuildContext(project=PROJECT, out_dir=out / "front", hud=True, tour=True)
     assert run_stages(STAGES[:2], ctx, io.StringIO(), io.StringIO()) == 0                     # prepare and load: the models of the project
     want = hud_table(ctx.models)
-    assert len(want) == 24 + 7 * 3 and want[0] == 0x06 and want[22] == 3                      # three elements (bit 0, the removed player name, is reserved and 0), three icons (Dynamite, Lasso, Boots)
+    assert len(want) == 24 + 7 * 1 and want[0] == 0x0F and want[22] == 1                      # four elements (player_label, health_bar, weapon_meter, weapon_icon), one icon (the key item Canteen)
     bank, address = sym["_hud_table_bank"], sym["_hud_table"]
     offset = 16 + bank * 8192 + (address & 0x1FFF)
     assert rom[offset:offset + len(want)] == want
     assert (out / "data" / "hud_table.bin").read_bytes() == want
+    wicons = weapon_icon_table(ctx.models)                                                    # task 13A.12: one Tile byte for each weapon_table row, then each temp_weapon_table row
+    assert wicons == bytes((80, 86, 88, 82, 84))                                              # short_blade; dynamite_blast, lasso; buckshot, timed_burst
+    address = sym["_hud_wicons"]
+    offset = 16 + sym["_hud_wicons_bank"] * 8192 + (address & 0x1FFF)
+    assert rom[offset:offset + len(wicons)] == wicons and (out / "data" / "hud_wicons.bin").read_bytes() == wicons
 def test_only_this_rom_has_the_hud_code_and_no_rom_has_the_player_name(built, tmp_path):
     sym = symbols(built[0] / "hud_demo-hud.lbl")
     assert {"_hud_update", "_hud_draw_all", "_hud_queue", "_hud_new_game", "_ph_max_health"} <= set(sym)
@@ -129,28 +134,15 @@ def test_games_hud_demo_is_what_the_script_writes(tmp_path):
     out = tmp_path / "hud_demo"
     subprocess.run([sys.executable, str(MAKE_HUD_DEMO), "--out", str(out)], check=True, capture_output=True, timeout=60)
     assert hash_tree(out) == hash_tree(PROJECT)
-# ---- task 13.1 parts G and G2: layout 2 (the default) and the third Room
-def test_layout_1_is_written_by_the_script_option_and_builds(built, tmp_path):
-    """Part G2: games/hud_demo is layout 2; `make_hud_demo.py --layout 1` still writes the older layout, which loads, differs from the default in hud.yaml and hud.png only, and builds a ROM."""
-    import yaml
-    out = tmp_path / "hud_demo"
-    subprocess.run([sys.executable, str(MAKE_HUD_DEMO), "--layout", "1", "--out", str(out)], check=True, capture_output=True, timeout=60)
-    hud = yaml.safe_load((out / "config" / "hud.yaml").read_text())
-    assert "player_name" not in hud["elements"] and (hud["elements"]["health_bar"]["y"], hud["elements"]["weapon_meter"]["y"]) == (3, 2)
-    assert not (REPO_ROOT / "games" / "hud_demo_b").exists()
-    for name in ("abilities.yaml", "areas.yaml", "connections.yaml", "physics.yaml", "projectiles.yaml", "starting_state.yaml", "weapons.yaml", "audio.yaml", "metatiles.yaml", "sprites.yaml", "text.yaml", "game.yaml"):
-        assert (PROJECT / "config" / name).read_text() == (out / "config" / name).read_text(), name
-    for name in ("yard", "annex", "cellar"):
-        assert (PROJECT / "maps" / f"{name}.json").read_text() == (out / "maps" / f"{name}.json").read_text(), name
-    assert (PROJECT / "config" / "hud.yaml").read_text() != (out / "config" / "hud.yaml").read_text()
-    assert build_project(out, tmp_path / "build", hud=True, out=io.StringIO(), err=io.StringIO()) == 0
-    layout1 = tmp_path / "build" / "hud_demo-hud" / "hud_demo-hud.nes"
-    assert layout1.is_file() and sha(layout1) != sha(built[0] / "hud_demo-hud.nes")
-def test_the_default_layout_is_layout_2_name_and_health_bar_on_row_2_and_the_meter_on_row_3():
+# ---- task 13A.12: the redesigned layout (layout 1 of part G, written by the script option --layout 1, was removed with its highlight icons) and the third Room
+def test_the_hud_layout_is_the_redesigned_one():
     import yaml
     hud = yaml.safe_load((PROJECT / "config" / "hud.yaml").read_text())
-    assert "player_name" not in hud["elements"] and (hud["elements"]["health_bar"]["y"], hud["elements"]["weapon_meter"]["y"]) == (2, 3)
-    assert hud["palette"][0] == hud["elements"]["weapon_meter"]["normal_color"]
+    e = hud["elements"]
+    assert "player_name" not in e and (e["health_bar"]["y"], e["weapon_meter"]["y"]) == (2, 3)
+    assert (e["weapon_icon"]["x"], e["weapon_icon"]["y"], e["weapon_meter"]["x"], e["weapon_meter"]["width"], e["player_label"]["x"], e["health_bar"]["x"]) == (1, 2, 3, 2, 6, 12)
+    assert [i["ability"] for i in hud["icons"]] == ["Canteen"] and all("highlight_tile" not in i for i in hud["icons"])
+    assert hud["palette"][0] == e["weapon_meter"]["normal_color"]
 def test_the_third_room_is_joined_to_the_yard_by_a_transition_scroll_and_the_door_is_a_fade():
     import yaml
     conn = yaml.safe_load((PROJECT / "config" / "connections.yaml").read_text())

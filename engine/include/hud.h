@@ -1,9 +1,9 @@
 #ifndef HUD_H
 #define HUD_H
 /* The HUD of the --hud ROM (task 13.1 parts C2 and D, -D HUD only; hud_a.s and hud.c; design 5.10, R45). The elements are read from the `hud` table of config/hud.yaml (hud.py) and drawn as
- * background Tiles in the HUD_Band. This part has the PPU ring writer, the dirty-flag redraw, the Health bar (R45.3), the Weapon_Meter (R45.4, part D), its flash (R45.15, R45.23) and the item icons (R45.22, part E). */
+ * background Tiles in the HUD_Band. This part has the PPU ring writer, the dirty-flag redraw, the PLAYER label (static), the Health bar (R45.3), the Weapon_Meter (R45.4: two digits or blank), its flash (R45.15, R45.23), the weapon icon (13A.12, 2 x 2 Tiles) and the key item icons (R45.22). */
 #define HUD_D_HEALTH    0x01    /* hud_dirty bits, in the order that hud_update draws them (design 5.10); the bits above are the hooks of later parts */
-/* 0x02 is reserved (was the player name; saves and naming removed) */
+#define HUD_D_WICON     0x02    /* the weapon icon (task 13A.12; the bit was the player name) */
 #define HUD_D_FLASH     0x04
 #define HUD_D_METER     0x08
 #define HUD_D_ICONS     0x10
@@ -11,8 +11,8 @@
 #define HUD_FRAME_UNITS 40      /* flush units that hud_update may queue in a frame: PPU_FLUSH_BUDGET 80 minus PPU_STREAM_COST 40 (frame.h, R45.13); an entry costs its bytes + PPU_ENTRY_OVERHEAD */
 extern unsigned char ph_max_health;     /* the Player's maximum Health (decision 9): set to START_MAX_HEALTH by hud_new_game */
 extern unsigned char hud_dirty;
-extern unsigned char hud_msel;          /* the wpn_sel that the Weapon_Meter's Item_Ammo look-up (hud_mam) is for; 0 = none (cleared by hud_new_game) */
-extern unsigned char hud_mk;            /* the Weapon_Meter as drawn: kind (0 infinity, 1 uses, 2 seconds, 3 Item_Ammo) and value; hud_nk and hud_nv are the kind and value now (made each frame by hud_update) */
+extern unsigned char hud_msel;          /* the wpn_sel that the Weapon_Meter's Item_Ammo and weapon icon look-up (hud_mam, hud_mrow) is for; 0 = none (cleared by hud_new_game) */
+extern unsigned char hud_mk;            /* the Weapon_Meter as drawn: kind (0 blank, 1 uses, 2 seconds, 3 Item_Ammo) and value; hud_nk and hud_nv are the kind and value now (made each frame by hud_update) */
 extern unsigned char hud_mv;
 extern unsigned char hud_nk;
 extern unsigned char hud_nv;
@@ -22,10 +22,9 @@ extern unsigned char hud_fl;            /* the Weapon_Meter flash (part E): fram
 extern unsigned char hud_fiv;
 extern unsigned char hud_fph;
 extern unsigned char hud_fcur;
-extern unsigned char hud_ia;            /* the item icons (part E): the Ability of the equipped Special_Item (0xFF none), the wpn_sel that it is for, the Abilities drawn (2 bytes) and the one drawn highlighted (2 bytes) */
-extern unsigned char hud_isel;
-extern unsigned char hud_im[2];
-extern unsigned char hud_ih[2];
+extern unsigned char hud_wsel;          /* the weapon icon (13A.12): the wpn_sel and the wpn_tmp_type that it was drawn for */
+extern unsigned char hud_wtmp;
+extern unsigned char hud_im[2];         /* the key item icons (part E): the Abilities drawn (bit id & 7 of byte id >> 3) */
 extern unsigned char hud_units;         /* the flush units that the latest hud_update queued (at most HUD_FRAME_UNITS) */
 /* New Game: ph_max_health = START_MAX_HEALTH, everything dirty. Call before the first room_load. */
 void hud_new_game(void);
