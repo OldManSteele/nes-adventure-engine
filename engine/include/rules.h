@@ -38,6 +38,9 @@
  * transition_frame every frame as above. There is no exit hook and no Area_Intro; the Player ends standing; the enter hook fires at the end. */
 #include "mmc3.h"
 
+#ifdef GAME
+extern unsigned char tf_enter;          /* task 14.1: room_enter is due (rules.c sets it on the arrival frame; the game loop fires the hook at the start of the next pass and clears it) */
+#endif
 #define TF_GAMEPLAY   0     /* no transition is running: run the gameplay frame */
 #define TF_RUNNING    1     /* a transition frame: run no gameplay */
 #define TF_COMPLETED  2     /* the last frame of the transition: run no gameplay in it; the destination Room is loaded, the Player has arrived */

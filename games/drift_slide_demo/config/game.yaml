@@ -1,0 +1,6 @@
+# The drift slide demo's identity (task 13B.6). `id` names the ROM file (build/drift_slide_demo-sprites/drift_slide_demo-sprites.nes, `nesbuild build games/drift_slide_demo --sprites`).
+# A copy of games/slide_demo (the slide Ability, the slide Animation) whose Room start has belts on its floor: a slide on a drifting Metatile (R54.4), and a belt under the low passage at columns 14 and 15 (a slide under a ceiling on a belt, for the cycle count).
+id: drift_slide_demo
+config_version: 1
+title: Drift Slide Demo
+player_sprite: hero

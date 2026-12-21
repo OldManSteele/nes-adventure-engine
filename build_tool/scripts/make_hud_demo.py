@@ -237,6 +237,6 @@ def main() -> None:
     if a.boss_demos:
         write_boss_demo_huds(ROOT / "games")
         return
-    write_hud_demo(a.out or ROOT / "games" / "hud_demo", ROOT / "games" / "template")
+    write_hud_demo(a.out or ROOT / "games" / "hud_demo", mt.TEMPLATE_BASE)
 if __name__ == "__main__":
     main()

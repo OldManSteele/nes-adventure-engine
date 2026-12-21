@@ -38,6 +38,9 @@
 .endif
 .import _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _ph_inv, _mt_props
 .import _col_mode, _col_ylim, _col_wlim, _col_rowlo, _col_rowhi
+.ifdef DRIFT
+.import _drift_lo, _drift_hi                    ; task 13B.6: the drift velocity of each Metatile (Fixed_Point_8_8, low and high byte arrays)
+.endif
 .importzp _stream_map
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, sreg, regsave
 ER_CONTACT   = 1
@@ -57,6 +60,9 @@ ER_ARCH      = 23
 EF_LEFT      = $01
 EF_KB_RIGHT  = $02
 EF_GRACE     = $20                ; Spawn_Grace (R29.32): the grace counter has started (the Enemy has been inside the Camera_View)
+.ifdef DRIFT
+DRIFT_SPEED  = $FF              ; task 13B.6: the ptr3 value that tells mvx to take the speed from ptr2 (a row offset is never $FF)
+.endif
 COL_SOLID    = 1
 COL_PLATFORM = 2                ; engine fix list item 3: srow and scol with X = COL_PLATFORM also find platforms (one-way, from above)
 COL_TYPE_MASK = 7
@@ -93,6 +99,10 @@ _enemy_step:
     ROWPTR
     jsr x0calc                  ; ptr2 = x0: the physics does not move on x, and keeps ptr2
     jsr phys
+.ifdef DRIFT
+    jsr enemy_drift             ; task 13B.6: a Metatile with a drift under the feet carries the Enemy (R54.2)
+    jsr x0calc                  ; ptr2 = x0 of the (possibly moved) Enemy for the overlap test
+.endif
     lda _ph_inv
     bne no                      ; the Player is invincible: damage_player would do nothing
     ldy #ER_CONTACT
@@ -665,6 +675,9 @@ ef_react:
     jsr knock
     jsr x0calc
     jsr phys
+.ifdef DRIFT
+    jsr enemy_drift             ; task 13B.6: a stunned or knocked back Enemy that stands on a drifting Metatile is carried too
+.endif
     ldx tmp2
     lda _enemy_hit,x
     beq :+
@@ -1246,6 +1259,22 @@ mvx:
     lda ptr1
     beq @kleft
     ldy ptr3
+.ifdef DRIFT
+    cpy #DRIFT_SPEED            ; task 13B.6: enemy_drift gives the speed in ptr2 (8.8, positive) instead of a row offset
+    bne @rrow
+    clc
+    lda _enemy_xf,x
+    adc ptr2
+    sta _enemy_xf,x
+    lda tmp3
+    adc ptr2+1
+    sta tmp3
+    bcc @rdone
+    inc tmp4
+@rdone:
+    jmp @clamp
+@rrow:
+.endif
     clc
     lda _enemy_xf,x
     adc (ptr4),y
@@ -1259,6 +1288,22 @@ mvx:
 :   jmp @clamp
 @kleft:
     ldy ptr3
+.ifdef DRIFT
+    cpy #DRIFT_SPEED
+    bne @lrow
+    sec
+    lda _enemy_xf,x
+    sbc ptr2
+    sta _enemy_xf,x
+    lda tmp3
+    sbc ptr2+1
+    sta tmp3
+    bcs @ldone
+    dec tmp4
+@ldone:
+    jmp @clamp
+@lrow:
+.endif
     sec
     lda _enemy_xf,x
     sbc (ptr4),y
@@ -1392,6 +1437,97 @@ xedge:
     dec ptr2+1
 :   dec ptr2
     rts
+.ifdef DRIFT
+; ---- enemy_drift (task 13B.6; R54.2, R54.3): an Enemy with gravity (a grounded one; a flying Enemy has none and is never carried) whose box stands on a Metatile with a drift (the Metatile under
+;   the middle column of the box, in the pixel row under the box) moves by the drift speed in the drift direction: the step of mvx (the same clamp to the world and the same stop at a solid
+;   Metatile as its own walk), with the speed given in ptr2 and ptr3 = DRIFT_SPEED (mvx has that branch under -D DRIFT only). The result of the step is not used
+;   (a drift that meets a wall does not turn a Patrol around). In: tmp2 = i, ptr4 = the row. Keeps tmp2 and ptr4; leaves ptr2 stale (the callers that need x0 call x0calc).
+enemy_drift:
+    ldy #ER_GRAVITY
+    lda (ptr4),y
+    iny
+    ora (ptr4),y
+    bne ed_go                   ; no gravity: not grounded
+ed_out:
+    ldx tmp2
+    rts
+ed_go:
+    jsr x0calc                  ; ptr2 = x0
+    ldy #ER_W
+    lda (ptr4),y
+    lsr
+    clc
+    adc ptr2                    ; ptr2 = the middle column of the box
+    sta ptr2
+    bcc :+
+    inc ptr2+1
+:   jsr ky0                     ; sreg = y + oy
+    ldy #ER_H
+    lda (ptr4),y
+    clc
+    adc sreg                    ; sreg = the pixel row under the box
+    sta sreg
+    bcc :+
+    inc sreg+1
+:   ROWSETUP
+    bcc :+
+    jmp ed_out
+:   lda ptr2+1                  ; the column: x >> 4, inside when 0 to col_wlim (as scol)
+    cmp #$10
+    bcc :+
+    jmp ed_out
+:
+    asl
+    asl
+    asl
+    asl
+    sta tmp1
+    lda ptr2
+    lsr
+    lsr
+    lsr
+    lsr
+    ora tmp1
+    cmp _col_wlim
+    beq :+
+    bcc :+
+    jmp ed_out
+:   tay
+    lda (ptr3),y
+    tax
+    lda _drift_lo,x
+    sta tmp3
+    lda _drift_hi,x
+    sta tmp4
+    ora tmp3
+    bne :+
+    jmp ed_out                  ; no drift here
+:
+    lda #1                      ; ptr1 = the direction for mvx: 1 right, 0 left
+    sta ptr1
+    lda tmp4
+    bpl :+
+    lda #0
+    sta ptr1
+    sec                         ; the magnitude
+    sbc tmp3
+    sta tmp3
+    lda #0
+    sbc tmp4
+    sta tmp4
+:   lda tmp3                    ; ptr2 = the speed (8.8, positive); ptr3 = DRIFT_SPEED: mvx takes the speed from ptr2 instead of the row
+    sta ptr2
+    lda tmp4
+    sta ptr2+1
+    lda #DRIFT_SPEED
+    sta ptr3
+    lda #0
+    sta ptr1+1
+    ldx tmp2
+    jsr mvx
+    ldx tmp2
+    rts
+.endif
 ; ---- enemy_walk (R25.2 to R25.4): the step of mvx at the row's ER_SPEED toward EF_LEFT, then the edge test of a grounded Enemy: the cell of the pixel row under the box at its leading column
 ;   (the first pixel facing left, the last facing right; the box is mirrored, kx0) must be a solid Metatile, else bit 1 of the result. A cell outside the Room is not solid.
 _enemy_walk:

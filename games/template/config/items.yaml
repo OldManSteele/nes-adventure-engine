@@ -1,0 +1,9 @@
+# The Items of the template (task 14.1): the game ROM (`build --game`) links the Items code and the game flow, which need at least the extra life Item.
+items:
+  - name: heart
+    effect: extra_life
+    sprite: spark
+  - name: canteen
+    effect: grant_ability
+    ability: Canteen
+    sprite: spark

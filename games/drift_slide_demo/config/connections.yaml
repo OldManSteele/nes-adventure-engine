@@ -1,0 +1,16 @@
+# Which Doorway or Door leads to which, both ways (R11.12, R11.27).
+# start - hub and hub - climb: Transition_Scroll (same Area). climb - arrival: Fade_Transition with the Area_Intro (two Areas, R11.8).
+# arrival - corridor: Transition_Scroll. corridor - vault: a Door, Fade_Transition without the Area_Intro (R11.22).
+# start (Horizontal_Scrolling) and climb (Vertical_Scrolling) connect only through hub (Non_Scrolling), and so do arrival and corridor through arrival (R11.6, R11.7).
+connections:
+  - {room: start, doorway: east, to_room: hub, to_doorway: west}
+  - {room: hub, doorway: west, to_room: start, to_doorway: east}
+  - {room: hub, doorway: up, to_room: climb, to_doorway: down}
+  - {room: climb, doorway: down, to_room: hub, to_doorway: up}
+  - {room: climb, doorway: up, to_room: arrival, to_doorway: down}
+  - {room: arrival, doorway: down, to_room: climb, to_doorway: up}
+  - {room: arrival, doorway: east, to_room: corridor, to_doorway: west}
+  - {room: corridor, doorway: west, to_room: arrival, to_doorway: east}
+doors:
+  - {room: corridor, door: gate, to_room: vault, to_door: gate}
+  - {room: vault, door: gate, to_room: corridor, to_door: gate}

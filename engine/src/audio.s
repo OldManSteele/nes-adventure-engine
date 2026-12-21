@@ -38,8 +38,10 @@ FAMISTUDIO_USE_VOLUME_TRACK      = 1
 .endif
 
 .ifdef FLOW_SOUND                       ; task 13.4 part E: the flow music ROM plays converted tracks like the tour (the Build_Tool reads the TOUR block above)
+.ifndef TOUR                            ; task 14.1: a ROM with both has the two symbols from the block above
 FAMISTUDIO_USE_FAMITRACKER_TEMPO = 1
 FAMISTUDIO_USE_VOLUME_TRACK      = 1
+.endif
 .endif
 .define FAMISTUDIO_CA65_ZP_SEGMENT   ZEROPAGE
 .define FAMISTUDIO_CA65_RAM_SEGMENT  BSS

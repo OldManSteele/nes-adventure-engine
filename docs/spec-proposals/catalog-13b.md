@@ -1,5 +1,5 @@
 # Content catalog decisions (task 13B): Enemies and Bosses
-Status: Enemies, weapons, ammo, Special_Items, Abilities (slide), key items, environments, the HUD and the default numbers are decided; the Boss roster is deferred by the user. Written with the user. Each entry is marked decided (the user said so), pending (recommended by the orchestrator, not yet confirmed) or open. No requirement or design file is edited; 13B.5 applies approved edits. Abilities, flags, options, weapons and items (13B.1, 13B.2) are not discussed yet.
+Status: ALL SECTIONS DECIDED and applied in 13B.5 (catalog-applied-13b5.md). Earlier status text: Enemies, weapons, ammo, Special_Items, Abilities (slide), key items, environments, the HUD and the default numbers are decided; the Boss roster is deferred by the user. Written with the user. Each entry is marked decided (the user said so), pending (recommended by the orchestrator, not yet confirmed) or open. No requirement or design file is edited; 13B.5 applies approved edits. Abilities, flags, options, weapons and items (13B.1, 13B.2) are not discussed yet.
 ## 1. Enemy types (13B.3)
 ### Decided
 - **Sine_Flyer ignores terrain.** A flying Enemy has the Solid_Collision_Flag false, so it passes through walls and floors, and turns around at the left and right ends of the Room (R25.11). It never dives at the Player. Every Sine_Flyer of the catalog keeps the flag false. No spec change.
@@ -22,7 +22,7 @@ Status: Enemies, weapons, ammo, Special_Items, Abilities (slide), key items, env
 - **No change to the Boss types.** The user's questions on the Duelist, Weak_Point, Arena_Hazard and Segmented were to understand them, not to make them harder. The built-in behavior of R34 to R36 stands as written: the Duelist has no phases, and Weak_Point, Arena_Hazard and Segmented have no attack of their own.
 - **Background_Boss (asked for by the user):** a large Boss drawn as background Metatiles and hit at 1 to 4 Weak_Spot Sprites that open, close and move between positions; a Boss that stays in place only for now. Approved by the user: `background-boss-13b.md`; build task 17.9.
 ### Open
-- **The roster** (which Boss in which Area, and which Boss types the Reference_Game uses) is for a later discussion. Constraints from the spec: at least five Bosses, one per Area (R48.9); at least four of the six built-in types (R48.27); at least one Custom_Boss_Archetype (R48.28); each Phase_Runner Boss has a second phase at 50 percent Health (R48.14). The orchestrator's suggestion, not accepted: Phase_Runner bandit chief, Weak_Point giant rattlesnake, Duelist gunslinger, Segmented train, a Custom Boss finale; Arena_Hazard (the saloon) left to fixtures because it needs task 19.1.
+- **The roster: decided in section 8.** (Original open text:) Constraints from the spec: at least five Bosses, one per Area (R48.9); at least four of the six built-in types (R48.27); at least one Custom_Boss_Archetype (R48.28); each Phase_Runner Boss has a second phase at 50 percent Health (R48.14). The orchestrator's suggestion, not accepted: Phase_Runner bandit chief, Weak_Point giant rattlesnake, Duelist gunslinger, Segmented train, a Custom Boss finale; Arena_Hazard (the saloon) left to fixtures because it needs task 19.1.
 ### Notes
 - Only Phase_Runner is built (task 11.2, tested with Shooter attacks). The Duelist and the building-block attacks are 17.3, Arena_Hazard and Weak_Point 17.4, Segmented and Summoner 17.5, custom Bosses 17.7.
 ## 3. Weapons, ammo upgrades, Special_Items and Abilities (13B.1, 13B.2)
@@ -163,3 +163,48 @@ With Health 20 and damage 2, the Player survives 10 hits. The whip kills a vultu
 - A weapon that doubles as a grapple is dropped. The **starting Main_Weapon is a pocketknife** (small, melee, forward). The upgrade is the **Bowie knife** (longer melee), by the `upgrade_main_weapon` Item effect (permanent, survives death, Continue and a save). Reach numbers are placeholders for 13B.2 (the table below calls them whip 24 px and lasso 40 px; read them as pocketknife and Bowie knife). A cavalry saber was the alternative name.
 - **The lasso stays a Special_Item** (chosen with SELECT) and is only a grapple, still gated by its Ability (id 4, stays). No Main_Weapon has the `grapple` property; the attack press never grapples; R23.39 is not amended. The lasso gets a drawn rope while the pull runs (13A.3).
 - This supersedes the lines above that say the whip upgrades to the lasso, the Lasso Special_Item goes away, and the grapple range and pull speed belong to a lasso upgrade row. Dynamite and the lasso are the Special_Items. Wherever the tables and the HUD proposal say "whip" read pocketknife, and "lasso (upgrade)" read Bowie knife; the weapon icon list becomes pocketknife, Bowie knife, rapid fire, armor-piercing ammo, buckshot and later types.
+
+## 7. Abilities, flags and options (13B.1)
+Status: APPROVED by the user. Answers: Slide is a Boss reward (the Player no longer starts with it); Double_Jump is in the Reference_Game and is a Boss reward; the four coloured keys are fine for now; Melee_Skill and Zap_Skill stay out of the game (test fixtures only).
+### Abilities (the 16-bit Ability_Mask, no new RAM)
+| Id | Name | Effect | How the Player gets it |
+|---|---|---|---|
+| 0 | free | | |
+| 1 | Slide | `slide` (16 frames, 2.5 px a frame, hitbox 12 px tall) | Boss reward (which Boss: 13B.4) |
+| 2 | Double_Jump | `extra_jump` | Boss reward (which Boss: 13B.4) |
+| 3 | Dynamite | `weapon_unlock` (Special_Item) | pickup |
+| 4 | Lasso | `weapon_unlock` (Special_Item, grapple only) | pickup |
+| 5, 6 | Pickaxe, Torch | removed, ids reserved | |
+| 7, 8 | Melee_Skill, Zap_Skill | test fixtures only, not in the Reference_Game | |
+| 9 | free (the fixtures use it for Boots) | | |
+| 10 | Canteen | `key`, protects against the desert drain | pickup |
+| 11 | Lantern | `key`, lifts the dark palette | pickup |
+| 12 to 15 | Red_Key, Blue_Key, Yellow_Key, Saloon_Key | `key`, open every gate that names them | pickup |
+### Flags
+- Key items are Ability_Mask bits: permanent, not consumed, kept through death, a Continue and a save.
+- The Bowie knife upgrade (`upgrade_main_weapon`) is permanent and kept through death and saves. Ammo upgrades are lost at death and never saved.
+- Boss defeat uses the 32 Defeated_Flags, unchanged.
+### Options (Game_Config defaults, tuned in play-testing)
+- Player Health 20; invincibility after damage 120 frames. `games/template/config/starting_state.yaml` says `max_health: 50` and is corrected in task 14.1.
+- Starting weapon: pocketknife. No starting Abilities: `starting_state.yaml` of the template lists none.
+- Environments: desert (`drain`, Canteen, 1 Health every 240 frames) and mine (`dark`, Lantern, dimmed palette set). Limits 16 environments and 8 dimmed sets.
+- Numbers of weapons, ammo and Dynamite are in section 6.
+### What this changes
+- Requirements: none new. The Reference_Game list above is applied in 13B.5 (glossary examples, the Slide start of R18.12 to R18.16 if it says the Player has it from the start).
+- Carried to later tasks: 13B.4 names the Boss that gives Slide and the Boss that gives Double_Jump; the Build_Tool reachability check already treats them as Ability gates; `games/slide_demo` keeps its starting Slide as a fixture.
+
+## 8. Boss roster and numbers (13B.4)
+Status: APPROVED by the user ("this is fine for now"; the values are Game_Config defaults, tuned in config files later). Answers: the roster and order stand; no sixth Boss (no Weak_Point giant rattlesnake); the Saloon_Key is a Boss reward; the custom finale is the Skeleton Outlaw; the Health values and phases stand; one shared Boss track for Bosses 1 to 4 and a separate final track; armor on Bosses 3 and 4 stays. This closes the open roster item of section 2.
+| Area | Boss | Archetype | Health / contact | Armor | Structure and attacks | Reward |
+|---|---|---|---|---|---|---|
+| Frontier Town | Bandit Chief | Phase_Runner | 24 / 2 | 0 | Phase 1 (24 to 13): Shooter, bullet damage 2, speed 16, range 8 Tiles. Phase 2 (12 or less): the same Shooter, speed 28. | Slide |
+| Desert Canyon | The Train | Segmented | 6 per part / 2 | 0 | 4 parts (engine and 3 cars), spacing 16, follow lag 4, speed 20. Bar is the sum (24). | Double_Jump |
+| Abandoned Mine | Rock Golem | Background_Boss | 3 Weak_Spots of 8 / 2 | 1 | Cycle 180, open 60, starts 0, 60 and 120; each spot moves between 2 positions; the right spot fires an aimed Turret shot (damage 2) while open; `boss_defeated` layer opens the passage. | Health Upgrade (+25 max) |
+| Saloon | The Gunslinger | Duelist | 30 / 2 | 1 | Telegraph 40, recovery 60 (vulnerable); attacks in order: straight shot, arc shot, double shot, 20 frames each, bullet damage 2. | Saloon_Key |
+| Bone Gulch | Skeleton Outlaw | Custom_Boss_Archetype | 36 / 2 | 2 | Phases at 36, 24, 12. Phase 1: slow walk, aimed bone throw. Phase 2: adds Hopper-style leaps. Phase 3: both at higher speed. Needs armor-piercing ammo (12 hits of 3; 20 rounds held). | none (the ending) |
+### Rules and consequences
+- **Music:** one Boss track shared by Bosses 1 to 4, one final track for the Skeleton Outlaw (R48.15 asks for one; this adds one).
+- **Boss Rooms hold only the Boss (R44):** the Player must bring Dynamite or armor-piercing ammo. A Build_Tool warning when Boss 3, 4 or 5 can be reached without a source of the needed level on the route is carried to 13B.5 as a build task.
+- **Built-in types used:** Phase_Runner, Segmented, Duelist, Background_Boss (four of seven, meets R48.27) and one Custom (R48.28). Weak_Point and Arena_Hazard stay in test projects; Summoner is unused. R48.27's suggested assignment (train Segmented, gunslinger Duelist) holds; its saloon Arena_Hazard and giant rattlesnake Weak_Point are replaced, which 13B.5 edits.
+- **Rewards:** Slide and Double_Jump are the Ability rewards of section 7; the Canteen is a pickup in Frontier Town, the Lantern a pickup before the mine.
+- **Sprite_Budget:** the Boss sprites are checked against the Bosses category in 13B.5 when sized.

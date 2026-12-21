@@ -2,6 +2,11 @@
 # No audio file is read before the Sound_Engine data pipeline exists (task 7.x).
 tracks:
   - {name: theme, file: audio/theme.txt}
+# The game ROM (task 14.1, `build --game`) has the sound events (-D SOUND_EVENTS): one effect, the death sound (the CC0 test effect of games/flow_sound).
+sounds:
+  - {name: death, file: audio/death.txt, priority: 7}
+events:
+  death: death
 title_music: theme
 ready_jingle: theme
 game_over_jingle: theme

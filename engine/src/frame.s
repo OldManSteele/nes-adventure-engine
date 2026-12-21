@@ -50,7 +50,14 @@ flush_cost:       .res 1
 pad_bits:         .res 1
 
 .segment "BSS"
+.ifdef GAME                     ; task 14.1: the game ROM keeps the ring in the unused low half of the stack page ($0100-$017F; the hardware stack is $0180-$01FF, twice the 64 bytes of design 3.2), freeing 128 bytes of RAM
+.pushseg
+.segment "PAGE1"
 _ppu_buf:         .res 128
+.popseg
+.else
+_ppu_buf:         .res 128
+.endif
 
 .segment "LOWCODE"
 

@@ -12,7 +12,11 @@
  *             After 448 pixels (the ring) the window is the title picture again and the Story_Scroll ends. Any button ends it at once: the Camera goes back to the title's, whose rows are in the ring as they always
  *             are. The press is not a menu selection (START does not begin a game) and the idle time restarts. At most 30 story lines (the Build_Tool checks). */
 #ifdef FLOW
+#ifdef GAME
+#define IN_BANK8                    /* task 14.1: the game ROM has this file in code bank 8 (code bank 0 is full there) */
+#else
 #define IN_BANK0
+#endif
 #include "config_generated.h"
 #include "flow.h"
 #include "fade.h"
@@ -23,8 +27,13 @@
 #include "split.h"
 extern const unsigned char flow_story[];            /* flow_rows.s (data bank 1, the $A000 window) */
 extern unsigned char stream_mirror;                 /* rload.c: the mirroring that the NMI writes (fade.c declares it the same way) */
+#ifdef GAME
+#pragma code-name(push, "BANK8")
+#pragma rodata-name(push, "BANK8")
+#else
 #pragma code-name(push, "BANK0")
 #pragma rodata-name(push, "BANK0")
+#endif
 #define STORY_RING      56
 #define STORY_WINDOW    26
 #define STORY_PREP      41

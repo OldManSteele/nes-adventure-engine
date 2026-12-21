@@ -45,6 +45,23 @@ _mmc3_set_r7:
     sta MMC3_DATA
     rts
 
+.ifdef GAME
+.export _mmc3_set_chr_window
+; Task 14.1 part C: A = the first of three consecutive 1 KB CHR banks, mapped as R3, R4 and R5 (the sprite window at $1400 to $1FFF; R2 is the Shared_Sprite_Bank). Called only with the Playfield black (rload.c
+; set_area_banks). The RAM copy of the select value goes first, as in mmc3_set_r6, so an NMI or the split IRQ that restores $8000 from it cannot leave a stale register number behind. Clobbers A and X.
+_mmc3_set_chr_window:
+    ldx #3
+@next:
+    stx _mmc3_select
+    stx MMC3_SELECT
+    sta MMC3_DATA
+    clc
+    adc #1
+    inx
+    cpx #6
+    bne @next
+    rts
+.endif
 ; Wrapper for calls into the $8000 window. Arguments in A and X pass through to the callee.
 ; Return values in A, X (and sreg) survive; the previous bank is restored on return.
 .ifdef ARENA

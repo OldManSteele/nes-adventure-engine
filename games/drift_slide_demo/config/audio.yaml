@@ -1,0 +1,9 @@
+# The sprite demo's two tracks (the tour's, without Mars: Mars is only for games/tour and the arena). canyon is the Theme of spike_sample.txt and plays in both Areas, intro is Blip of spike_sample.txt, the
+# stand-in Area_Intro jingle (R46.1, task 13.4). The two files are written by make_template.py (see audio/SOURCE.md); the Build_Tool merges them into one project, song k = track k.
+tracks:
+  - {name: canyon, file: audio/canyon.txt}
+  - {name: intro, file: audio/intro.txt}
+title_music: canyon
+ready_jingle: canyon
+game_over_jingle: canyon
+area_intro_jingle: intro

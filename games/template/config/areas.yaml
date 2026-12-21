@@ -4,6 +4,9 @@ areas:
   - name: Meadow
     tileset: graphics/tiles.png
     backdrop: 17                  # blue sky
+    tile_animation:               # task 14.1 (R10.27): the frames after Tiles 128 to 255 of the tileset (the tileset is frame 0), 128 x 64 pixels each; one step every 12 main-loop passes
+      frames: [graphics/anim_meadow_1.png, graphics/anim_meadow_2.png]
+      frame_time: 12                # 3 frames in all: the torch flame
     background_palettes:
       - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground)
       - [22, 39, 6]               # palette 1: brick red, orange, dark red (bricks and the wall pattern)

@@ -44,6 +44,15 @@
 ; hud_draw_all draws all icons straight to the PPU.
 ;
 ; hud table (hud.py): 0 flags (bit 0 player_label, 1 health_bar, 2 weapon_meter, 3 weapon_icon), 1 to 3 player_label x, y, length, 4 to 8 the bar, 9 to 16 the meter, 17 label tile, 18 and 19 weapon_icon x, y, 22 icon count, 23 meter tile.
+; Task 14.1: the game ROM (-D GAME) has no room in the fixed bank or in code bank 6 for this file: all its code is in code bank 8 (the $8000 window, rom.py GAME_CODE_BANKS), except
+; _hud_warn_hook, which weapon.s (code bank 0) calls and so stays in the fixed bank. hud_draw_all and hud_update are reached through the bank trampoline there (hud.h). Every other ROM keeps its segments.
+.ifdef GAME
+.define HUD_FIX "BANK8"
+.define HUD_B6 "BANK8"
+.else
+.define HUD_FIX "TESTCODE"
+.define HUD_B6 "BANK6"
+.endif
 .ifdef ARENA
 ; The arena (task 13.1 part H): the Weapon_Meter and its flash only, in place of the weapon field of the status line (playtest.c, arena_draw_a.s). The same code as the --hud ROM; the Health bar, the icons and the message line are not linked.
 .export _hud_update, _hud_update_done, _hud_update_end, _hud_arena_init, _hud_dirty, _hud_units, _hud_warn_hook, _hud_thf, _hud_fl, _hud_fiv, _hud_fph, _hud_fcur
@@ -53,7 +62,12 @@
 .export _hud_update, _hud_update_done, _hud_update_end, _hud_draw_all, _hud_queue, _hud_ceil
 .export _ph_max_health, _hud_dirty, _hud_units, _hud_hp, _hud_mx
 .export _hud_warn_hook, _hud_ir, _hud_thf, _hud_fl, _hud_fiv, _hud_fph, _hud_fcur, _hud_im, _hud_wsel, _hud_wtmp
-.export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mrow, _hud_mt, _wpn_main, _proj_active, _proj_full
+.export _hud_shi, _hud_ss, _hud_slow, _hud_mk, _hud_mv, _hud_nk, _hud_nv, _hud_msel, _hud_mam, _hud_mrow, _hud_mt
+.ifndef COMBAT                                          ; task 14.1: the game ROM (-D HUD with -D COMBAT, not the arena) has the real wpn_main (world_probe.c), proj_active and proj_full (proj.s)
+.export _wpn_main, _proj_active, _proj_full
+.else
+.import _wpn_main
+.endif
 .endif
 .import _hud_table, _ph_health, _ppu_buf
 .ifndef ARENA
@@ -152,7 +166,12 @@ _hud_cost:      .res 1                                  ; the data bytes to rese
 _hud_units:     .res 1                                  ; units that the latest hud_update queued
 .else
 .segment "TESTBSS"
+.ifdef GAME                                             ; task 14.1 part B: the game's Health bar scale is the flow's maximum Health (item.c player_health_max: Health upgrades, the Save_Slot), one byte, not a second copy
+.import _player_health_max
+_ph_max_health = _player_health_max
+.else
 _ph_max_health: .res 1                                  ; the Player's maximum Health (decision 9): START_MAX_HEALTH from New Game (hud_new_game), the Health bar's scale
+.endif
 _hud_dirty:     .res 1
 _hud_hp:        .res 1                                  ; the Health that the bar shows
 .ifdef BOSS
@@ -194,12 +213,14 @@ _hud_it:        .res 1                                  ; the first Tile of the 
 _hud_iw:        .res 1
 _hud_ir:        .res 1                                  ; Tile rows left
 _hud_ilo:       .res 1                                  ; the low byte of the address of the row being drawn
+.ifndef COMBAT
 _wpn_main:      .res 1                                  ; weapon.s: the Main_Weapon's weapon_table row (a stand-in of the Starting_State's main_weapon: hud_new_game passes row 0)
 .endif
+.endif
 .ifdef ARENA
-.segment "BANK6"
+.segment HUD_B6
 .else
-.segment "TESTCODE"
+.segment HUD_FIX
 .endif
 ; Step the ring index: X = (X + 1) and $7F.
 .macro RINC
@@ -446,7 +467,7 @@ hud_bar_ring:
     rts
 .endif
 .ifdef ARENA
-.segment "TESTCODE"
+.segment HUD_FIX
 .endif
 ; hud_next_row: ptr1 += one weapon_table row, X += 1.
 hud_next_row:
@@ -633,7 +654,7 @@ hud_t60:
     .word 60 * k
     .endrepeat
 .ifdef ARENA
-.segment "BANK6"
+.segment HUD_B6
 .endif
 ; hud_meter_prep: the Tiles of hud_nk and hud_nv into hud_mt: nothing for a blank meter, else the value (0 to 99) as digits without a leading zero (digit Tile = meter tile + digit; the tens by
 ; subtraction of 10, no divide). A = how many Tiles (0, 1 or 2). Clobbers X, Y, tmp1, tmp2.
@@ -708,11 +729,15 @@ hud_meter_ring:
 @out:
     rts
 .ifdef ARENA
-.segment "TESTCODE"                                       ; weapon.s (code bank 0) calls the hook: the fixed bank
+.segment HUD_FIX                                       ; weapon.s (code bank 0) calls the hook: the fixed bank
 .endif
 ; ---- the flash (part E)
 ; _hud_warn_hook: weapon.s calls it when it gives the Ammo_Warning (-D HUD): the flash (re)starts with the highlight colour (hud_fiv = 0 means "a phase begins", hud_fph = 0 so that the next phase is the highlight).
 ; Clobbers A.
+.ifdef GAME
+.pushseg
+.segment "TESTCODE"                                     ; task 14.1: weapon.s (code bank 0) calls the hook, so it stays in the fixed bank
+.endif
 _hud_warn_hook:
     lda _hud_table + T_FLAGS
     and #FL_METER
@@ -726,8 +751,11 @@ _hud_warn_hook:
     ora #HUD_D_FLASH
     sta _hud_dirty
 @r: rts
+.ifdef GAME
+.popseg
+.endif
 .ifdef ARENA
-.segment "BANK6"
+.segment HUD_B6
 .endif
 ; hud_thr: A = 1 when a Temporary_Weapon is active and its remaining uses or seconds are at most flash_threshold (R45.23), else 0. Seconds = ceil(frames / 60) <= t is frames <= 60 t (hud_t60). Clobbers X, Y, tmp1.
 hud_thr:
@@ -865,7 +893,7 @@ hud_flash_event:
 .ifndef ARENA
 ; ---- the item icons (part E): code bank 6 (the $8000 window; the --hud ROM only, rom.py `code_bank6`). They run only when an icon changes, so the bank switch (hud_bank6, about 100 cycles) is not paid in a
 ; steady frame. Everything in the fixed bank (hud_open, hud_sel_lookup, RAM) is reachable from here.
-.segment "BANK6"
+.segment HUD_B6
 hud_bit:
     .byte $01, $02, $04, $08, $10, $20, $40, $80
 ; hud_icon_bit: Y = the icon's record offset (kept). tmp3 = the Ability's bit, tmp4 = its byte of the mask (an id of 16 or more has bit 0: it is never held, as ability_has says). Clobbers A, X.
@@ -1203,12 +1231,16 @@ hud_icons_all:
 @r: rts
 .endif
 .ifdef ARENA
-.segment "BANK6"
+.segment HUD_B6
 .else
-.segment "TESTCODE"
+.segment HUD_FIX
 .endif
 ; hud_bank6: call the bank 6 routine in A (low byte) and X (high byte)... no: the target is hud_bank6_target; returns its A in A (flags set). Switches the $8000 window to bank 6 and back (the NMI restores the window from _bank_r6).
 .macro HUD_BANK6 target
+.ifdef GAME                                             ; task 14.1: the "bank 6" code is in code bank 8 with the caller: a plain call; ora sets N and Z from A as the tya below does
+    jsr target
+    ora #0
+.else
     lda _bank_r6
     pha
     lda #6
@@ -1218,6 +1250,7 @@ hud_icons_all:
     pla
     jsr mmc3_set_r6
     tya
+.endif
 .endmacro
 ; void hud_update(void): once a frame. See the top of the file.
 .ifdef ARENA
@@ -1613,7 +1646,7 @@ hud_boss_mark:
 ; hud_boss_ring: queue the whole bar. With a Boss: Tile i is full (the element's `tile`) when i * Health_max < boss_bar_value * width, else empty (tile + 1): ceil(value * width / max) full Tiles, by addition
 ; (no multiply, no divide); Health_max is the Health of the Boss's row of boss_table (BR_HEALTH, 16 bytes a row after the count). Without a Boss: the band's background (row 2 the space Tile, the other rows
 ; the stripe Tiles by column). Code bank 6 (HUD_BANK6). A = 0 when queued, 1 when the ring had no room (nothing queued).
-.segment "BANK6"
+.segment HUD_B6
 hud_boss_ring:
     lda _ppu_head                                       ; room for the bar and the BOSS label together (two headers), or nothing is queued: the two change in one frame
     clc
@@ -1792,7 +1825,7 @@ hud_boss_ring:
 @done:
     lda #0
     rts
-.segment "TESTCODE"
+.segment HUD_FIX
 .endif
 _hud_draw_all:
     jsr hud_pos_cache
@@ -1867,10 +1900,12 @@ _hud_draw_all:
     sta _hud_dirty
     rts
 ; Stand-ins that weapon.s imports and the --hud ROM has no code for (the arena has proj.s; the HUD demo shoots no projectiles): no live Player projectile, no full pool.
+.ifndef COMBAT
 _proj_active:
 _proj_full:
     lda #0
     tax
     rts
+.endif
 
 .endif

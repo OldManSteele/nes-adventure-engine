@@ -35,6 +35,7 @@ class Metatile:
     tiles: tuple[int, int, int, int]    # top-left, top-right, bottom-left, bottom-right Tile indices (R9.11)
     palette: int                        # the 2-bit background palette attribute
     collision: str                      # one of COLLISION_TYPES
+    drift: int = 0                      # task 13B.6 (R54.1): the drift velocity in 1/256 pixel a frame, signed (negative: left); 0 = none
 
 
 @dataclass(frozen=True)
@@ -50,12 +51,18 @@ class MetatileTable:
         return self.entries[index].collision
 
 
+def drift_velocity(drift) -> int:
+    """The signed 1/256 pixel velocity of a `drift` mapping of metatiles.yaml (0 for none). The Schema has checked the direction and the range (R54.1)."""
+    if not drift:
+        return 0
+    speed = round(drift["speed"] * 256)
+    return -speed if drift["direction"] == "left" else speed
 def table_from_models(models: dict[str, LDict]) -> MetatileTable | None:
     """The Metatile_Table of the checked `metatiles.yaml`, or None when the project has no such file."""
     data = models.get("metatiles.yaml")
     if data is None:
         return None
-    return MetatileTable(tuple(Metatile(m["name"], tuple(m["tiles"]), m["palette"], m["collision"]) for m in data["metatiles"]))
+    return MetatileTable(tuple(Metatile(m["name"], tuple(m["tiles"]), m["palette"], m["collision"], drift_velocity(m.get("drift"))) for m in data["metatiles"]))
 
 
 def props_byte(entry: Metatile, dynamic: bool = False) -> int:

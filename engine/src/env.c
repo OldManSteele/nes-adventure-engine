@@ -33,14 +33,20 @@ extern const unsigned char area_table[];
 #pragma code-name(push, "BANK7")
 #pragma rodata-name(push, "BANK7")
 #include "env_generated.h"
+#ifndef GAME
 /* The state is in zero page (10 bytes): the ordinary RAM of the --flow ROM is full (its BSS and TESTBSS end one byte below the stack). */
 #pragma bss-name(push, "ZEROPAGE")
+#else
+/* The game ROM (task 14.1) has no zero page to give (252 of 254 used): the 11 bytes are ordinary RAM, with the same names. */
+#pragma bss-name(push, "BSS")
+#endif
 unsigned char env_t;                /* frames since the last loss (not static: the harness reads env_t, env_loads and env_pal) */
 unsigned char env_loads;            /* rl_loads when env_frame last ran */
 unsigned char env_pal;              /* 1 while the dimmed set is the one on the PPU, else 0 */
 static unsigned char wt, wi, wn, wp, wc;    /* write_set: the buffer tail, the byte, the length and the entry of the part being written, the colour */
 static const unsigned char *wsrc;
 #pragma bss-name(pop)
+#ifndef GAME
 #pragma zpsym("env_t")
 #pragma zpsym("env_loads")
 #pragma zpsym("env_pal")
@@ -50,6 +56,7 @@ static const unsigned char *wsrc;
 #pragma zpsym("wp")
 #pragma zpsym("wc")
 #pragma zpsym("wsrc")
+#endif
 static void drain(unsigned char amount)
 {
     if (ph_health <= amount) {

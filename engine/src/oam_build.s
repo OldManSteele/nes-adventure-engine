@@ -29,30 +29,58 @@
 ; for 256). Bosses (2) have no entities in the arena. The Swing, the Grapple_Point rings and the explosion have no sprite_table entry (decision 8 of sprites-13-3.md): they are drawn from fixed Tiles (chr.s):
 ; the Swing from the Melee_Hitbox that swing_draw (arena_draw_a.s) leaves in ob_swing, the rings from the Room blob, the explosion from the blast_t that tour.c passes. A hidden or off-screen Tile takes no entry.
 ; Categories 5 and 6 are drawn with R7 on the Room's data bank (the blob), so the sprite_table is not mapped there; every element is one Tile (put) and the elements rotate with the flicker start like the entities.
+; Task 14.1: in the game ROM (-D GAME) the builder's banked code is all in code bank 9 (rom.py GAME_CODE_BANKS); game.c calls oam_build through the bank trampoline. Every other ROM keeps its segments.
+.ifdef GAME
+.define OB_B0 "BANK9"
+.define OB_B4 "BANK9"
+.define OB_B6 "BANK9"
+.else
+.define OB_B0 "BANK0"
+.define OB_B4 "BANK4"
+.define OB_B6 "BANK6"
+.endif
 .export _oam_build, _oam_build_done, _oam_flicker_reset, _oam_flicker
+.ifdef GAME
+ARENA = 1                       ; task 14.1 part B: the game ROM draws every category from the real pools with the arena's code (the Bosses and the drops and Items with the BOSS_SPRITES code); the arena's bytes are unchanged
+.endif
 .ifdef ARENA
 NOTEST = 1                      ; no test source of entities (the arena draws from its pools)
 .endif
 .ifdef BOSS_SPRITES
+.ifndef NOTEST
 NOTEST = 1                      ; task 13.3 part E2: the boss sprite ROM draws the Bosses and the drops and Items from their pools; the other categories are empty there
+.endif
 .endif
 .ifndef NOTEST
 .export _os_n, _os_x, _os_yl, _os_yh, _os_spr, _os_fl, _os_anim, _os_panim
 .endif
 .export _pan
 .ifdef ARENA
-.export _ob_swing, _ob_pickups
+.export _ob_swing
+.ifndef GAME
+.export _ob_pickups
+.endif
 .exportzp _ob_slots = sl                ; the harness (test_arena_fast_draw.py) clears the definition slots and the projectile constants when it writes a Sprite_Definition into the ROM for one build
 .export _ob_pkind = pk_kind, _ob_pfast = pk_fast
 .endif
 .import _oam_buf, _sprite_table, _sprite_budget_table, _ob_player_sprite
+.ifdef GAME
+.import _game_blast
+_ex_r = 0                       ; the explosion's radius table (explode.c) is not linked: cat_effects reads it only for a blast_t with t <> 0, and the game's _game_blast has t = 0
+.endif
 .ifdef ARENA
 .import _proj_kind, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _projectile_box_table
 .import _enemy_state, _enemy_def, _enemy_xl, _enemy_xyhi, _enemy_yl, _enemy_flags, _enemy_pool_size, _enemy_sprite_table
 .import _ob_eanim, _ob_panim
 .endif
 .ifdef ARENA
-.import _pk_mask, _rl_blob, _ex_r, pk_bits
+.import _rl_blob
+.ifndef GAME
+.import _pk_mask, pk_bits
+.endif
+.ifndef GAME
+.import _ex_r
+.endif
 .import _ph_gp_index, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .endif
 .import _ph_x, _ph_y, _ph_flags, _ph_state, _rl_cam, _rl_type, _tx_px, _tx_py, _tf_mode
@@ -123,8 +151,10 @@ GD_SIZE         = 9
 GD_MAX          = 8
 BL_T            = 4             ; blast_t (explode.h): x, y 2 bytes each at 0 and 2, t at 4
 EX_BYADD        = PLAYFIELD_TOP - 1 - 4             ; the OAM Y of Playfield row 0 less the Tile's half height
+.ifndef ANIM_HURT               ; the game ROM has the BOSS_SPRITES block's too
 ANIM_HURT       = 6
 ANIM_DEATH      = 7
+.endif
 .endif
 
 ; the fields of a definition slot (20 bytes each, 4 slots; the offsets are in slot_off)
@@ -171,7 +201,9 @@ cs_s:           .res CS_SIZE
 .endif
 .ifdef ARENA
 _ob_swing:      .res 6          ; the Swing's Melee_Hitbox of this frame (swing_draw): x, y minus the Camera (16 bit each, Playfield pixels), width, height; width 0: no Swing
+.ifndef GAME
 _ob_pickups:    .res 3          ; the pickups of the Room (pickup_frame): the address of the first record (the Room's records follow each other), their number (at most 8)
+.endif
 ob_hw:          .res 1          ; the OAM byte offset after the last entry that the last build wrote (see @clear)
 pk_kind:        .res 1          ; the projectile kind whose constants are below (0: none; dropped by a new Camera and by room_load)
 pk_fast:        .res 1          ; pk_kind when that kind takes the fast path (one Sprite, one frame); 0 otherwise
@@ -183,7 +215,9 @@ pk_tile:        .res 1
 pk_attr:        .res 1
 .endif
 .ifdef ARENA
+.ifndef GAME
 .segment "ZEROPAGE"                     ; the arena is short of RAM: the scratch of the draw is in zero page
+.endif
 .endif
 w_rem0:         .res 1
 w_step:         .res 1
@@ -192,13 +226,18 @@ w_nan:          .res 1
 w_tile:         .res 1
 w_dx:           .res 1
 w_dy:           .res 1
+.ifdef GAME
+.segment "ZEROPAGE"                     ; the game ROM: RAM is 5 bytes short, zero page has them: the last five scratch bytes (the rest of the arena's zero page scratch does not fit)
+.endif
 w_yl:           .res 1
 w_xl:           .res 1
 w_s:            .res 1
 w_abl:          .res 1
 w_abh:          .res 1
 .ifdef ARENA
+.ifndef GAME
 .segment "BSS"
+.endif
 .endif
 
 .segment "ZEROPAGE"                     ; the hot variables of the sprite loops (3 cycles instead of 4 per access)
@@ -239,7 +278,9 @@ w_cyl:          .res 1
 w_cyh:          .res 1
 w_end:          .res 1
 w_slot:         .res 1
+.ifndef GAME
 ob_bl:          .res 2          ; the blast_t of tour.c (oam_build's argument; zero page: the arena is short of RAM bytes, not of zero page)
+.endif
 ; The scratch of the Swing, the pickups, the rings and the explosion (none is live while a definition is drawn): the names of the zero page bytes above that are free there.
 sw_r            = w_rem0        ; the Swing: the row offset, the column offset, the clamp limit and the clamped offset
 sw_c            = w_step
@@ -305,10 +346,15 @@ _oam_flicker_reset:
     sta sl + 60
 .ifdef ARENA
     lda #$FF
+.ifdef GAME
+    sta bob_an                          ; the Boss's Animation: "none"
+.endif
     sta ob_hw                           ; the next build clears every entry up to 63
     lda #0
     sta _ob_swing + 4                   ; no Swing, no pickups, no explosion (the Room's pickups come with its first pickup_frame)
+.ifndef GAME
     sta _ob_pickups + 2
+.endif
     lda #0
     sta pk_kind                         ; no projectile constants (the definition slots are cleared above)
     sta pk_fast
@@ -348,9 +394,9 @@ _oam_flicker_reset:
     rts
 
 .ifdef ARENA
-.segment "BANK6"
+.segment OB_B6
 .else
-.segment "BANK4"
+.segment OB_B4
 .endif
 slot_off:
     .byte 0, 20, 40, 60
@@ -366,9 +412,11 @@ anim_hi:
 .endif
 
 _oam_build:
-.ifdef ARENA                            ; __fastcall__ oam_build(blast_t *): the explosion record of tour.c
+.ifndef GAME                           ; the game: void oam_build(void), no explosion (cat_effects reads _game_blast, a blast_t of t = 0)
+.ifdef ARENA                 ; __fastcall__ oam_build(blast_t *): the explosion record of tour.c
     sta ob_bl
     stx ob_bl + 1
+.endif
 .endif
     lda _bank_r7
     sta ob_r7
@@ -424,11 +472,19 @@ _oam_build:
     ldy #0
     lda #PLAYER_SLOTS
     jsr cat_shots
+.ifdef GAME
+    jsr cat_bosses                      ; the game ROM: the Boss (category 2), as the boss sprite ROM
+.endif
     jsr cat_enemies
     ldx #4
     ldy #PLAYER_SLOTS
     lda #ALL_SLOTS
     jsr cat_shots
+.ifdef GAME
+    jsr cat_items                       ; the drops and Items of the Items pool (category 5); the game ROM has no arena pickups
+    lda ob_r7                           ; the rings and the rope need no sprite_table: R7 goes back to the Room's data bank (the blob) for them and stays
+    jsr mmc3_set_r7
+.else
     lda ob_r7                           ; the pickups, the rings and the explosion need no sprite_table: R7 goes back to the Room's data bank (the blob) for them and stays
     jsr mmc3_set_r7
     lda _ob_pickups + 2
@@ -436,7 +492,9 @@ _oam_build:
     ldx #5
     stx ob_cat
     jsr cat_elems
-:   jsr cat_effects
+:
+.endif
+    jsr cat_effects
     jmp @clear
 .elseif .defined(BOSS_SPRITES)
     jsr cat_bosses                      ; the other categories are empty in this ROM
@@ -1144,6 +1202,13 @@ draw_ent:
 ; code bank 0 and reached through the bank trampoline (call_bank, about 150 cycles; a miss happens once per definition after a Room load, the constants once per projectile kind and Camera position, the checked loops for an entity at an edge). The
 ; trampoline uses ptr4 (the entity's Animation state) and tmp1 to tmp4: ptr4 is kept here.
 far_load_def:
+.ifdef GAME
+    jmp load_def                        ; the game ROM: the cold part is in the same code bank (OB_B0 is BANK9), a plain jump
+far_shot_kind:
+    jmp shot_kind
+far_gen:
+    jmp draw_gen
+.else
     lda #<load_def
     ldy #>load_def
     bne far                             ; always (code bank 0 is at $8000)
@@ -1171,7 +1236,8 @@ far:
     pla
     sta ptr4
     rts
-.segment "BANK0"
+.endif
+.segment OB_B0
 draw_gen:                               ; the checked loops of draw_ent (its @gen), reached through far_gen
 .endif
 @gen:                                   ; the checked loops of part C2, for an entity partly outside the Playfield or the screen
@@ -1604,7 +1670,7 @@ extent:
     rts
 
 .ifdef ARENA
-.segment "BANK6"                        ; the Animation lookup stays in code bank 6 (a wanted Animation changes often: the Player's attack)
+.segment OB_B6                        ; the Animation lookup stays in code bank 6 (a wanted Animation changes often: the Player's attack)
 .endif
 ; X = w_sx = the slot, e_anim = the wanted Animation id: finds its record (idle when undefined, none when there is no Animation) and keeps it in the slot.
 anim_lookup:
@@ -1678,7 +1744,7 @@ find_anim:
     clc
     rts
 .ifdef ARENA
-.segment "BANK0"
+.segment OB_B0
 ; pk_kind = a projectile kind (1 and up): pk_fast = pk_kind and the fast path's constants when the definition has one Sprite and one frame (else pk_fast 0: shot_generic draws every slot of the kind).
 ; In code bank 0 (cold: once per kind until the Camera changes; far_shot_kind). Clobbers X, Y, ptr1, ptr3 and the scratch bytes.
 shot_kind:
@@ -1935,7 +2001,7 @@ shot_coords:
     sbc w_cyh
     sta e_yh
     rts
-.segment "BANK6"                        ; back from the cold part in code bank 0
+.segment OB_B6                        ; back from the cold part in code bank 0
 .endif
 
 .ifdef ARENA
@@ -2136,9 +2202,13 @@ shot_generic:
     lda #>_ob_panim
     adc #0
     sta w_abh
+.ifdef GAME
+    jsr shot_coords
+.else
     lda #<shot_coords
     ldy #>shot_coords
     jsr far
+.endif
     lda w_abl
     sta ptr4
     lda w_abh
@@ -2511,7 +2581,12 @@ swing_emit:
     clc
     adc #8
     sta sw_r
+.ifdef GAME                             ; the scratch bytes are not in zero page here: @rows is out of the short branch's range
+    bcs @done
+    jmp @rows
+.else
     bcc @rows
+.endif
 @done:
     rts
 ; ---- Categories 5 and 6: A = the number of elements (ob_cat = the category). The elements from the flicker start on, wrapping, until the category's entries are used (R30.8, R30.11, R30.12).
@@ -2526,12 +2601,14 @@ cat_elems:
     lda ob_n
     sta ob_left
 @e: lda ob_cur
+.ifndef GAME
     ldx ob_cat
     cpx #6
     bcs @fx
     jsr gen_pickup
     jmp @n
 @fx:
+.endif
     jsr gen_effect
 @n: lda ob_rem
     beq @ret
@@ -2547,6 +2624,7 @@ cat_elems:
     rts
 ; The pickup A of the Room (the record of the pickup table, 8 bytes: Room, x u16, y u16, kind, value, the letter Tile): its letter Tile in palette 2 at its place, when it is not collected (pk_mask) and on the screen
 ; (x less the Camera 0 to 248, y 0 to 200).
+.ifndef GAME                            ; the game ROM has no arena pickups (its category 5 is the Items pool, cat_items)
 gen_pickup:
     tax
     lda pk_bits,x
@@ -2597,6 +2675,7 @@ gen_pickup:
     jmp put
 @ret:
     rts
+.endif
 ; ---- The effects (category 6): the Grapple_Points of the Room (at most 8: the ring Tile $5D, palette 1, centered on the point; the n-th is element n) and then the 8 Sprites of the explosion (Tile $5B, palette 1, on a ring
 ; of radius ex_r[t] and 3/4 of it on the diagonals, around the center of the detonated projectile; the blast_t of tour.c is in ob_bl). The Room blob is read through R7, which is on the Room's data bank here.
 cat_effects:
@@ -2640,10 +2719,17 @@ cat_effects:
     sta gp_n                            ; 0
 @ex:
     jsr rope_setup                      ; rp_n: the rope Tiles of a pull (0 otherwise)
+.ifdef GAME
+    lda #<_game_blast
+    sta ptr1
+    lda #>_game_blast
+    sta ptr1 + 1
+.else
     lda ob_bl
     sta ptr1
     lda ob_bl + 1
     sta ptr1 + 1
+.endif
     ldy #BL_T
     lda (ptr1),y
     bne @blast
@@ -2825,7 +2911,11 @@ gen_effect:
 ; the Player_Hitbox to the Grapple_Point ph_gp_index (up to RP_TOTAL); otherwise rp_n = 0 (no rope on a miss: the state is never GRAPPLING then; none after the pull). gen_rope writes Tile k (1 to rp_n) of the line at
 ; 8 * k pixels along the major axis and (slope * 8 * k) along the minor axis; at most sprite_budget.rope (table byte 8, at most 8) are written in a frame, and the rope elements rotate with the flicker start like every other element, so the ones
 ; over the budget (the category's, or the rope cap) flicker.
+.ifdef GAME
+.segment OB_B6                        ; the game ROM: code bank 9 (the fixed bank has no room)
+.else
 .segment "CODE"                         ; bank 6 is full: the rope code is in the fixed bank (like pt_touching_hazard)
+.endif
 rope_setup:
     lda #0
     sta rp_n
@@ -3095,7 +3185,7 @@ gen_rope:
     jmp put
 @end:
     rts
-.segment "BANK6"
+.segment OB_B6
 sel_x: .byte 0, 1, 2, 1, 0, 3, 4, 3                 ; the index in V of off[k]: 0, d, r, d, 0, -d, -r, -d
 sel_y: .byte 4, 3, 0, 1, 2, 1, 0, 3                 ; the index in V of -off[(k + 2) & 7]
 .segment "RODATA"
@@ -3123,7 +3213,7 @@ it_lst:         .res ITEM_SLOTS ; the pool entries that are drawn this frame
 it_slot:        .res 1
 .segment "RODATA"
 bo_lc_anim:     .byte ANIM_IDLE, ANIM_IDLE, ANIM_IDLE, ANIM_HURT, ANIM_HURT, ANIM_DEATH   ; Lifecycle_State DESPAWNED, SPAWNING, ACTIVE (below), STUNNED, KNOCKED_BACK, DYING
-.segment "BANK4"
+.segment OB_B4
 
 ; Playfield position of e_x*, e_y*: the Room position less the Camera (rl_cam along the Scroll_Axis).
 bo_cam:

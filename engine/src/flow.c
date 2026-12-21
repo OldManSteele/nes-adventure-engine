@@ -67,6 +67,7 @@ static unsigned char title_step(void)
     if (fl_press & PH_PAD_START) {                  /* New Game (R51.5), CONTINUE or the erase confirmation: flow_menu_start (flow_menu.c, bank 7) */
         if (flow_menu_start()) {
             flow_new_game();                        /* the Starting_State */
+            HOOK_FIRE(HK_GAME_START, 0, 0, 0);      /* task 13.6, moved here in task 14.1: START on the title (a New Game or CONTINUE), before the first room_enter; flow_title also calls flow_new_game, when the title comes up, and fires nothing */
             flow_menu_begin();
         }
     } else if (fl_press) {
@@ -150,11 +151,11 @@ void flow_new_game(void)
     fl_mode = FM_READY;
     fl_t = 0;
     fl_dirty = 0;
-    HOOK_FIRE(HK_GAME_START, 0, 0, 0);  /* task 13.6: a New Game, before the first room_enter (the respawn fade of flow_start_game) */
 }
 unsigned char flow_start_game(void)
 {
     flow_new_game();
+    HOOK_FIRE(HK_GAME_START, 0, 0, 0);  /* task 13.6: a New Game, before the first room_enter (the respawn fade below) */
     if (fade_begin_respawn() != FD_STARTED) {
         return FD_REFUSED;
     }
@@ -197,7 +198,7 @@ unsigned char flow_frame(unsigned char pad)
             sv_req = 0;
             save_write();
         }
-#ifdef ENV
+#if defined(ENV) && !defined(GAME)       /* task 14.1: the game loop (game.c) calls env_frame once in every gameplay frame, so the New Game's first frame and the Transition_Scroll frames are not counted here */
         env_frame();                    /* task 13A.10 (R10.26): the drain and the dark palette set of the Room's Environment; a fatal drain makes the state DEAD for the test below */
 #endif
         if (ph_state == PH_ST_DEAD) {
@@ -226,6 +227,7 @@ unsigned char flow_frame(unsigned char pad)
             ph_health = player_health_max;
             wpn_death();
             fl_phase = FL_PLAY;
+            HOOK_FIRE(HK_ROOM_ENTER, rl_index, 0, 0);   /* task 14.1 (R14.20): the New Game, a respawn and CONTINUE end their fade here, not in transition_frame (rules.c), so the enter hook of the Room they load fires here; no exit hook */
         }
     }
     return fl_phase;

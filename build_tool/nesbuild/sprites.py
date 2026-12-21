@@ -45,6 +45,14 @@ from .tiledload import TiledRoom
 SHARED_TILES = 64
 AREA_TILES = 192
 AREA_TILE_BASE = SHARED_TILES           # the first Area tile number in the sprite pattern table
+# Task 14.1 part C (the game ROM, `build --game`): the OAM builder draws four Tiles without a Sprite_Definition: $5B the solid colour 2 (the Swing), $5C the thin Swing, $5D the Grapple_Point ring, $5E the grapple rope knot
+# (engine/src/chr.s, the same bytes). The Engine's CHR bank used to be R3 (Tiles 64 to 127); the Area's sprite window is R3 to R5 now, so every Area's window carries these four Tiles at their numbers (slots 27 to 30).
+ENGINE_SPRITE_TILES = {
+    0x5B: bytes([0x00] * 8 + [0xFF] * 8),
+    0x5C: bytes([0x00] * 8 + [0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00]),
+    0x5D: bytes([0x3C, 0x42, 0x81, 0x99, 0x99, 0x81, 0x42, 0x3C, 0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C]),
+    0x5E: bytes([0x00, 0x00, 0x18, 0x3C, 0x3C, 0x18, 0x00, 0x00] * 2),
+}
 MAX_SPRITE_DEFS = 256                   # a sprite index is one byte
 SPRITES_FILE = "config/sprites.yaml"
 AREAS_FILE = "config/areas.yaml"
@@ -326,8 +334,10 @@ def _flat(tiles: list[list[list[bytes]]]):
 
 def place_tiles(defs: Sequence[SpriteDef], tiles: Mapping[str, list[list[list[bytes]]]],
                 areas: Sequence[tuple[str, int, set[str]]], errors: ErrorList,
-                must_share: Mapping[str, str] | None = None) -> Placement | None:
-    """Put every Tile in its bank and give every Sprite_Definition its tile numbers. Returns None after Config_Errors."""
+                must_share: Mapping[str, str] | None = None, engine_tiles: Mapping[int, bytes] | None = None) -> Placement | None:
+    """Put every Tile in its bank and give every Sprite_Definition its tile numbers. Returns None after Config_Errors. `engine_tiles` (tile number -> 16 bytes, the game ROM) are put at the same place of every Area window
+    and are not available to the Sprite_Definitions."""
+    reserved = {n - AREA_TILE_BASE for n in (engine_tiles or {})}
     before = len(errors.errors)
     by_name = {d.name: d for d in defs}
     for name, why in sorted((must_share or {}).items()):
@@ -382,15 +392,18 @@ def place_tiles(defs: Sequence[SpriteDef], tiles: Mapping[str, list[list[list[by
                     per_area[ai].add(t)
     for ai, (name, line, names) in enumerate(areas):
         result.area_used.append((name, len(per_area[ai])))
-        if len(per_area[ai]) > AREA_TILES:
+        if len(per_area[ai]) > AREA_TILES - len(reserved):
             shown = [d for d in ordered if d.placement == "area" and d.name in names]
-            errors.add_text(AREAS_FILE, line, f"areas[{name}]", f"at most {AREA_TILES} Tiles in the Area windows",
+            errors.add_text(AREAS_FILE, line, f"areas[{name}]", f"at most {AREA_TILES - len(reserved)} Tiles in the Area windows" + (f" ({len(reserved)} of the {AREA_TILES} are the Engine's)" if reserved else ""),
                             f"{len(per_area[ai])} Tiles. Largest Sprite_Definitions: {_largest(shown)}")
     if len(errors.errors) > before:
         return None
-    occupied: list[set[int]] = [set() for _ in areas]
+    occupied: list[set[int]] = [set(reserved) for _ in areas]
     slot_of: dict[bytes, int] = {}
     chrs = [bytearray(AREA_TILES * BYTES_PER_TILE) for _ in areas]
+    for n, data in (engine_tiles or {}).items():
+        for c in chrs:
+            c[(n - AREA_TILE_BASE) * BYTES_PER_TILE:(n - AREA_TILE_BASE + 1) * BYTES_PER_TILE] = data
     for t in order:
         s = next((s for s in range(AREA_TILES) if all(s not in occupied[a] for a in need[t])), None)
         if s is None:
@@ -839,7 +852,7 @@ def sheets_present(models: Mapping[str, Any], project: Path) -> bool:
     return all((project / d.sheet).is_file() for d in read_sprite_defs(models))
 
 
-def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors: ErrorList, message: bool = False) -> SpriteBuild | None:
+def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors: ErrorList, message: bool = False, game: bool = False) -> SpriteBuild | None:
     """Convert every Sprite_Definition, place the Tiles and write the two tables. Adds every Config_Error found; returns None if any."""
     project = Path(project).resolve()
     defs = read_sprite_defs(models)
@@ -856,7 +869,7 @@ def build_sprites(project: Path, models: Mapping[str, Any], rooms: Mapping[str, 
     if len(errors.errors) > before:
         return None
     areas = sprites_by_area(models, rooms)
-    placement = place_tiles(defs, tiles, areas, errors, player_shared_sprites(models))
+    placement = place_tiles(defs, tiles, areas, errors, player_shared_sprites(models), ENGINE_SPRITE_TILES if game else None)
     if placement is None:
         return None
     index = {d.name: i for i, d in enumerate(defs)}

@@ -1,0 +1,15 @@
+# Task 14.1 part D: one Boss in Room `hub` (the only Boss Room) for the hook test. Health 6 and no armor: two Swings of the short_blade (damage 3) kill it. The reward is the extra life Item `heart`.
+bosses:
+  - name: warden
+    archetype: Phase_Runner
+    params:
+      phases:
+        - health_threshold: 6
+          speed: 16
+    health: 6
+    contact_damage: 1
+    sprite: hero
+    music: theme
+    title_card: msg.warden
+    title_card_frames: 30
+    reward: {item: heart}

@@ -1,0 +1,6 @@
+# The drift demo's identity (task 13B.6): a copy of games/arena whose Room yard has drifting Metatiles. `id` names the ROM file (build/drift_demo-arena/drift_demo-arena.nes,
+# `nesbuild build games/drift_demo --arena`).
+id: drift_demo
+config_version: 1
+title: Drift Demo
+player_sprite: hero

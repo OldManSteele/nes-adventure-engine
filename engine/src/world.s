@@ -621,6 +621,9 @@ queue_row:
 .export _triggers_test, triggers_test_rts
 .export _tr_kind, _tr_index, _tr_rec, _tr_prev, _tr_sealed, _tr_gates, _tr_from
 .import _request_state, _ph_state, _ph_paused, _ph_vx, _ph_vy
+.ifdef DRIFT
+.import _ph_drift                                   ; task 13B.6: 1 right, 2 left while a drifting Metatile carries the Player (R54.4: a push into a Doorway counts as walking into it)
+.endif
 .importzp sreg
 
 TR_NONE    = 0
@@ -883,6 +886,11 @@ tr_doorways:
     lda _tr_prev
     and #PAD_LEFT
     bne @gate
+.ifdef DRIFT
+    lda _ph_drift
+    cmp #2
+    beq @gate
+.endif
     lda _ph_vx+1                                    ; vx < 0
     bpl @next
     bmi @gate
@@ -890,6 +898,11 @@ tr_doorways:
     lda _tr_prev
     and #PAD_RIGHT
     bne @gate
+.ifdef DRIFT
+    lda _ph_drift
+    cmp #1
+    beq @gate
+.endif
     lda _ph_vx+1                                    ; vx > 0
     bmi @next
     ora _ph_vx

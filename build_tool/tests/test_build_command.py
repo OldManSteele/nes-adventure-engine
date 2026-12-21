@@ -52,7 +52,7 @@ def test_the_template_builds_through_all_six_stages_to_a_rom(tmp_path, capsys):
     rom = tmp_path / "template" / "template.nes"
     assert rom.read_bytes()[:4] == b"NES\x1a" and f"ROM written: {rom}" in captured.out
     warnings = [ln for ln in captured.err.splitlines() if ln.startswith("warning:")] or [ln for ln in captured.out.splitlines() if ln.startswith("warning:")]
-    assert all("expected a measurement of the worst famistudio_update tick" in w for w in warnings) and len(warnings) == 1   # the one track has no measurement file
+    assert warnings == []                                                          # task 14.1: audio/song_limits.json holds the measurement of the one track
 
 
 def test_a_real_build_prints_the_room_warnings_and_a_clean_one_prints_none(tmp_path, capsys):
@@ -61,7 +61,7 @@ def test_a_real_build_prints_the_room_warnings_and_a_clean_one_prints_none(tmp_p
     shutil.copytree(TEMPLATE, game)
     assert main(["build", str(game), "--build-root", str(tmp_path / "b0")]) == 0
     clean = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("warning:")]
-    assert len(clean) == 1 and "tracks[theme]" in clean[0]                      # only the audio measurement one
+    assert clean == []                                                           # task 14.1: the template has its audio/song_limits.json
     path = game / "maps" / "start.json"
     doc = json.loads(path.read_text())
     east = next(o for layer in doc["layers"] for o in layer.get("objects", []) if o.get("name") == "east" and o.get("class") == "Doorway")
@@ -71,9 +71,25 @@ def test_a_real_build_prints_the_room_warnings_and_a_clean_one_prints_none(tmp_p
     assert main(["build", str(game), "--build-root", str(tmp_path / "b1")]) == 0
     warnings = [ln for ln in capsys.readouterr().err.splitlines() if ln.startswith("warning:")]
     depth = [w for w in warnings if "doorways[east]" in w]
-    assert len(warnings) == 2 and len(depth) == 1
+    assert len(warnings) == 1 and len(depth) == 1
     assert depth[0].startswith("warning: maps/start.json:") and "expected a trigger region 8 pixels deep and flush with the right edge" in depth[0]
     assert "found depth 16 pixels, 0 pixels from the right edge" in depth[0]
+def test_the_build_reads_audio_song_limits_json_of_the_project(tmp_path, capsys):
+    """Task 14.1 part E: with audio/song_limits.json (the harness song_limit measurement) the build prints no `not measured` warning and the Limit_Report shows the figure;
+    without it, one warning; a file that does not parse is a Config_Error of the pipeline stage."""
+    game = tmp_path / "game"
+    shutil.copytree(TEMPLATE, game)
+    assert main(["build", str(game), "--build-root", str(tmp_path / "b0")]) == 0
+    out = capsys.readouterr()
+    assert [ln for ln in out.err.splitlines() if ln.startswith("warning:")] == [] and "track theme: 2915 of 3700 cycles at pattern 0, row 0" in out.out
+    (game / "audio" / "song_limits.json").unlink()
+    assert main(["build", str(game), "--build-root", str(tmp_path / "b1")]) == 0
+    out = capsys.readouterr()
+    warnings = [ln for ln in out.err.splitlines() if ln.startswith("warning:")]
+    assert len(warnings) == 1 and "tracks[theme]" in warnings[0] and "track theme: not measured" in out.out
+    (game / "audio" / "song_limits.json").write_text("{not json")
+    assert main(["build", str(game), "--build-root", str(tmp_path / "b2")]) != 0
+    assert "song_limits.json:1: tracks: expected" in capsys.readouterr().err
 def test_missing_directory_fails_at_the_load_stage(tmp_path, capsys):
     game = tmp_path / "game"
     shutil.copytree(TEMPLATE, game)

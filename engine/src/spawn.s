@@ -22,7 +22,9 @@
 .importzp sp, ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, sreg, regsave
 SP_NONE = $FF
 .include "config_generated.inc"     ; SPRITE_BUDGET_ENEMIES: the Enemies row of the Sprite_Budget (R30.1, task 13.3 part E1; it was the stub ENEMY_SPRITE_BUDGET_STUB = 8)
-.ifdef SPAWN_BANK6
+.ifdef GAME
+.segment "BANK9"                ; task 14.1: the game ROM (code bank 6 is full there; enemy.h calls it with bank 9)
+.elseif .defined(SPAWN_BANK6)
 .segment "BANK6"                ; the combined test ROM (task 10.5 part C2a, rom.py): bank 2 is full next to the task 9 code
 .else
 .segment "BANK2"

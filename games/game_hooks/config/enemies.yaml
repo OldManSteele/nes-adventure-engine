@@ -1,0 +1,3 @@
+# Task 14.1 part D: one Enemy for the hook test, placed in Room `start` (maps/start.json). The Player's short_blade (damage 3) kills it with one Swing, which fires enemy_defeated at the killing hit (combat.s @kill).
+enemies:
+  - {name: grunt, archetype: Patrol, health: 3, contact_damage: 1, speed: 12, sprite: spark}

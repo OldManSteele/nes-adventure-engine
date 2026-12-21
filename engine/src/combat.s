@@ -55,9 +55,11 @@ BRS_DIR      = 2                                    ; boss.h: the Boss's facing,
 BRS_KBDIR    = 14
 .endif
 .import _cam_x, _vcam_y
+.ifndef GAME                                        ; task 14.1: the game ROM has no mt_pal_ram and no probe
 .import _mt_pal_ram
 .export _cp_map                                     ; test alias (task 10.2 part B): the probe's 16 x 6 Room map shares the 256 bytes of mt_pal_ram, which only a loaded Room uses (the combat ROM loads none)
 _cp_map = _mt_pal_ram
+.endif
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, pj_i, pj_a, pj_b, pj_f, pj_g, pj_ptr, pj_n, sp
 ; TGT_COUNT is the runtime pool size _enemy_pool_size (Max_Active_Enemies; enemy.c, fixed bank): a constant 5 here ran the loops past a smaller pool into the next array (task 10.8)
 PLAYER_SLOTS = 4
@@ -408,6 +410,16 @@ hk_enemy_defeated:
     sta tmp1
     HOOK_ASM 4, pj_b, tmp1
     rts
+.ifdef BOSS
+; hk_boss_defeated (task 14.1): enemy_defeated(Boss_Slot, 0x80 | Boss id) at the Boss's killing hit, from apply_boss @kill; the Boss_Slot is the index after the pool. Before the reward's item_collected (boss_defeat creates the reward later).
+; Every caller of apply_boss reloads pj_i. Clobbers A, X, Y, tmp1, the C scratch of the hook call.
+hk_boss_defeated:
+    lda _boss_def
+    ora #$80
+    sta tmp1
+    HOOK_ASM 4, _enemy_pool_size, tmp1
+    rts
+.endif
 .endif
 ; after_hit: A = the result of apply_core for the target pj_a. A defeated target is out of play for the rest of the pass. Clobbers X, Y; keeps A.
 after_hit:
@@ -882,7 +894,11 @@ _combat_frame:
     jmp @swing
 ; A = 0 grapple_start, 1 grapple_step: the banked call of grapple.s _grapple_entry (bank 4), the hand written `#pragma wrapped-call(push, call_bank, 4)`.
 gp_call:
+.ifdef GAME
+    ldy #9                                          ; task 14.1: grapple.s is in code bank 9 in the game ROM
+.else
     ldy #4
+.endif
     sty tmp4
     ldy #<_grapple_entry
     sty ptr4
@@ -1277,6 +1293,21 @@ apply_boss_t:
     jsr _call_bank
     lda #HIT_DAMAGE
     rts
+.ifdef HOOKS
+@none:
+    lda #HIT_NONE
+    rts
+@kill:                                              ; HOOKS: @none comes first so that `bcs @none` of apply_boss_t stays in range; without -D HOOKS the order is the old one (every pinned ROM keeps its bytes)
+    lda #0
+    sta _boss_hit
+    lda _boss_state
+    and #$1F
+    ora #LC_DYING_S
+    sta _boss_state
+    jsr hk_boss_defeated                            ; task 14.1: enemy_defeated for the Boss at the killing hit (R8.1); boss.c fires it at the despawn only in a ROM without -D COMBAT
+    lda #HIT_KILL
+    rts
+.else
 @kill:
     lda #0
     sta _boss_hit
@@ -1289,6 +1320,7 @@ apply_boss_t:
 @none:
     lda #HIT_NONE
     rts
+.endif
 @deflect:
     lda _enemy_pool_size                            ; the target for the harness hook at deflect_done (pj_b)
     sta pj_b

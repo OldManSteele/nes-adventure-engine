@@ -1,0 +1,246 @@
+/* The game ROM (task 14.1, `nesbuild build <project> --game`, -D GAME): the entry point and the main loop of a real game. Linked only into the game ROM; every other ROM keeps its bytes.
+ * It is the --flow-sound ROM (the combined world and combat code, the Boss and Items code, flow.c with the title, lives, the death sequence, Game Over, Continue and the Save_Slot, and the Sound_Engine with the
+ * converted tracks) plus the HUD (hud.c, hud_a.s) and the OAM builder (oam_build.s), with no probe and no viewer: this file replaces viewer.c, world_probe.c and lookup_probe.c.
+ * main is in the fixed bank; the loop (game_run) is in code bank 8 with the HUD code (rom.py GAME_CODE_BANKS), so hud_update is a plain call. The OAM builder is in code bank 9.
+ * The frame (one pass of the loop): the controller; flow_frame (the flow, the Save_Record write); while the flow plays (FL_PLAY): transition_frame, and on a gameplay frame the Physics_Step, the
+ * Camera, the Doorway and Door test (gate_blocked on TR_LOCKED), then unless paused the Enemies, the spawn scan, the weapon select and the combat frame, then the Boss and the Items, and env_frame; after the flow: the HUD,
+ * the frame_update hook, the OAM builder, the music requests, the Tile_Animation, wait_frame. Guide: docs/engineering-notes/task-14/14.1-game-rom.md. */
+#ifdef GAME
+#include "config_generated.h"
+#undef ROOM_COUNT                      /* rload.h reads the Room count from room_dir, as in rload.c */
+#include "frame.h"
+#include "world.h"
+#include "rload.h"
+#include "fade.h"
+#include "rules.h"
+#include "physics.h"
+#include "mmc3.h"
+#include "oam.h"
+#include "flow.h"
+#include "enemy.h"
+#include "combat.h"
+#include "weapon.h"
+#include "boss.h"
+#include "item.h"
+#include "hooks.h"
+#include "hud.h"
+#ifdef ENV
+#include "env.h"           /* env_frame (code bank 7) */
+#endif
+#include "message.h"       /* message_card (bank 4; the Ability message is called by item.c) */
+#include "audio.h"
+#include "audio_events.h"      /* generated: AUDIO_SONG_TITLE, AUDIO_SONG_READY, AUDIO_SONG_OVER */
+#include "tour_music.h"        /* generated: TOUR_SONG_INTRO, TOUR_SFX_DEATH, tour_area_song() */
+
+/* The names that the probes defined in the other combat ROMs (world_probe.c; task 10.5 part C2a): the Camera_View of the combat code, the Main_Weapon row (item.c changes it on an upgrade, save.c saves it),
+ * the Boss_Vulnerable_Flag of the targets, and proj_active for weapon.s. */
+unsigned char wpn_main;
+unsigned int cam_x;
+unsigned int vcam_y;
+unsigned char tgt_boss_vuln;
+unsigned char wp_margin = CFG_SPAWN_MARGIN;     /* enemy.c ENTRY_MARGIN: the Spawn_Margin of the entry wave of a Room (R29.24) */
+unsigned char playtest_frames;          /* main-loop passes: the invincibility flicker of the OAM builder and the HUD's frame phase */
+const unsigned char ob_player_sprite = PLAYER_SPRITE;   /* the builder reads the Player's Sprite_Definition index here (as tour.c) */
+/* The OAM builder's state that tour.c defines for the arena (oam_build.s): the Animation state (id, step, frames left) of each Enemy_Pool entry and of each of the 8 projectile slots. The builder's ob_act list holds at most 10 entries. */
+unsigned char ob_eanim[3 * ENEMY_COUNT];
+unsigned char ob_panim[3 * 8];
+typedef char game_enemy_pool_fits_ob_act[11 - ENEMY_COUNT];     /* a pool of more than 10 does not compile */
+const unsigned char game_blast[8] = {0, 0, 0, 0, 0, 0, 0, 0};      /* the arena's blast_t (explode.h) with t = 0: the game has no explosion, oam_build reads this record */
+extern unsigned char ob_swing[6];       /* oam_build.s: the Swing's box of this frame (swing_draw); byte 4 is its width, 0 = nothing to draw */
+extern const unsigned char sprite_budget_table[];
+unsigned char __fastcall__ proj_count_direct(unsigned char id);
+unsigned char __fastcall__ proj_active(unsigned char id)
+{
+    return proj_count_direct(id);
+}
+#ifndef HOOKS
+void hook_fire(unsigned char event, unsigned char room)
+{
+    (void)event;                        /* a game without config/hooks.yaml: the Engine's hook sites call nothing */
+    (void)room;
+}
+#endif
+
+void game_run(void);                    /* code bank 8; main maps the bank and calls it plainly (the trampoline's stack bytes would stay under every frame of the game) */
+
+void main(void)
+{
+    ppu_mask = 0;                       /* rendering stays off until the first Room is drawn */
+    wait_frame();
+    room_load(0);
+    mmc3_set_r6(8);                     /* code bank 8 stays mapped at $8000 for the whole game: every banked call from the loop maps it back (call_bank), and the NMI keeps _bank_r6 */
+    game_run();                         /* never returns */
+}
+
+#define IN_BANK8
+#pragma code-name(push, "BANK8")
+#pragma rodata-name(push, "BANK8")
+#pragma wrapped-call(push, call_bank, 9)
+void oam_build(void);                   /* oam_build.s, code bank 9 */
+unsigned char __fastcall__ swing_draw(unsigned char after);    /* arena_draw_a.s (code bank 9 in the game ROM): the Swing's Melee_Hitbox of this frame, left for the builder, after the combat frame */
+#pragma wrapped-call(pop)
+
+#define GAME_SPAWN_MASK  3              /* the spawn scan runs every 4th gameplay frame (the arena's rate, task 10.7 part D3) */
+#define GAME_SPAWN_PHASE 2
+#define GAME_DESPAWN_PHASE 0            /* and the despawn test of design 5.6 step 6 on another of the four */
+
+extern const unsigned char sprite_table[];
+extern const unsigned char sprite_table_bank;
+#pragma zpsym("sprite_table_bank")
+
+static unsigned char gm_done;           /* mu_seq as of the last music request handled */
+static unsigned char gm_hidden;         /* 1 while the OAM holds no Sprite because the flow's title or fade is up (see game_run) */
+static unsigned char gm_after;          /* swing_draw: frames the Swing is still drawn after its active phase */
+static unsigned char gm_frames;         /* gameplay frames, for the spawn and despawn phases */
+
+/* The music requests of fade.c and flow.c (fade.h) as Sound_Engine requests, once a frame after flow_frame (as flow_music of the --flow-sound ROM, world_probe.c). */
+static void game_music(void)
+{
+    if (mu_seq == gm_done) {
+        return;
+    }
+    gm_done = mu_seq;
+    switch (mu_req) {
+    case MU_STOP:
+        AUDIO_STOP_MUSIC();
+        break;
+    case MU_JINGLE:
+        AUDIO_PLAY_MUSIC(TOUR_SONG_INTRO);
+        break;
+    case MU_AREA:
+        AUDIO_PLAY_MUSIC(tour_area_song(mu_area));
+        break;
+    case MU_TITLE:
+        AUDIO_PLAY_MUSIC(AUDIO_SONG_TITLE);
+        break;
+    case MU_READY:
+        AUDIO_PLAY_MUSIC(AUDIO_SONG_READY);
+        break;
+    case MU_OVER:
+        AUDIO_PLAY_MUSIC(AUDIO_SONG_OVER);
+        break;
+    case MU_DEATH:
+        AUDIO_PLAY_SFX(TOUR_SFX_DEATH, AUDIO_SFX_STREAM0);
+        break;
+    default:
+        break;
+    }
+}
+
+/* One gameplay frame (no transition running, the flow in FL_PLAY). */
+static void game_play(unsigned char pad, unsigned char pressed)
+{
+    if (boss_seen & BS_CARD) {
+        message_card();                 /* R32.5, R22.8: the Boss's title card, the Player frozen, until boss_timer has run out (message.c, code bank 4) */
+    }
+    physics_step(pad);
+    camera_update();
+    if (ph_state == PH_ST_DEAD) {
+        gm_after = swing_draw(gm_after);    /* the Player is dead: no Swing (the builder's box is cleared) */
+        return;                         /* flow_frame begins the death sequence on the next pass */
+    }
+#ifdef GATES
+    gate_update();                      /* tr_gates of every gate from the Ability_Mask, each frame (task 13.5 part E: item_apply calls it on a grant too) */
+    if (triggers_test(pad) == TR_LOCKED) {
+        gate_blocked();                 /* R11.25: the blocked sound (task 13A.11: no message) */
+    }
+#else
+    (void)triggers_test(pad);           /* a hit leaves IN_TRANSITION; the next transition_frame begins the transition */
+#endif
+    if (rl_type == RL_VERTICAL) {       /* the Camera_View of the combat code (design 5.6) */
+        vcam_y = rl_cam;
+        cam_x = 0;
+    } else {
+        cam_x = rl_cam;
+        vcam_y = 0;
+    }
+    if (!ph_paused) {                   /* the pause holds the Enemies, the spawns, the weapon timers and the shots (R22.13) */
+        enemy_frame();
+        ++gm_frames;
+        if ((gm_frames & GAME_SPAWN_MASK) == GAME_SPAWN_PHASE) {
+            (void)spawn_frame(CFG_SPAWN_MARGIN, CFG_MAX_SPAWNS_PER_FRAME, rl_blob);
+        } else if ((gm_frames & GAME_SPAWN_MASK) == GAME_DESPAWN_PHASE) {
+            (void)spawn_frame(CFG_DESPAWN_MARGIN, 0, rl_blob);      /* maxsp 0: the despawn test (enemy.h) */
+        }
+        if (pressed & PH_PAD_SELECT) {
+            (void)wpn_select();         /* the SELECT cycle (R23.9, R23.16) */
+        }
+        (void)combat_frame(pad, pressed & PH_PAD_B);
+    }
+    boss_frame();
+    item_frame();
+    gm_after = swing_draw(gm_after);    /* after the combat frame: the Swing's box for the builder (the Grapple_Point rings and the rope are drawn from the Room blob) */
+#ifdef ENV
+    env_frame();                        /* task 13A.10, R10.26: the drain and the dark palette set, once in every gameplay frame (not in the death sequence, a fade or a transition frame); a fatal drain makes the state DEAD, which flow_frame sees on the next pass, as a death in the combat frame */
+#endif
+}
+
+void oam_flicker_reset(void);           /* oam_build.s (fixed bank): the flicker counter and every Animation state back to "none" */
+/* The Sprites of the flow's own screens. The title and the fades of the flow (the New Game, a respawn, a Continue: flow.c FL_TITLE and FL_FADE) do not set tf_mode, so the builder's Fade_Transition rule (no Player while tf_mode is
+ * TF_M_FADE) does not see them: no Sprite is shown over them. The OAM is hidden once on entering and the builder starts again (with a reset of its state) when the flow is back in FL_PLAY or FL_DEATH. */
+static void game_sprites(unsigned char ph)
+{
+    static unsigned char i;
+    if (ph == FL_FADE || ph == FL_TITLE) {
+        if (!gm_hidden) {
+            gm_hidden = 1;
+            for (i = 0; i < 64; ++i) {
+                oam_buf[(unsigned char)(i << 2)] = OAM_HIDDEN_Y;
+            }
+        }
+        return;
+    }
+    if (gm_hidden) {
+        gm_hidden = 0;
+        oam_flicker_reset();
+    }
+    oam_build();                        /* once a frame, after all game logic (R30) */
+}
+void game_run(void)
+{
+    static unsigned char pad, last, pressed, ph, n;
+    static const unsigned char *e;
+    mmc3_set_r7((unsigned char)(unsigned)&sprite_table_bank);          /* the Player_Hitbox from the Player's sprite_table entry (bytes 6 to 9), as playtest.c load_hitbox */
+    e = sprite_table + *(const unsigned int *)(sprite_table + 1 + 2 * PLAYER_SPRITE);
+    ph_hbw = e[6];
+    ph_hbh = e[7];
+    ph_hbx = e[8];
+    ph_hby = e[9];
+    tx_oam_first = sprite_budget_table[0];      /* the outgoing Room's Sprites of a Transition_Scroll: the entries behind the Player's region (the builder keeps it at the Player budget) to the end of the OAM */
+    tx_oam_count = (unsigned char)(64 - sprite_budget_table[0]);
+    audio_init();                       /* the converted tracks of audio.yaml (bank 5) */
+    hud_new_game();
+    n = 0;
+    for (;;) {
+        if (tf_enter) {                 /* R14.13, R14.20: the Room enter hook of the transition that completed on the last pass, before any game logic of the destination Room */
+            tf_enter = 0;
+            hook_fire(HK_ROOM_ENTER, rl_index);
+        }
+        pad = pad_read_stable();
+        pressed = pad & (unsigned char)~last;
+        last = pad;
+        if (n < 9) {                    /* the first Room is on the screen for 9 frames, then the title (R51.1), as the --flow ROM */
+            if (++n == 9) {
+                (void)flow_title();
+            }
+        } else {
+            ph = flow_frame(pad);
+            if (ph == FL_PLAY && transition_frame(pad) == TF_GAMEPLAY) {
+                game_play(pad, pressed);
+            } else {
+                ob_swing[4] = 0;        /* no gameplay frame (a transition, the death sequence, a screen of the flow): no Swing */
+                gm_after = 0;
+            }
+        }
+        hud_update();
+        HOOK_FIRE(HK_FRAME_UPDATE, 0, 0, 0);    /* after all game logic, before the OAM is built (task 13.6 decision 8) */
+        game_sprites(ph);
+        game_music();
+        anim_tick();                    /* the Tile_Animation, once a pass (held by a pause) */
+        wait_frame();
+        ++playtest_frames;
+    }
+}
+#pragma rodata-name(pop)
+#pragma code-name(pop)
+#endif /* GAME */

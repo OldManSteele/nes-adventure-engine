@@ -55,6 +55,7 @@ class BuildContext:
     objects: list[Path] = field(default_factory=list)           # object files in link order, filled by the compile stage
     image: Path | None = None                                   # the linked image, filled by the link stage
     rom: Path | None = None                                     # the ROM, filled by the rom stage
+    game: bool = False                                          # task 14.1 (`build --game`): the game ROM, the flow ROM with the HUD and the OAM builder and the loop of game.c (-D GAME)
     playtest: bool = False                                      # build the playable stand-in demo (task 8.7, `build --playtest`) instead of the view-only ROM
     playtest_room: int | None = None                            # the Room index that the playable demo loads, found by the pipeline stage
     anim_tiles: bool = False                                    # task 13A.13 part C1: build the Tile_Animation demo (`build --anim-tiles`): the tour code base (its loop runs anim_tick), output in build/<project>-animtiles/
@@ -102,10 +103,15 @@ def slide_in_use(ctx: "BuildContext") -> bool:
     """Task 13A.9: -D SLIDE (the SLIDING state of physics.s and its users) only for a project with an Ability whose effect is `slide`; every other ROM keeps its bytes."""
     from .slide import slide_ability
     return slide_ability(ctx.models) is not None
+def drift_in_use(ctx: "BuildContext") -> bool:
+    """Task 13B.6: -D DRIFT (the drift of physics.s, enemy_a.s and world.s) only for a project with a Metatile that has a `drift`; every other ROM keeps its bytes."""
+    from .drift import in_use
+    return in_use(ctx.models)
 def env_in_use(ctx: "BuildContext") -> bool:
-    """Task 13A.10: -D ENV (env.c, code bank 7: the Environments of areas.yaml, R10.26) only in the --flow ROM of a project that defines at least one Environment; every other ROM keeps its bytes."""
+    """Task 13A.10: -D ENV (env.c, code bank 7: the Environments of areas.yaml, R10.26) only in the --flow ROM of a project that defines at least one Environment; every other ROM keeps its bytes.
+    Task 14.1: the --game ROM (which is also a flow ROM) is named here as well; flow_frame calls env_frame once a pass in the PLAY phase."""
     from .environment import has_environments
-    return bool(ctx.flow and has_environments(ctx.models))
+    return bool((ctx.flow or ctx.game) and has_environments(ctx.models))
 def _inside(path: Path, parent: Path) -> bool:
     return path == parent or parent in path.parents
 
@@ -185,7 +191,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     from .banks import format_map, format_symbols, pack, tables_from_pipeline
     from .codegen import generate, write_generated
     from .flags import assign_flags
-    from .limits import compute_report, format_report as format_limits
+    from .limits import compute_report, format_report as format_limits, load_measurements
     from .palettes import area_animation, area_tileset_chr, areas_from_models, with_animation
     from .rooms import build_rooms
     from .sprites import build_sprites, read_sprite_defs, sheets_present
@@ -218,12 +224,15 @@ def stage_pipeline(ctx: BuildContext) -> None:
             animation.append((1, 0))
     sprites = None
     if read_sprite_defs(ctx.models) and sheets_present(ctx.models, ctx.project):
-        sprites = build_sprites(ctx.project, ctx.models, ctx.rooms, errors, ctx.message)
+        sprites = build_sprites(ctx.project, ctx.models, ctx.rooms, errors, ctx.message, ctx.game)
     ctx.warnings.extend(errors.warnings[seen:])
     if errors.errors or flags is None:
         raise ConfigErrors("pipeline", errors.errors)
     tables = tables_from_pipeline(data, areas, area_chr, animation) + (sprites.tables() if sprites is not None else [])
-    if ctx.boss_sprites and sprites is not None:    # task 13.3 part E2: the Sprite_Definition index of each Boss, for the OAM builder (the boss_table row has none); the boss sprite ROM only
+    if ctx.game:        # task 14.1: the palette (0 to 3) of every Metatile as a ROM table in the fixed bank, for stream.s (viewer_mt.s mt_pal); the other ROMs keep the RAM copy that rload.c fills (mt_pal_ram)
+        props = data.metatile_table[1024:1280]
+        tables.append(Table("mt_pal_table", bytes((p >> 3) & 3 for p in props).ljust(256, b"\0"), "fixed", "config/metatiles.yaml"))
+    if (ctx.boss_sprites or ctx.game) and sprites is not None:    # task 13.3 part E2 (task 14.1: the game ROM too): the Sprite_Definition index of each Boss, for the OAM builder (the boss_table row has none); the boss sprite ROM only
         from .bosses import emit_boss_sprite_table
         tables.append(Table("boss_sprite_table", emit_boss_sprite_table(ctx.models, sprites.sprite_index), "fixed", "config/bosses.yaml"))
     if ctx.combat:
@@ -247,9 +256,20 @@ def stage_pipeline(ctx: BuildContext) -> None:
         tables.append(Table("hud_table", hudlib.hud_table(ctx.models), "fixed", hudlib.FILE))
         from .enemies import emit_enemy_sprite_table      # task 13.3 part F1: the Sprite_Definition index of each Enemy, for the OAM builder (the enemy_table row has none; arena only)
         tables.append(Table("enemy_sprite_table", emit_enemy_sprite_table(ctx.models, sprites.sprite_index), "fixed", "config/enemies.yaml"))
+    if ctx.game and sprites is not None:       # task 14.1 part B: the Enemies' Sprite_Definition index for the OAM builder, as the arena (a game without Enemies: one byte, never read)
+        from .enemies import emit_enemy_sprite_table
+        tables.append(Table("enemy_sprite_table", emit_enemy_sprite_table(ctx.models, sprites.sprite_index) or b"\0", "fixed", "config/enemies.yaml"))
+    if ctx.game:        # task 14.1: the combat, hud and boss branches above each add the weapon, item and Boss tables; the game ROM has all three, so the first of each name is kept (no other ROM reaches this: they fail on a duplicate)
+        seen_names: set[str] = set()
+        tables = [t for t in tables if not (t.name in seen_names or seen_names.add(t.name))]
+        for name in ("boss_table", "boss_phase_table", "boss_block_table"):     # a game without a Boss (the template): boss.c and boss_a.s are linked, so their tables exist with a count of 0 (no Room has a Boss section)
+            if name not in seen_names:
+                tables.append(Table(name, b"\0", "fixed", "config/bosses.yaml"))
+        if "ability_table" not in seen_names:      # message.c (the Message_Screen) reads the Ability table: a game without Abilities has an empty one (count 0)
+            tables.append(Table("ability_table", b"\0", "data", "config/abilities.yaml"))
     result = plan = None
     for banks in romlib.VIEWER_PRG_BANKS:
-        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.boss_sprites, ctx.message, ctx.hooks), ErrorList()
+        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.boss_sprites, ctx.message, ctx.hooks, ctx.game), ErrorList()
         result = pack(tables, plan, pack_errors)
         if result is not None:
             break
@@ -260,14 +280,19 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise ConfigErrors("pipeline", errors.errors)
     rp = romlib.rom_plan(plan, result)
     # The Limit_Report shows the ROM that is written: the CHR size is the 8 KB units that the tables need, not the 128 KB the packer may use.
-    rep = compute_report(ctx.models, ctx.rooms, flags=flags, pack=result, plan=dataclasses.replace(plan, chr_bytes=rp.chr_units * 0x2000),
+    limits_file = ctx.project / "audio" / "song_limits.json"      # task 14.1: the harness measurement of the project's tracks, when the project holds one
+    load_errors = ErrorList()
+    measured = load_measurements(limits_file, load_errors) if limits_file.is_file() else None
+    if load_errors.errors:
+        raise ConfigErrors("pipeline", load_errors.errors)
+    rep = compute_report(ctx.models, ctx.rooms, measurements=measured, flags=flags, pack=result, plan=dataclasses.replace(plan, chr_bytes=rp.chr_units * 0x2000),
                          sprites=sprites, fade_doorways=data.fade_doorways())
     ctx.warnings.extend(rep.errors.warnings)
     if rep.errors.errors:
         raise ConfigErrors("pipeline", rep.errors.errors)
     out = ctx.out_dir
     game = ctx.models.get("game.yaml") or {}
-    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-hooks" if ctx.hooks else "-message" if ctx.message else "-bosssprites" if ctx.boss_sprites else "-hud" if ctx.hud else "-sprites" if ctx.sprites else "-sound" if ctx.sound else "-flowsound" if ctx.flow_sound else "-flow" if ctx.flow else "-boss" if ctx.boss else "-arena" if ctx.arena else "-combatworld" if ctx.combat_world else "-world" if ctx.world else "-animtiles" if ctx.anim_tiles else "-tour" if ctx.tour else "-combat" if ctx.combat else "")
+    ctx.rom_name = str(game.get("id") or ctx.project.name) + ("-playtest" if ctx.playtest else "-game" if ctx.game else "-hooks" if ctx.hooks else "-message" if ctx.message else "-bosssprites" if ctx.boss_sprites else "-hud" if ctx.hud else "-sprites" if ctx.sprites else "-sound" if ctx.sound else "-flowsound" if ctx.flow_sound else "-flow" if ctx.flow else "-boss" if ctx.boss else "-arena" if ctx.arena else "-combatworld" if ctx.combat_world else "-world" if ctx.world else "-animtiles" if ctx.anim_tiles else "-tour" if ctx.tour else "-combat" if ctx.combat else "")
     if ctx.playtest:
         ctx.playtest_room = playtest_room_index(ctx, order, sprites)
     hook_list = hooks_stage(ctx, errors)
@@ -283,7 +308,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     write_generated(out / "generated", generated)
     if ctx.message:
         from .message_text import write_message_text
-        write_message_text(ctx.models, out / "generated", True)
+        write_message_text(ctx.models, out / "generated", True, segment="BANK8" if ctx.game else "BANK4")   # task 14.1 part C: message.c is in code bank 8 of the game ROM
     romlib.write_table_files(out / "data", tables, result)
     hud_chr = romlib.hud_chr_bytes(ctx.project, ctx.models, errors)
     if ctx.flow:
@@ -294,7 +319,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     (out / "tables.map").write_text(format_map(result, flags))
     (out / "tables.lbl").write_text(symbols)
     (out / "game_data.s").write_text(romlib.game_data_source(result, plan))
-    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world or ctx.arena or ctx.hud or ctx.boss, code_bank7=ctx.flow))   # task 11.2 part B: boss_a.s is in code bank 6
+    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world or ctx.arena or ctx.hud or ctx.boss, code_bank7=ctx.flow, extra_code_banks=romlib.GAME_CODE_BANKS if ctx.game else ()))   # task 11.2 part B: boss_a.s is in code bank 6
     ctx.tables, ctx.pack, ctx.rom_plan = tables, result, rp
     ctx.limit_lines = format_limits(rep)
     ctx.limit_report = rep
@@ -326,7 +351,7 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
         (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
         (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), env=env_in_use(ctx))
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game)
 
 
 def stage_link(ctx: BuildContext) -> None:
@@ -372,21 +397,26 @@ def run_stages(stages: Sequence[Stage], ctx: BuildContext, out=None, err=None) -
     return 0
 
 
-def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hooks: bool = False, anim_tiles: bool = False) -> int:
+def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hooks: bool = False, anim_tiles: bool = False, game: bool = False) -> int:
     """Run the stages. With `playtest` the ROM is the playable stand-in demo of task 8.7, written to `build/<project>-playtest/<id>-playtest.nes`, so it never
     replaces the view-only ROM of the same project. With `world` it is the task 9 test ROM (the Camera and the triggers, task 9.1), written to `build/<project>-world/<id>-world.nes`. With `tour` it is the tour of task 9.6, written to `build/<project>-tour/<id>-tour.nes`. With `combat` it is the task 10.1 test ROM, written to `build/<project>-combat/<id>-combat.nes`."""
     project = Path(project).resolve()
     root = Path(build_root).resolve() if build_root is not None else DEFAULT_BUILD_ROOT
+    flow_sound = flow_sound or game
+    hooks = hooks or (game and (Path(project) / "config" / "hooks.yaml").is_file())    # task 14.1: a game ROM of a project with config/hooks.yaml registers its Game_Hooks (a project without the file keeps the ROM it had)
+    message = message or game                                           # task 14.1 part C: the game ROM links the Message_Screen (message.c, -D MESSAGES, the generated message_text)
+    hud, sprites = hud or game, sprites or game                         # task 14.1: the game ROM has the HUD and the OAM builder
     flow = flow or flow_sound                                          # task 13.4 part E: the flow music ROM is the --flow ROM with the Sound_Engine
     combat_world, boss = combat_world or flow, boss or flow            # the game flow ROM (task 12.4 part A) is the combined combat world ROM with the Boss and Items code and -D FLOW
     world, combat = world or combat_world, combat or combat_world      # the combined ROM sets both (task 10.5 part C2a)
     hud = hud or boss_sprites or message or (hooks and not (combat_world or arena))                                                     # task 13.3 part E2: the boss sprite demo is the --hud --boss-probe ROM with the builder
     boss = boss or boss_sprites or message or hooks
     sprites = sprites or boss_sprites
-    tour = tour or hud or sprites or sound or anim_tiles                                                 # the HUD demo (task 13.1 part C1) is the tour code base with -D HUD
+    tour = tour or ((hud or sprites) and not game) or sound or anim_tiles    # task 14.1: the game ROM is the flow ROM's code base (viewer.c and game.c), not the tour's
+    #                                                # the HUD demo (task 13.1 part C1) is the tour code base with -D HUD
     combat = combat or (boss and not hud)                              # the Boss test ROM (task 11.1 part B) is the combat ROM with -D BOSS; with --hud it is the HUD demo code base with -D BOSS (part F, the Boss bar)
     tour, combat = tour or arena, combat or arena                      # the arena (task 10.7 part B1) is the tour loop with the combat code
-    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-hooks" if hooks else "-message" if message else "-bosssprites" if boss_sprites else "-hud" if hud else "-sprites" if sprites else "-sound" if sound else "-flowsound" if flow_sound else "-flow" if flow else "-boss" if boss else "-arena" if arena else "-combatworld" if combat_world else "-world" if world else "-animtiles" if anim_tiles else "-tour" if tour else "-combat" if combat else "")), playtest=playtest, world=world, tour=tour, combat=combat, combat_world=combat_world, arena=arena, hud=hud, boss=boss, flow=flow, sprites=sprites, boss_sprites=boss_sprites, sound=sound, flow_sound=flow_sound, message=message, hooks=hooks, anim_tiles=anim_tiles)
+    ctx = BuildContext(project=project, out_dir=root / (project.name + ("-playtest" if playtest else "-game" if game else "-hooks" if hooks else "-message" if message else "-bosssprites" if boss_sprites else "-hud" if hud else "-sprites" if sprites else "-sound" if sound else "-flowsound" if flow_sound else "-flow" if flow else "-boss" if boss else "-arena" if arena else "-combatworld" if combat_world else "-world" if world else "-animtiles" if anim_tiles else "-tour" if tour else "-combat" if combat else "")), playtest=playtest, world=world, tour=tour, combat=combat, combat_world=combat_world, arena=arena, hud=hud, boss=boss, flow=flow, sprites=sprites, boss_sprites=boss_sprites, sound=sound, flow_sound=flow_sound, message=message, hooks=hooks, anim_tiles=anim_tiles, game=game)
     stages = STAGES if stages is None else stages
     status = run_stages(stages, ctx, out, err)
     for warning in ctx.warnings:

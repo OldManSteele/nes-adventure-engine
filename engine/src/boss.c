@@ -192,7 +192,7 @@ void boss_defeat(void)
 #endif
         boss_mu_req = BM_AREA;                          /* task 13.4 part E: with the Sound_Engine one request, BM_AREA: a song start replaces the Boss song, and a consumer that reads boss_mu_seq once a frame would see only the last of two writes */
         ++boss_mu_seq;
-#if !defined(COMBAT)                              /* a --combat-world --hooks ROM has no room in bank 4 for this site (it overflows by 40 bytes, part C2 result): the Boss site is hud-base only until it moves to bank 0 */
+#if !defined(COMBAT)                              /* task 14.1: a ROM with -D COMBAT fires the Boss's enemy_defeated at the killing hit (combat.s hk_boss_defeated, bank 0); this despawn site is for the ROMs without it, so that it never fires twice */
         HOOK_FIRE(HK_ENEMY_DEFEATED, ENEMY_COUNT, 0x80 | boss_def, 0);   /* task 13.6: the Boss_Slot (the index after the pool) and the Boss id with the high bit set; before the reward's item_collected */
 #endif
         boss_reward_hook(boss_def);                     /* once: the slot is free from here on */

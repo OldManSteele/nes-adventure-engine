@@ -1,0 +1,10 @@
+title: TOUR
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Meadow: MEADOW
+  Canyon: CANYON
+strings:
+  msg.slide: SLIDE

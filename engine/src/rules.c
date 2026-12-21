@@ -58,6 +58,9 @@ static unsigned char ladder_at_player(void)
  * climbing keeps climbing, with zero velocity, when its hitbox overlaps a ladder Metatile at the Entry_Position, and otherwise stands with zero velocity; so does a Player that
  * left knocked back (shortcut: R14.23 names only standing, airborne and climbing; the others stand, the velocity 0). The state of the piece before this call
  * is GROUNDED (transition_step asks for it; fade_step sets it). */
+#ifdef GAME
+unsigned char tf_enter;                 /* task 14.1: 1 from the arrival frame of a Room_Transition until the game loop has fired room_enter (game.c) */
+#endif
 static void arrive(unsigned char direct, unsigned char scroll)
 {
     if (!scroll || (tr_from != PH_ST_GROUNDED && tr_from != PH_ST_AIRBORNE)) {
@@ -137,7 +140,11 @@ unsigned char __fastcall__ transition_frame(unsigned char pad)
     }
     arrive(tf_flags & TF_RESPAWN, tf_mode == TF_M_SCROLL);
     tf_mode = TF_M_IDLE;
+#ifdef GAME
+    tf_enter = 1;                                       /* task 14.1: the game loop fires room_enter at the start of its next pass, before any game logic: the arrival frame of a Boss Room (the Boss, the seal, the reward) has no room for a hook call (cpu-budget.md, "Game ROM (task 14.1)") */
+#else
     hook_fire(HK_ROOM_ENTER, rl_index);                 /* R14.13, R14.20: after the Player has arrived, the destination Room is the loaded one */
+#endif
     return TF_COMPLETED;
 }
 

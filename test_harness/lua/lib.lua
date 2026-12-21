@@ -149,9 +149,11 @@ local soft_armed = hw_armed
 local function hw_note(depth)
   if depth > M.hw_peak then M.hw_peak, M.hw_peak_frame = depth, current_frame() end
 end
+-- Task 14.1: the game ROM keeps data in the low part of the stack page (the PAGE1 memory area, $0100 up); the watcher starts above it.
+local hw_low = (SYM["__PAGE1_START__"] and SYM["__PAGE1_SIZE__"]) and (SYM["__PAGE1_START__"] + SYM["__PAGE1_SIZE__"]) or 0x100
 emu.addMemoryCallback(function(addr)
   if hw_armed then hw_note(0x200 - addr) end
-end, emu.callbackType.write, 0x100, 0x1FF)
+end, emu.callbackType.write, hw_low, 0x1FF)
 -- Software stack (cc65): `sp` is a 16-bit zero-page pointer to the lowest used byte, starting at the top of the stack region
 -- (__RAM_START__ + __RAM_SIZE__ + __STACKSIZE__) and moving down. cc65 changes it with two single-byte writes. Between them sp is
 -- 256 bytes off (an interrupt, or a callback that reads at once, would see a depth 256 too deep or too shallow). The two orders:

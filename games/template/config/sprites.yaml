@@ -18,6 +18,10 @@ sprites:
         steps:
           - {frame: 0, duration: 8}
           - {frame: 1, duration: 8}
+      - name: death             # the Player's 60-frame death sequence (flow.c, task 14.1): not looping, holds the last step (R3.12); the sheet has no other art, so it reuses frame 1
+        loop: false
+        steps:
+          - {frame: 1, duration: 60}
   - name: spark
     sheet: graphics/spark.png
     frame_width: 1

@@ -1,0 +1,11 @@
+# Which Doorway leads to which. Each Doorway has a partner that leads back (R11.12).
+# Room 0 (Horizontal_Scrolling) and Room 1 (Vertical_Scrolling) connect only through Room 2 (Non_Scrolling), R11.6 and R11.7.
+connections:
+  - {room: start, doorway: east, to_room: hub, to_doorway: west}
+  - {room: hub, doorway: west, to_room: start, to_doorway: east}
+  - {room: hub, doorway: up, to_room: climb, to_doorway: down}
+  - {room: climb, doorway: down, to_room: hub, to_doorway: up}
+# The Door `cave_door` of hub and the Door `back` of cave join the two Areas both ways: a Fade_Transition with the Area_Intro (R11.8).
+doors:
+  - {room: hub, door: cave_door, to_room: cave, to_door: back}
+  - {room: cave, door: back, to_room: hub, to_door: cave_door}

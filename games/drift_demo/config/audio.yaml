@@ -1,0 +1,28 @@
+# Two tracks (task 13B.6, copied from the arena; task 14.1: the original CC0 test songs of games/flow_sound replace the copies of Mars, see audio/SOURCE.md). The Build_Tool merges the files into one project, song k = track k.
+tracks:
+  - {name: meadow, file: audio/meadow.txt}
+  - {name: intro, file: audio/intro.txt}
+# The seven sound effects (task 13.4 part D1; the first five keep their place from engine fix list items 11 and 12, so the weapon row miss_sfx 3 still names lasso_miss): the effect index is the place in this list.
+# The events of R46.1 that the arena plays are named under `events`; the Engine plays them through the SOUND_EVENT hooks (weapon.s, grapple.s, physics.s) with the priorities of decision 8 of
+# docs/spec-proposals/audio-13-4.md (R46.9): death 7, damage 5, insufficient Ammo 4, grapple and its miss 3, weapon fire and melee swing 2. The other events (item, extra life, Ability, Boss defeat,
+# locked Door) are task 13.4 part D2.
+sounds:
+  - {name: shot, file: audio/shot.txt, priority: 2}
+  - {name: hurt, file: audio/hurt.txt, priority: 5}
+  - {name: lasso_hit, file: audio/lasso_hit.txt, priority: 3}
+  - {name: lasso_miss, file: audio/lasso_miss.txt, priority: 3}
+  - {name: swing, file: audio/swing.txt, priority: 2}
+  - {name: death, file: audio/death.txt, priority: 7}
+  - {name: no_ammo, file: audio/no_ammo.txt, priority: 4}
+events:
+  weapon_fire: shot
+  melee_swing: swing
+  damage: hurt
+  death: death
+  insufficient_ammo: no_ammo
+  grapple: lasso_hit
+  grapple_miss: lasso_miss
+title_music: meadow
+ready_jingle: meadow
+game_over_jingle: meadow
+area_intro_jingle: intro

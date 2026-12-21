@@ -228,7 +228,11 @@ props_at_rts:
 .ifdef GATES
 props_at_dyn:
     jmp col_ov_props                                ; returns to props_at's caller with X = 0
+.ifdef GAME
+.segment "CODE"                                     ; task 14.1: the game ROM's $E000 bank is full and its $C000 code area has room
+.else
 .segment "LOWCODE"                                  ; the $E000 bank: the $C000 code area of the Boss test ROM is full
+.endif
 ; ---- col_ov_props (task 11.4 part B; R1.33, R1.34, R39.5, R39.6): the props byte of a dynamic Metatile at the pixel of the last col_find.
 ; In: A = props byte (dynamic bit set), ptr1 = y pixel, ptr2 = x pixel (col_find keeps both). Out: A = props, X = 0. Clobbers Y, ptr3, tmp1.
 ; The first entry of the override list whose rectangle holds the cell decides: its Ability held gives the props of the replacement Metatile (empty); not held gives the

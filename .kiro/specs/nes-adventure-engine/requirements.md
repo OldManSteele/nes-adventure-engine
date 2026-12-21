@@ -67,6 +67,7 @@ A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that c
 | 49 | Emulator Test Harness and Real Hardware Testing | [requirements/08-verification-and-milestones.md](requirements/08-verification-and-milestones.md) |
 | 50 | Delivery Milestones and Vertical Slice | [requirements/08-verification-and-milestones.md](requirements/08-verification-and-milestones.md) |
 | 51 | Game Flow, Lives, and Respawn | [requirements/08-verification-and-milestones.md](requirements/08-verification-and-milestones.md) |
+| 54 | Drifting Metatiles | [requirements/02-world-and-rooms.md](requirements/02-world-and-rooms.md) |
 
 ## Related documents
 

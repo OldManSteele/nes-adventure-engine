@@ -59,7 +59,7 @@ def test_the_sprite_table_entry_named_by_player_sprite_holds_the_hitbox_of_the_p
     hb = next(d for d in m["sprites.yaml"]["sprites"] if d["name"] == player)["hitbox"]
     got = decode_sprite_table((front_end / "data" / "sprite_table.bin").read_bytes())[index].hitbox
     assert (got.offset_x, got.offset_y, got.width, got.height) == (hb["offset_x"], hb["offset_y"], hb["width"], hb["height"]) == (3, 2, 10, 22)
-    assert int(re.search(r"#define START_MAX_HEALTH\s+(\d+)", header).group(1)) == m["starting_state.yaml"]["max_health"] == 50
+    assert int(re.search(r"#define START_MAX_HEALTH\s+(\d+)", header).group(1)) == m["starting_state.yaml"]["max_health"] == 20      # task 14.1: the template's approved scale
 
 
 def test_the_hitbox_comes_from_the_player_and_not_from_the_first_sprite_in_the_file(tmp_path):

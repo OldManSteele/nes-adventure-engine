@@ -121,7 +121,9 @@ void spawn_room_enter(unsigned char room);        /* room_load (task 10.4 part E
 #endif
 /* spawn_frame is in code bank 2 (task 10.4 part C2; bank 4 is full): the same call, through the trampoline with bank 2. */
 #ifndef IN_BANK2
-#ifdef SPAWN_BANK6      /* the combined test ROM (task 10.5 part C2a): spawn.s is in code bank 6 */
+#ifdef GAME             /* task 14.1: the game ROM has spawn.s in code bank 9 */
+#pragma wrapped-call(push, call_bank, 9)
+#elif defined(SPAWN_BANK6)      /* the combined test ROM (task 10.5 part C2a): spawn.s is in code bank 6 */
 #pragma wrapped-call(push, call_bank, 6)
 #else
 #pragma wrapped-call(push, call_bank, 2)

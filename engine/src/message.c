@@ -4,13 +4,19 @@
  * and the rows of text go into the PPU ring buffer one entry a frame. The HUD band is not touched: this ROM keeps it (the flow ROMs have none), so the recorded deviation of decision 2 ("the HUD band is hidden") does not arise here.
  * What differs from the flow screens is the way back, because the Room is on screen when the display starts and has to be there again: the text goes into the nametable cells that the Camera shows (the Camera is moved to a
  * multiple of 32 pixels, so that the Attribute_Table blocks line up), and afterwards the Metatile columns that those cells belong to are queued again (queue_column, as a Direct_Load does) with the Camera put back.
- * A Vertical_Scrolling Room is not drawn (its ring of 28 slots has no fixed place for the cells; no Room of the demo is vertical): the Player is frozen for the time and the Room stays as it is.
+ * A Vertical_Scrolling Room (task 14.1 part C) is drawn in the ring slots: the Camera is moved to the next ring pixel that is a multiple of 16 (so a slot starts on the first Playfield line, and its two Tile rows are one Attribute_Table
+ * quadrant row), a line of text owns one slot (the text Tile row, then the blank row under it), the lines start at slot a + (13 - lines) / 2 of the 13 that the Playfield shows, and afterwards the Metatile rows of those slots are queued
+ * again (queue_row) with the Camera put back. The ROMs without a vertical Room (every ROM but the game ROM and the message demo) never reach this code.
  *
  * The text. message_text.s (generated, text.yaml `strings` through the character map, file order): u8 line count (1 to 3), then per line a length byte (1 to 28) and its font Tiles. A line is centred in screen columns 2 to 29
  * (first column 2 + (28 - length) / 2). The lines are two Tile rows apart, row r0 + 2k with r0 = (15 - lines) & 0xFE, so a block lies in rows 12 to 17 at most, inside the Title_Safe_Area rows 3 to 26, and each line owns one
  * row of 2 x 2 Tile Attribute_Table quadrants (palette 3: the HUD palette); the row below the text is written blank, so no Room tile is seen in palette 3. */
 #ifdef MESSAGES
+#ifdef GAME
+#define IN_BANK8                   /* task 14.1 part C: the game ROM has this file in code bank 8 (code bank 4 is full there); boss.h then wraps boss_frame */
+#else
 #define IN_BANK4
+#endif
 #include "boss.h"
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir, as in fade.c */
 #include "frame.h"
@@ -20,8 +26,13 @@
 #include "rload.h"
 #include "room.h"
 #include "split.h"
+#ifdef GAME
+#pragma code-name(push, "BANK8")
+#pragma rodata-name(push, "BANK8")
+#else
 #pragma code-name(push, "BANK4")
 #pragma rodata-name(push, "BANK4")
+#endif
 #define PAL_BG          0x3F00
 #define AREA_RECORD     28          /* bytes of one area_table record (rload.c) */
 #define COLUMNS_MAX     18          /* the 32 Tile columns that the text rows cover start at the Camera x rounded down to 32 pixels: up to 31 pixels (2 Metatile columns) left of the Camera, so 16 + 2 columns */
@@ -40,9 +51,15 @@ extern const unsigned char msg_text_count;              /* message_text.s: the C
 extern const unsigned int msg_text_ptr[];
 #pragma wrapped-call(push, call_bank, 2)
 void __fastcall__ queue_column(unsigned char col);      /* world.s (bank 2): build and queue a Metatile column at the ring place of the origin */
+#ifdef GAME
+void __fastcall__ queue_row(unsigned char row);         /* world.s (bank 2): the same for a Metatile row of a Vertical_Scrolling Room */
+#endif
 #pragma wrapped-call(pop)
 static const unsigned char *s_txt;                      /* the line being drawn: its Tiles, its first column and its length */
 static unsigned char s_c0, s_len;
+#ifdef GAME
+static unsigned char s_vfirst, s_vrow, s_cy, s_cnt;     /* Vertical_Scrolling: the ring slot of the first line, the Room row of that slot, and the staged Camera that is put back */
+#endif
 static unsigned char s_off, s_nt;                       /* the Tile column of the first screen column on its page, and the page that the screen starts on */
 /* One entry of `len` bytes for the PPU address `addr`; returns the ring index of its first data byte or 0xFF when it does not fit (fade.c qopen). */
 static unsigned char qopen(unsigned int addr, unsigned char len)
@@ -102,6 +119,36 @@ static void put_attr(unsigned char row, unsigned char val)
         emit(page_base(1) + a, b0, first, MODE_FILL, val);
     }
 }
+#ifdef GAME
+/* Vertical_Scrolling Room: the PPU address of the first Tile row of ring slot `slot` (stream.s tile_addr: page A from nametable row 4, page B from row 0). */
+static unsigned int slot_addr(unsigned char slot)
+{
+    return (slot < 13) ? (unsigned int)(0x2080 + ((unsigned int)slot << 6)) : (unsigned int)(0x2800 + ((unsigned int)(slot - 13) << 6));
+}
+static unsigned char slot_of_line(unsigned char k)
+{
+    unsigned char sl = (unsigned char)(s_vfirst + k);
+    return (sl >= 28) ? (unsigned char)(sl - 28) : sl;
+}
+/* Line k of a Vertical_Scrolling Room: its text row (`text`), or the blank row under it and the Attribute_Table row of its slot (palette 3 for the quadrants of the lines of that row so far). */
+static void put_vline(unsigned char k, unsigned char text)
+{
+    unsigned int base = slot_addr(slot_of_line(k)), b;
+    unsigned char v = 0, j;
+    if (text) {
+        emit(base, SCREEN_COLS, 0, MODE_TEXT, 0);
+        return;
+    }
+    emit(base + SCREEN_COLS, SCREEN_COLS, 0, MODE_FILL, 0);
+    for (j = 0; j <= k; ++j) {
+        b = slot_addr(slot_of_line(j));
+        if ((b & 0x2800) == (base & 0x2800) && ((b & 0x3FF) >> 7) == ((base & 0x3FF) >> 7)) {
+            v |= (b & 0x40) ? 0xF0 : 0x0F;     /* the slot's Tile row is 2 (mod 4) when bit 6 of the address is set: the lower quadrants */
+        }
+    }
+    emit((base & 0x2800) + 0x3C0 + (((base & 0x3FF) >> 7) << 3), 8, 0, MODE_FILL, v);
+}
+#endif
 static const unsigned char *line_of(unsigned char text, unsigned char k)
 {
     const unsigned char *p = (const unsigned char *)msg_text_ptr[text] + 1;
@@ -151,10 +198,40 @@ static void show(unsigned char text, unsigned int frames)
     unsigned int f = 0;
     unsigned int u0;
     unsigned char vertical = (rl_type == RL_VERTICAL);
+#ifdef GAME
+    unsigned int a;
+#endif                                  /* the vertical code is under GAME: the --message ROM keeps its bytes (no vertical Room is drawn there) */
     if (!request_state(PH_ST_FROZEN)) {
         return;                                         /* the table forbids the move (dead, in a transition): no display */
     }
-    if (!vertical) {
+#ifdef GAME
+    if (vertical) {
+        for (i = 0; i < OAM_SPRITES; ++i) {
+            oam_buf[(unsigned char)(i << 2)] = OAM_HIDDEN_Y;
+        }
+        area_r0 = SPLIT_HUD_R0;
+        a = (unsigned int)((rl_ring + 15) >> 4);                        /* the first slot that starts on or after the Camera's first line */
+        s_vrow = (unsigned char)((rl_cam >> 4) + (a - (rl_ring >> 4)) + ((13 - lines) >> 1));    /* the Room row of line 0: Room row (rl_cam >> 4) is in the slot of rl_ring >> 4 */
+        if (a >= 28) {
+            a -= 28;
+        }
+        s_vfirst = (unsigned char)(a + ((13 - lines) >> 1));
+        s_cy = stream_cam_y;
+        s_cnt = stream_cam_nt;
+        a <<= 4;                                                        /* the ring pixel of that slot, staged as world.s cam_stage does */
+        if (a < PAGE_B_PIXELS) {
+            stream_cam_y = (unsigned char)(32 + a);
+            stream_cam_nt = 0;
+        } else {
+            stream_cam_y = (unsigned char)(a - PAGE_B_PIXELS);
+            stream_cam_nt = 2;
+        }
+        palette_entry(0);
+    } else
+#else
+    if (!vertical)
+#endif
+    {
         for (i = 0; i < OAM_SPRITES; ++i) {
             oam_buf[(unsigned char)(i << 2)] = OAM_HIDDEN_Y;            /* no Sprite shows over the text; the OAM builder fills the buffer again on the next frame of gameplay */
         }
@@ -168,6 +245,18 @@ static void show(unsigned char text, unsigned int frames)
         if (frames ? f >= frames : !(boss_seen & BS_CARD)) {
             break;
         }
+#ifdef GAME
+        if (vertical && f >= 1 && f <= (unsigned int)(2 * lines)) {      /* frame 1 + 2k: the text row of line k; frame 2 + 2k: the blank row under it and the Attribute_Table row */
+            k = (unsigned char)((f - 1) >> 1);
+            if (f & 1) {
+                const unsigned char *p = line_of(text, k);
+                s_len = p[0];
+                s_txt = p + 1;
+                s_c0 = (unsigned char)(TEXT_FIRST_COL + ((TEXT_WIDTH - s_len) >> 1));
+            }
+            put_vline(k, (unsigned char)(f & 1));
+        }
+#endif
         if (!vertical && f >= 1 && f <= (unsigned int)(2 * lines)) {      /* frame 1 + 2k: the text row of line k; frame 2 + 2k: the blank row under it and the Attribute_Table row */
             k = (unsigned char)((f - 1) >> 1);
             n = (unsigned char)(r0 + ROW_UNIT * k);
@@ -195,6 +284,19 @@ static void show(unsigned char text, unsigned int frames)
         wait_frame();
         ++f;
     }
+#ifdef GAME
+    if (vertical) {
+        stream_cam_y = s_cy;
+        stream_cam_nt = s_cnt;
+        area_r0 = r0save;
+        for (k = 0; k < lines; ++k) {
+            queue_row((unsigned char)(s_vrow + k));     /* the Room's rows in the slots of the lines: the Tiles and the Attribute_Table row of each, as a Direct_Load queues them */
+            wait_frame();
+        }
+        palette_entry(area_table + (unsigned int)rl_area * AREA_RECORD);
+        wait_frame();
+    }
+#endif
     if (!vertical) {
         stream_cam_x = cx;
         area_r0 = r0save;

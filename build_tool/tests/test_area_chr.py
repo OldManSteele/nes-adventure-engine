@@ -65,6 +65,7 @@ def two_area_project(tmp_path, tiles1, tiles0=1):
     shutil.copytree(TEMPLATE, game)
     areas = yaml.safe_load((game / "config" / "areas.yaml").read_text())
     first = areas["areas"][0]
+    first.pop("tile_animation", None)                  # task 14.1: the template's Meadow animates Tiles 128 to 255 and needs a tileset of more than 128 Tiles; these tests choose the tileset size
     first["rooms"] = [r for r in first["rooms"] if r != "hub"]
     second = dict(AREA1)
     second["rooms"] = ["hub"]

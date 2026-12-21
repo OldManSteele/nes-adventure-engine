@@ -82,6 +82,21 @@
 .else
     .res $800 - 80, $00
 .endif
+
+.elseif .defined(GAME)
+    ; The game ROM (task 14.1 part B): the Area R0 half, Tiles $01 to $03 as in the other ROMs, and the Tiles above 63 of the sprite pattern table (chr_init: R3 is this half's second KB) that the OAM builder draws without a
+    ; Sprite_Definition: $5B the solid colour 2 (the Swing), $5C the thin Swing (the top 4 rows), $5D the Grapple_Point ring, $5E the grapple rope knot (as the arena above; the pickup letters $41 to $5A are not used).
+    half_head $00, $FF, $FF, $00, $FF, $FF
+    .res $5B * 16 - 64, $00
+    .byte $00, $00, $00, $00, $00, $00, $00, $00     ; tile $5B, bit plane 0
+    .byte $FF, $FF, $FF, $FF, $FF, $FF, $FF, $FF     ; tile $5B, bit plane 1
+    .byte $00, $00, $00, $00, $00, $00, $00, $00     ; tile $5C, bit plane 0
+    .byte $FF, $FF, $FF, $FF, $00, $00, $00, $00     ; tile $5C, bit plane 1
+    .byte $3C, $42, $81, $99, $99, $81, $42, $3C     ; tile $5D, bit plane 0
+    .byte $3C, $42, $81, $81, $81, $81, $42, $3C     ; tile $5D, bit plane 1
+    .byte $00, $00, $18, $3C, $3C, $18, $00, $00     ; tile $5E, bit plane 0
+    .byte $00, $00, $18, $3C, $3C, $18, $00, $00     ; tile $5E, bit plane 1
+    .res $800 - $5F * 16, $00
 .else
     half $00, $FF, $FF, $00, $FF, $FF     ; Area R0: tile $01 colour 2, $02 colour 1, $03 colour 3 (task 2.4 uses all three)
 .endif

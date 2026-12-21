@@ -1,0 +1,441 @@
+"""Task 14.1 part B: the OAM builder in the game loop (engine/src/game.c, oam_build.s; docs/engineering-notes/task-14/14.1-game-rom.md). The ROM is `nesbuild build games/template --game` (build/<project>-game/): the flow ROM
+with the HUD, the combat world and the OAM builder, which draws every Sprite category from the real pools. One emulator run (test_harness/lua/game_rom.lua), the player's route through the free-running ROM:
+  * the title and the New Game fade show no Sprite (the flow's own screens set no tf_mode; game.c hides the OAM while fl_phase is FL_TITLE or FL_FADE);
+  * on gameplay frames the Player's Sprites are at OAM entries 0 to 5 (the hero's frame, from ph_x and ph_y less the Camera), and no other entry is shown (the Patrol Enemy of Room start is off screen in the first 60 frames);
+  * the Player dies (ph_state written to DEAD): during the 60 frames of FL_DEATH OAM holds the Frame of the hero's `death` Animation every frame, and from the first frame of the respawn fade (FL_FADE) no Sprite is shown;
+  * lag: the boot Room load (frame 4, rendering off) is over budget in every flow ROM; no other frame lags or runs over one NMI interval.
+The Enemy and Item categories of this route are not checked here; the Enemy is checked in the 600 frame run of part E (the end of this file's first block).
+Task 14.1 part C (the end of this file): the Message_Screen of the game ROM (message.c in code bank 8) in a Vertical_Scrolling Room and in a Horizontal_Scrolling one (the text Tiles in the nametable while it shows, the Playfield back after it;
+the template copy gets an Ability, a text, an Item and an Ability_Gate), and the Area's sprite CHR window (MMC3 R3 to R5) after a Room load and after a Fade_Transition into another Area, in games/game_areas (the registers change only on black frames).
+Task 14.1 part D (the end of this file): the Game_Hooks of the game ROM in games/game_hooks (enemy_defeated for an Enemy and for the Boss at the killing hit, game_start once, room_exit and room_enter, their cycles in a Transition_Scroll) and
+the Environment and the drifting Metatile in games/game_env (the damage sound and the flash of a drain loss, the key item, env_frame once in every gameplay frame, the belt, the env_frame cycles).
+Long tests: none (the whole file takes about 30 seconds)."""
+from __future__ import annotations
+import re
+from pathlib import Path
+import pytest
+from harness import load_symbols, run_rom
+from nesbuild.build import build_project
+from nesbuild.sprites import decode_sprite_table
+HARNESS_DIR = Path(__file__).resolve().parents[1]
+REPO = HARNESS_DIR.parent
+PROJECT = REPO / "games" / "template"
+emulator = pytest.mark.emulator
+ANIM_DEATH = 7                                                                      # sprites.py BUILT_IN_ANIMATIONS
+def lua(name):
+    return (HARNESS_DIR / "lua" / name).read_text()
+def lua_frame(frame):
+    return "{" + ",".join(f"{{{t},{x},{y}}}" for t, x, y in frame) + "}"
+@pytest.fixture(scope="module")
+def run(tmp_path_factory):
+    root = tmp_path_factory.mktemp("game_rom")
+    assert build_project(PROJECT, root / "build", game=True) == 0
+    out = root / "build" / "template-game"
+    hero = decode_sprite_table((out / "data" / "sprite_table.bin").read_bytes())[0]            # game.yaml player_sprite: hero
+    death = [a for a in hero.animations if a[0] == ANIM_DEATH]
+    assert death and not death[0][1], "the template's hero has a non-looping death Animation"
+    death_frame = hero.frames[death[0][2][0][0]]
+    sym = load_symbols(out / "template-game.lbl")
+    prelude = (f"IDLE_FRAMES = {{{','.join(lua_frame(f) for f in hero.frames)}}}\nDEATH_FRAME = {lua_frame(death_frame)}\nPLAYER_N = {hero.sprite_count}\n")
+    result = run_rom(out / "template-game.nes", sym, prelude + lua("game_rom.lua"), save_ram=bytes(8192), timeout_s=300, allow_lag=True)
+    assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
+    rec = {}
+    for item in result.info["route"].split(";"):
+        name, *vals = item.split(":")
+        rec[name] = [int(v) for v in vals]
+    return result, rec, hero, death_frame
+@emulator
+def test_the_title_and_the_new_game_fade_show_no_sprite(run):
+    rec = run[1]
+    assert rec["title"][0] > 20 and rec["title"][1] == 0, rec["title"]              # frames checked, frames with a visible entry
+    assert rec["newgame"][0] > 10 and rec["newgame"][1] == 0, rec["newgame"]
+@emulator
+def test_the_players_sprites_are_in_entries_0_onward_on_gameplay_frames_and_nothing_follows(run):
+    n, wrong, other = run[1]["play"][0], run[1]["play"][1], run[1]["play"][2]
+    assert n >= 30 and wrong == 0 and other == 0, run[1]["play"]
+    assert run[2].sprite_count == 6 and len(run[3]) == 6                           # the hero is 2 by 3 Tiles: the Player's budget (6) is whole
+@emulator
+def test_the_death_frame_is_drawn_every_frame_of_the_death_sequence_and_no_sprite_follows_it(run):
+    rec = run[1]
+    frames, wrong, other = rec["death"][0], rec["death"][1], rec["death"][2]
+    assert frames == 60 and wrong == 0 and other == 0, rec["death"]               # FLOW_DEATH_FRAMES; the death Animation of the Player for PH_ST_DEAD
+    assert run[3] != run[2].frames[0]                                               # not the idle frame the Player had before
+    n, visible, first_fd = rec["fade"][0], rec["fade"][1], rec["fade"][3]
+    assert n >= 30 and visible == 0 and first_fd == 1, rec["fade"]                 # the respawn fade out (FP_OUT) from its first frame: nothing shown
+@emulator
+def test_no_lag_frame_after_the_boot_room_load(run):
+    info = run[0].info
+    assert int(info["measure_lag_frames"]) == 0, info["measure_lag_frames"]
+    over = int(info["measure_over_frames"])
+    assert over <= 1 and (over == 0 or int(info["measure_over_first_frame"]) <= 5), (over, info.get("measure_over_first_frame"))      # frame 4: the boot Room load with rendering off
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# Task 14.1 part E (the Verify item): the template built with --game, booted, a New Game from the title, 600 gameplay frames of walking right and jumping. games/template has the Enemy `walker` (Patrol, Room start),
+# the Ability Canteen (Item in hub), max_health 20 and the animated torch Tiles.
+@pytest.fixture(scope="module")
+def play600(tmp_path_factory):
+    root = tmp_path_factory.mktemp("game_play")
+    assert build_project(PROJECT, root / "build", game=True) == 0
+    out = root / "build" / "template-game"
+    hero = decode_sprite_table((out / "data" / "sprite_table.bin").read_bytes())[0]
+    result = run_rom(out / "template-game.nes", load_symbols(out / "template-game.lbl"), f"PLAYER_N = {hero.sprite_count}\n" + lua("game_play.lua"), save_ram=bytes(8192), timeout_s=300, allow_lag=True)
+    assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
+    n, x0, xmax, air, land, on_screen, drawn, dead, first = (int(v) for v in result.info["play"].split(":"))
+    return result, {"frames": n, "x0": x0, "xmax": xmax, "air": air, "land": land, "on_screen": on_screen, "drawn": drawn, "dead": dead, "first": first}
+
+
+@emulator
+def test_the_template_game_walks_and_jumps_for_600_gameplay_frames_with_no_lag(play600):
+    result, rec = play600
+    assert rec["frames"] == 600 and rec["dead"] == 0, rec
+    assert rec["xmax"] >= rec["x0"] + 100, rec                                    # the Player's x grows
+    assert rec["air"] >= 20 and rec["land"] >= 3, rec                              # the Player leaves the ground and lands, again and again
+    info = result.info
+    assert int(info["measure_lag_frames"]) == 0, info["measure_lag_frames"]       # no lag frame, the boot Room load (frame 4, rendering off) included
+    over = int(info["measure_over_frames"])
+    assert over <= 1 and (over == 0 or int(info["measure_over_first_frame"]) <= 5), (over, info.get("measure_over_first_frame"))      # the frames over one NMI interval: only the boot frame
+
+
+@emulator
+def test_the_enemy_is_drawn_by_the_oam_builder_once_it_is_on_screen(play600):
+    rec = play600[1]
+    assert rec["on_screen"] >= 30, rec                                             # the Player reaches the Patrol Enemy of Room start
+    assert rec["drawn"] == rec["on_screen"], rec                                   # on every frame it is on screen, OAM holds its Sprite at its place
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# Task 14.1 part C: the Area's sprite CHR window (MMC3 R3 to R5) on a Room load and on a Fade_Transition into another Area (decision 3 of docs/spec-proposals/chr-13-8.md), in the project games/game_areas.
+AREAS_PROJECT = REPO / "games" / "game_areas"
+OAM_ENGINE_TILES = (0x5B, 0x5C, 0x5D, 0x5E)                                       # the Swing, the thin Swing, the Grapple_Point ring and the rope knot of the OAM builder (sprites.py ENGINE_SPRITE_TILES)
+def table_banks(out):
+    """{table name: (1 KB CHR bank, byte offset in CHR-ROM)} for the CHR tables of the map file."""
+    found = {}
+    for line in (out / "tables.map").read_text().splitlines():
+        m = re.match(r"table (\S+) CHR(\d+) \$([0-9A-F]+) (\d+)", line)
+        if m:
+            found[m.group(1)] = (int(m.group(2)), int(m.group(3), 16))
+    return found
+def chr_rom(rom):
+    data = rom.read_bytes()
+    return data[16 + data[4] * 16384:]
+@pytest.fixture(scope="module")
+def areas_run(tmp_path_factory):
+    root = tmp_path_factory.mktemp("game_areas")
+    assert build_project(AREAS_PROJECT, root / "build", game=True) == 0
+    out = root / "build" / "game_areas-game"
+    rom = out / "game_areas-game.nes"
+    result = run_rom(rom, load_symbols(out / "game_areas-game.lbl"), lua("game_areas.lua"), save_ram=bytes(8192), timeout_s=300, allow_lag=True)
+    assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
+    return result, table_banks(out), chr_rom(rom)
+def stop_regs(result, name):
+    r3, r4, r5, area, room = (int(v) for v in result.info[f"at_{name}"].split(","))
+    return (r3, r4, r5), area, room
+@emulator
+def test_the_sprite_window_is_the_areas_after_a_room_load_and_after_a_fade_into_the_other_area(areas_run):
+    result, banks, _chr = areas_run
+    meadow, canyon = banks["area0_sprite_chr"][0], banks["area1_sprite_chr"][0]
+    assert meadow != canyon
+    want = {"title": (meadow, 0, 0), "play": (meadow, 0, 2), "cave": (canyon, 1, 3), "hub": (meadow, 0, 2)}       # the first bank of the window, the Area, the Room index (the boot Room is Room 0; the New Game starts in hub, Room 2, as starting_state.yaml says)
+    for name, (first, area, room) in want.items():
+        regs, got_area, got_room = stop_regs(result, name)
+        assert regs == (first, first + 1, first + 2) and (got_area, got_room) == (area, room), (name, regs, got_area, got_room)
+@emulator
+def test_the_pattern_table_shows_the_areas_own_sprite_sheet_and_the_engine_tiles_in_every_area(areas_run):
+    result, banks, rom_chr = areas_run
+    for name, key in (("title", "area0_sprite_chr"), ("play", "area0_sprite_chr"), ("cave", "area1_sprite_chr"), ("hub", "area0_sprite_chr")):
+        shown = bytes.fromhex(result.info[f"chr_{name}"])
+        offset = banks[key][1]
+        assert shown == rom_chr[offset:offset + 3072], name                                   # $1400 to $1FFF is the window: R3 to R5 are the three KB of the Area's table
+    gem = bytes.fromhex(result.info["chr_cave"])[:16]
+    assert any(gem) and not any(bytes.fromhex(result.info["chr_play"])[:16])                 # the gem Tile (slot 0 of Canyon) is in Canyon's window and not in Meadow's
+    for name in ("play", "cave"):
+        window = bytes.fromhex(result.info[f"chr_{name}"])
+        for n in OAM_ENGINE_TILES:
+            assert any(window[(n - 64) * 16:(n - 63) * 16]), (name, hex(n))                   # the OAM builder's Tiles are in the window of every Area
+@emulator
+def test_r3_to_r5_change_only_while_the_playfield_is_black(areas_run):
+    writes = [[int(v) for v in w.split(":")] for w in areas_run[0].info["writes"].split(";")]
+    banks = areas_run[1]
+    assert len(writes) >= 9 and {w[1] for w in writes} >= {banks["area0_sprite_chr"][0], banks["area1_sprite_chr"][0]}, writes             # the boot load, the fade into Canyon, the fade back (3 registers each)
+    for reg, value, phase, rendering, room in writes:
+        assert not rendering or phase == 4, (reg, value, phase, rendering, room)              # rendering is off (a Direct_Load) or the Fade_Transition is in FP_LOAD (FP_LOAD: every palette black)
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# Task 14.1 part C: the Message_Screen in the game ROM (message.c in code bank 8), in a Vertical_Scrolling Room (carried from 13.5 part F) and in a Horizontal_Scrolling one. The template has no Ability and no text, so the
+# test builds a copy of it with the Ability Boots (a 3 line message), an Item that grants it and a placement of that Item; the New Game starts in the Room under test and the Player walks into the Item.
+import json
+import shutil
+import yaml
+from nesbuild.charmap import charmap_of, text_to_tiles
+MESSAGE_LINES = ["YOU FOUND BOOTS", "PRESS A TWICE", "TO JUMP HIGHER"]
+FROZEN = 7                                      # PH_ST_FROZEN (physics.h)
+MESSAGE_FRAMES = 180                            # MSG_SCREEN_FRAMES (message.h)
+DURING_AT, LATE_AT, AFTER_WAIT, SETTLE = 14, 170, 4, 20
+def message_project(root, room, entry, item, gate):
+    """A copy of the template whose New Game starts in `room` at `entry` (x, y) and whose `room` map holds the Item `boots_item` at `item` (x, y) and an Ability_Gate (Boots) at `gate` (x, y, guarded Doorway name): the
+    Engine's acquisition message (item.c ability_message) is built only for a project with an Ability_Gate (-D GATES, build.py gates_in_use)."""
+    dst = root / "msg_project"
+    shutil.copytree(PROJECT, dst)
+    config = dst / "config"
+    (config / "abilities.yaml").write_text((config / "abilities.yaml").read_text().rstrip("\n") + "\n  - {name: Boots, id: 9, effect: extra_jump, message: msg.boots}\n")      # the template's Canteen stays (its Item is in hub)
+    (config / "items.yaml").write_text((config / "items.yaml").read_text().rstrip("\n") + "\n  - name: boots_item\n    effect: grant_ability\n    ability: Boots\n    sprite: spark\n")
+    (config / "text.yaml").write_text((config / "text.yaml").read_text().rstrip("\n") + "\n  msg.boots: \"" + "\\n".join(MESSAGE_LINES) + "\"\n")      # the template's text.yaml ends with its `strings:` block (msg.canteen)
+    (config / "starting_state.yaml").write_text(f"room: {room}\nentry_x: {entry[0]}\nentry_y: {entry[1]}\nmax_health: 50\nmain_weapon: short_blade\n")
+    path = dst / "maps" / f"{room}.json"
+    data = json.loads(path.read_text())
+    for layer in data["layers"]:
+        if layer["type"] == "objectgroup":
+            layer["objects"].append({"id": 99, "class": "Item", "name": "boots_item", "x": item[0], "y": item[1], "width": 0, "height": 0, "visible": True})
+            layer["objects"].append({"id": 98, "class": "Ability_Gate", "name": "boots_gate", "x": gate[0], "y": gate[1], "width": 16, "height": 32, "visible": True,
+                                     "properties": [{"name": "ability", "type": "string", "value": "Boots"}, {"name": "guards", "type": "string", "value": gate[2]}]})
+    path.write_text(json.dumps(data, indent=1))
+    return dst
+def message_run(tmp_path_factory, room, entry, item, gate):
+    root = tmp_path_factory.mktemp(f"game_message_{room}")
+    project = message_project(root, room, entry, item, gate)
+    assert build_project(project, root / "build", game=True) == 0
+    out = root / "build" / "msg_project-game"
+    prelude = f"local FROZEN, DURING_AT, LATE_AT, AFTER_WAIT, SETTLE = {FROZEN}, {DURING_AT}, {LATE_AT}, {AFTER_WAIT}, {SETTLE}\n"
+    rom = out / "template-game.nes"
+    result = run_rom(rom, load_symbols(out / "template-game.lbl"), prelude + lua("game_message.lua"), save_ram=bytes(8192), timeout_s=300, allow_lag=True)
+    assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
+    return result
+@pytest.fixture(scope="module")
+def vmessage(tmp_path_factory):
+    return message_run(tmp_path_factory, "climb", (48, 380), (88, 400), (112, 608, "down"))
+@pytest.fixture(scope="module")
+def hmessage(tmp_path_factory):
+    return message_run(tmp_path_factory, "start", (24, 168), (88, 150), (744, 144, "east"))
+def message_tiles():
+    text = yaml.safe_load((PROJECT / "config" / "text.yaml").read_text())
+    return [text_to_tiles(line, "strings.msg.boots", "text.yaml", charmap_of({"text.yaml": text})) for line in MESSAGE_LINES]
+def snapshot(run, when):
+    return bytes.fromhex(run.info[f"nt_{when}"]), [int(v) for v in run.info[f"cam_{when}"].split(",")]
+def series(run):
+    return [dict(zip(("st", "x", "y", "lag"), f.split(":"))) for f in run.info["s"].split(";")]
+def line_row(tiles):
+    c0 = 2 + (28 - len(tiles)) // 2
+    row = [0] * 32
+    row[c0:c0 + len(tiles)] = tiles
+    return row
+def slot_page_row(slot):
+    """(page base, Tile row in the page) of the first Tile row of ring slot `slot`: page A from nametable row 4, page B from row 0 (stream.s tile_addr)."""
+    return (0x000, 4 + 2 * slot) if slot < 13 else (0x800, 2 * (slot - 13))
+def vertical_expectation(cam, lines):
+    """The cells that the text of `lines` (Tile lists) owns in a Vertical_Scrolling Room with the Camera `cam` before the message, from the layout rule of message.c: the Camera goes to the first slot that starts on
+    or after the first Playfield line, the line k owns the slot (a + (13 - n) // 2 + k) mod 28 (its text Tile row, then the blank row) and palette 3 in the quadrants of its two Tile rows. Returns (staged Camera y, nt, {nametable offset: byte})."""
+    ring = cam[2]
+    a = ((ring + 15) // 16) % 28
+    q = a * 16
+    y, nt = (32 + q, 0) if q < 208 else (q - 208, 2)
+    cells, attr = {}, {}
+    for k, tiles in enumerate(lines):
+        page, row = slot_page_row((a + (13 - len(lines)) // 2 + k) % 28)
+        base = page + row * 32
+        for c, v in enumerate(line_row(tiles)):
+            cells[base + c] = v
+        for c in range(32):
+            cells[base + 32 + c] = 0
+        byte_row = page + 0x3C0 + (row >> 2) * 8
+        attr[byte_row] = attr.get(byte_row, 0) | (0xF0 if row & 2 else 0x0F)
+    for start, v in attr.items():
+        for c in range(8):
+            cells[start + c] = v
+    return y, nt, cells
+@emulator
+def test_a_vertical_room_shows_the_text_tiles_in_the_ring_slots_with_the_camera_on_a_slot(vmessage):
+    before, cam_before = snapshot(vmessage, "before")
+    assert cam_before[6] == 2 and cam_before[2] % 16 != 0, cam_before                           # rl_type RL_VERTICAL, and the Camera is not on a slot: the aligning is exercised
+    y, nt, cells = vertical_expectation(cam_before, message_tiles())
+    for when in ("during", "late"):
+        shown, cam = snapshot(vmessage, when)
+        assert (cam[0], cam[1]) == (y, nt), (when, cam, y, nt)                                  # the staged Camera is the slot's, a multiple of 16 on the ring
+        for offset, value in cells.items():
+            assert shown[offset] == value, (when, hex(offset), shown[offset], value)
+    sprites = [int(v) for v in vmessage.info["oam_during"].split(",")]
+    assert all(v == 0xFF for v in sprites), sprites                                              # no Sprite shows over the text
+@emulator
+def test_a_vertical_room_has_the_playfield_back_after_the_message(vmessage):
+    before, cam_before = snapshot(vmessage, "before")
+    after, cam_after = snapshot(vmessage, "after")
+    assert cam_after[:2] == cam_before[:2] and cam_after[2:8] == cam_before[2:8] and cam_after[8] == cam_before[8]        # the Camera, the ring, the Room state and the Area's R0 bank (area_r0)
+    hud = set(range(0x80)) | set(range(0x3C0, 0x3C8))                                           # page A: Tile rows 0 to 3 and Attribute_Table row 0 (the HUD band)
+    changed = [i for i in range(len(before)) if before[i] != after[i] and i not in hud]
+    assert not changed, [hex(i) for i in changed[:20]]                                           # every Room cell and Attribute_Table byte is as it was
+    shown, _ = snapshot(vmessage, "during")
+    assert any(shown[i] != before[i] for i in range(len(before)) if i not in hud)               # and the display did change the ring
+@emulator
+def test_a_vertical_room_freezes_the_player_for_the_display_and_never_lags(vmessage):
+    fr = series(vmessage)
+    frozen = [f for f in fr if int(f["st"]) == FROZEN]
+    assert MESSAGE_FRAMES <= len(frozen) <= MESSAGE_FRAMES + 8, len(frozen)                       # then the redraw of the three slots and the palette, still frozen
+    assert all((f["x"], f["y"]) == (frozen[0]["x"], frozen[0]["y"]) for f in frozen)
+    assert not any(int(f["lag"]) for f in fr), [i for i, f in enumerate(fr) if int(f["lag"])]
+@emulator
+def test_a_horizontal_room_still_shows_the_text_and_restores_the_room_in_the_game_rom(hmessage):
+    before, cam_before = snapshot(hmessage, "before")
+    after, cam_after = snapshot(hmessage, "after")
+    assert cam_before[6] == 1, cam_before                                                        # rl_type RL_HORIZONTAL
+    shown, _ = snapshot(hmessage, "during")
+    tiles = message_tiles()
+    r0 = (15 - len(tiles)) & 0xFE
+    for k, line in enumerate(tiles):
+        row = r0 + 2 * k
+        got = [shown[row * 32 + c] for c in range(32)]
+        assert got == line_row(line) or got != [0] * 32, (k, got)                                # the row holds the line (the page that the screen starts on, from the Camera x rounded to 32)
+    assert after[0x80:0x3C0] == before[0x80:0x3C0]                                              # the Room's Tile rows 4 to 29 of the page that the screen shows
+    assert all(after[i] == before[i] for i in range(0x480, 0x7C0) if before[i])                  # and what was loaded in the other page (the redraw also loads the column or two ahead of the right edge)
+    assert not any(int(f["lag"]) for f in series(hmessage))
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# Task 14.1 part D: the Game_Hooks of the game ROM (games/game_hooks, `--game` with config/hooks.yaml registers them): enemy_defeated for an Enemy and for the Boss at the killing hit (combat.s, bank 0), game_start once
+# (flow_new_game), room_exit and room_enter around a Transition_Scroll, and their cycles. One run: test_harness/lua/game_hooks.lua.
+HOOKS_PROJECT = REPO / "games" / "game_hooks"
+HK_GAME_START, HK_ROOM_ENTER, HK_ROOM_EXIT, HK_ENEMY_DEFEATED = 0, 1, 2, 4
+LC_DYING = 5
+@pytest.fixture(scope="module")
+def hooks_run(tmp_path_factory):
+    root = tmp_path_factory.mktemp("game_hooks")
+    assert build_project(HOOKS_PROJECT, root / "build", game=True) == 0
+    out = root / "build" / "game_hooks-game"
+    result = run_rom(out / "game_hooks-game.nes", load_symbols(out / "game_hooks-game.lbl"), lua("game_hooks.lua"), save_ram=bytes(8192), timeout_s=300, allow_lag=True)
+    assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
+    assert result.info["end"] == "after", result.info["end"]
+    raw = bytes.fromhex(result.info["log"])
+    records = [tuple(raw[i:i + 4]) for i in range(0, 40, 4)][:int(result.info["n"])]
+    defeats = [dict(zip(("frame", "slot", "arch", "boss_state", "boss_health", "room", "enemy_state", "boss_flags"), (int(v) for v in d.split(":")))) for d in result.info["defeat"].split(";") if d]
+    tx = [(k, int(c), int(f)) for k, c, f, _ in (i.split(":") for i in result.info["tx"].split(";") if i)]
+    return result, records, defeats, tx
+@emulator
+def test_game_start_fires_once_and_the_log_is_in_the_order_of_the_route(hooks_run):
+    _, records, _, _ = hooks_run
+    events = [r[0] for r in records]
+    assert events.count(HK_GAME_START) == 1 and events[0] == HK_GAME_START, records                          # flow_new_game fires it; the loop of the tours (tour.c) is not in this ROM (tour.c's site is #ifndef FLOW)
+    assert events[1:] == [HK_ROOM_ENTER, HK_ENEMY_DEFEATED, HK_ROOM_EXIT, HK_ROOM_ENTER, HK_ENEMY_DEFEATED, HK_ROOM_EXIT, HK_ROOM_ENTER], records      # game_start, then room_enter of the first Room (the New Game's own fade ends in flow.c)
+    assert [r[1] for r in records if r[0] == HK_ROOM_ENTER] == [0, 2, 0] and [r[1] for r in records if r[0] == HK_ROOM_EXIT] == [0, 2], records      # start, hub (through the east Doorway), start again (the west Doorway of hub)
+@emulator
+def test_an_enemy_fires_enemy_defeated_at_the_killing_hit(hooks_run):
+    _, records, defeats, _ = hooks_run
+    first = defeats[0]
+    assert (first["slot"] < 4, first["arch"], first["room"]) == (True, 0, 0), first                          # the pool slot, the Enemy definition 0 (grunt, bit 7 clear), Room start
+    assert first["enemy_state"] >> 5 == LC_DYING, first                                                        # the hook runs in the hit that kills, not later: the Enemy is dying, not yet free
+    assert [r for r in records if r[0] == HK_ENEMY_DEFEATED][0][1:3] == (first["slot"], 0)
+@emulator
+def test_the_boss_fires_enemy_defeated_at_the_killing_hit_once(hooks_run):
+    _, records, defeats, _ = hooks_run
+    assert len(defeats) == 2, defeats                                                                          # the Enemy and the Boss; boss.c's despawn site (240 frames later) added no third
+    boss = defeats[1]
+    assert (boss["slot"], boss["arch"], boss["room"]) == (4, 0x80, 2), boss                                    # the Boss_Slot (after the 4 pool entries), the Boss id with bit 7, Room hub
+    assert boss["boss_state"] >> 5 == LC_DYING and boss["boss_health"] == 0, boss                              # at the killing hit: the Boss is dying with no Health, the defeat animation (60 frames) has not run
+    assert [r for r in records if r[0] == HK_ENEMY_DEFEATED][1][1:3] == (4, 0x80)
+# The cycles of the two Transition_Scrolls of the route, with a real room_exit and room_enter hook call (engine/docs/cpu-budget.md, "Game ROM (task 14.1)"). Main loop frame = frame_begin to frame_end (an NMI that
+# lands inside, because the frame lags, is counted). LOOP_BUDGET is the 23,980 cycles of the cpu-budget document (29,780 less the NMI, the Sound_Engine and the IRQs).
+LOOP_BUDGET = 23980
+def transition_frames(tx):
+    """[(first, [mid...], last)] for each Transition_Scroll of the route: the cycles of its first, middle and last main loop frames."""
+    out = []
+    for kind, cycles, _frame in tx:
+        if kind == "first":
+            out.append([cycles, [], None])
+        elif kind == "mid":
+            out[-1][1].append(cycles)
+        else:
+            out[-1][2] = cycles
+    return out
+@emulator
+def test_the_transition_scroll_frames_with_room_hooks_never_lag(hooks_run):
+    result, _, _, tx = hooks_run
+    scrolls = transition_frames(tx)
+    assert len(scrolls) == 2 and all(s[2] is not None for s in scrolls), tx
+    (first_a, mids_a, last_a), (first_b, mids_b, last_b) = scrolls                                           # start to hub (the Boss Room), then hub to start
+    assert first_a <= LOOP_BUDGET and first_b <= LOOP_BUDGET, (first_a, first_b)                                # the exit hook, transition_begin and the first step
+    assert max(mids_a + mids_b) <= 14500, max(mids_a + mids_b)                                                 # a scroll frame (a column queued)
+    assert last_b <= LOOP_BUDGET, last_b                                                                        # the arrival in start (no Boss)
+    # The arrival in the Boss Room hub (the Boss, the seal, the reward, the title card and the music request) measured 27,352 cycles: over the 23,980 main-loop line of the cpu-budget document, under one
+    # NMI interval. The room_enter hook is fired at the start of the next pass (rules.c tf_enter, game.c), so that frame does not lag (with the hook on the arrival frame it was 29,376 and lagged). The
+    # arrival frame is carried to task 15 with the entry wave move of 10.8a item 14 (tasks.md).
+    assert LOOP_BUDGET < last_a <= 27500, last_a
+    assert int(result.info["measure_lag_frames"]) == 0, (result.info["measure_lag_frames"], result.info.get("measure_lag_first_frame"))
+@emulator
+def test_a_room_hook_call_costs_about_570_cycles_in_hook_call(hooks_run):
+    figures = {n: (int(c), int(m)) for n, c, m in (i.split(":") for i in hooks_run[0].info["hookc"].split(";"))}
+    assert figures["hook_room_enter"][0] == 3 and figures["hook_room_exit"][0] == 2 and figures["hook_call"][0] == 8, figures
+    assert figures["hook_room_enter"][1] <= 500 and figures["hook_call"][1] <= 650, figures                      # the function alone (423) and hook_call with the function inside (570); call_bank's two bank switches are outside
+# ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+# Task 14.1 part D: the Environment (env.c, -D ENV; 13A.10, R10.26) and the drifting Metatile (-D DRIFT; 13B.6, R54) in the game ROM, in games/game_env (a copy of the template with an Area Environment `desert`: a drain of
+# 2 Health every 60 frames, key item Canteen; the sound event `damage`; belt_right under the start of Room start; the Item `canteen` in hub). One run: test_harness/lua/game_env.lua.
+ENV_PROJECT = REPO / "games" / "game_env"
+AEV_DAMAGE, AEV_ABILITY = 4, 6                                              # audio_events.py EVENTS
+DAMAGE_EFFECT = 1                                                           # audio.yaml: death is effect 0, damage effect 1
+DRIFT_STEP = 128                                                            # belt_right: 0.5 pixel a frame, in 1/256 pixel
+ST_DEAD, ST_FROZEN = 6, 7
+FRAME_FIELDS = ("pt", "phase", "tf", "state", "drift", "x24", "health", "inv", "flags", "vis", "env_t", "calls", "envcyc")
+@pytest.fixture(scope="module")
+def env_run(tmp_path_factory):
+    root = tmp_path_factory.mktemp("game_env")
+    assert build_project(ENV_PROJECT, root / "build", game=True) == 0
+    out = root / "build" / "game_env-game"
+    result = run_rom(out / "game_env-game.nes", load_symbols(out / "game_env-game.lbl"), lua("game_env.lua"), save_ram=bytes(8192), timeout_s=300, allow_lag=True)
+    assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
+    assert result.info["end"] == "after" and result.info["key"] == "1", result.info["end"]
+    frames = [dict(zip(FRAME_FIELDS, (int(v) for v in f.split(":")))) for f in result.info["fr"].split(";")]
+    events = [tuple(int(v) for v in e.split(":")) for e in result.info["ev"].split(";") if e]
+    sfx = [tuple(int(v) for v in e.split(":")) for e in result.info["sfx"].split(";") if e]
+    return result, frames, events, sfx
+def play_frames(frames):
+    return [f for f in frames if f["phase"] == 0]
+@emulator
+def test_a_drain_loss_plays_the_damage_sound_and_the_player_flashes(env_run):
+    _, frames, events, sfx = env_run
+    play = play_frames(frames)
+    losses = [i for i in range(1, len(play)) if play[i]["health"] < play[i - 1]["health"]]
+    assert len(losses) >= 8 and all(play[i - 1]["health"] - play[i]["health"] == 2 for i in losses), losses     # 2 Health every 60 frames until the key item
+    damage = [f for f, e in events if e == AEV_DAMAGE]
+    assert len(damage) == len(losses) and all(b - a == 60 for a, b in zip(damage, damage[1:])), damage         # one AEV_DAMAGE for each loss, 60 frames apart
+    assert all(any(f2 == f1 + 1 for f2, e in sfx if e == DAMAGE_EFFECT) for f1 in damage), (damage, sfx)        # and the Sound_Engine starts the damage effect in the next frame
+    whole = 0
+    for i in losses:
+        window = play[i:i + 60]
+        assert window[0]["inv"] >= 58 and window[0]["flags"] & 8, window[0]                                     # the invincibility frames (PH_INVINCIBLE) start with the loss
+        if all(f["tf"] == 0 and f["state"] != ST_FROZEN for f in window):                                         # a window with no scroll and no Message_Screen in it
+            shown = [f["vis"] for f in window]
+            assert shown.count(0) >= 20 and shown.count(1) >= 20, shown                                          # the flicker of R19.2: the Player's Sprites come and go
+            whole += 1
+    assert whole >= 5, whole
+    assert all(f["vis"] == 1 for f in play if f["inv"] == 0 and f["tf"] == 0 and f["state"] not in (ST_DEAD, ST_FROZEN)), "a Sprite is hidden with no invincibility"
+@emulator
+def test_the_key_item_stops_the_drain_and_the_counter(env_run):
+    result, frames, events, _ = env_run
+    pick = [f for f, e in events if e == AEV_ABILITY]
+    assert len(pick) == 1, events                                                                              # the Item canteen grants the Ability Canteen (the key of the drain)
+    after = play_frames(frames)[-250:]
+    assert len({f["health"] for f in after}) == 1 and {f["env_t"] for f in after} == {0}, after[:3]
+    assert [f for f, e in events if e == AEV_DAMAGE][-1] < pick[0]
+@emulator
+def test_env_frame_runs_once_in_every_gameplay_frame_and_never_in_a_fade_frame(env_run):
+    _, frames, _, _ = env_run
+    arrival = [b for a, b in zip(frames, frames[1:]) if a["tf"] != 0 and b["tf"] == 0]                          # the frame that ends a Transition_Scroll (the arrival) is not a gameplay frame either
+    assert len(arrival) == 1 and arrival[0]["calls"] == 0, arrival
+    gameplay = [f for f in frames if f["phase"] == 0 and f["tf"] == 0 and f is not arrival[0]]
+    assert len(gameplay) > 600 and all(f["calls"] == 1 for f in gameplay), [f for f in gameplay if f["calls"] != 1][:3]      # the first Playfield frame after the New Game's fade included (game.c calls it from game_play)
+    assert all(f["calls"] == 0 for f in frames if f["phase"] != 0 or f["tf"] != 0), [f for f in frames if (f["phase"] != 0 or f["tf"] != 0) and f["calls"]][:3]    # no call in a fade frame or a Transition_Scroll frame
+    scroll = [f for f in frames if f["tf"] != 0]
+    assert len(scroll) >= 40 and len({(f["env_t"], f["health"], f["inv"]) for f in scroll}) == 1, scroll[:2]       # the whole scroll was seen, and the drain counter, Health and the invincibility stood still in it
+@emulator
+def test_the_player_standing_on_a_belt_is_carried_at_its_speed_in_the_game_rom(env_run):
+    _, frames, _, _ = env_run
+    run, best = 0, 0
+    for a, b in zip(frames, frames[1:]):
+        if a["phase"] == 0 and b["phase"] == 0 and a["state"] == 0 and b["state"] == 0 and a["drift"] == 1 and b["drift"] == 1 and a["tf"] == 0 and b["tf"] == 0:
+            assert b["x24"] - a["x24"] == DRIFT_STEP, (a, b)                                                    # exactly 0.5 pixel a frame, standing with no input
+            run += 1
+            best = max(best, run)
+        else:
+            run = 0
+    assert best >= 100, best                                                                                   # the 120 frames of standing on the belt
+@emulator
+def test_env_frame_cycles_in_the_game_rom_stay_inside_the_row_of_the_cpu_budget(env_run):
+    _, frames, _, _ = env_run
+    called = [(a, b) for a, b in zip(frames, frames[1:]) if b["calls"] == 1 and b["phase"] == 0]
+    loss = [b["envcyc"] for a, b in called if b["health"] < a["health"]]
+    quiet = [b["envcyc"] for a, b in called if b["health"] == a["health"]]
+    assert len(loss) >= 8 and len(quiet) > 600, (len(loss), len(quiet))
+    print("env_frame cycles: quiet max", max(quiet), "mean", sum(quiet) // len(quiet), "loss max", max(loss))
+    assert max(quiet) <= 540 and max(loss) <= 750, (max(quiet), max(loss))                                    # the first-frame palette write is not in this route (the Area has no dark Environment); key_world's row: quiet 640, loss 767

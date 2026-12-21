@@ -307,6 +307,16 @@
        "value": 592
       }
      ]
+    },
+    {
+     "id": 20,
+     "class": "Item",
+     "name": "canteen",
+     "x": 200,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
     }
    ],
    "visible": true,

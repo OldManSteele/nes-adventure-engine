@@ -30,9 +30,16 @@ extern unsigned char hud_units;         /* the flush units that the latest hud_u
 void hud_new_game(void);
 /* Once a frame, before wait_frame: mark Health dirty when ph_health or ph_max_health differs from what is drawn, then queue the dirty elements in design 5.10 order, as many as the
  * frame's HUD units and the ring allow (an element that does not fit stays dirty). */
+#if defined(GAME) && !defined(IN_BANK8)
+#include "mmc3.h"
+#pragma wrapped-call(push, call_bank, 8)               /* task 14.1: in the game ROM hud_a.s is in code bank 8 (game.c is there too and defines IN_BANK8) */
+#endif
 void hud_update(void);
 /* Room load and Direct_Load (rload.c draw_nametables, rendering off): draw every element straight to the PPU and mark them as drawn. */
 void hud_draw_all(void);
+#if defined(GAME) && !defined(IN_BANK8)
+#pragma wrapped-call(pop)
+#endif
 /* The writer: queue len (1 to 32) bytes from a ROM or RAM pointer for PPU address addr straight into the ring. 1 when queued, 0 when the ring has no room. */
 unsigned char __fastcall__ hud_queue(unsigned int addr, const unsigned char *src, unsigned char len);
 #endif

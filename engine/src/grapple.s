@@ -50,7 +50,11 @@ GH_COUNT     = 19                                   ; Room_Header byte offsets (
 GH_WIDTH     = 2
 GH_HEIGHT    = 4
 GH_MAP       = 36
+.ifdef GAME
+.segment "BANK9"                ; task 14.1: the game ROM (code bank 4 is full there; combat.s gp_call maps bank 9)
+.else
 .segment "BANK4"
+.endif
 _grapple_entry:
     cmp #1
     bne grapple_start

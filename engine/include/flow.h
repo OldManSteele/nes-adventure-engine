@@ -34,11 +34,13 @@ unsigned char flow_ready_step(void);                /* the Ready_Screen and the 
 #ifndef IN_BANK6
 #pragma wrapped-call(pop)
 #endif
-#ifndef IN_BANK0
+#if defined(GAME) && !defined(IN_BANK8)
+#pragma wrapped-call(push, call_bank, 8)     /* task 14.1: flow_title.c is in code bank 8 in the game ROM */
+#elif !defined(GAME) && !defined(IN_BANK0)
 #pragma wrapped-call(push, call_bank, 0)
 #endif
 unsigned char flow_story_step(void);                /* flow_title.c, code bank 0: one frame of the Story_Scroll (fl_mode FM_STORY) for the title step of flow.c; returns 1 */
-#ifndef IN_BANK0
+#if (defined(GAME) && !defined(IN_BANK8)) || (!defined(GAME) && !defined(IN_BANK0))
 #pragma wrapped-call(pop)
 #endif
 #ifndef IN_BANK2

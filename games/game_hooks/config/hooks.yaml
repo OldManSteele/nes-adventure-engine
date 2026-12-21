@@ -1,0 +1,10 @@
+# Task 14.1 part D: the Game_Hooks of the game ROM test (`nesbuild build games/game_hooks --game`): the events whose call sites the game loop and combat.s reach. Each function appends a record to a small log (hooks/hooks.c).
+hooks:
+  - event: game_start
+    function: hook_game_start
+  - event: room_enter
+    function: hook_room_enter
+  - event: room_exit
+    function: hook_room_exit
+  - event: enemy_defeated
+    function: hook_enemy_defeated

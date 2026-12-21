@@ -28,3 +28,11 @@ root:
             items: {type: int, min: 0, max: 255}
           palette: {type: int, default: 0, min: 0, max: 3}
           collision: {type: str, default: empty, choices: [empty, solid, platform, hazard, ladder]}
+          drift:
+            type: mapping
+            description: >
+              A drifting Metatile (R54.1, task 13B.6): an entity that stands on it is carried sideways, a conveyor belt or a stream. Only on a Metatile whose collision is solid
+              or platform. `speed` is in pixels a frame, a multiple of 1/256, up to 2.0, and below the walking speed of physics.yaml (checked by the Build_Tool, R54.1), so the Player can always walk against it.
+            fields:
+              direction: {type: str, required: true, choices: [left, right]}
+              speed: {type: number, required: true, min: 0.00390625, max: 2.0, multiple_of: 256}

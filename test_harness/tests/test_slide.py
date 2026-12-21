@@ -19,17 +19,16 @@ FRAMES, SPEED, LOW = 16, 640, 12                                 # the slide Abi
 DISTANCE = FRAMES * SPEED // 256                                 # 40 pixels
 HB = (3, 2, 10, 22)                                              # (offset x, offset y, width, height) of the template hero (asserted below)
 LOW_HB = (3, 2 + 22 - LOW, 10, LOW)
-ABILITIES = """abilities:
-  - {name: Slide, id: 1, effect: slide, params: {duration: 16, speed: 2.5}, message: msg.slide}
-"""
+SLIDE_ABILITY = "  - {name: Slide, id: 1, effect: slide, params: {duration: 16, speed: 2.5}, message: msg.slide}\n"
 @pytest.fixture(scope="module")
 def slide_rom(tmp_path_factory):
     root = tmp_path_factory.mktemp("slide")
     project = root / "template"
     shutil.copytree(REPO / "games" / "template", project)
-    (project / "config" / "abilities.yaml").write_text(ABILITIES)
+    with (project / "config" / "abilities.yaml").open("a") as f:         # task 14.1: the template has its own Ability (Canteen) and `strings:`; the Slide is added to them
+        f.write(SLIDE_ABILITY)
     with (project / "config" / "text.yaml").open("a") as f:
-        f.write("strings:\n  msg.slide: SLIDE\n")
+        f.write("  msg.slide: SLIDE\n")
     return build(root, project)
 @dataclass
 class Rec:
@@ -417,9 +416,10 @@ def slide_world(tmp_path_factory):
     root = tmp_path_factory.mktemp("slide_world")
     project = root / "src" / "template"
     shutil.copytree(REPO / "games" / "template", project)
-    (project / "config" / "abilities.yaml").write_text(ABILITIES)
+    with (project / "config" / "abilities.yaml").open("a") as f:         # task 14.1: the template has its own Ability (Canteen) and `strings:`; the Slide is added to them
+        f.write(SLIDE_ABILITY)
     with (project / "config" / "text.yaml").open("a") as f:
-        f.write("strings:\n  msg.slide: SLIDE\n")
+        f.write("  msg.slide: SLIDE\n")
     return test_world.Built(project, root)
 @emulator
 def test_the_vertical_camera_follows_the_standing_hitbox_while_the_player_slides(slide_world):

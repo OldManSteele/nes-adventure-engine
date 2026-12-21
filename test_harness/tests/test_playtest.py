@@ -138,11 +138,11 @@ def test_the_player_stands_at_the_entry_position_with_full_health_before_the_fir
 def test_walking_right_stops_flush_at_the_wall_and_the_spikes_are_jumped_over(session):
     a, _, marks = session
     row = a.at(obs(marks, "wall"))
-    assert (row["x"], row["y"], row["state"], row["hp"]) == (240 - 3 - 10, FLOOR_STAND_Y, GROUNDED, 50)         # hitbox right edge flush at x = 239
+    assert (row["x"], row["y"], row["state"], row["hp"]) == (240 - 3 - 10, FLOOR_STAND_Y, GROUNDED, 20)         # hitbox right edge flush at x = 239
     held = range(obs(marks, "wall") - 9, obs(marks, "wall") + 1)                        # Right is held for the first five of these frames and then released
     assert [a.at(f)["x"] for f in held] == [227] * 10 and all(a.at(f)["vx"] == 0 for f in held)
     # the jump over the spikes: the hitbox is above the spikes (bottom above y = 160) while it is over column 9 (x 144 to 159), and no damage is taken
-    assert min(r["hp"] for r in a.rows[16:obs(marks, "wall")]) == 50
+    assert min(r["hp"] for r in a.rows[16:obs(marks, "wall")]) == 20
     over = [r for r in a.rows[16:obs(marks, "wall")] if r["x"] + 3 + 9 >= 144 and r["x"] + 3 <= 159]
     assert over and all(r["y"] + 24 <= 160 for r in over)
 
@@ -215,8 +215,8 @@ def test_the_spikes_hurt_with_knockback_and_invincibility_and_a_hit_every_60_fra
     a, _, marks = session
     rows = a.rows[obs(marks, "on_block"):obs(marks, "dead")]
     hits = [i for i in range(1, len(rows)) if rows[i]["hp"] < rows[i - 1]["hp"]]
-    assert [rows[i]["hp"] for i in hits] == [40, 30, 20, 10, 0]                   # 10 damage each (hazard_damage), five hits
-    assert [hits[k + 1] - hits[k] for k in range(4)] == [60] * 4                  # invincibility_frames = 60 (R19.2, R19.4)
+    assert [rows[i]["hp"] for i in hits] == [10, 0]                   # 10 damage each (hazard_damage), two hits (task 14.1: max_health 20, it was 50 and five hits)
+    assert [hits[k + 1] - hits[k] for k in range(1)] == [60] * 1                  # invincibility_frames = 60 (R19.2, R19.4)
     first = rows[hits[0]]
     assert first["state"] == KNOCKED_BACK and first["flags"] & INVINCIBLE and first["inv"] == 59 and first["vy"] < 0           # Knockback upward
     after = rows[hits[0]:hits[0] + 12]
@@ -246,7 +246,7 @@ def test_the_invincibility_flicker_hides_the_box_in_two_frames_of_four_and_only_
 def test_select_resets_the_dead_player_to_the_entry_position_with_full_health(session):
     a, _, marks = session
     row = a.at(obs(marks, "reset"))
-    assert (row["x"], row["y"], row["hp"], row["state"], row["inv"], row["vx"], row["vy"]) == (96, FLOOR_STAND_Y, 50, GROUNDED, 0, 0, 0)
+    assert (row["x"], row["y"], row["hp"], row["state"], row["inv"], row["vx"], row["vy"]) == (96, FLOOR_STAND_Y, 20, GROUNDED, 0, 0, 0)
     dead_frames = [i for i, r in enumerate(a.rows, 1) if r["state"] == DEAD]
     assert dead_frames and all(a.at(f)["state"] == DEAD for f in range(dead_frames[0], dead_frames[-1] + 1))
     frames, _ = read_marks()

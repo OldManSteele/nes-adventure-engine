@@ -1,7 +1,11 @@
 ; The arena's assembler draws and status line (task 10.7 part D3, lever 1; task 10.8 part 4). Built only with -D ARENA, code bank 6 (the $8000 window, like arena_draw.c and spawn.s), no RAM of its own.
 ; Task 13.3 part F1: the Enemy stand-ins (enemy_draw) and the Player's stand-in box are gone; part F2: the Swing's tiles (swing_draw), the Grapple_Point rings (grapple_draw) and the pickups' draw are gone too:
 ; oam_build.s draws them. What stays here: the Swing's state and Melee_Hitbox (swing_draw, which leaves the box in ob_swing) and the status line.
+.ifdef GAME
+.export _swing_draw                  ; task 14.1 part B: the game ROM links the Swing's Melee_Hitbox only (code bank 9, with the OAM builder), not the status line
+.else
 .export _hud_send, _hud_state, _hud_hp, _hud_velocity, _hud_digits3, _pt_draw_hud, _swing_draw
+.endif
 .import _ob_swing
 .import _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _ph_flags, _ph_state, _ph_inv, _playtest_frames, incsp4
 .importzp sp
@@ -18,8 +22,12 @@ ER_OX        = 6
 ER_OY        = 7
 EF_LEFT      = $01
 RL_VERTICAL  = 2
-.ifdef ARENA
+.if .defined(ARENA) .or .defined(GAME)
+.ifdef GAME
+.segment "BANK9"
+.else
 .segment "BANK6"
+.endif
 ; (task 13.3 part F1: enemy_draw, the Enemy stand-ins of OAM entries 24 to 39, is gone: the OAM builder, oam_build.s, draws the Enemies from the enemy_table Sprite_Definitions.)
 ; unsigned char __fastcall__ swing_draw(unsigned char after) (task 10.8 part 4: the C function of arena_draw.c in one assembler routine; task 13.3 part F2: the Tiles are drawn by oam_build.s). After pickup_frame:
 ; while the Swing is in its active phase, and for as many frames again afterwards (`after`, the frames still to draw after the active phase, kept by tour_run and returned), the Melee_Hitbox is to be drawn.
@@ -239,6 +247,7 @@ _swing_draw:
     rts
 ; (task 13.3 part F1: the Player's stand-in box, box_oam, box_style_oam and pt_draw_box_at, is gone: the OAM builder draws the Player from its sprite_table entry.)
 ; (task 13.3 part F2: grapple_draw, the Grapple_Point rings of OAM entries 48 to 55, is gone: oam_build.s draws them from the Room blob as effects.)
+.ifndef GAME
 ; ---- The status line (playtest.c, ARENA only; task 10.8 part 4: the C versions cost 3,000 to 6,500 cycles on a pass that queues a field). The text is the same, byte for byte.
 HUD_LINE_ADDR = $2042                               ; PPU address of hud_line[0] (playtest.c)
 HUD_HP_AT     = 8                                   ; offsets in hud_line (playtest.c ARENA layout)
@@ -520,4 +529,5 @@ hud_field:
     sta _hud_sent_vy+1
     lda #1
     rts
+.endif
 .endif

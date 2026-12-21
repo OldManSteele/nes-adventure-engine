@@ -587,7 +587,9 @@ void tour_run(void)
 #elif !defined(HUD)
     row3_init();
 #endif
+#ifndef FLOW                           /* task 14.1: a ROM with flow.c fires game_start in flow_new_game, once */
     HOOK_FIRE(HK_GAME_START, 0, 0, 0);  /* task 13.6: the loop of the tours has no New Game screen (flow_new_game fires it in the flow ROMs); the start of the loop is the start of the game, before any room_enter */
+#endif
     for (;;) {
         pad = pad_read_stable();
         playtest_pad = pad;

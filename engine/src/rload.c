@@ -81,7 +81,7 @@ unsigned char rl_index;
 unsigned char rl_type;      /* with -D WORLD the Camera state (rl_type, rl_cam, rl_cam_max, rl_ring, rl_blob) is Engine RAM in world.s (task 9.1) */
 #endif
 unsigned char rl_area;
-#if (defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)
+#if (((defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)) || defined(GAME))
 unsigned char anim_timer;           /* task 13A.13: main-loop passes left to the next Tile_Animation frame (set_area_banks, anim_tick) */
 #endif
 unsigned int  rl_w, rl_h;
@@ -96,7 +96,9 @@ unsigned char rl_loads;
 #else
 #define MT_PAL_SIZE 256
 #endif
+#ifndef GAME                    /* task 14.1: the game ROM reads the palettes from the ROM table mt_pal_table (viewer_mt.s); 128 bytes of RAM, and every Metatile has its palette */
 unsigned char mt_pal_ram[MT_PAL_SIZE];      /* viewer_mt.s exports it as mt_pal */
+#endif
 
 static const unsigned char *rl_map;     /* the Metatile_Map, in the data window */
 #ifndef WORLD
@@ -104,7 +106,9 @@ static unsigned int rl_ring;            /* Vertical_Scrolling: the ring pixel of
 #else
 extern unsigned int rl_ring;            /* the same, in world.s */
 #endif
+#ifndef GAME
 static unsigned char mt_pal_ready;
+#endif
 static unsigned char hud_palette[4] = { 0x0F, HUD_PALETTE_1, HUD_PALETTE_2, HUD_PALETTE_3 };   /* the HUD's own background palette 3 (R45.12), from hud.yaml
                                         (R45.28, config_generated.h); entry 0 is the Area backdrop, which every palette shares */
 
@@ -122,6 +126,7 @@ static unsigned char slot_partner(unsigned char s)
     return ((s - 13) ^ 1) + 13;
 }
 
+#ifndef GAME
 static void mt_pal_init(void)
 {
 #ifdef ITEMS
@@ -134,6 +139,7 @@ static void mt_pal_init(void)
     }
     mt_pal_ready = 1;
 }
+#endif
 
 /* Read the Room_Header of Room `index` and map its blob in the data window. */
 static void open_room(unsigned char index)
@@ -317,13 +323,17 @@ static void set_area_banks(void)
     __asm__("sta %v", area_r0);
     __asm__("adc #2");                  /* no clc: the second asl leaves bit 6 of rl_area in the carry, 0 because a game has 16 Areas at most (limits.py MAX_AREAS; the byte keeps the fixed bank of the boss ROMs inside its reserve) */
     __asm__("sta %v", area_r1);         /* animation frame 0 */
-#if (defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)                     /* the ROMs with anim_tick; the others have no Tile_Animation state (their fixed banks have no room for it) */
+#if (((defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)) || defined(GAME))                     /* the ROMs with anim_tick; the others have no Tile_Animation state (their fixed banks have no room for it) */
     __asm__("lda %v+3,y", area_chr_table);
     __asm__("sta %v", anim_timer);      /* frame_time passes to the first step (0, no animation: 256, see anim_tick) */
 #endif
+#ifdef GAME
+    __asm__("lda %v+1,y", area_chr_table);
+    __asm__("jsr _mmc3_set_chr_window");   /* task 14.1 part C (decision 3 of chr-13-8.md): the Area's sprite window, MMC3 R3 to R5 = the sprite base byte and the two banks after it; both callers run with the Playfield black */
+#endif
     __asm__("inc %v", rl_loads);        /* both callers count the load: three bytes less than two `++rl_loads` */
 }
-#if (defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)
+#if (((defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)) || defined(GAME))
 /* Task 13A.13 (R10.28, R10.29): the Tile_Animation tick, once per main-loop pass before wait_frame (tour.c tour_run, which is also the arena's and the --hud and --sprites ROMs' loop; playtest.c main; world_probe.c flow_demo),
  * on gameplay, Transition_Scroll and Fade_Transition passes alike. Nothing happens while ph_paused is set; a Message_Screen runs its own frame loop inside one pass (message.c show), so the frame holds there too.
  * anim_timer counts the passes down; at 0 it is reloaded with frame_time (byte 3) and area_r1 steps by 2, back to R0 + 2 after the last of the frame count (byte 2) frames. The frame index is not stored: it is
@@ -369,9 +379,11 @@ void room_load(unsigned char index)
 #endif
     PPU_CTRL = 0;                       /* NMI off: nothing else may touch the PPU address while loading */
     PPU_MASK = 0;
+#ifndef GAME
     if (!mt_pal_ready) {
         mt_pal_init();
     }
+#endif
     open_room(index);
     vertical = (rl_type == RL_VERTICAL);
     MMC3_MIRROR = vertical;             /* 1: horizontal mirroring (page A over page B) for a Vertical_Scrolling Room, 0: vertical mirroring (R10.18) */

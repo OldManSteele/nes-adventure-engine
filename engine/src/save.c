@@ -76,18 +76,24 @@ void save_write(void)
     p = r;
     put((unsigned char)s);
     put((unsigned char)(s >> 8));
+#if SAVE_COLLECTED_BYTES > 0                       /* task 14.1: a game with none (the template) has no loop: cc65 -W error rejects the constant compare */
     for (i = 0; i < SAVE_COLLECTED_BYTES; ++i) {
         put(collected_flags[i]);
     }
+#endif
+#if SAVE_SIZE_FLAGS - SAVE_COLLECTED_BYTES > 0                       /* task 14.1: a game with none (the template) has no loop: cc65 -W error rejects the constant compare */
     for (i = 0; i < SAVE_SIZE_FLAGS - SAVE_COLLECTED_BYTES; ++i) {
         put(defeated_flags[i]);
     }
+#endif
     for (i = 0; i < SAVE_SIZE_ABILITIES; ++i) {
         put(ability_mask[i]);
     }
+#if COPY_SPECIAL > 0                       /* task 14.1: a game with none (the template) has no loop: cc65 -W error rejects the constant compare */
     for (i = 0; i < COPY_SPECIAL; ++i) {
         put(wpn_ammo[i]);
     }
+#endif
 #if SAVE_SPECIAL_COUNT > SPECIAL_MAX                                 /* more Special_Items than the Engine holds (the Build_Tool limits them to 6): their bytes stay 0 */
     for (; i < SAVE_SPECIAL_COUNT; ++i) {
         put(0);
@@ -101,11 +107,13 @@ void save_write(void)
         ++first;
         w += W_ROW;
     }
+#if SAVE_SPECIAL_COUNT > 0                       /* task 14.1: a game with none (the template) has no loop: cc65 -W error rejects the constant compare */
     for (i = 0; i < SAVE_SPECIAL_COUNT; ++i) {
         put(first < n ? w[W_AMMO_MAX] : 0);
         ++first;
         w += W_ROW;
     }
+#endif
     put(wpn_main);
     put(rs_room);
     put((unsigned char)rs_x);
@@ -125,13 +133,20 @@ unsigned char save_load(void)
         return 0;
     }
     r = slot + sv_cur * SAVE_RECORD_SIZE;
+#if SAVE_SIZE_FLAGS == 0 && COPY_SPECIAL == 0
+    (void)i;                                                        /* task 14.1: no flags and no Special_Items (the template): no loop below */
+#endif
     boss_new_game();                                                /* Defeated_Flags, Collected_Flags, the Items pool, boss state, max Health and lives at their start values */
+#if SAVE_COLLECTED_BYTES > 0                       /* task 14.1: a game with none (the template) has no loop: cc65 -W error rejects the constant compare */
     for (i = 0; i < SAVE_COLLECTED_BYTES; ++i) {
         collected_flags[i] = r[SAVE_OFF_FLAGS + i];
     }
+#endif
+#if SAVE_SIZE_FLAGS - SAVE_COLLECTED_BYTES > 0                       /* task 14.1: a game with none (the template) has no loop: cc65 -W error rejects the constant compare */
     for (i = 0; i < SAVE_SIZE_FLAGS - SAVE_COLLECTED_BYTES; ++i) {
         defeated_flags[i] = r[SAVE_OFF_FLAGS + SAVE_COLLECTED_BYTES + i];
     }
+#endif
     ability_mask[0] = r[SAVE_OFF_ABILITIES];
 #if SAVE_SIZE_ABILITIES > 1
     ability_mask[1] = r[SAVE_OFF_ABILITIES + 1];
@@ -139,9 +154,11 @@ unsigned char save_load(void)
     ability_mask[1] = 0;
 #endif
     wpn_new_game(r[SAVE_OFF_WPN_MAIN]);                             /* the SAVED Main_Weapon (not the Starting_State's), no Temporary_Weapon; the Item_Ammo is set next */
+#if COPY_SPECIAL > 0                       /* task 14.1: a game with none (the template) has no loop: cc65 -W error rejects the constant compare */
     for (i = 0; i < COPY_SPECIAL; ++i) {
         wpn_ammo[i] = r[SAVE_OFF_AMMO + i];
     }
+#endif
     player_health_max = r[SAVE_OFF_MAX_HEALTH];
     ph_health = player_health_max;
     lives = START_LIVES;

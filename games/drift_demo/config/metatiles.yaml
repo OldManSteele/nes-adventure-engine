@@ -1,0 +1,19 @@
+# The Metatiles of the Meadow tileset: four Tiles of graphics/tiles.png each (top left, top right, bottom left, bottom right).
+# The index of an entry is its place in this list; in Tiled the cell value is the index plus 1. `palette` is the background palette (0 to 2).
+metatiles:
+  - {name: sky, tiles: [0, 0, 0, 0]}
+  - {name: ground, tiles: [8, 8, 9, 9], palette: 0, collision: solid}
+  - {name: brick, tiles: [1, 2, 3, 4], palette: 1, collision: solid}
+  - {name: plank, tiles: [5, 5, 0, 0], palette: 2, collision: platform}
+  - {name: ladder, tiles: [6, 7, 6, 7], palette: 2, collision: ladder}
+  - {name: wall, tiles: [10, 11, 11, 10], palette: 1}
+  - {name: spikes, tiles: [12, 13, 14, 15], palette: 1, collision: hazard}
+  - {name: door_top, tiles: [16, 17, 18, 19], palette: 1}                  # the Door's picture, not solid
+  - {name: door_bottom, tiles: [18, 19, 18, 19], palette: 1}
+# Task 13B.6: the drifting Metatiles of the Room yard (the art is the ground Tiles in two palettes; a game draws its own belt and water).
+# Cell values in Tiled are the index plus 1: belt_right 10, belt_left 11, belt_plank 12, water 13, stream 14.
+  - {name: belt_right, tiles: [8, 8, 9, 9], palette: 1, collision: solid, drift: {direction: right, speed: 0.5}}
+  - {name: belt_left, tiles: [8, 8, 9, 9], palette: 2, collision: solid, drift: {direction: left, speed: 1.0}}
+  - {name: belt_plank, tiles: [5, 5, 0, 0], palette: 1, collision: platform, drift: {direction: right, speed: 0.75}}
+  - {name: water, tiles: [0, 0, 10, 11], palette: 2}                       # empty: the water graphic in the bottom of the Metatile above a stream floor (design 3)
+  - {name: stream, tiles: [10, 11, 11, 10], palette: 2, collision: solid, drift: {direction: left, speed: 0.00390625}}

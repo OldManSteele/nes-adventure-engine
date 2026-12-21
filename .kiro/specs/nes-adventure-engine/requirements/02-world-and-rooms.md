@@ -157,3 +157,17 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 22. THE Engine SHALL hold all Room_Transition state in statically allocated RAM within the 2048-byte RAM budget of Requirement 9, criterion 2, and SHALL perform every Room_Transition without dynamic memory allocation.
 23. WHEN a Fade_Transition or a Direct_Load completes, THE Engine SHALL set the Player to the standing state with zero velocity, and WHEN a Transition_Scroll completes, THE Engine SHALL keep the Player's velocity and Player state (standing stays standing, airborne stays airborne, so a jump arc continues), except that WHEN a Transition_Scroll completes while the Player is in Player_Knockback, THE Engine SHALL place the Player standing with zero velocity, and except that WHEN the Player was in the climbing state and the Player_Hitbox at the Entry_Position overlaps a ladder Metatile, THE Engine SHALL keep the climbing state with zero velocity; the Player's Health, Ammo, and other values of criterion 3 SHALL stay unchanged.
 
+---
+
+### Requirement 54: Drifting Metatiles
+
+**User Story:** As a game designer, I want a floor Metatile that carries what stands on it, so that I can build conveyor belts and streams.
+
+#### Acceptance Criteria
+
+1. THE Game_Config SHALL accept on a Metatile of `metatiles.yaml` whose `collision` is solid or platform the optional field `drift`, with `direction` (left or right) and `speed` (1/256 to 2.0 pixels a frame, in steps of 1/256, and below the Player's walking speed), and IF a drift is set on any other collision type, a `direction` is not left or right, or a `speed` lies outside the range or is not below the walking speed, THEN THE Build_Tool SHALL emit a Config_Error naming the file and the field.
+2. WHILE the Player or a grounded Enemy stands on a Metatile with a drift, THE Engine SHALL, after the entity's own horizontal move, move it by the drift speed in the drift direction through the Collision_System, so that it is never moved into a solid Metatile.
+3. THE Engine SHALL not move by a drift an entity that is in the air, a flying Enemy, a Projectile, an Item or a Boss.
+4. THE drift SHALL apply during a slide, SHALL leave the Player's control unchanged, and SHALL treat a push into a Room edge as walking into it.
+5. THE Build_Tool SHALL emit a warning naming the Room when the Metatile above a Metatile with a drift is solid, except in a passage the Player cannot stand up in.
+6. FOR ALL entities standing on a Metatile with a drift, the displacement over N frames with no other movement SHALL equal N times the drift speed in the drift direction, or less when a wall stops it (invariant property).

@@ -739,7 +739,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
 - [ ] 13B. Finalize the content catalog
   - A design session with the user before the template ROM (task 14): decide the Enemy Archetypes, Boss Archetypes, weapon types, item types, Abilities, flags and options. Output: docs/spec-proposals/catalog-13b.md, then the requirement and design edits the user approves, then the new build tasks, which 13B.5 adds to this file.
   - Docs: docs/task-guides/task-13b/README.md (overview, updated when the last sub-task completes)
-  - [ ] 13B.1 Decide the Abilities, flags and options (including the slide of 13A.9 and the key items of 13A.10)
+  - [x] 13B.1 Decide the Abilities, flags and options (including the slide of 13A.9 and the key items of 13A.10)
+    - Decided: docs/spec-proposals/catalog-13b.md section 7 (Slide and Double_Jump are Boss rewards, Dynamite and Lasso pickups, Canteen, Lantern and four keys; Boss choice goes to 13B.4)
     - Verify: The user has approved the list in docs/spec-proposals/catalog-13b.md; every entry has its fields, limits and the requirement it changes.
     - Docs: docs/task-guides/task-13b/13B.1-abilities.md
   - [x] 13B.2 Decide the weapon types and the item types
@@ -750,16 +751,29 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Decided: docs/spec-proposals/catalog-13b.md sections 1 and 6
     - Verify: As 13B.1, with Behavior_State_Count, parameters, Movement_Class and Hit_Reaction per Archetype and the Sprite_Budget cost.
     - Docs: docs/task-guides/task-13b/13B.3-enemies.md
-  - [ ] 13B.4 Decide the Boss Archetypes
+  - [x] 13B.4 Decide the Boss Archetypes
+    - Decided: docs/spec-proposals/catalog-13b.md section 8 (Bandit Chief, The Train, Rock Golem, The Gunslinger, Skeleton Outlaw; rewards, numbers, music)
     - Verify: As 13B.1, with the phases, parts, music and the reward of each Boss.
+    - Carried from 13B.1: one Boss gives Slide and one gives Double_Jump as its reward (catalog-13b.md section 7)
     - Docs: docs/task-guides/task-13b/13B.4-bosses.md
-  - [ ] 13B.5 Apply the approved edits to the requirements and design, and add the build tasks
+  - [x] 13B.5 Apply the approved edits to the requirements and design, and add the build tasks
     - Verify: Every approved decision is in the requirements and design, each new build task is in this file with its Verify line, and the carried bullets of 14.1 and 14.2 are re-checked against the catalog.
-    - Carried from the drifting Metatiles discussion: add a build task after 13A.13 (it uses the Tile_Animation for the water) from docs/spec-proposals/drift-tiles.md (the Metatile `drift` attribute, one kind, the Player and grounded Enemies carried while standing, the two-Metatile stream art, a build switch so other pins hold); the requirement and design wording is applied here after the user approves it
+    - Applied (approved by the user): docs/spec-proposals/catalog-applied-13b5.md; the Health scale is 20 with a pickup of 5 and a Health Upgrade of 5
+    - Carried to 13B.6: the drifting Metatiles build task (below)
     - Docs: docs/task-guides/task-13b/13B.5-catalog-applied.md
+  - [x] 13B.6 Implement drifting Metatiles (conveyor belts and streams)
+    - Done: the `drift` field of `metatiles.yaml` (schema, the R54.1 Config_Errors, the R54.5 warning once for each Room, `drift_lo` and `drift_hi` in the fixed bank, `-D DRIFT` only for a project with a drift); `ph_drift_step` (physics.s, the Metatile under the middle of the feet; a jump from a drifting Metatile keeps its speed in the air, added to the target velocity of `ph_horizontal`, asked for by the user), the Doorway test of world.s and `enemy_drift` (enemy_a.s, through `mvx`); new ROMs `games/drift_demo` (`--arena`, pin 2216a787) and `games/drift_slide_demo` (`--sprites`, pin db3c9208); 17 + 14 tests (35 host cases); plan: docs/maintainer-notes/task-13b/13B.6-plan.md. No pin of another ROM moved. Cost: the drift step 1,361 cycles at the most, the worst Physics_Step 3,161 in random play (the landing on a belt) against 3,084, so a ROM with a drift is allowed 250 more cycles (decision in the proposal); no frame lags. Decisions: docs/spec-proposals/drift-tiles.md, "Built"
+    - Approved by the user: docs/spec-proposals/drift-tiles.md and Requirement 54 (speed cap 2.0 pixels a frame; changed after 13B.6: also below the walking speed of physics.yaml, a Config_Error otherwise, R54.1 edited on the user's request); it follows 13A.13 because the water uses the Tile_Animation
+    - Build_Tool: the `drift` field of `metatiles.yaml` and its Config_Errors, and the warning for a solid Metatile above a drifting Metatile
+    - Engine: the drift move under `-D DRIFT` (the Player and grounded Enemies, not flyers, Projectiles, Items or Bosses), through the Collision_System, inside the physics row of the frame budget; existing ROMs keep their pins
+    - Verify: Host tests: schema and Config_Error fixtures at each boundary (speed 0 and above 2.0, a bad direction, a drift on a non-solid Metatile, the warning for a solid Metatile above). Harness: the Player and a grounded Enemy are carried left and right at the speed; none in the air; a flying Enemy is not; no push into a wall; a slide on a belt; a belt at a Room edge; no lag frame; ROMs of projects without a drift keep their pins.
+    - Docs: docs/task-guides/task-13b/13B.6-drift.md, docs/engineering-notes/task-13b/13B.6-drift.md, docs/maintainer-notes/task-13b/13B.6-plan.md
+    - _Requirements: R54.1 to R54.6_
+    - _Design: 3 (Drifting Metatiles)_
 - [ ] 14. Template Game_Project and slice content
   - Docs: docs/task-guides/task-14/README.md (overview, updated when the last sub-task completes)
-  - [ ] 14.1 Create the template Game_Project that boots to a playable Room
+  - [x] 14.1 Create the template Game_Project that boots to a playable Room
+    - Done: the game ROM `nesbuild build <project> --game` (`build/<project>-game/`): the --flow-sound code base with the HUD, the OAM builder, the sound events and the Message_Screen, the loop of `engine/src/game.c`, code banks 8 and 9, the PPU ring in the stack page, the palettes as a ROM table; `games/template` builds it with no warnings (`audio/song_limits.json`) and has items, one Ability, one Enemy, the death Animation, the torch `tile_animation` and `max_health` 20; test projects `games/game_areas`, `games/game_hooks`, `games/game_env`; `test_game_rom.py` (23 tests) and `test_template_song_limits.py`. Every carried bullet below is done except those carried to 14.2 and 15. The derived demo projects start from the frozen `build_tool/scripts/template_base`. New pins on purpose: the three template ROMs and `games/drift_demo` (its copies of Mars replaced: the third-party rule). Plan: docs/maintainer-notes/task-14/14.1-plan.md; decisions: docs/spec-proposals/game-rom-14-1.md (points 4 and 6 are for the user)
     - Carried from 13.5 (Part F result of docs/maintainer-notes/task-13/13.5-plan.md): the Message_Screen (`message.c`, the Ability message and the Boss title card) freezes the Player in a Vertical_Scrolling Room but does not draw the text there; draw and restore it for vertical Rooms and add a harness check
     - Carried from 13.5 (decision 5 of docs/spec-proposals/text-13-5.md): the per-gate message override of R11.25 (the gate record gets a byte for the `hud_messages` id; today `gate_blocked()` shows the `locked_door` message only); this moves the pins of the four gate ROMs SUPERSEDED by 13A.11: the one-line HUD message feature is removed, so there is no per-gate message; a locked Door gives the blocked sound only (decide another cue in 13B if wanted)
     - Carried from 13.8 (decision 3 of docs/spec-proposals/chr-13-8.md): map the Area's sprite CHR window (R3 to R5, the sprite base byte of `area_chr_table`) on a Room load and a Fade_Transition into another Area, while the Playfield is black, once the real game loop shows sprite tiles per Area (the arena still uses R3 for stand-in Tiles); add a harness check
@@ -768,13 +782,19 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Carried from 11.4: the real game loop calls `gate_blocked()` on `TR_LOCKED` (only the probe does today) and defines the `locked_door` HUD message so `locked_door_message(gate)` shows it (the gate's own message key is not stored in the blob yet); calls `item_frame`, `boss_frame` and `gate_update` each frame (11.1 to 11.4 only run them through probe ops) SUPERSEDED in part by 13A.11: no `locked_door` HUD message any more; the real game loop still calls `gate_blocked()` for the blocked sound
     - Carried from 13A.13 (decision 6 of docs/spec-proposals/anim-tiles-13a.md): give one Area of the template a `tile_animation` (for example water or torches) so the slice world is lively from the start
     - Carried from 13A.10 (decisions 4 and 5 of docs/spec-proposals/key-items-13a10.md): the real game loop calls `env_frame` (`env.c`) once a gameplay frame, so the playable ROMs get the Environments (today only the `--flow` ROM runs it); a harness test hears the damage sound (`AEV_DAMAGE`) of a drain loss in a ROM with the Sound_Engine events and sees the Player flash
+    - Carried from 13B.1: set `max_health` of `starting_state.yaml` to the approved scale of 20 (the template says 50)
+    - Carried from 13B.6: the `-D DRIFT` code does not link in the `--flow` and `--boss-probe` ROM kinds (in `key_world --flow` bank 0 is 117 bytes, bank 4 279 bytes, the fixed tables 15 bytes and RAM 1 byte over: the code is 193 bytes in bank 0, 281 in bank 4 and 2 bytes of the fixed bank for each Metatile, and 4 bytes of RAM); give the real game ROM its room, put a belt or a stream (with an animated water Tile) in the Reference_Game and add a harness check there
     - Verify: The template builds with no warnings and the harness boots it, walks and jumps for 600 frames.
-    - Docs: docs/task-guides/task-14/14.1-.md
+    - Docs: docs/task-guides/task-14/14.1-game-rom.md, docs/engineering-notes/task-14/14.1-game-rom.md, docs/maintainer-notes/task-14/14.1-plan.md
     - _Requirements: R2.2, R2.5_
     - _Design: 5.20_
   - [ ] 14.2 Create the Reference_Game slice with the content listed in R50.3
     - Carried from 11.3: retire the arena's own `pickup.c`/`pickups.txt` (`-D ARENA`) when a real game uses the general Items (`-D ITEMS`); this changes the arena ROM pin on purpose
     - Include a dead-end Room that holds an Item
+    - Build the slice with `--game` (task 14.1)
+    - Carried from 14.1 (13.6 deferred item 4): wire `ability_acquired` at the pickup of an Ability if the game uses it
+    - Carried from 14.1 (part C): `item.c` builds the Ability message (`ability_message`) only under `-D GATES`, so a game with Abilities and no Ability_Gate shows no Ability message; make it independent of GATES and test it in the slice
+    - Carried from 13B.6 through 14.1: put a belt or a stream (with an animated water Tile) in the Reference_Game and add a harness check there (`-D DRIFT` links in the game ROM since 14.1)
     - Carried from 13A.6: run the save item H10 of the hardware checklist on the slice ROM with the full state (saved Abilities, Item_Ammo and maximum values, and a defeated Boss that stays defeated, R49.21); the flow ROM of H10 has no Boss and no Items to collect by hand
     - Carried from 13A.8: put the `armor_piercing_ammo` row (10 rounds a pickup, at most 20, damage 3, interval 15, 2 on screen, level 2) and a projectile with a range of at least 256 pixels into the Reference_Game weapons (copy from `games/combat_probe/config`), with an Armor_Level 2 Enemy placed so that only it hurts; `build_tool/scripts/make_arena.py` copies `weapons.yaml` from `combat_probe`, so retire or adapt it with the arena (a new run would add the row and move the arena pin)
     - Carried from 13A.3: the Western rows (the pocketknife start Main_Weapon, the Bowie knife and its `upgrade_main_weapon` Item, the lasso with its rope) go into the Reference_Game project, copied from `test_harness/fixtures/knife_projects/western_knives/`; the arena build keeps the Main_Weapon as a constant (no `wpn_main` byte), so a playable ROM with the upgrade Item uses the `-D ITEMS` build with `wpn_main`
@@ -801,6 +821,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
   - Re-measure the Input row's worst case with a corrupted controller read (609 cycles measured in task 8.4 against the 460-cycle row) once the full frame exists, and record whether the frame still fits
   - Re-measure, once the full frame exists, the worst NMI with music playing (6,279 cycles measured in task 9.6 and 6,271 in 9.7, against the 5,800 set aside) and the frame where a Transition_Scroll is refused (24,044 in 9.6, 20,456 in 9.7, against the 23,980 main-loop line), and record whether the frame still fits
   - Carried from 10.8a item 14 (decision 44 of docs/spec-proposals/combat-10-7.md): after a Transition_Scroll the entry wave spawns on the last slide frame, on a Room that is already visible (pop-in); spawn it at the start of the slide, from off-screen, and re-measure; edit R29.24, R29.31 and design 04 to match
+  - Carried from 14.1: the game ROM's RAM reserve is 121 bytes in the template game ROM (zero page 252 of 254, RAM 1,033 of 1,152, the PPU ring in the stack page) against the 205 of R9.26 for the Reference_Game; measure the slice and record the options (more ROM tables for RAM copies, smaller pools, work RAM in the PRG-RAM, which R52.1 reserves for the Save_Slot) for the user's decision
+  - Carried from 14.1: in the game ROM the arrival frame of a Transition_Scroll into a Boss Room is 27,352 cycles against the 23,980 main-loop line (no lag; the `room_enter` hook moved to the next pass, docs/spec-proposals/game-rom-14-1.md point 6); re-measure with the entry wave move of 10.8a item 14 and decide whether the hook goes back to the arrival frame
+  - Carried from 14.1: `gate_update` runs every gameplay frame in the game ROM (about 1,300 cycles in a gate ROM, against the 150 of the plan); measure it in the slice and shorten it or call it only on a change
   - Docs: docs/task-guides/task-15/README.md
   - _Requirements: R50.4, R49.11 to R49.17, R9.8_
   - _Design: 9.3, 10_
@@ -874,6 +897,12 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R10.25, R11.32_
     - _Design: 5.20_
 
+  - [ ] 16.9 Implement the Boss armor route warning
+    - For each Boss Room of the Reference_Game, emit the warning of R48.53 when the Room can be reached on a route on which the Player cannot hold a Weapon with an Armor_Piercing_Level of at least the Boss's Armor_Level (Weapons come from Placed_Items, Boss rewards and the Starting_State, with the reachability of 16.1)
+    - Verify: Host tests: a Boss of Armor_Level 1 with Dynamite reachable first gives no warning; with no source on the route the exact warning names the Boss and its level; level 0 never warns.
+    - Docs: docs/task-guides/task-16/16.9-.md
+    - _Requirements: R48.53_
+    - _Design: 5.20_
 - [ ] 17. Remaining Enemy and Boss behavior
   - Docs: docs/task-guides/task-17/README.md (overview, updated when the last sub-task completes)
   - [ ] 17.1 Implement the Hopper, Dropper and Turret Archetypes
@@ -923,7 +952,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Design: 8 (P13, P23 to P28, P31)_
 
   - [ ] 17.9 Implement the Background_Boss (a large Boss drawn in the background, hit at 1 to 4 Weak_Spots)
-    - Asked for by the user. Approved by the user: docs/spec-proposals/background-boss-13b.md (the task applies Requirement 53, the R3.10 and R48.27 changes, the glossary terms and the design text when it starts)
+    - Asked for by the user. Approved by the user: docs/spec-proposals/background-boss-13b.md (the task applies Requirement 53, the R3.10 change (R48.27 was edited in 13B.5), the glossary terms and the design text when it starts)
     - Build_Tool: the Background_Boss parameters and the `weak_points` list, the `open` Animation name, the Tiled layers `boss_patches` and `boss_defeated` of the Boss Room, the Config_Errors of R53.12 and the reach warning of R53.13; the Sprites of all Weak_Spots against the Bosses category of the Sprite_Budget
     - Engine: the open and closed schedule, `jump` and `glide` moves between positions, per-Weak_Spot Health with the summed Boss bar, the hit flash of `flash_palette`, the open, closed and destroyed patches (at most one per frame through the PPU queue), the attack while open, the defeat with the `boss_defeated` layer one Metatile column per frame and the load of a defeated Room with that layer
     - New ROM `games/bg_boss_demo` (`--bg-boss`): a giant head with two eyes that open in turn and a mouth cannon that moves between two positions; existing ROMs keep their pins unless the shared Boss code moves them (report old and new)
@@ -1040,8 +1069,8 @@ Goal: the full content of R48, built and played through on real hardware.
     - Docs: docs/task-guides/task-23/23.1-.md
     - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R48.46, R48.47, R48.48, R47.1_
     - _Design: 5.20, 6.5_
-  - [ ] 23.2 Define the four Abilities and place their gates
-    - Double_Jump, Dynamite_Blast, Pickaxe, Rifle
+  - [ ] 23.2 Define the Abilities of R48.50 and place their gates
+    - Slide and Double_Jump (granted by the Boss rewards of 25.2), Dynamite, Lasso, the Canteen, the Lantern and the four keys; the Player starts with none
     - Verify: Harness test: each gate blocks without its Ability and opens with it.
     - Docs: docs/task-guides/task-23/23.2-.md
     - _Requirements: R48.6, R48.7, R48.33, R48.34_
@@ -1071,6 +1100,7 @@ Goal: the full content of R48, built and played through on real hardware.
     - Docs: docs/task-guides/task-25/25.1-.md
     - _Requirements: R48.8, R48.24, R48.25, R48.40, R48.41, R48.26_
   - [ ] 25.2 Define the five Bosses and the Custom_Boss_Archetype
+    - The five Bosses of R48.9 with the numbers of R48.52, the Rock Golem's `boss_defeated` layer, one shared Boss track and the final Boss track, and the rewards Slide, Double_Jump, Health Upgrade, Saloon_Key and none
     - Verify: A recorded fight of each Boss ends with the Boss defeated and the reward present.
     - Docs: docs/task-guides/task-25/25.2-.md
     - _Requirements: R48.9, R48.14, R48.27, R48.28, R48.30_

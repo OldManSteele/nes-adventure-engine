@@ -1,0 +1,13 @@
+title: ARENA
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Meadow: MEADOW
+  Canyon: CANYON
+strings:
+  msg.dynamite: DYNAMITE
+  msg.lasso: LASSO
+  msg.melee_skill: MELEE SKILL
+  msg.zap_skill: ZAP SKILL

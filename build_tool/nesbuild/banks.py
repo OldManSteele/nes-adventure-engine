@@ -217,6 +217,8 @@ def tables_from_pipeline(data: RoomData, areas: Sequence[AreaPalettes], area_chr
     each Area, (1, 0) when it has none (task 13A.13)."""
     out = [Table(room_table_name(n), blob, "room", f"maps/{n}.json", data.room_index[n]) for n, blob in data.blobs.items()]
     out.append(Table("metatile_table", data.metatile_table, "fixed", "config/metatiles.yaml"))
+    if data.drift_tables is not None:       # task 13B.6: the drift velocity of each Metatile (low and high byte), only for a project with a drifting Metatile
+        out += [Table("drift_lo", data.drift_tables[0], "fixed", "config/metatiles.yaml"), Table("drift_hi", data.drift_tables[1], "fixed", "config/metatiles.yaml")]
     if areas:
         out.append(Table("area_table", b"".join(emit_area_palettes(a) for a in areas), "fixed", "config/areas.yaml"))
     out += [Table(f"area{i}_chr", chr_bytes, "chr", "config/areas.yaml") for i, chr_bytes in enumerate(area_chr) if chr_bytes]

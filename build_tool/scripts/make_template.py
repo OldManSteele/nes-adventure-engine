@@ -23,6 +23,7 @@ import re
 import sys
 from pathlib import Path
 from PIL import Image
+TEMPLATE_BASE = Path(__file__).resolve().parent / "template_base"      # task 14.1: the template as of task 13B.6, the base of the derived demo projects (template_base/README.md)
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "build_tool"))
 from nesbuild.spike import ENGINE            # noqa: E402  (the demo font of the engine is the source of the glyphs)
@@ -176,6 +177,34 @@ METATILES = [  # name, four Tiles, palette, collision; the index in this list is
     ("spikes", (12, 13, 14, 15), 1, "hazard"),             # task 8.7: the hazard Metatile of the playable demo (R19.5)
 ]
 SKY, GROUND, BRICK, PLANK, LADDER, WALL, SPIKES = range(7)
+# Task 14.1: the template's torch (an animated background Metatile, R10.27). Tiles 128 to 131 of the Area tileset are the flame (left and right halves) and the stick; the
+# tileset is 16 Tiles across and 16 down (the animated half is Tiles 128 to 255), and the frames after it are graphics/anim_meadow_1.png and _2.png (3 steps in all).
+TORCH = 7
+TEMPLATE_METATILES = METATILES + [("torch", (128, 129, 130, 131), 1, "empty")]
+TORCH_FRAMES = 3
+def torch_tiles(frame: int) -> dict[int, list[str]]:
+    """Tiles 128 to 131 of one frame as text pictures: a flame that sways and flickers over a stick."""
+    tip = (1, 0, 2)[frame % 3]
+    sway = (0, 1, -1)[frame % 3]
+    flame = [[0] * 16 for _ in range(8)]
+    for y in range(tip, 8):
+        w = min(4, y - tip + 1)
+        c = 8 + sway * (7 - y) // 4
+        for x in range(16):
+            if abs(x - c) < w:
+                flame[y][x] = 2 if abs(x - c) < w - 1 and y >= tip + 2 else 1
+    pics = {}
+    for half in (0, 1):
+        pics[128 + half] = ["".join(".123"[flame[y][half * 8 + x]] for x in range(8)) for y in range(8)]
+        pics[130 + half] = ["".join("3" if (x >= 6 if half == 0 else x <= 1) else "." for x in range(8)) for y in range(8)]
+    return pics
+def template_tileset_png(path: Path) -> None:
+    tiles = [tile_rows(torch_tiles(0).get(n, TILE_PICTURES.get(n, ["........"] * 8)) if n >= 128 or n < 16 else ["........"] * 8) for n in range(256)]
+    write_indexed(path, *sheet(tiles, 16))
+def torch_frame_png(path: Path, frame: int) -> None:
+    pics = torch_tiles(frame)
+    tiles = [tile_rows(pics.get(128 + k, ["........"] * 8)) for k in range(128)]
+    write_indexed(path, *sheet(tiles, 16))
 TOUR_METATILES = METATILES + [("door_top", (16, 17, 18, 19), 1, "empty"), ("door_bottom", (18, 19, 18, 19), 1, "empty")]    # the tour's Door picture (not solid)
 DOOR_TOP, DOOR_BOTTOM = 7, 8
 # an approximate RGB for each NES colour the template uses, for the Tiled preview only
@@ -185,14 +214,15 @@ PALETTES = [[0x1A, 0x17, 0x07], [0x16, 0x27, 0x06], [0x37, 0x17, 0x07]]    # the
 BACKDROP = 0x11
 
 
-def metatiles_preview(path: Path, tsx: Path, metatiles: list = METATILES) -> None:
-    """A picture of every Metatile and a Tiled tileset (.tsx) that uses it, so a Room can be painted in Tiled."""
+def metatiles_preview(path: Path, tsx: Path, metatiles: list = METATILES, pictures: dict | None = None) -> None:
+    """A picture of every Metatile and a Tiled tileset (.tsx) that uses it, so a Room can be painted in Tiled. `pictures` replaces TILE_PICTURES (task 14.1: the template's torch Tiles)."""
+    pictures = TILE_PICTURES if pictures is None else pictures
     n = len(metatiles)
     img = Image.new("RGB", (16 * n, 16))
     for i, (_name, tiles, pal, _coll) in enumerate(metatiles):
         colours = [NES_RGB[BACKDROP]] + [NES_RGB[c] for c in PALETTES[pal]]
         for t, tile in enumerate(tiles):
-            rows = tile_rows(TILE_PICTURES.get(tile, ["........"] * 8))
+            rows = tile_rows(pictures.get(tile, ["........"] * 8))
             for r in range(8):
                 for c in range(8):
                     img.putpixel((16 * i + t % 2 * 8 + c, t // 2 * 8 + r), colours[rows[r][c]])
@@ -263,6 +293,14 @@ def room_start(width: int = 48) -> dict:
     g.vline(20, 10, 10, BRICK)
     right = {"name": "east", "x": 16 * width - 16, "y": 144, "w": 16, "h": 32, "direction": "right", "entry": (16, 152)}   # the Player arrives in the hub
     return tiled_map("Horizontal_Scrolling", g, (24, 11 * 16 - STAND), [right])
+def add_game_content(start: dict, hub: dict) -> None:
+    """Task 14.1: the game's content in the template's Rooms. Two torches on the floor of `start` (the animated Metatile), a Patrol Enemy `walker` there, and the Item `canteen` in `hub`."""
+    cells = start["layers"][0]["data"]
+    width = start["width"]
+    for col in (4, 12):
+        cells[10 * width + col] = TORCH + 1
+    start["layers"][1]["objects"].append({"id": 20, "class": "Enemy", "name": "walker", "x": 400, "y": 168, "width": 0, "height": 0, "visible": True})
+    hub["layers"][1]["objects"].append({"id": 20, "class": "Item", "name": "canteen", "x": 200, "y": 160, "width": 0, "height": 0, "visible": True})
 
 
 def room_climb(height: int = 40) -> dict:
@@ -336,6 +374,7 @@ def fix_partner_entries(start: dict, climb: dict, hub: dict) -> None:
 def make_rooms(width: int = 48, height: int = 40) -> dict[str, dict]:
     start, climb, hub = room_start(width), room_climb(height), room_hub()
     fix_partner_entries(start, climb, hub)
+    add_game_content(start, hub)
     return {"start": start, "climb": climb, "hub": hub}
 
 
@@ -612,11 +651,13 @@ def write_tour(out: Path, template: Path) -> None:
 # --------------------------------------------------------------------------------------------- writing
 def write_graphics(out: Path) -> None:
     g = out / "graphics"
-    tileset_png(g / "tiles.png")
+    template_tileset_png(g / "tiles.png")
+    for f in range(1, TORCH_FRAMES):
+        torch_frame_png(g / f"anim_meadow_{f}.png", f)
     hud_png(g / "hud.png")
     hero_png(g / "hero.png")
     spark_png(g / "spark.png")
-    metatiles_preview(out / "maps" / "metatiles.png", out / "maps" / "metatiles.tsx")
+    metatiles_preview(out / "maps" / "metatiles.png", out / "maps" / "metatiles.tsx", TEMPLATE_METATILES, {**TILE_PICTURES, **torch_tiles(0)})
 
 
 def write_maps(out: Path, width: int = 48, height: int = 40, only: tuple[str, ...] = ()) -> None:
@@ -638,7 +679,7 @@ def main() -> None:
     ap.add_argument("--tour", action="store_true", help="write the Game_Project games/tour (task 9.6): a copy of games/template plus six Rooms in two Areas; --out names another directory, the template is only read")
     a = ap.parse_args()
     if a.tour:
-        write_tour(a.out if a.out != ROOT / "games" / "template" else ROOT / "games" / "tour", ROOT / "games" / "template")
+        write_tour(a.out if a.out != ROOT / "games" / "template" else ROOT / "games" / "tour", TEMPLATE_BASE)
         return
     write_graphics(a.out)
     if a.maps:

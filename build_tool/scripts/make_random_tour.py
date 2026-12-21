@@ -493,7 +493,7 @@ Both were written by `build_tool/scripts/make_template.py` (`derive_spike_songs`
 
 
 def write_tour(out: Path, seed: int) -> dict:
-    template = ROOT / "games" / "template"
+    template = ROOT / "build_tool" / "scripts" / "template_base"     # task 14.1: the frozen template of task 13B.6 (games/template became a real game)
     specs, topo, rooms, tries = make_rooms(seed)
     rng = random.Random(f"{seed}:areas")
     names = rng.sample(sorted(THEMES), 2)

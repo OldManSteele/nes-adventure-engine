@@ -1,0 +1,5 @@
+# The game's identity. `id` names the ROM file (build/template/template.nes).
+id: game_areas
+config_version: 1
+title: Game Areas
+player_sprite: hero

@@ -453,6 +453,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=ROOT / "games" / "arena", help="the Game_Project directory (default games/arena)")
     a = ap.parse_args()
-    write_arena(a.out, ROOT / "games" / "template", ROOT / "games" / "combat_world", ROOT / "games" / "combat_probe")
+    write_arena(a.out, ROOT / "build_tool" / "scripts" / "template_base", ROOT / "games" / "combat_world", ROOT / "games" / "combat_probe")
 if __name__ == "__main__":
     main()

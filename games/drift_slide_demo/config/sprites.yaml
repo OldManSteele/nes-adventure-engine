@@ -1,0 +1,68 @@
+# Sprite_Definitions. A sheet lists the frames from left to right; each frame is frame_width by frame_height Tiles.
+sprites:
+  - name: hero
+    sheet: graphics/hero.png
+    frame_width: 2
+    frame_height: 3
+    frames: 3
+    origin_x: 0
+    origin_y: 0
+    palette: 0
+    placement: shared
+    hitbox: {width: 10, height: 22, offset_x: 3, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 30}
+      - name: walk
+        steps:
+          - {frame: 0, duration: 8}
+          - {frame: 1, duration: 8}
+      - name: jump              # not looping: holds its last step (R3.12); the builder tests of task 13.3 part C2 use it
+        loop: false
+        steps:
+          - {frame: 0, duration: 3}
+          - {frame: 1, duration: 4}
+      - name: fall              # task 13.3 part D: the Animations that the Player draw picks by Player_State (R3.10); an undefined one plays idle
+        steps:
+          - {frame: 1, duration: 6}
+      - name: land
+        loop: false
+        steps:
+          - {frame: 1, duration: 2}
+          - {frame: 0, duration: 2}
+      - name: climb
+        steps:
+          - {frame: 0, duration: 10}
+          - {frame: 1, duration: 10}
+      - name: hurt
+        steps:
+          - {frame: 1, duration: 4}
+      - name: death             # not looping: holds the last step (R3.12, R51.10)
+        loop: false
+        steps:
+          - {frame: 0, duration: 10}
+          - {frame: 1, duration: 10}
+          - {frame: 0, duration: 10}
+          - {frame: 1, duration: 255}
+      - name: attack
+        steps:
+          - {frame: 1, duration: 4}
+          - {frame: 0, duration: 4}
+      - name: slide             # task 13A.9: frame 2 is the low pose (the bottom 12 rows of the frame, the low hitbox)
+        steps:
+          - {frame: 2, duration: 60}
+  - name: spark
+    sheet: graphics/spark.png
+    frame_width: 1
+    frame_height: 1
+    frames: 1
+    origin_x: 0
+    origin_y: 0
+    palette: 1
+    placement: shared
+    hitbox: {width: 4, height: 4, offset_x: 2, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 1}

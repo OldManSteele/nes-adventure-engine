@@ -1,0 +1,12 @@
+# The arena's Enemies (task 10.7 part E2): one Patrol, two Shooters and one Sine_Flyer (definitions of games/combat_world), all with the figure Sprite.
+# Health is chosen so that every weapon kind kills one in a few hits: thin_blade 4 (one hit each), pistol 2 (walker 1 hit, gunner and zapper 2), rapid_fire and zap_special 1 (walker and wave 2 hits), buckshot 3,
+# melee_special 4 and dynamite 8 (one hit each).
+enemies:
+  - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: figure}
+  - {name: wave, archetype: Sine_Flyer, health: 2, contact_damage: 1, speed: 20, sprite: figure, params: {amplitude: 24, period: 100}}
+  - {name: gunner, archetype: Shooter, health: 3, contact_damage: 1, speed: 8, sprite: figure, params: {range: 10, fire_interval: 45, patrol: true}, weapon: {kind: ranged, damage: 2, projectile: bullet}}
+  - {name: zapper, archetype: Shooter, health: 3, contact_damage: 0, sprite: figure, hit_reaction: stun, stun_frames: 40, params: {range: 1, fire_interval: 255, patrol: false}, weapon: {kind: ranged, damage: 2, projectile: bullet}}   # drift demo: stands still and never shoots at a Player more than a Metatile away
+# Task 13B.6 (drift demo only; the zapper above was changed too: range 1, fire_interval 255, no contact damage): `drifter` is a grounded Patrol and `floater` a Shooter that flies and stands still, both without contact damage so that they never push the Player about in the tests;
+# the zapper of the Room yard stands still on a drifting Metatile until the belt carries it.
+  - {name: drifter, archetype: Patrol, health: 2, contact_damage: 0, speed: 12, sprite: figure}
+  - {name: floater, archetype: Shooter, health: 2, contact_damage: 0, sprite: figure, movement_class: flying, params: {range: 1, fire_interval: 255, patrol: false}, weapon: {kind: ranged, damage: 2, projectile: bullet}}

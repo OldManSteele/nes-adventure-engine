@@ -1091,7 +1091,11 @@ draw_common:
 .segment "BANK0"
 .endif
 .ifndef ARENA                                       ; the arena: task 13.3 part F (eproj_spawn, enemy_a.s)
+.ifdef GAME
+.segment "CODE"                                     ; task 14.1: the game ROM's $E000 bank is full and its $C000 code area has room
+.else
 .segment "LOWCODE"
+.endif
 ; ---- eproj_budget_ok (task 13.3 part E1, R27.2; called by eproj_spawn, enemy_a.s, code bank 4, once it has a free slot; in the $E000 bank because code banks 0 and 4 and the $C000 code area of the
 ; Boss and --flow ROMs have no room for it). In: tmp4 = the projectile index of the shot. Out: Y = 1 when its Sprite count plus those of the live Enemy projectiles (slots 4 to 7) is at most
 ; SPRITE_BUDGET_ENEMY_PROJECTILES, else Y = 0. A count is byte 0 of the sprite_table entry of the projectile (projectile_box_table byte 10); R7 maps the sprite_table meanwhile and is restored.

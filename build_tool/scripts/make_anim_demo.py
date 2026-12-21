@@ -252,6 +252,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=None, help="the Game_Project directory (default games/anim_demo)")
     a = ap.parse_args()
-    write_anim_demo(a.out or ROOT / "games" / "anim_demo", ROOT / "games" / "template")
+    write_anim_demo(a.out or ROOT / "games" / "anim_demo", mt.TEMPLATE_BASE)
 if __name__ == "__main__":
     main()

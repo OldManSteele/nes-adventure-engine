@@ -766,6 +766,7 @@ class RoomData:
     blobs: dict[str, bytes]                 # Room name -> Room blob
     room_index: dict[str, int]
     modes: dict[tuple[str, str], DoorwayMode]
+    drift_tables: tuple[bytes, bytes] | None = None     # task 13B.6: drift_lo and drift_hi, only for a project with a drifting Metatile (-D DRIFT)
 
     def fade_doorways(self) -> list[DoorwayMode]:
         """The Doorways and Doors that use a Fade_Transition, in Room-index order, for the Limit_Report (R11.20)."""
@@ -781,6 +782,10 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
         errors.add_text("config/metatiles.yaml", 1, "metatiles", "a Metatile_Table file (config/metatiles.yaml, R9.11)", "no such file")
         return None
     checks = check_world(world, errors)
+    from .drift import check_drift_table, emit_drift_tables, in_use as drift_in_use, warn_solid_above
+    check_drift_table(models, errors)               # task 13B.6: a drift only on a solid or platform Metatile (R54.1)
+    if not errors.errors:
+        warn_solid_above(world, errors)             # R54.5 (a warning)
     from .environment import check_environments
     check_environments(models, rooms, errors)      # task 13A.10: the Environments of areas.yaml and the `environment` property of each Room (R10.26)
     from .slide import check_low_passages, check_slide_abilities
@@ -833,7 +838,7 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
             return None
         table, twins = with_twins(table, sources)
     blobs = {name: emit_room_blob(world, name, checks, enemy_index, boss_index, rewards.get(name, b""), placed_items.get(name, b""), room_gates.get(name), twins) for name in world.room_order()}
-    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes)
+    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes, emit_drift_tables(table) if drift_in_use(models) else None)
 
 
 def decode_room_blob(data: bytes) -> dict:

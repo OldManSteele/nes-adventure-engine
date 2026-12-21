@@ -61,6 +61,10 @@
 .import _phys_cfg_slide_frames, _phys_cfg_slide_speed, _phys_cfg_slide_h
 .endif
 .import col_find, _mt_props
+.ifdef DRIFT
+.export _ph_drift, _ph_adv, _ph_adv_on, ph_drift_step, ph_drift_rts              ; the last two are harness timing hooks: the entry of the drift step and its `rts`
+.import _drift_lo, _drift_hi                        ; task 13B.6: the drift velocity of each Metatile (Fixed_Point_8_8, low and high byte arrays; 0 = none)
+.endif
 .ifdef GATES
 .import col_ov_props, col_dyn_mask
 .endif
@@ -167,6 +171,11 @@ _ph_slide_t:  .res 1                                ; steps of the timed part of
 _ph_sby:      .res 1                                ; the standing hby while the hitbox is low
 _ph_sbh:      .res 1                                ; the standing hbh while the hitbox is low; 0 = the hitbox is the standing one
 .endif
+.ifdef DRIFT
+_ph_adv:      .res 2                                ; task 13B.6: the drift velocity of the Metatile the Player last stood on (Fixed_Point_8_8)
+_ph_adv_on:   .res 1                                ; 1 from a jump to the landing: the Player keeps that velocity in the air
+_ph_drift:    .res 1                                ; task 13B.6: the drift of the Metatile under the Player in this step: 0 none, 1 right, 2 left (the Doorway test of world.s counts it as walking)
+.endif
 
 .segment "BANK0"
 
@@ -271,6 +280,9 @@ _physics_step:
     sta ph_hbb1
     jsr ph_horizontal                               ; 2. horizontal move and resolve
     jsr ph_vertical                                 ; 3. vertical move and resolve
+.ifdef DRIFT
+    jsr ph_drift_step                               ; task 13B.6: the Metatile under the feet carries the Player (after both own moves)
+.endif
 @drop:
     lda _ph_drop                                    ; 4. state update: Drop_Through timer
     beq @no_drop
@@ -686,6 +698,17 @@ ph_horizontal:
     and #PH_STANDING
     bne @approach
     ldy #CFG_AACC
+.ifdef DRIFT
+    lda _ph_adv_on                                  ; task 13B.6: after a jump from a drifting Metatile the target is the Player's own plus the drift velocity, until the landing
+    beq @approach
+    clc
+    lda ph_ec
+    adc _ph_adv
+    sta ph_ec
+    lda ph_ec+1
+    adc _ph_adv+1
+    sta ph_ec+1
+.endif
 @approach:
     jsr ph_approach_x
 ph_move_x:
@@ -739,6 +762,97 @@ ph_move_x:
 @done:
     rts
 
+.ifdef DRIFT
+; ---- Drifting Metatiles (task 13B.6; R54.2 to R54.4). After the Player's own horizontal and vertical moves, a Player that stands on a Metatile with a drift is moved by the drift
+; velocity as one more horizontal move through ph_move_x (the same clamp to the Room and the same stop at a solid Metatile as walking, so nothing is pushed into a wall; a clamp
+; at the Room edge is walking into it). "Stands" is PH_STANDING (set by this step's vertical phase) and not climbing and no Drop_Through running; the Metatile is the one under
+; the middle column of the hitbox (x + hbx + hbw / 2) in the pixel row under the hitbox. The Player's own velocity is kept: it is saved and put back. A slide is carried too (the
+; hitbox of the step is the one in ph_hbr1 and ph_hbb1). ph_drift is 0, 1 (right) or 2 (left) after the step: the Doorway test of world.s counts it as walking in that direction.
+ph_drift_step:
+    lda #0
+    sta _ph_drift
+    lda _ph_state
+    cmp #ST_CLIMBING
+    bne :+
+    jmp @out
+:   lda _ph_flags
+    and #PH_STANDING
+    bne @stand
+    lda _ph_ev                                      ; in the air: a jump (not an extra one) from the Metatile keeps its drift until the landing
+    and #(EV_JUMP | EV_XJUMP)
+    cmp #EV_JUMP
+    bne @no_jump
+    lda #1
+    sta _ph_adv_on
+@no_jump:
+    jmp @out
+@stand:
+    lda #0
+    sta _ph_adv_on                                  ; (_ph_adv is written below; a step that leaves early (a Drop_Through, a position outside the Room) has no jump after it)
+    lda _ph_drop
+    bne @out
+    ldx #0
+    lda _ph_hbx
+    jsr ph_pixadd                                   ; the first pixel column of the hitbox
+    sta ptr2
+    sty ptr2+1
+    lda _ph_hbw
+    lsr a
+    clc
+    adc ptr2
+    sta ptr2
+    bcc @x_ok
+    inc ptr2+1
+@x_ok:
+    jsr ph_below                                    ; the pixel row under the hitbox
+    sta ptr1
+    sty ptr1+1
+    jsr col_find
+    bcc :+
+    jmp @out
+:
+    tay
+    lda _drift_hi,y
+    sta tmp3
+    sta _ph_adv+1
+    lda _drift_lo,y
+    sta _ph_adv
+    ora tmp3
+    bne :+
+    jmp @out
+:
+    lda _ph_adv
+@dir:
+    pha
+    lda tmp3
+    bmi @left
+    lda #1
+    bne @set
+@left:
+    lda #2
+@set:
+    sta _ph_drift
+    lda _ph_vx+1                                    ; keep the Player's own velocity
+    pha
+    lda _ph_vx
+    pha
+    lda tmp3
+    sta _ph_vx+1
+    lda #0
+    sta _ph_vx
+    tsx
+    lda $0103,x                                     ; the low byte pushed first
+    sta _ph_vx
+    jsr ph_move_x
+    pla
+    sta _ph_vx
+    pla
+    sta _ph_vx+1
+    pla
+@out:
+ph_drift_rts:                                       ; harness timing hook: the rts below
+    rts
+.endif
 ; ---- Vertical axis.
 ph_vertical:
     lda #0
