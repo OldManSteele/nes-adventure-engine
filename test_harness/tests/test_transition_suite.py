@@ -27,7 +27,7 @@ SCROLL_CHECK = (HARNESS_DIR / "lua" / "scroll_check.lua").read_text()
 # The scroll check: the HUD_Band on scanlines 0 to 31 (the IRQ on scanline 30), HUD bank in R0, the Area bank in R1. camera = "symbols" reads camera_x, camera_y,
 # camera_nt and spl_d at the end of every NMI of the ROM, the values that the transition driver stages.
 CHECK_HEAD = """
--- Task 13.8: the Area banks are the pair of the loaded Area's entry in the ROM's area_chr_table (rom_area_r0 / rom_area_r1 of scroll_check.lua): the check compares them with the MMC3 registers of the PPU.
+-- Task 13.8: the Area banks are the pair of the loaded Area's entry in the ROM's area_chr_table (4 bytes an Area since task 13A.13; rom_area_r0 / rom_area_r1 of scroll_check.lua): the check compares them with the MMC3 registers of the PPU.
 local CFG = { irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1, camera = "symbols", active = function() return rd8("ppu_mask") == 0x1E end }
 local SC = scroll_check(CFG)
 """

@@ -32,8 +32,9 @@ BANK_SIZE = 0x2000
 DATA_BASE = 0xA000              # a data bank is mapped at $A000 during gameplay (design 3.1 rule 1)
 FIXED_BASE = 0xC000
 CHR_ALIGN = 1024
+AREA_CHR_ENTRY = 4              # task 13A.13: bytes per Area in area_chr_table
 AREA_CHR_ALIGN = 2048           # task 13.8: R0 and R1 are 2 KB banks, so each area<i>_chr starts on an even 1 KB bank number
-AREA_CHR_TABLE = "area_chr_table"   # 2 bytes per Area: the background R0 bank number and the sprite window base (the area<i>_sprite_chr bank), made by the packer from the CHR placement
+AREA_CHR_TABLE = "area_chr_table"   # 4 bytes per Area (task 13A.13; were 2: the first two are unchanged, then the frame count and `frame_time`): the background R0 bank number and the sprite window base (the area<i>_sprite_chr bank), made by the packer from the CHR placement
 MAX_PRG_BANKS = 32              # R9.5: up to 256 KB of PRG-ROM
 MAX_CHR_BYTES = 128 * 1024      # R9.5: up to 128 KB of CHR-ROM
 SPIKE_FIXED_CODE_BYTES = 3584   # DR5: the Engine's share of the $C000 bank in the spike, a planning figure until 7.9 reads the link map
@@ -98,6 +99,7 @@ class PackResult:
     chr_used: int = 0
     room_dir: bytes = b""
     area_chr_table: bytes = b""     # task 13.8: made from the CHR placement
+    area_anim_bytes: list[int] = field(default_factory=list)    # task 13A.13 (R10.31): the CHR bytes of each Area's animation frames after the first (2 KB each)
 
     def find(self, name: str) -> Placed:
         return next(p for p in self.placed if p.name == name)
@@ -180,12 +182,14 @@ def pack(tables: Sequence[Table], plan: Plan, errors: ErrorList) -> PackResult |
     result.chr_used = offset
     table = next((t for t in tables if t.name == AREA_CHR_TABLE), None)
     if table is not None:
-        # the placeholder has 2 bytes per Area; the real bytes come from the placement (a missing tileset or sprite table gives 0)
+        # the placeholder has 4 bytes per Area (0, 0, frame count, frame_time); the first two come from the placement (a missing tileset or sprite table gives 0)
         rows = bytearray()
-        for i in range(len(table.data) // 2):
+        for i in range(len(table.data) // AREA_CHR_ENTRY):
             bg = next((p for p in result.placed if p.name == f"area{i}_chr"), None)
             sp = next((p for p in result.placed if p.name == f"area{i}_sprite_chr"), None)
-            rows += bytes([bg.bank if bg else 0, sp.bank if sp else 0])
+            count, ftime = table.data[AREA_CHR_ENTRY * i + 2], table.data[AREA_CHR_ENTRY * i + 3]
+            rows += bytes([bg.bank if bg else 0, sp.bank if sp else 0, count, ftime])
+            result.area_anim_bytes.append(max(count - 1, 0) * 2048)
         result.area_chr_table = bytes(rows)
 
     if len(errors.errors) != before:
@@ -206,16 +210,22 @@ def room_table_name(room: str) -> str:
     return f"room.{room}"
 
 
-def tables_from_pipeline(data: RoomData, areas: Sequence[AreaPalettes], area_chr: Sequence[bytes | None] = ()) -> list[Table]:
+def tables_from_pipeline(data: RoomData, areas: Sequence[AreaPalettes], area_chr: Sequence[bytes | None] = (),
+                        animation: Sequence[tuple[int, int]] = ()) -> list[Table]:
     """The tables that exist after tasks 7.2 and 7.3: one `room.<name>` table per Room blob (placed in Room-index order), the
-    Metatile_Table and the Area palettes (`area_table`) in the fixed bank, and one `area<i>_chr` table per Area tileset."""
+    Metatile_Table and the Area palettes (`area_table`) in the fixed bank, and one `area<i>_chr` table per Area tileset (an animated Area's table holds its frames too). `animation` is the (frame count, frame_time) of
+    each Area, (1, 0) when it has none (task 13A.13)."""
     out = [Table(room_table_name(n), blob, "room", f"maps/{n}.json", data.room_index[n]) for n, blob in data.blobs.items()]
     out.append(Table("metatile_table", data.metatile_table, "fixed", "config/metatiles.yaml"))
     if areas:
         out.append(Table("area_table", b"".join(emit_area_palettes(a) for a in areas), "fixed", "config/areas.yaml"))
     out += [Table(f"area{i}_chr", chr_bytes, "chr", "config/areas.yaml") for i, chr_bytes in enumerate(area_chr) if chr_bytes]
     if areas and area_chr:
-        out.append(Table(AREA_CHR_TABLE, bytes(2 * len(area_chr)), "fixed", "config/areas.yaml"))     # task 13.8: the size is final, the bytes are made by pack() from the CHR placement
+        rows = bytearray()
+        for i in range(len(area_chr)):
+            count, ftime = animation[i] if i < len(animation) else (1, 0)
+            rows += bytes([0, 0, count, ftime])
+        out.append(Table(AREA_CHR_TABLE, bytes(rows), "fixed", "config/areas.yaml"))     # task 13.8: the size is final, pack() fills bytes 0 and 1 of each row from the CHR placement
     return out
 
 

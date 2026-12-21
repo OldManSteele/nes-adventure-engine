@@ -27,6 +27,7 @@ Task 13A changes the slice before the template ROM (task 14): a centred Camera, 
 - [13A.10 Key items](13A.10-key-items.md): key items, gates that need them, the drain and the dark Room.
 - [13A.11 Message line removal](13A.11-message-line-removal.md): the HUD message line is gone, a locked Door gives the blocked sound only.
 - [13A.12 HUD](13A.12-hud.md): the redesigned HUD with the weapon icon, the two-digit counter, the PLAYER and BOSS labels and the key item icons.
+- [13A.13 Tile animation](13A.13-tile-animation.md): animated background Tiles (water, lava, torches) by switching a graphics bank, and the `anim_demo` ROM.
 Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | Sub-task | Status |
 |---|---|
@@ -42,5 +43,5 @@ Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | 13A.10 | Done |
 | 13A.11 | Done |
 | 13A.12 | Done |
-| 13A.13 | Not started |
+| 13A.13 | Done |
 | 13A.14 | Not started |

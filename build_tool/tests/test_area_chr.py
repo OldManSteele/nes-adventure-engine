@@ -1,4 +1,4 @@
-"""Task 13.8 part B: each Area's CHR tables start on a 2 KB boundary and `area_chr_table` (2 bytes per Area: the background R0 bank, the sprite window base) is made from the placement. Host only."""
+"""Task 13.8 part B: each Area's CHR tables start on a 2 KB boundary and `area_chr_table` (4 bytes per Area since task 13A.13: the background R0 bank, the sprite window base, the frame count and `frame_time`) is made from the placement. Host only."""
 from __future__ import annotations
 import hashlib
 import io
@@ -22,7 +22,7 @@ def tables(sizes, sprites=True):
         out.append(Table(f"area{i}_chr", bytes([i + 1]) * (16 * n), "chr", "config/areas.yaml"))
         if sprites:
             out.append(Table(f"area{i}_sprite_chr", bytes(3072), "chr", "config/areas.yaml"))
-    out.append(Table("area_chr_table", bytes(2 * len(sizes)), "fixed", "config/areas.yaml"))
+    out.append(Table("area_chr_table", bytes([0, 0, 1, 0] * len(sizes)), "fixed", "config/areas.yaml"))
     return out
 def expected(sizes, sprites=True):
     """An independent computation: walk the 1 KB units by hand."""
@@ -36,7 +36,7 @@ def expected(sizes, sprites=True):
         if sprites:
             sp = unit
             unit += 3
-        row += [bg, sp]
+        row += [bg, sp, 1, 0]
     return bytes(row)
 @pytest.mark.parametrize("n", [1, 64, 65, 128, 129, 256])
 @pytest.mark.parametrize("sprites", [True, False])
@@ -51,12 +51,12 @@ def test_the_table_matches_an_independent_placement_for_every_boundary_size(n, s
             assert p.address % 2048 == 0 and p.bank % 2 == 0
 def test_area_zero_is_bank_8_so_r1_is_10_and_a_small_tileset_keeps_the_old_stride():
     result = pack(tables([6, 6, 6]), PLAN, ErrorList())
-    assert result.area_chr_table == bytes([8, 9, 12, 13, 16, 17])
+    assert result.area_chr_table == bytes([8, 9, 1, 0, 12, 13, 1, 0, 16, 17, 1, 0])
     assert [result.find(f"area{i}_chr").address for i in range(3)] == [0x2000, 0x3000, 0x4000]
-def test_the_table_is_placed_in_the_fixed_bank_and_has_two_bytes_per_area():
+def test_the_table_is_placed_in_the_fixed_bank_and_has_four_bytes_per_area():
     result = pack(tables([3, 3]), PLAN, ErrorList())
     p = result.find("area_chr_table")
-    assert p.size == 4 and p.bank == PLAN.fixed_bank
+    assert p.size == 8 and p.bank == PLAN.fixed_bank
 def test_a_project_without_area_chr_tables_has_no_table():
     result = pack([Table("metatile_table", bytes(8), "fixed", "x")], PLAN, ErrorList())
     assert result.area_chr_table == b""
@@ -93,13 +93,13 @@ def test_a_two_area_project_builds_and_the_table_follows_the_map(tmp_path, tiles
     d = build(game, tmp_path / "o")
     banks = chr_map(d)
     table = (d / "data" / "area_chr_table.bin").read_bytes()
-    assert table == bytes([banks["area0_chr"], banks.get("area0_sprite_chr", 0), banks["area1_chr"], banks.get("area1_sprite_chr", 0)])
-    assert table[0] == 8 and table[2] % 2 == 0
+    assert table == bytes([banks["area0_chr"], banks.get("area0_sprite_chr", 0), 1, 0, banks["area1_chr"], banks.get("area1_sprite_chr", 0), 1, 0])
+    assert table[0] == 8 and table[4] % 2 == 0
     assert (d / "template-world.nes").stat().st_size > 0
 def test_a_tileset_over_1_kb_with_two_areas_gives_the_second_area_an_even_bank(tmp_path):
     d = build(two_area_project(tmp_path, 1, 65), tmp_path / "o")
     table = (d / "data" / "area_chr_table.bin").read_bytes()
-    assert table[2] == 14 and table[2] % 2 == 0          # area0_chr 1,040 bytes at unit 8, its sprite table at 10 to 13, area1_chr would be 13 (odd) without the alignment
+    assert table[4] == 14 and table[4] % 2 == 0          # area0_chr 1,040 bytes at unit 8, its sprite table at 10 to 13, area1_chr would be 13 (odd) without the alignment
 def test_two_builds_are_byte_identical(tmp_path):
     game = two_area_project(tmp_path, 70, 65)
     a, b = build(game, tmp_path / "a"), build(game, tmp_path / "b")

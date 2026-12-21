@@ -18,7 +18,7 @@ from test_hud_build import RAM_LIMIT, segment_sizes, sha, symbols
 from test_sprites_build import SPRITES_SHA256_PREFIX
 DEMO = REPO_ROOT / "games" / "slide_demo"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the slide demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-SLIDE_DEMO_SHA256_PREFIX = "9caddc46"      # task 13A.9 follow-up (crt0.s maps the Shared_Sprite_Bank as R2 in the -D SPRITES ROMs, as in the arena: the Player shows its art): was a2b890ef, now 9caddc46; task 13A.9: the first pin of the ROM (a2b890ef)
+SLIDE_DEMO_SHA256_PREFIX = "7d0a7102"      # task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 9caddc46; task 13A.9 follow-up (crt0.s maps the Shared_Sprite_Bank as R2 in the -D SPRITES ROMs, as in the arena: the Player shows its art): was a2b890ef, now 9caddc46; task 13A.9: the first pin of the ROM (a2b890ef)
 SKY, GROUND, BRICK, PLANK = 1, 2, 3, 4      # the Tiled cell values of the demo's Metatiles (index + 1): sky, ground (solid), brick (solid), plank (platform)
 def run(project: Path, root: Path, **kw) -> tuple[int, str]:
     err = io.StringIO()

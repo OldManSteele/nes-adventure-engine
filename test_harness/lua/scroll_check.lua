@@ -20,9 +20,9 @@
 -- frame; the variable irq_phase is 0 in the first and 1 in the second), irq_window_start, irq_window_end, irq2_window_start,
 -- irq2_window_end (second write in the second IRQ), irqd1_window_start, irqd1_window_end (second write of distance 1, done
 -- by the first handler).
--- Task 13.8: the Area CHR banks of the Room that is loaded, from the ROM's area_chr_table (2 bytes per Area: the background R0 bank; R1 is R0 + 2) and the Engine's rl_area. cfg.area_r0 and
+-- Task 13.8: the Area CHR banks of the Room that is loaded, from the ROM's area_chr_table (4 bytes per Area since task 13A.13: the background R0 bank, the sprite window base, the animation frame count and frame_time; R1 is R0 + 2 + 2 x frame) and the Engine's rl_area. cfg.area_r0 and
 -- cfg.area_r1 can be these functions (area_r0 = rom_area_r0) in a run that changes Area; a number still means one fixed pair (the spike and the single-Area ROMs).
-function rom_area_r0() return emu.read(sym("area_chr_table") + 2 * rd8("rl_area"), emu.memType.nesMemory) end
+function rom_area_r0() return emu.read(sym("area_chr_table") + 4 * rd8("rl_area"), emu.memType.nesMemory) end
 function rom_area_r1() return rom_area_r0() + 2 end
 function scroll_check(cfg)
   local SC = { errors = {}, nerr = 0, stats = { frames = 0, first = 0, second_irq = 0, second_d1 = 0, no_second = 0,

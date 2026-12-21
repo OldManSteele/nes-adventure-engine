@@ -1,0 +1,8 @@
+title: ANIM DEMO
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Harbor: HARBOR
+  Forge: FORGE

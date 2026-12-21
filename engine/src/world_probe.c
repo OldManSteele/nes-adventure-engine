@@ -238,6 +238,9 @@ void flow_demo(void)
 #ifdef FLOW_SOUND
         flow_music();
 #endif
+#ifndef FLOW_SOUND                      /* the flow music ROM has no RAM byte for the timer */
+        anim_tick();                    /* task 13A.13: the Tile_Animation, once a pass (held by a pause) */
+#endif
         wait_frame();
     }
 }

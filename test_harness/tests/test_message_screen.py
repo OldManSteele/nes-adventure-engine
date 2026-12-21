@@ -114,7 +114,7 @@ def test_the_player_is_frozen_for_the_whole_display_and_moves_again_after(run, d
     assert display <= len(shown) <= display + 21, (len(shown), display)                      # then the redraw of at most 18 columns and the palette, still frozen
     assert (fr[b + 10]["x"], fr[b + 10]["y"]) != (shown[0]["x"], shown[0]["y"])            # RIGHT is held: the Player walks (or falls) again after the display
 ROOM_ROWS = list(range(0x80, 0x400)) + list(range(0x480, 0x800))
-BOSS_BAR = {r * 32 + c for r in (2,) for c in range(10, 31)}           # the HUD cells that the game itself fills in once the Boss's bar starts (row 2, columns 10 to 30: hud.yaml)
+BOSS_BAR = ({2 * 32 + c for c in range(12, 22)} | {3 * 32 + c for c in (*range(6, 10), *range(12, 22))})     # the HUD cells that the game itself fills in once the card is over (task 13A.12 layout, hud.yaml): the Health bar (row 2, columns 12 to 21), the label BOSS (row 3, columns 6 to 9) and the Boss bar (row 3, columns 12 to 21)
 ICON_CELL = {3 * 32 + 7}                                                # the Dynamite's icon (row 3, column 7: hud.yaml), drawn by the grant
 @emulator
 @pytest.mark.parametrize("d, hud_after", [(1, BOSS_BAR), (2, ICON_CELL)])

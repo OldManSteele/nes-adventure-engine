@@ -1,0 +1,38 @@
+# Two Areas, three Rooms: dock 0 and quay 1 (Harbor), forge 2 (Forge). The order of `rooms` is the Room index. The Door between dock and forge is a Fade_Transition with the Area_Intro (R11.8).
+# NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed. Palette 1 holds the torch, palette 2 the water (the lava in the Forge).
+# `tile_animation` (R10.27): the frames after Tiles 128 to 255 of the tileset (the tileset is frame 0), 128 x 64 pixels each, and `frame_time` main-loop passes (60 a second) per step.
+areas:
+  - name: Harbor
+    tileset: graphics/tiles_harbor.png
+    backdrop: 33                  # light blue sky
+    tile_animation:
+      frames: [graphics/anim_harbor_1.png, graphics/anim_harbor_2.png, graphics/anim_harbor_3.png]
+      frame_time: 8                 # 4 frames in all: 7.5 steps a second (the flame), 3.75 a second (the water, which changes every second frame)
+    background_palettes:
+      - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground, the planks)
+      - [39, 22, 6]               # palette 1: orange, red, dark red (the bricks, the flame)
+      - [49, 17, 2]               # palette 2: pale blue, blue, dark blue (the water)
+    sprite_palettes:
+      - [22, 39, 48]
+      - [39, 55, 48]
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: theme
+    rooms: [dock, quay]
+  - name: Forge
+    tileset: graphics/tiles_forge.png
+    backdrop: 15                  # black
+    tile_animation:
+      frames: [graphics/anim_forge_1.png, graphics/anim_forge_2.png]
+      frame_time: 20                # 3 frames in all: 3 steps a second, with other art for the same Tiles
+    background_palettes:
+      - [39, 23, 8]               # palette 0: orange rock, brown, dark brown
+      - [55, 39, 6]               # palette 1: cream, orange, dark red (the bricks, the flame)
+      - [39, 22, 6]               # palette 2: orange, red, dark red (the lava)
+    sprite_palettes:
+      - [22, 39, 48]
+      - [39, 55, 48]
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: theme
+    rooms: [forge]

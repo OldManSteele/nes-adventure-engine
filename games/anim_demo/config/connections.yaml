@@ -1,0 +1,8 @@
+# The Door `gate` joins dock and forge both ways (R11.12, R11.27): a Fade_Transition with the Area_Intro, because the Areas differ (R11.8).
+# The Doorways dock.east and quay.west join dock and quay both ways: a Transition_Scroll (the same Area, both Rooms Non_Scrolling).
+connections:
+  - {room: dock, doorway: east, to_room: quay, to_doorway: west}
+  - {room: quay, doorway: west, to_room: dock, to_doorway: east}
+doors:
+  - {room: dock, door: gate, to_room: forge, to_door: gate}
+  - {room: forge, door: gate, to_room: dock, to_door: gate}

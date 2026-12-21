@@ -736,6 +736,7 @@ void main(void)
         physics_step(pad);
         pt_draw_box();
         pt_draw_hud();
+        anim_tick();                                    /* task 13A.13 */
         wait_frame();
         ++playtest_frames;
     }

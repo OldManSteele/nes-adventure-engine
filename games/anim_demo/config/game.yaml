@@ -1,0 +1,5 @@
+# The animation demo's identity. `id` names the ROM file (build/anim_demo-animtiles/anim_demo-animtiles.nes, `nesbuild build games/anim_demo --anim-tiles`).
+id: anim_demo
+config_version: 1
+title: Anim Demo
+player_sprite: hero

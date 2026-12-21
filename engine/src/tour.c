@@ -716,6 +716,7 @@ void tour_run(void)
 #else
         HOOK_FIRE(HK_FRAME_UPDATE, 0, 0, 0);            /* task 13.6: the ROMs without the OAM builder (the --hud ROMs): after the HUD update, the last of the frame's logic */
 #endif
+        anim_tick();                                    /* task 13A.13: the Tile_Animation, once a pass (held by a pause; a Message_Screen runs inside a pass) */
         wait_frame();
         ++playtest_frames;
     }

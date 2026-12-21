@@ -152,6 +152,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Player_Knockback**: The velocity impulse, defined by a horizontal velocity, a vertical velocity, and a duration in frames in the physics file, that the Engine applies to the Player when the Player takes damage from an Enemy, an enemy projectile, or a hazard Metatile.
 - **Camera**: The Engine subsystem controlling which portion of the current Room is rendered on screen.
 - **Tile**: The fundamental 8×8 pixel building block of Room geometry, stored in CHR ROM.
+- **Tile_Animation**: the optional animation of an Area's Tiles 128 to 255 by switching the second background CHR bank (R10.27 to R10.31).
 - **Metatile**: A 16×16 pixel block composed of a 2×2 arrangement of 8×8 Tiles, treated as a single logical block for layout, collision, and palette assignment.
 - **Attribute_Table**: The NES per-nametable table that assigns one of four background palettes to each 16×16 pixel region.
 - **Streaming**: Writing a newly visible column or row of Metatiles (and matching Attribute_Table bytes) into the PPU nametable as the Camera scrolls.

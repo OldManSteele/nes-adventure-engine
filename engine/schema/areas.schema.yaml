@@ -3,7 +3,7 @@ split: true
 description: >
   The Areas (R3.14, R10.2, R13.6, R46.1). Each Area has a backdrop color, three background palettes (palette 3 belongs to
   the HUD_Band), four Sprite_Palettes of three NES colors each (0 to 63), a music track, an optional intro jingle and the
-  Rooms that belong to it, and optionally the name of an Environment (R10.26, task 13A.10). The file may also hold `environments`
+  Rooms that belong to it, and optionally the name of an Environment (R10.26, task 13A.10) and a `tile_animation` (`frames`: 1 to 7 PNG files of 128 x 64 pixels, the frames after Tiles 128 to 255 of the tileset; `frame_time`: 1 to 255 frames, R10.27, task 13A.13). The file may also hold `environments`
   (a `drain` or a `dark` Environment, each protected by a key item) and `dark_palettes` (the dimmed palette sets of the `dark` Environments, laid out as an Area's palettes).
   A Room of a Tiled_Map may override the Area's Environment with the map property `environment` (an Environment name, or `none`).
 kinds:
@@ -42,6 +42,16 @@ root:
           music: {type: str, required: true, nonempty: true, ref: track}
           intro_jingle: {type: str, nonempty: true, ref: track}
           environment: {type: str, nonempty: true, ref: environment}
+          tile_animation:
+            type: mapping
+            fields:
+              frames:
+                type: list
+                required: true
+                min_items: 1
+                max_items: 7
+                items: {type: str, nonempty: true}
+              frame_time: {type: int, required: true, min: 1, max: 255}
           rooms:
             type: list
             required: true

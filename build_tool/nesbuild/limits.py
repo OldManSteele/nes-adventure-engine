@@ -394,6 +394,11 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
 
     rep.rows += count_rows(models, rooms, errors)
     rep.rows += rom_rows(pack, plan, music_bytes)
+    if pack is not None:    # task 13A.13 (R10.31): the CHR bytes of each animated Area's frames (only Areas with a tile_animation have a line)
+        for area, size in zip(_records(models, "areas", "areas"), pack.area_anim_bytes):
+            if size:
+                rep.rows.append(Row("ROM", f"Tile_Animation CHR bytes, Area {area.get('name')}", size, None,
+                                    f"{size // 2048 + 1} frames: {size // 2048} extra 2 KB CHR banks after the second background bank (R10.31)"))
     rep.rows += flag_rows(flags)
 
     rep.ram = ram_items(max_active, placements, ram_fixed)

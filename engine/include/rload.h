@@ -17,6 +17,8 @@
 
 extern unsigned char rl_index;      /* the Room index of the loaded Room (R5.8) */
 extern unsigned char rl_type;       /* Room_Type code */
+extern unsigned char anim_timer;    /* task 13A.13, -D PLAYTEST or FLOW: passes left to the next Tile_Animation frame (rload.c) */
+void anim_tick(void);               /* -D PLAYTEST or FLOW: once per main-loop pass, before wait_frame: steps the Area's Tile_Animation (area_r1) unless paused */
 extern unsigned char rl_area;       /* Area index of the Room_Header */
 extern unsigned int  rl_w, rl_h;    /* Room size in Metatiles */
 extern unsigned int  rl_cam;        /* Camera: pixels from the start of the Room along the Scroll_Axis */

@@ -32,6 +32,7 @@
 #endif
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir (_room_count) */
 #include "rload.h"
+#include "physics.h"                 /* ph_paused (anim_tick) */
 #if defined(SPRITES) || defined(ARENA)
 void oam_flicker_reset(void);
 #endif
@@ -65,7 +66,7 @@ void oam_flicker_reset(void);
 #define AREA_SPRITE         16
 #define METATILE_PROPS      1024    /* props array inside metatile_table */
 #define PROP_PALETTE_SHIFT  3
-#define AREA_CHR_RECORD     2       /* bytes of one area_chr_table record: the Area's background R0 bank in 1 KB units (R0 covers Tiles 0 to 127, R1 = R0 + 2 Tiles 128 to 255), the sprite window base */
+#define AREA_CHR_RECORD     4       /* bytes of one area_chr_table record (task 13A.13: 2 -> 4): the Area's background R0 bank in 1 KB units (R0 covers Tiles 0 to 127, R1 = R0 + 2 Tiles 128 to 255), the sprite window base, the Tile_Animation frame count (1 = none), its frame_time (0 = none) */
 #define HUD_STRIPE_TILE     0x7E    /* chr.s: the last two Tiles of the HUD bank are the stripes */
 #define HUD_TEXT_ADDR       0x2042  /* tile row 2, column 2: inside the HUD_Safe_Area (rows 2 and 3, columns 1 to 30, R45.24) */
 #define FONT_TILE(c)        ((c) - 32)  /* hud.png: Tile n is the character with ASCII code n + 32 */
@@ -80,6 +81,9 @@ unsigned char rl_index;
 unsigned char rl_type;      /* with -D WORLD the Camera state (rl_type, rl_cam, rl_cam_max, rl_ring, rl_blob) is Engine RAM in world.s (task 9.1) */
 #endif
 unsigned char rl_area;
+#if (defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)
+unsigned char anim_timer;           /* task 13A.13: main-loop passes left to the next Tile_Animation frame (set_area_banks, anim_tick) */
+#endif
 unsigned int  rl_w, rl_h;
 #ifndef WORLD
 unsigned int  rl_cam;
@@ -300,20 +304,58 @@ static void queue_row(unsigned int r)
     ++stream_queued;
 }
 
-/* Task 13.8 (R10.2, R13.3): the background CHR banks of the Area rl_area, from area_chr_table, and the count of the load in rl_loads. Only the two shadow bytes change; the NMI and IRQ write them at the next frame
- * (the HUD bank is a constant of split.s). Called with rendering off (room_load) or while the playfield is black (room_open_for_fade). */
+/* Task 13.8 (R10.2, R13.3): the background CHR banks of the Area rl_area, from area_chr_table (4 bytes an Area since task 13A.13: R0 bank, sprite window base, frame count, frame_time), and the count of the load in rl_loads.
+ * Only the two shadow bytes change; the NMI and IRQ write them at the next frame (the HUD bank is a constant of split.s). Task 13A.13 (R10.29): every call (a Room load, into another Area or the same one) restarts the
+ * Tile_Animation: area_r1 is frame 0 (R0 + 2) and, in the ROMs with anim_tick (-D PLAYTEST or FLOW), anim_timer is the Area's frame_time again. Called with rendering off (room_load) or while the playfield is black (room_open_for_fade). */
 static void set_area_banks(void)
 {
     __asm__("lda %v", rl_area);         /* assembler: the C version (a 16 bit pointer sum) is 21 bytes and the reserved fixed-bank code area of the boss ROMs has no room for it */
     __asm__("asl a");
+    __asm__("asl a");                   /* 4 bytes an Area */
     __asm__("tay");
     __asm__("lda %v,y", area_chr_table);
     __asm__("sta %v", area_r0);
-    __asm__("clc");
-    __asm__("adc #2");
-    __asm__("sta %v", area_r1);
+    __asm__("adc #2");                  /* no clc: the second asl leaves bit 6 of rl_area in the carry, 0 because a game has 16 Areas at most (limits.py MAX_AREAS; the byte keeps the fixed bank of the boss ROMs inside its reserve) */
+    __asm__("sta %v", area_r1);         /* animation frame 0 */
+#if (defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)                     /* the ROMs with anim_tick; the others have no Tile_Animation state (their fixed banks have no room for it) */
+    __asm__("lda %v+3,y", area_chr_table);
+    __asm__("sta %v", anim_timer);      /* frame_time passes to the first step (0, no animation: 256, see anim_tick) */
+#endif
     __asm__("inc %v", rl_loads);        /* both callers count the load: three bytes less than two `++rl_loads` */
 }
+#if (defined(PLAYTEST) || defined(FLOW)) && !defined(FLOW_SOUND)
+/* Task 13A.13 (R10.28, R10.29): the Tile_Animation tick, once per main-loop pass before wait_frame (tour.c tour_run, which is also the arena's and the --hud and --sprites ROMs' loop; playtest.c main; world_probe.c flow_demo),
+ * on gameplay, Transition_Scroll and Fade_Transition passes alike. Nothing happens while ph_paused is set; a Message_Screen runs its own frame loop inside one pass (message.c show), so the frame holds there too.
+ * anim_timer counts the passes down; at 0 it is reloaded with frame_time (byte 3) and area_r1 steps by 2, back to R0 + 2 after the last of the frame count (byte 2) frames. The frame index is not stored: it is
+ * (area_r1 - R0 - 2) / 2, and R0 is read from the table (area_r0 is the HUD bank during a fade or a Message_Screen). An Area without animation (frame count 1, frame_time 0) writes the same R0 + 2 to area_r1 once
+ * every 256 passes, so its R1 never changes. 46 bytes and 1 byte of RAM: the fixed bank has no room for a stored frame index or a separate no-animation test (engine/docs/cpu-budget.md, task 13A.13 part B). */
+void anim_tick(void)
+{
+    __asm__("lda %v", ph_paused);
+    __asm__("bne %g", anim_done);       /* a pause holds the frame and the timer */
+    __asm__("lda %v", rl_area);
+    __asm__("asl a");
+    __asm__("asl a");
+    __asm__("tay");
+    __asm__("dec %v", anim_timer);
+    __asm__("bne %g", anim_done);
+    __asm__("lda %v+3,y", area_chr_table);
+    __asm__("sta %v", anim_timer);
+    __asm__("lda %v+2,y", area_chr_table);
+    __asm__("asl a");                   /* 2 x frame count (at most 16), carry clear */
+    __asm__("adc %v,y", area_chr_table);
+    __asm__("cmp %v", area_r1);         /* R0 + 2 x count = R1 of the last frame */
+    __asm__("beq %g", anim_wrap);
+    __asm__("inc %v", area_r1);
+    __asm__("inc %v", area_r1);         /* the next frame: two 1 KB banks on */
+anim_done:
+    return;
+anim_wrap:
+    __asm__("lda %v,y", area_chr_table);
+    __asm__("adc #1");                  /* carry set by the equal compare: R0 + 2, frame 0 */
+    __asm__("sta %v", area_r1);
+}
+#endif
 /* Direct_Load (R14.20): the Room is drawn from its start with rendering and the NMI off, mirroring and scroll set for its Room_Type before the first
  * frame (R12.12), then the split and the picture come on. Call from the main loop only. */
 void room_load(unsigned char index)

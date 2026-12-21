@@ -175,8 +175,8 @@ def series(run, key):
 @emulator
 def test_the_banks_of_the_two_areas_differ_and_every_r0_r1_pair_is_even_and_adjacent(two):
     a0, a1, _, _ = expected(two)
-    table = (two.out / "data" / "area_chr_table.bin").read_bytes()
-    assert (table[0], table[2]) == (a0, a1) and a0 != a1 and a0 % 2 == 0 and a1 % 2 == 0 and a1 > a0 + 2
+    table = (two.out / "data" / "area_chr_table.bin").read_bytes()        # task 13A.13: 4 bytes an Area (R0 bank, sprite window base, frame count, frame_time); neither Area is animated
+    assert len(table) == 8 and (table[0], table[4]) == (a0, a1) and table[2:4] == table[6:8] == bytes([1, 0]) and a0 != a1 and a0 % 2 == 0 and a1 % 2 == 0 and a1 > a0 + 2
 
 
 @emulator

@@ -23,7 +23,7 @@ FRAME_PERIOD = 29780
 BF_DEFEAT_ANIM, LC_DYING_STATE = 0x02, 5 << 5
 HUD = yaml.safe_load((PROJECT / "config" / "hud.yaml").read_text())["elements"]
 HEALTH, BOSS_BAR, METER = HUD["health_bar"], HUD["boss_health_bar"], HUD["weapon_meter"]
-ICONS = yaml.safe_load((PROJECT / "config" / "hud.yaml").read_text())["icons"]
+INV_CELLS = [(x, y) for y in (2, 3) for x in range(23, 31)]       # the key item icon cells (13A.12): this ROM has no key item
 BOSS_MAX = yaml.safe_load((PROJECT / "config" / "bosses.yaml").read_text())["bosses"][0]["health"]
 ITEMS = sorted(i["name"] for i in yaml.safe_load((PROJECT / "config" / "items.yaml").read_text())["items"])
 AUDIO = yaml.safe_load((PROJECT / "config" / "audio.yaml").read_text())
@@ -113,9 +113,8 @@ def test_the_hud_band_is_drawn_and_shows_the_state_of_the_window(runs):
     assert a.at(after)["bstate"] == 0 and all(a.tile(after, BOSS_BAR["x"] + i, BOSS_BAR["y"]) != BOSS_BAR["tile"] for i in range(BOSS_BAR["width"]))        # the Boss bar is gone with the Boss
     meter = [a.tile(1000, METER["x"] + i, METER["y"]) for i in range(METER["width"])]
     assert len(set(meter)) > 1 or meter[0] != 0, meter                                                                                                     # the Weapon_Meter shows a number
-    icon = next(i for i in ICONS if i["ability"] == "Boots")
     assert a.at(1700)["mask0"] | a.at(1700)["mask1"] << 8 != a.at(2000)["mask0"] | a.at(2000)["mask1"] << 8                                                 # the relic granted Boots
-    assert a.tile(2000, icon["x"], icon["y"]) == icon["tile"] and a.tile(1700, icon["x"], icon["y"]) != icon["tile"]
+    assert [a.tile(2000, x, y) for x, y in INV_CELLS] == [a.tile(1700, x, y) for x, y in INV_CELLS]                                                          # Boots is not a key item: no icon is drawn (13A.12)
 @emulator
 def test_the_oam_holds_the_player_the_boss_and_the_items_at_their_budgets_on_every_frame(runs):
     a = runs[0]

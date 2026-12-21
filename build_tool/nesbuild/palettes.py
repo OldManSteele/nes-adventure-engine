@@ -12,6 +12,7 @@ leaves the HUD alone, design 4.2). The backdrop byte is repeated at the start of
 there (the first entry of each sprite palette is transparent and mirrors the backdrop)."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -112,6 +113,60 @@ def area_tileset_chr(path: Path, project: Path, errors: ErrorList) -> bytes | No
     return png_to_chr(path, project, errors, max_tiles=AREA_BANK_TILES)
 
 
+ANIM_FRAME_PIXELS = (128, 64)       # R10.27: 16 x 8 Tiles, the Tiles 128 to 255 of a tileset
+ANIM_BANK_BYTES = 2048              # one animation frame is a 2 KB CHR bank (128 Tiles)
+def area_animation(area: LDict, project: Path, tileset: bytes | None, errors: ErrorList, file: str = FILE) -> list[bytes]:
+    """Task 13A.13, R10.27 and R10.30: the CHR bytes (2 KB each) of the frames listed in an Area's `tile_animation`, after Tiles 128
+    to 255 of its tileset. Every problem is a Config_Error naming `areas.yaml`, the Area and the field. An Area without the key,
+    or with one that the Schema check already rejected, gives []. The number of files and `frame_time` are the Schema's checks
+    (1 to 7 files, 1 to 255); the files, their size and colors, and the tileset's size are checked here."""
+    from .chrconv import convert_indices, read_indexed_png
+    from .diagnostics import display_path
+    anim = area.get("tile_animation")
+    name = area.get("name") if isinstance(area.get("name"), str) else "?"
+    if not isinstance(anim, dict):
+        return []
+    frames = anim.get("frames")
+    base = f"areas[{name}].tile_animation"
+    line = anim.key_lines.get("frames", anim.line) if hasattr(anim, "key_lines") else 1
+    if not isinstance(frames, list) or not 1 <= len(frames) <= 7 or not all(isinstance(f, str) and f for f in frames):
+        return []
+    ft = anim.get("frame_time")
+    if not _is_int(ft) or not 1 <= ft <= 255:
+        return []
+    ok = True
+    if tileset is not None and len(tileset) <= HUD_BANK_TILES * 16:
+        errors.add_text(file, area.key_lines.get("tileset", area.line), f"areas[{name}].tileset",
+                        f"more than {HUD_BANK_TILES} Tiles (Tiles 128 to 255 are the first animation frame, R10.27)", f"{len(tileset) // 16} Tiles")
+        ok = False
+    out: list[bytes] = []
+    for i, f in enumerate(frames):
+        field = f"{base}.frames[{i}]"
+        fline = _item_line(frames, i, line)
+        path = project / f
+        if not path.is_file():
+            errors.add_text(file, fline, field, "an existing PNG file", f"{f} does not exist")
+            ok = False
+            continue
+        sub = ErrorList()
+        img = read_indexed_png(path, project, sub)
+        data = None
+        if img is not None:
+            if (img.width, img.height) != ANIM_FRAME_PIXELS:
+                sub.add_text(f, 1, "size", f"{ANIM_FRAME_PIXELS[0]} x {ANIM_FRAME_PIXELS[1]} pixels (16 x 8 Tiles)", f"{img.width} x {img.height} pixels")
+            else:
+                data = convert_indices(img, display_path(path, project), sub)
+        for e in sub.errors:
+            errors.add_text(file, fline, field, e.expected, f"{e.found} ({f}: {e.field})")
+        if data is None:
+            ok = False
+        else:
+            out.append(data)
+    return out if ok else []
+def with_animation(tileset: bytes, frames: Sequence[bytes]) -> bytes:
+    """The CHR bytes of an animated Area: the tileset padded to its two 2 KB banks, then one 2 KB bank per animation frame (R10.31).
+    Frame 0 is the tileset's second bank, so the frame at index f (f >= 1) of `frames` sits at R0 + 2 + 2 x f."""
+    return tileset.ljust(2 * ANIM_BANK_BYTES, b"\0") + b"".join(frames)
 def areas_from_models(models: dict[str, LDict]) -> list[AreaPalettes]:
     """The palettes of every Area in the order of `areas.yaml` (the Area index, R5.8) from the checked file."""
     data = models.get("areas.yaml")
