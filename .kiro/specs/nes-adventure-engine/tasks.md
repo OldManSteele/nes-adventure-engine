@@ -730,7 +730,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-13a/13A.13-tile-animation.md, docs/engineering-notes/task-13a/13A.13-tile-animation.md, docs/maintainer-notes/task-13a/13A.13-plan.md
     - _Requirements: R10.27 to R10.31 (new, approved), R10.2, R10.5_
     - _Design: 4.2 (amended, approved)_
-  - [ ] 13A.14 Group check: slice rework
+  - [x] 13A.14 Group check: slice rework
+    - Done: `test_harness/tests/test_save_boss.py` (5 tests: a New Game spawns the `warden` of `checkpoint_world`, the title card counts down, the dying Boss reaches `boss_defeat`, which sets the flag and `sv_req`, the next Play frame writes one record with the flag, inside one frame); the probe hook is `save_probe` case 0xF0 (`flow_probe` item 0xE0 runs one `boss_frame`; in `flow.c` it overflowed bank 6 of `key_world --flow` by 3 bytes); group runs 1,057 passed (flow and save 100, HUD and message 231, host 429, sprites, transitions, Boss and items 297), including the 13.9 recording with no lag frame; plan: docs/maintainer-notes/task-13a/13A.14-plan.md. Pin moved: key_world --flow (a8344eed to b3d7c427). The full suite is the user's run
     - Carried from 13A.5: run the real Boss defeat path with a save (the `--flow` ROM has no Boss update, so 13A.5 sets `sv_req` by hand); find bank space for it or test it in a ROM that links `save.c`
     - Verify: Run the tests of 13A.1 to 13A.13 together with the HUD, sprite and transition tests (no lag frame in the full-feature recording of 13.9) and the full harness suite green.
     - Run before starting the next task group

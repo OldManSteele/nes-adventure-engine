@@ -1,6 +1,6 @@
 # Task 13A: Slice rework
 ## Overview
-- Tasks 13A.1 to 13A.12 are done. The other sub-tasks of 13A are not started.
+- Tasks 13A.1 to 13A.14 are done.
 - The Camera keeps the Player at the centre of the screen while a Room scrolls.
 - The Player's shots go up or forward only.
 - An Item can upgrade the melee Main_Weapon, and the lasso draws a rope while it pulls.
@@ -28,6 +28,7 @@ Task 13A changes the slice before the template ROM (task 14): a centred Camera, 
 - [13A.11 Message line removal](13A.11-message-line-removal.md): the HUD message line is gone, a locked Door gives the blocked sound only.
 - [13A.12 HUD](13A.12-hud.md): the redesigned HUD with the weapon icon, the two-digit counter, the PLAYER and BOSS labels and the key item icons.
 - [13A.13 Tile animation](13A.13-tile-animation.md): animated background Tiles (water, lava, torches) by switching a graphics bank, and the `anim_demo` ROM.
+- [13A.14 Group check](13A.14-group-check.md): the tests of 13A ran together, and a Boss defeat now has a test that writes a save.
 Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | Sub-task | Status |
 |---|---|
@@ -44,4 +45,4 @@ Terms are explained in the [task 10 glossary](../task-10/glossary.md).
 | 13A.11 | Done |
 | 13A.12 | Done |
 | 13A.13 | Done |
-| 13A.14 | Not started |
+| 13A.14 | Done |

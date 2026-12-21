@@ -169,6 +169,9 @@ unsigned char save_probe(unsigned char op)
         return 0;
     case 2:
         return save_load();
+    case 0xF0:                          /* task 13A.14: flow_probe item 0xE0 (item - 0xF0 wraps to 0xF0): one boss_frame, because the --flow ROM's loop has no Boss update; the real dying, defeat and save request path of a Boss Room's Boss */
+        boss_frame();
+        return 0;
     default:
         save_erase();
         return 0;

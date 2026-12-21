@@ -3,7 +3,7 @@
 the NMI nor inside the fade's banked calls. The same Checkpoint recorded again unchanged (a respawn, a Direct_Load of the Checkpoint Room) makes no request (a compare of room, x and y). The ROM is test_flow.py's
 (`nesbuild build <copy of games/checkpoint_world> --flow`), with an erased PRG-RAM at the start.
 The --flow ROM has no Boss update and no door probe (its probe operations are 3, 8, 31, 32): the Area-change entry is made by the harness setting fd_flags (FD_CHECK) and fd_ex of a New Game's fade, and the Boss
-defeat is the request flag `sv_req` that boss_defeat sets, set by the harness together with the Defeated_Flag. boss_defeat itself runs in the tour and combat ROMs, which do not link save.c (no write there).
+defeat is the request flag `sv_req` that boss_defeat sets, set by the harness together with the Defeated_Flag (the real Boss path with a save is test_save_boss.py, task 13A.14).
 Checks: a Room Checkpoint, an Area-change entry and a Boss defeat each write exactly one record (the older one, counter + 1, contents equal to the reference encoding of the RAM state and the Respawn_Location);
 the same Checkpoint again, a New Game, a death with its respawn and the Game Over CONTINUE write none; every write, with its flow_frame and the wait for the frame's NMI, fits in one frame of cycles (no frame added).
 Long tests: none (about 900 probe frames)."""

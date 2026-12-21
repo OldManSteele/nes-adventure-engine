@@ -16,7 +16,7 @@ from nesbuild.tools import REPO_ROOT
 from test_hud_build import RAM_LIMIT, segment_sizes, sha, symbols
 DEMO = REPO_ROOT / "games" / "key_world"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the key_world --flow ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-KEY_WORLD_SHA256_PREFIX = "a8344eed"        # task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 4f388ea6; task 13A.11 (the HUD message line removed from the Engine and the hud table): was 340f91fb, now 4f388ea6; task 13A.10: the first pin of the ROM
+KEY_WORLD_SHA256_PREFIX = "b3d7c427"        # task 13A.14 (save_probe case 0xF0: one boss_frame for the --flow ROMs, flow.c bound 0xE0): was a8344eed; task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 4f388ea6; task 13A.11 (the HUD message line removed from the Engine and the hud table): was 340f91fb, now 4f388ea6; task 13A.10: the first pin of the ROM
 DESERT = "{name: desert, kind: drain, key: Canteen, amount: 2, interval: 60}"
 MINE = "{name: mine, kind: dark, key: Lantern, dark_palette: dim_cave}"
 def run(project: Path, root: Path, **kw) -> tuple[int, str]:

@@ -182,7 +182,7 @@ unsigned char flow_probe(unsigned char item)
     if (item == 0xFE) {
         return flow_title();
     }
-    if (item >= 0xF0) {                 /* task 13A.4 part B: the harness calls the Save_Slot code (save.h): 0xF0 read, 0xF1 write, 0xF2 load, 0xF3 erase */
+    if (item >= 0xE0) {                 /* task 13A.4 part B: the harness calls the Save_Slot code (save.h): 0xF0 read, 0xF1 write, 0xF2 load, 0xF3 erase; task 13A.14: 0xE0 is one boss_frame (save_probe, the code that has room) */
         return save_probe((unsigned char)(item - 0xF0));
     }
     item_apply(item);
