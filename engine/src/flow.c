@@ -41,11 +41,37 @@ unsigned char fl_m;                 /* the Story_Scroll: the pixels scrolled so 
 unsigned char fl_sub;
 unsigned char fl_n;                 /* the Story_Scroll: frames since the last pixel */
 static unsigned char fl_prev;       /* the buttons of the last frame */
+#ifdef WIN_FLAG
+static unsigned char fl_won;        /* 1 while the win Boss's Defeated_Flag is set: taken when a fade ends (a CONTINUE of a won game does not end it again), so only a defeat in play ends the game */
+#define WIN_SET() (defeated_flags[WIN_FLAG >> 3] & (1 << (WIN_FLAG & 7)))
+#endif
 static void request(unsigned char what)
 {
     mu_req = what;
     ++mu_seq;
 }
+#ifdef WIN_FLAG
+/* The ending screen (fl_mode FM_WIN), on the black screen of the fade like the Game Over screen: the win jingle on the first call, calls 0 to 4 draw the band (flow_draw) with the win text in row 17 and its
+ * second line in row 19 (flow_win_draw, bank 7); after WIN_MIN_FRAMES calls START shows the title, as END does on the Game Over screen. */
+static unsigned char win_step(void)
+{
+    if (fl_t == 0) {
+        request(MU_WIN);
+    }
+    if (fl_t < 5 && !flow_win_draw((unsigned char)fl_t)) {
+        flow_draw((unsigned char)fl_t);
+    }
+    if (fl_t < WIN_MIN_FRAMES) {
+        ++fl_t;
+    } else if (fl_press & PH_PAD_START) {
+        fl_mode = FM_TITLE;
+        fl_t = 0;
+        fl_sel = 0;
+        ++fl_titles;
+    }
+    return 1;
+}
+#endif
 /* The title of part B (R51.1, R51.2, R51.5; the Story_Scroll is flow_title.c, bank 0): calls 0 to 4 draw the title text (row 17) and "PRESS START" (row 19) in the band of the Ready_Screen; fl_t counts the calls
  * since the last button (the idle time). START begins a New Game with the Respawn_Location of the Starting_State; the Ready_Screen follows on the next call. Any other button restarts the idle time. MU_TITLE is
  * requested on the first call after the boot or END (fl_sel 0) only, so the music plays on through the Story_Scroll. */
@@ -112,6 +138,11 @@ static unsigned char choice(void)
  * on the first, then the choice until START confirms it). The first call that returns 0 ends the screen. */
 unsigned char flow_ready_step(void)
 {
+#ifdef WIN_FLAG
+    if (fl_mode == FM_WIN) {
+        return win_step();
+    }
+#endif
     if (fl_mode >= FM_TITLE) {
         return title_step();
     }
@@ -201,6 +232,14 @@ unsigned char flow_frame(unsigned char pad)
 #if defined(ENV) && !defined(GAME)       /* task 14.1: the game loop (game.c) calls env_frame once in every gameplay frame, so the New Game's first frame and the Transition_Scroll frames are not counted here */
         env_frame();                    /* task 13A.10 (R10.26): the drain and the dark palette set of the Room's Environment; a fatal drain makes the state DEAD for the test below */
 #endif
+#ifdef WIN_FLAG
+        if (!fl_won && WIN_SET()) {     /* the win condition: the win Boss was defeated in play (boss_defeat set its flag); the game ends */
+            fl_won = 1;
+            fl_t = 0;
+            fl_phase = FL_WIN;
+            return fl_phase;
+        }
+#endif
         if (ph_state == PH_ST_DEAD) {
             if (lives != 0) {
                 --lives;
@@ -217,6 +256,16 @@ unsigned char flow_frame(unsigned char pad)
                 fl_phase = FL_FADE;
             }
         }
+#ifdef WIN_FLAG
+    } else if (fl_phase == FL_WIN) {
+        if (++fl_t >= WIN_DELAY_FRAMES) {
+            fl_mode = FM_WIN;
+            fl_t = 0;
+            if (fade_begin_respawn() == FD_STARTED) {
+                fl_phase = FL_FADE;
+            }
+        }
+#endif
     } else if (fl_phase == FL_FADE) {
         if (fl_load) {                  /* CONTINUE on the title (task 13A.5 part A): the saved state and the saved Respawn_Location replace the New Game's while the Ready_Screen is up */
             fl_load = 0;
@@ -227,6 +276,9 @@ unsigned char flow_frame(unsigned char pad)
             ph_health = player_health_max;
             wpn_death();
             fl_phase = FL_PLAY;
+#ifdef WIN_FLAG
+            fl_won = WIN_SET() ? 1 : 0;
+#endif
             HOOK_FIRE(HK_ROOM_ENTER, rl_index, 0, 0);   /* task 14.1 (R14.20): the New Game, a respawn and CONTINUE end their fade here, not in transition_frame (rules.c), so the enter hook of the Room they load fires here; no exit hook */
         }
     }

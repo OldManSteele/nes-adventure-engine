@@ -1,4 +1,5 @@
-# The Bandit Chief of Frontier Town (R48.9, R48.14): a Phase_Runner of 40 Health whose second phase starts at 50 percent Health (20), a 2-second title card (120 frames) and a reward.
+# The Bandit Chief of Frontier Town (R48.9, R48.14): a Phase_Runner of 40 Health whose second phase starts at 50 percent Health (20), a 2-second title card (120 frames) and a reward. He walks the
+# arena (1 pixel a frame, then 1.75) and shoots at the Player in range (a bullet every second within 10 Tiles, then every half second within 12).
 # The Boss is placed in the Boss Room (task 14.2 part B2).
 bosses:
   - name: bandit_chief
@@ -7,8 +8,10 @@ bosses:
       phases:
         - health_threshold: 40
           speed: 16
+          attack: {archetype: Shooter, params: {range: 10, fire_interval: 60, patrol: true}, weapon: {kind: ranged, damage: 2, projectile: bullet}}
         - health_threshold: 20
           speed: 28
+          attack: {archetype: Shooter, params: {range: 12, fire_interval: 30, patrol: true}, weapon: {kind: ranged, damage: 2, projectile: bullet}}
     health: 40
     contact_damage: 2
     sprite: chief

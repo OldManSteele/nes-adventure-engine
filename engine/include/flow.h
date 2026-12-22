@@ -61,6 +61,7 @@ unsigned char flow_menu_idle(void);                 /* the idle step of the titl
 unsigned char flow_menu_start(void);                        /* START on the title: the erase confirmation opens (NEW GAME over a record), or NO returns to the menu, or 1 for the New Game (a YES has erased the Save_Slot; CONTINUE sets fl_load) */
 void flow_menu_begin(void);                         /* after flow_new_game: the Ready_Screen follows, the Respawn_Location and the destination of the fade; fl_load for CONTINUE */
 void flow_menu_move(void);                          /* Up or Down on the title: moves the menu selection, or the YES/NO selection of the confirmation */
+unsigned char flow_win_draw(unsigned char step);    /* the ending screen: calls 2 and 4 draw rows 17 and 19 (FM_ROW_WIN, + 1) and return 1; the other calls are flow_draw's (0) */
 #ifndef IN_BANK7
 #pragma wrapped-call(pop)
 #endif
@@ -79,17 +80,22 @@ extern const unsigned char flow_menu[];             /* generated (flow_menu.s, d
 #define FM_ROW_NEW_GAME 0                           /* flow_menu: NEW GAME without the cursor; +1 with it */
 #define FM_ROW_CONT     2                           /* flow_menu: CONTINUE without the cursor, aligned with NEW GAME; +1 with it */
 #define FM_ROW_ASK      4                           /* flow_menu: the erase question; YES without the cursor 5, with it 6; NO 7 and 8 */
+#define FM_ROW_WIN      9                           /* flow_menu, a game with a win condition (WIN_FLAG): the win text; FM_ROW_WIN + 1 its second line (text.yaml win, win_line) */
 #define FR_STORY        16                          /* ids from here are rows of flow_story (data bank 1, $A000 window, generated): FR_STORY + n is line n of the story (FLOW_STORY_LINES lines) */
 #define FL_PLAY         0
 #define FL_DEATH        1
 #define FL_FADE         2
 #define FL_TITLE        3
+#define FL_WIN          4                           /* the win condition is met (WIN_FLAG): WIN_DELAY_FRAMES of the frozen picture, then the fade to the ending screen */
 #define FM_READY        0                           /* fl_mode: what flow_ready_step shows */
 #define FM_OVER         1
 #define FM_CHOICE       2
 #define FM_TITLE        3                           /* the title screen (part B) */
 #define FM_STORY        4                           /* the Story_Scroll (part B) */
 #define FM_CONFIRM      5                           /* the erase confirmation of NEW GAME with a record (task 13A.5 part C); no Story_Scroll while it is shown */
+#define FM_WIN          6                           /* the ending screen: the win text and its line until START (after WIN_MIN_FRAMES), then the title */
+#define WIN_DELAY_FRAMES    90                      /* the picture held after the win condition is met, before the fade */
+#define WIN_MIN_FRAMES      120                     /* the ending screen ignores START for this long */
 #define FLOW_DEATH_FRAMES   60                      /* the death animation; the Player's dead state is drawn by the caller */
 #define FLOW_LIVES_CAP      9                       /* R51.7 */
 extern unsigned char fl_phase;      /* FL_* */

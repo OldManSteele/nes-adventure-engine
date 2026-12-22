@@ -45,13 +45,17 @@ from .tiledload import TiledRoom
 SHARED_TILES = 64
 AREA_TILES = 192
 AREA_TILE_BASE = SHARED_TILES           # the first Area tile number in the sprite pattern table
-# Task 14.1 part C (the game ROM, `build --game`): the OAM builder draws four Tiles without a Sprite_Definition: $5B the solid colour 2 (the Swing), $5C the thin Swing, $5D the Grapple_Point ring, $5E the grapple rope knot
+# Task 14.1 part C (the game ROM, `build --game`): the OAM builder draws Tiles without a Sprite_Definition (the knife's three are below): $5B the solid colour 2 (the Swing), $5C the thin Swing, $5D the Grapple_Point ring, $5E the grapple rope knot
 # (engine/src/chr.s, the same bytes). The Engine's CHR bank used to be R3 (Tiles 64 to 127); the Area's sprite window is R3 to R5 now, so every Area's window carries these four Tiles at their numbers (slots 27 to 30).
 ENGINE_SPRITE_TILES = {
     0x5B: bytes([0x00] * 8 + [0xFF] * 8),
     0x5C: bytes([0x00] * 8 + [0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00]),
     0x5D: bytes([0x3C, 0x42, 0x81, 0x99, 0x99, 0x81, 0x42, 0x3C, 0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C]),
     0x5E: bytes([0x00, 0x00, 0x18, 0x3C, 0x3C, 0x18, 0x00, 0x00] * 2),
+    # The knife of the Swing (oam_build.s swing_knife, facing right, mirrored to the left): $5F the grip and crossguard, $60 the blade, $61 the point (slots 31 to 33; chr.s has the same bytes)
+    0x5F: bytes([0x00, 0x03, 0x01, 0xFD, 0xA9, 0x01, 0x03, 0x00, 0x00, 0x00, 0x02, 0x02, 0x56, 0x02, 0x00, 0x00]),
+    0x60: bytes([0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00]),
+    0x61: bytes([0x00, 0x00, 0xFC, 0xFF, 0xE2, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFC, 0xFC, 0xE0, 0x00, 0x00]),
 }
 MAX_SPRITE_DEFS = 256                   # a sprite index is one byte
 SPRITES_FILE = "config/sprites.yaml"

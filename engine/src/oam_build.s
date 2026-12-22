@@ -136,6 +136,13 @@ EF_LEFT         = $01
 AD_TILE         = $5B           ; chr.s, ARENA: the solid colour 2 Tile above 63 (the Swing, the explosion)
 AD_BAR_TILE     = $5C           ; the top 4 rows filled: the Swing of a Melee_Hitbox of height 4 or less
 AD_SWING_ATTR   = 3
+.ifdef GAME
+AD_KNIFE_H      = $5F           ; chr.s, GAME: the knife of the Swing, facing right: the grip and crossguard, the blade, the point
+AD_KNIFE_B      = $60
+AD_KNIFE_T      = $61
+AD_FACING_LEFT  = $02           ; physics.h PH_FACING_LEFT
+AD_FLIP_H       = $40           ; the horizontal flip bit of a Sprite's attribute byte
+.endif
 GD_TILE         = $5D           ; the Grapple_Point ring
 RP_TILE         = $5E           ; task 13A.3 part C: the grapple rope (chr.s, ARENA)
 RP_TOTAL        = 16            ; the most rope positions on the line (a pull starts within 128 pixels, 8 pixels apart); more than the rope cap of them flicker
@@ -2567,6 +2574,9 @@ swing_emit:
     bcs @nc
     lda ob_rem
     beq @done
+.ifdef GAME
+    jsr swing_knife                     ; el_k and el_a of this column
+.endif
     lda el_y
     ldx el_k
     jsr put
@@ -2577,6 +2587,9 @@ swing_emit:
     sta sw_c
     bcc @col
 @nextrow:
+.ifdef GAME
+    rts                                 ; the knife is one row, at the top of the box (the box is taller: it reaches the low Enemies)
+.endif
     lda sw_r
     clc
     adc #8
@@ -2589,6 +2602,39 @@ swing_emit:
 .endif
 @done:
     rts
+.ifdef GAME
+; swing_knife: the game ROM draws the Swing as a knife in one row at the top of the Melee_Hitbox (a box a multiple of 8 wide): the grip at the Player's side, the blade, the point at the far end. sw_c is the column's offset
+; (the last column is the one whose Tile reaches the box's width). Facing left the same Tiles are drawn flipped and in reverse order. Sets el_k and el_a. Clobbers A, X.
+swing_knife:
+    ldx #1                              ; a middle column
+    lda sw_c
+    bne @nf
+    ldx #0                              ; the first column
+    beq @role
+@nf:
+    clc
+    adc #8
+    cmp _ob_swing + 4
+    bcc @role
+    ldx #2                              ; the last column
+@role:
+    lda _ph_flags
+    and #AD_FACING_LEFT
+    bne @left
+    lda @right,x
+    sta el_k
+    lda #AD_SWING_ATTR
+    sta el_a
+    rts
+@left:
+    lda @leftt,x
+    sta el_k
+    lda #AD_SWING_ATTR | AD_FLIP_H
+    sta el_a
+    rts
+@right: .byte AD_KNIFE_H, AD_KNIFE_B, AD_KNIFE_T
+@leftt: .byte AD_KNIFE_T, AD_KNIFE_B, AD_KNIFE_H
+.endif
 ; ---- Categories 5 and 6: A = the number of elements (ob_cat = the category). The elements from the flicker start on, wrapping, until the category's entries are used (R30.8, R30.11, R30.12).
 cat_elems:
     sta ob_n
@@ -3321,8 +3367,16 @@ boss_fetch:
     sta ptr4 + 1
     lda bob_want
     sta e_anim
+.ifdef GAME
+    lda _boss_def                       ; the game ROM: 3 bytes a Boss (bosses.py emit_boss_sprite_table): the Sprite_Definition, then the draw offset x, y; Y = the row (kept below)
+    asl a
+    adc _boss_def                       ; C is clear: boss_def is below 16
+    tay
+    lda _boss_sprite_table,y
+.else
     ldx _boss_def
     lda _boss_sprite_table,x
+.endif
     sta e_def
     lda _boss_reserve + BRS_DIR
     and #1
@@ -3331,6 +3385,29 @@ boss_fetch:
 :   sta e_flip
     ldx ob_cur
     bne @part
+.ifdef GAME
+    lda _boss_x + 1                     ; the Sprite origin: the hitbox corner boss_x, boss_y plus the s8 draw offset (minus the hitbox offset)
+    sta e_xh
+    lda _boss_sprite_table + 1,y
+    bpl :+
+    dec e_xh
+:   clc
+    adc _boss_x
+    sta e_xl
+    bcc :+
+    inc e_xh
+:   lda _boss_y + 1
+    sta e_yh
+    lda _boss_sprite_table + 2,y
+    bpl :+
+    dec e_yh
+:   clc
+    adc _boss_y
+    sta e_yl
+    bcc :+
+    inc e_yh
+:
+.else
     lda _boss_x
     sta e_xl
     lda _boss_x + 1
@@ -3339,6 +3416,7 @@ boss_fetch:
     sta e_yl
     lda _boss_y + 1
     sta e_yh
+.endif
     jmp bo_cam
 @part:
     dex

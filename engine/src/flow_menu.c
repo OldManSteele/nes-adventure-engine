@@ -38,6 +38,20 @@ unsigned char flow_menu_draw(unsigned char step)
     mmc3_set_r7(old);
     return 1;
 }
+#ifdef WIN_FLAG
+/* The ending screen of a game with a win condition (flow.c win_step): rows 17 and 19 from flow_menu (data bank 1), the win text and its second line. Not compiled without one, so no other ROM changes. */
+unsigned char flow_win_draw(unsigned char step)
+{
+    unsigned char old = bank_r7;
+    if (step != 2 && step != 4) {
+        return 0;                           /* calls 0, 1 and 3: flow_draw (the band, its attributes and the blank rows) */
+    }
+    mmc3_set_r7(1);
+    ppu_queue(0x2000 + ((unsigned int)(15 + step) << 5), flow_menu + ((unsigned int)(FM_ROW_WIN + (step >> 2)) << 5), 32);
+    mmc3_set_r7(old);
+    return 1;
+}
+#endif
 unsigned char flow_menu_idle(void)
 {
     if (fl_mode != FM_CONFIRM) {

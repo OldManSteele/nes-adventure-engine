@@ -3,6 +3,8 @@ ready: GET READY
 game_over: GAME OVER
 continue: CONTINUE
 end: END
+win: YOU WIN
+win_line: FRONTIER TOWN IS SAFE
 areas:
   Frontier Town: FRONTIER TOWN
 strings:

@@ -45,6 +45,12 @@ TILE_PICTURES = {
     26: ["31111112", "31111121", "31111211", "31112111", "31121111", "31211111", "32111111", "33333333"],
     27: ["21111113", "12111113", "11211113", "11121113", "11112113", "11111213", "11111123", "33333333"],
     28: CHEVRON_L, 29: CHEVRON_L,                                                                              # belt, drifting left (the base is Tiles 22 and 23)
+    # the wooden Door (Metatiles door_top and door_bottom, painted under every Door object, see paint_doors): a dark frame and lintel, planks with grooves, a cream handle
+    16: ["33333333", "33333333"] + ["33222322"] * 6,                                                          # door top, left: the lintel and the left post
+    17: ["33333333", "33333333"] + ["22322233"] * 6,                                                          # door top, right
+    18: ["33222322"] * 8,                                                                                     # the planks, left
+    19: ["22322233"] * 8,                                                                                     # the planks, right
+    30: ["22322233", "22322233", "22311233", "22311233"] + ["22322233"] * 4,                                  # the planks, right, with the handle
 }
 WATER_FRAMES = 3
 def water_tiles(frame: int) -> dict[int, list[str]]:
@@ -135,11 +141,13 @@ METATILES = [  # name, four Tiles, palette, collision; the index in this list is
     ("belt_left", (28, 29, 22, 23), 1, "solid"),
     ("crate", (24, 25, 26, 27), 1, "solid"),
     ("water", (128, 129, 130, 131), 2, "empty"),
+    ("door_top", (16, 17, 18, 19), 1, "empty"),
+    ("door_bottom", (18, 30, 18, 19), 1, "empty"),
 ]
-SKY, GROUND, ADOBE, PLANK, LADDER, WALL, SPIKES, BELT_RIGHT, BELT_LEFT, CRATE, WATER = range(11)
+SKY, GROUND, ADOBE, PLANK, LADDER, WALL, SPIKES, BELT_RIGHT, BELT_LEFT, CRATE, WATER, DOOR_TOP, DOOR_BOTTOM = range(13)
 NES_RGB = {0x21: (60, 188, 252), 0x27: (248, 152, 56), 0x17: (172, 124, 0), 0x07: (120, 44, 8), 0x37: (252, 224, 168), 0x31: (164, 228, 252), 0x11: (0, 88, 248),
-           0x01: (0, 32, 168)}
-PALETTES = [[0x27, 0x17, 0x07], [0x37, 0x17, 0x07], [0x31, 0x11, 0x01]]       # the three background palettes of Frontier Town (areas.yaml: 39 23 7, 55 23 7, 49 17 1)
+           0x01: (0, 32, 168), 0x0F: (0, 0, 0)}
+PALETTES = [[0x27, 0x17, 0x07], [0x17, 0x07, 0x0F], [0x31, 0x11, 0x01]]       # the three background palettes of Frontier Town (areas.yaml: 39 23 7, 23 7 15, 49 17 1)
 BACKDROP = 0x21
 def metatiles_preview(path: Path, tsx: Path) -> None:
     n = len(METATILES)
@@ -381,9 +389,19 @@ def room_boss() -> dict:
     doc = tiled_map("Non_Scrolling", g, (16 * BOSS_DOOR, FLOOR - STAND), [])
     doc["layers"][1]["objects"] += [thing(10, "Boss", "bandit_chief", 176, FLOOR - 24), door(20, "boss_back", BOSS_DOOR, (16 * TUNNEL_EAST, FLOOR - STAND))]
     return doc
+def paint_doors(doc: dict) -> dict:
+    """Every Door object gets the door picture under it (a Door region is 16 by 32 pixels, one Metatile column and two rows): door_top over door_bottom, so that the Player can see where it is."""
+    layer = doc["layers"][0]
+    for o in doc["layers"][1]["objects"]:
+        if o["class"] == "Door":
+            col, row = o["x"] // 16, o["y"] // 16
+            layer["data"][row * layer["width"] + col] = DOOR_TOP + 1
+            layer["data"][(row + 1) * layer["width"] + col] = DOOR_BOTTOM + 1
+    return doc
 def make_rooms() -> dict[str, dict]:
-    return {"street": room_street(), "store": room_store(), "stream": room_stream(), "square": room_square(), "well": room_well(), "cache": room_cache(), "desert": room_desert(),
-            "mine_entrance": room_mine_entrance(), "mine_tunnel": room_mine_tunnel(), "powder": room_powder(), "lockbox": room_lockbox(), "boss": room_boss()}
+    rooms = {"street": room_street(), "store": room_store(), "stream": room_stream(), "square": room_square(), "well": room_well(), "cache": room_cache(), "desert": room_desert(),
+             "mine_entrance": room_mine_entrance(), "mine_tunnel": room_mine_tunnel(), "powder": room_powder(), "lockbox": room_lockbox(), "boss": room_boss()}
+    return {name: paint_doors(doc) for name, doc in rooms.items()}
 # --------------------------------------------------------------------------------------------- writing
 T_ICON_LANTERN, T_ICON_RED_KEY = 117, 118       # free Tiles of the 128-Tile HUD bank (the hud_demo bank ends at 116, the Canteen)
 LANTERN_8 = ["...XX...", "..X..X..", "..XXXX..", ".X.XX.X.", ".X.XX.X.", ".X....X.", ".XXXXXX.", "..XXXX.."]

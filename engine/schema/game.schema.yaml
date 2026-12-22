@@ -20,3 +20,8 @@ root:
       type: str
       required: true
       ref: sprite
+    win:
+      type: mapping
+      description: the win condition (the end of the game, followed by the ending screen); without it the game has no end
+      fields:
+        boss: {type: str, required: true, nonempty: true, ref: boss}

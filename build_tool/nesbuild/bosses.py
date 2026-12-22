@@ -148,10 +148,13 @@ def emit_boss_table(models: Mapping[str, Any]) -> bytes:
     return bytes([len(rows)]) + b"".join(rows)
 
 
-def emit_boss_sprite_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) -> bytes:
+def emit_boss_sprite_table(models: Mapping[str, Any], sprite_index: Mapping[str, int], game: bool = False) -> bytes:
     """`boss_sprite_table` (task 13.3 part E2, the boss sprite ROM only): one byte a Boss, in the order of `boss_table`: the index of its Sprite_Definition in `sprite_table` (the boss_table row holds the hitbox,
     not the Sprite index). The OAM builder draws a Boss and every part of a Segmented Boss from it. No count byte: the table is read with the Boss definition index."""
     bosses = _by_name(models, "bosses", "bosses")
+    if game:        # the game ROM: 3 bytes a Boss, the Sprite_Definition index and the draw offset x, y (s8: minus the hitbox offset, boss_box_offsets): the Sprite origin is boss_x, boss_y plus these
+        offsets = boss_box_offsets(models)
+        return b"".join(bytes([sprite_index[bosses[n]["sprite"]], (-offsets[n][0]) & 0xFF, (-offsets[n][1]) & 0xFF]) for n in sorted(bosses))
     return bytes(sprite_index[bosses[name]["sprite"]] for name in sorted(bosses))
 
 
@@ -219,9 +222,30 @@ def check_boss_placements(models: Mapping[str, Any], rooms: Mapping[str, Any], e
                                 f"{p.kind} {p.name} in the same Room as Boss {boss[0].name}")
 
 
-def emit_boss_section(room: Any, boss_index: Mapping[str, int], defeated_index: int, reward: bytes = b"") -> bytes:
+def boss_box_offsets(models: Mapping[str, Any]) -> dict[str, tuple[int, int]]:
+    """The game ROM: Boss name -> the hitbox offset (x, y) of its Sprite_Definition (0, 0 when the sprite is not found). The Boss code (boss_a.s, combat.s) works with the top left corner of the hitbox
+    as boss_x, boss_y and the OAM builder draws the Sprite_Definition at that corner minus the offset (boss_sprite_table), so a Tiled placement, which is the Sprite origin as for an Enemy, is moved by the offset."""
+    sprites = {d.name: d for d in read_sprite_defs(models)}
+    out = {}
+    for name, b in _by_name(models, "bosses", "bosses").items():
+        sp = sprites.get(b.get("sprite"))
+        out[name] = (sp.hitbox.offset_x, sp.hitbox.offset_y) if sp else (0, 0)
+    return out
+def warn_boss_boxes(models: Mapping[str, Any], errors: ErrorList) -> None:
+    """The game ROM: a Boss that faces left is drawn mirrored about its Sprite origin (oam_build.s) while its hitbox is not mirrored, so the box covers the picture both ways only when it is centered
+    on the origin (hitbox offset_x = -width / 2, rounded down). A warning names a Boss whose box is not."""
+    sprites = {d.name: d for d in read_sprite_defs(models)}
+    for name, b in sorted(_by_name(models, "bosses", "bosses").items()):
+        sp = sprites.get(b.get("sprite"))
+        if sp and sp.hitbox.offset_x != -(sp.hitbox.width // 2):
+            errors.add_text(sp.file, sp.line, f"sprites[{sp.name}].hitbox.offset_x", f"{-(sp.hitbox.width // 2)} (the hitbox of Boss {name} centered on the Sprite origin, so that it covers the picture facing left too)",
+                            str(sp.hitbox.offset_x), severity="warning")
+def emit_boss_section(room: Any, boss_index: Mapping[str, int], defeated_index: int, reward: bytes = b"", shift: Mapping[str, tuple[int, int]] | None = None) -> bytes:
     boss = [p for p in room.placements if p.kind == "Boss"][:1]
-    return b"".join(struct.pack("<BHHB", boss_index[p.name], p.x, p.y, defeated_index) + reward for p in boss)
+    def at(p):
+        dx, dy = (shift or {}).get(p.name, (0, 0))
+        return (p.x + dx) & 0xFFFF, (p.y + dy) & 0xFFFF
+    return b"".join(struct.pack("<BHHB", boss_index[p.name], *at(p), defeated_index) + reward for p in boss)
 
 
 def decode_boss_section(blob: bytes) -> list[tuple[int, ...]]:

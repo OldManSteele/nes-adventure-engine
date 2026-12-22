@@ -136,7 +136,7 @@ def test_the_piercing_pack_adds_10_rounds_capped_at_20(builds):
 def test_the_bowie_item_switches_the_main_weapon_and_is_collected_once(builds):
     info = go(builds, "powder", "bowie", 60)
     assert info["main_before"] == str(MAINS.index("pocketknife")) and info["main_after"] == str(MAINS.index("bowie_knife")), info
-    assert (info["width_before"], info["width_after"]) == ("10", "22"), info       # the melee hitbox is longer
+    assert (info["width_before"], info["width_after"]) == ("16", "24"), info       # the melee hitbox is longer (the knife is drawn in whole 8 pixel Tiles)
     assert info["main_reset"] == info["main_final"] == str(MAINS.index("pocketknife")), info      # the Lua put the pocketknife back after the pickup: walking over the place again 2 more times grants nothing
     assert info["collected_before"] != info["collected_after"] == info["collected_final"], info   # the Collected_Flag was set at the pickup and did not change again
     assert info["dead"] == "0", info

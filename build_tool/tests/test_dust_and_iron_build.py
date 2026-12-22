@@ -4,6 +4,7 @@ Long tests: none."""
 from __future__ import annotations
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -133,3 +134,70 @@ def test_no_room_holds_more_than_two_items_and_the_rooms_of_a_transition_scroll_
     assert all(n <= 2 for n in count.values()), count
     assert all(count[r] <= 1 for r in entered), {r: count[r] for r in entered}
     assert count["well"] == 0 and count["cache"] == 1, count                     # the cache is the dead end and keeps its Item (R48.16)
+def door_cells(doc):
+    layer = doc["layers"][0]
+    return [(layer, (o["y"] // 16 + r) * layer["width"] + o["x"] // 16) for o in doc["layers"][1]["objects"] if o["class"] == "Door" for r in (0, 1)]
+def test_every_door_is_painted_with_the_door_picture():
+    names = {m["name"]: i + 1 for i, m in enumerate(config("metatiles.yaml")["metatiles"])}       # a Tiled cell is the Metatile index plus 1
+    doors = 0
+    for room in ROOMS:
+        cells = door_cells(json.loads((PROJECT / "maps" / f"{room}.json").read_text()))
+        assert [layer["data"][i] for layer, i in cells] == [names["door_top"], names["door_bottom"]] * (len(cells) // 2), room
+        doors += len(cells) // 2
+    assert doors == 12, doors
+def test_a_door_without_a_picture_is_a_warning_of_the_game_build(tmp_path):
+    """build --game (rooms.py warn_hidden_doors): a Door whose cells hold only Metatiles that the Room uses elsewhere too cannot be seen; the build names it."""
+    out = tmp_path / "dust_and_iron"
+    shutil.copytree(PROJECT, out)
+    path = out / "maps" / "desert.json"
+    doc = json.loads(path.read_text())
+    for layer, i in door_cells(doc)[:2]:
+        layer["data"][i] = 1                                                                        # the first Door of the desert over the sky again
+    path.write_text(json.dumps(doc, indent=1) + "\n")
+    err = io.StringIO()
+    assert build_project(out, tmp_path / "build", out=io.StringIO(), err=err, game=True) == 0, err.getvalue()
+    lines = [l for l in err.getvalue().splitlines() if "a Door the Player can see" in l]
+    assert len(lines) == 1 and lines[0].startswith("warning: maps/desert.json:") and "doors[" in lines[0], err.getvalue()
+def test_a_boss_hitbox_not_centered_on_its_origin_is_a_warning_of_the_game_build(tmp_path):
+    """build --game (bosses.py warn_boss_boxes): a left-facing Boss is drawn mirrored about its Sprite origin and its hitbox is not mirrored, so the box must be centered on the origin."""
+    out = tmp_path / "dust_and_iron"
+    shutil.copytree(PROJECT, out)
+    path = out / "config" / "sprites.yaml"
+    path.write_text(path.read_text().replace("hitbox: {width: 18, height: 22, offset_x: -9, offset_y: 2}", "hitbox: {width: 18, height: 22, offset_x: 0, offset_y: 2}"))
+    err = io.StringIO()
+    assert build_project(out, tmp_path / "build", out=io.StringIO(), err=err, game=True) == 0, err.getvalue()
+    lines = [l for l in err.getvalue().splitlines() if "hitbox.offset_x" in l]
+    assert len(lines) == 1 and "sprites[chief]" in lines[0] and "Boss bandit_chief" in lines[0], err.getvalue()
+def test_the_game_build_moves_the_boss_placement_to_the_corner_of_its_hitbox(tmp_path):
+    """The Boss section of the Room blob holds the top left corner of the hitbox (placement 176, 152 plus offsets -9, 2) and boss_sprite_table the Sprite index and the draw offset 9, -2."""
+    import struct
+    assert build_project(PROJECT, tmp_path / "build", out=io.StringIO(), err=io.StringIO(), game=True) == 0
+    data = tmp_path / "build" / "dust_and_iron-game" / "data"
+    table = (data / "boss_sprite_table.bin").read_bytes()
+    assert len(table) == 3 and table[1:] == bytes([9, 0xFE]), table.hex()
+    blob = (data / "room_boss.bin").read_bytes()
+    assert struct.pack("<BHH", 0, 176 - 9, 152 + 2) in blob and struct.pack("<BHH", 0, 176, 152) not in blob, blob.hex()     # Boss 0 at the corner, not at the placement
+def test_the_win_boss_is_the_chief_and_the_build_gives_its_defeated_flag(tmp_path):
+    assert config("game.yaml")["win"] == {"boss": "bandit_chief"}
+    assert build_project(PROJECT, tmp_path / "build", out=io.StringIO(), err=io.StringIO(), game=True) == 0
+    header = (tmp_path / "build" / "dust_and_iron-game" / "generated" / "config_generated.h").read_text()
+    assert re.search(r"#define WIN_FLAG\s+0\b", header), header                  # the only Boss Room: Defeated_Flag 0
+    assert "#define AUDIO_SONG_WIN 2" in (tmp_path / "build" / "dust_and_iron-game" / "generated" / "audio_events.h").read_text()      # win_jingle: title, track 2
+def test_a_win_boss_that_no_room_places_is_a_config_error(tmp_path):
+    out = tmp_path / "dust_and_iron"
+    shutil.copytree(PROJECT, out)
+    boss = out / "maps" / "boss.json"
+    doc = json.loads(boss.read_text())
+    doc["layers"][1]["objects"] = [o for o in doc["layers"][1]["objects"] if o["class"] != "Boss"]
+    boss.write_text(json.dumps(doc, indent=1) + "\n")
+    err = io.StringIO()
+    assert build_project(out, tmp_path / "build", out=io.StringIO(), err=err, game=True) != 0
+    assert "config/game.yaml" in err.getvalue() and "win.boss" in err.getvalue() and "no Room places it" in err.getvalue(), err.getvalue()
+def test_a_game_without_a_win_condition_has_no_ending_code(tmp_path):
+    """No `win` in game.yaml: no WIN_FLAG, so flow.c, flow_menu.c and game.c compile no ending (the ROM of such a game does not change)."""
+    out = tmp_path / "dust_and_iron"
+    shutil.copytree(PROJECT, out)
+    game = out / "config" / "game.yaml"
+    game.write_text("\n".join(l for l in game.read_text().splitlines() if not l.startswith("win:")) + "\n")
+    assert build_project(out, tmp_path / "build", out=io.StringIO(), err=io.StringIO(), game=True) == 0
+    assert "WIN_FLAG" not in (tmp_path / "build" / "dust_and_iron-game" / "generated" / "config_generated.h").read_text()

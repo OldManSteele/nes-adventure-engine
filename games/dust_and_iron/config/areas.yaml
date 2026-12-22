@@ -10,7 +10,7 @@ areas:
       frame_time: 16
     background_palettes:
       - [39, 23, 7]               # palette 0: sand, brown, dark brown (the street, adobe)
-      - [55, 23, 7]               # palette 1: cream, brown, dark brown (boards, planks, belts, crates)
+      - [23, 7, 15]               # palette 1: wood brown, dark brown, black (boards, planks, belts, crates, doors): darker than the orange, cream and white shots and Items
       - [49, 17, 1]               # palette 2: pale blue, blue, navy (the stream)
     sprite_palettes:
       - [22, 39, 7]               # palette 0: the Player (red shirt, skin, dark hat)

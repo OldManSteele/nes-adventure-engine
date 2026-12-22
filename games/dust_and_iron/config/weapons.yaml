@@ -1,17 +1,17 @@
-# The weapons of the slice. Main_Weapons: the pocketknife (start) and the Bowie knife (its upgrade, Item `bowie_upgrade`). Temporary_Weapons: armor_piercing_ammo (level 2, 10 rounds a pickup,
+# The weapons of the slice. The game ROM draws a melee Swing as a knife in one row of 8 by 8 Tiles, so a knife's Melee_Hitbox is a multiple of 8 wide (16: pocketknife, 24: Bowie). Its top row (the knife) is at the Player's hand, 6 pixels above the middle of the Player's hitbox; the box goes 16 down so that it still reaches a low Enemy. Main_Weapons: the pocketknife (start) and the Bowie knife (its upgrade, Item `bowie_upgrade`). Temporary_Weapons: armor_piercing_ammo (level 2, 10 rounds a pickup,
 # at most 20; the shot flies 256 pixels, projectiles.yaml), rapid_fire and buckshot. Special_Items: dynamite_blast (Armor_Piercing_Level 1, own Item_Ammo) and the lasso (a grapple).
 main_weapons:
   - name: pocketknife
     kind: melee
     damage: 2
-    melee_hitbox: {width: 10, height: 12, offset_x: 4, offset_y: 0}
+    melee_hitbox: {width: 16, height: 16, offset_x: 4, offset_y: -6}
     startup_frames: 1
     active_frames: 3
     recovery_frames: 4
   - name: bowie_knife
     kind: melee
     damage: 3
-    melee_hitbox: {width: 22, height: 12, offset_x: 4, offset_y: 0}
+    melee_hitbox: {width: 24, height: 16, offset_x: 4, offset_y: -6}
     startup_frames: 1
     active_frames: 3
     recovery_frames: 4

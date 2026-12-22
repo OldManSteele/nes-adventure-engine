@@ -660,6 +660,20 @@ class _Checker:
             self.result.modes[(link.room, link.name)] = DoorwayMode(link.room, link.name, link.to_room, MODE_SCROLL, "the two Rooms share Area " + str(a))
 
 
+def warn_hidden_doors(rooms: dict[str, TiledRoom], errors: ErrorList) -> None:
+    """The game ROM (`build --game`): a warning for each Door that the Player cannot see. A Door is a trigger region with no picture of its own, so its place must be painted: at least one cell of the
+    region must hold a Metatile that the Room uses nowhere outside its Doors (a door picture). A Door over the sky, a wall or the floor that runs on beside it is invisible."""
+    for room in rooms.values():
+        if not room.doors or not room.metatiles:
+            continue
+        def cells(d: Door) -> list[tuple[int, int]]:
+            return _cells_under(room, _door_region(d))
+        under = {rc for d in room.doors for rc in cells(d)}
+        elsewhere = {room.metatiles[i] for i in range(len(room.metatiles)) if divmod(i, room.width) not in under}
+        for d in room.doors:
+            if all(room.metatiles[r * room.width + c] in elsewhere for r, c in cells(d)):
+                errors.add_text(room.file, d.line, f"doors[{d.id}]", "a Door the Player can see: a cell of its region painted with a Metatile that the Room uses only under its Doors (a door picture)",
+                                "only Metatiles that the Room also uses elsewhere (the Door looks like its surroundings)", severity="warning")
 def check_world(world: World, errors: ErrorList) -> RoomChecks:
     """Apply every Room, Doorway, Door and connection rule of task 7.2. Every problem goes into `errors`; the result says whether
     there was none, and holds the transition mode of each Doorway and Door."""
@@ -687,7 +701,8 @@ def _u16(*values: int) -> bytes:
 
 
 def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dict[str, int] | None = None,
-                   boss_index: dict[str, int] | None = None, reward: bytes = b"", placed: bytes = b"", gates: list | None = None, twins: dict | None = None) -> bytes:
+                   boss_index: dict[str, int] | None = None, reward: bytes = b"", placed: bytes = b"", gates: list | None = None, twins: dict | None = None,
+                   boss_shift: dict | None = None) -> bytes:
     """The Room blob of one Room (design 6.2): Room_Header, Doors, Doorways, then the Metatile_Map, then the Grapple_Points.
 
     Room_Header (38 bytes, little endian): type u8, area u8, width u16, height u16 (Metatiles), entry_x u16, entry_y u16 (pixels),
@@ -746,7 +761,7 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
         from .bosses import emit_boss_section
         holders = [n for n in world.room_order() if any(p.kind == "Boss" for p in world.rooms[n].placements)]
         if name in holders:
-            boss_bytes = emit_boss_section(room, boss_index, holders.index(name), reward)
+            boss_bytes = emit_boss_section(room, boss_index, holders.index(name), reward, boss_shift)
     items_at = rest_at      # task 11.3 part B: the items section (6 bytes per Placed_Item: item u8, x u16, y u16, Collected_Flag u8), combat builds with Items only
     after_items = items_at + len(placed)
     gate_bytes = emit_gates(gates)       # task 11.4 part A: the gates section follows the items section
@@ -773,9 +788,10 @@ class RoomData:
         return [m for _k, m in sorted(self.modes.items(), key=lambda kv: (self.room_index[kv[0][0]], kv[0][1])) if m.mode == MODE_FADE]
 
 
-def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str, TiledRoom], errors: ErrorList, enemy_placements: bool = False) -> RoomData | None:
+def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str, TiledRoom], errors: ErrorList, enemy_placements: bool = False, game: bool = False) -> RoomData | None:
     """Check every Room and emit the Metatile_Table and the Room blobs. Returns None when a Config_Error was added. Only with `enemy_placements`
-    (the combat build, task 10.4) do the blobs carry the Enemy placements and the placement checks run; the other ROMs stay byte-identical."""
+    (the combat build, task 10.4) do the blobs carry the Enemy placements and the placement checks run; the other ROMs stay byte-identical. With `game` (the game ROM) a Boss placement is the
+    origin of its Sprite_Definition and the blob holds the top left corner of its hitbox (bosses.py boss_box_offsets), the position the Boss code works with."""
     from .metatiles import emit_metatile_table
     world = world_from_models(models, stems, rooms)
     if world.table is None:
@@ -837,7 +853,11 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
         if errors.errors:
             return None
         table, twins = with_twins(table, sources)
-    blobs = {name: emit_room_blob(world, name, checks, enemy_index, boss_index, rewards.get(name, b""), placed_items.get(name, b""), room_gates.get(name), twins) for name in world.room_order()}
+    shift = None
+    if game and boss_index is not None:
+        from .bosses import boss_box_offsets
+        shift = boss_box_offsets(models)
+    blobs = {name: emit_room_blob(world, name, checks, enemy_index, boss_index, rewards.get(name, b""), placed_items.get(name, b""), room_gates.get(name), twins, shift) for name in world.room_order()}
     return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes, emit_drift_tables(table) if drift_in_use(models) else None)
 
 

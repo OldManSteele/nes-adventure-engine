@@ -88,7 +88,7 @@ case("game-version", [("game.yaml", "config_version: 1", "config_version: 2")], 
 case("game-player-sprite-unknown", [("game.yaml", "player_sprite: hero", "player_sprite: heroo")],
      ("game.yaml", "player_sprite", "player_sprite", SPRITE, '"heroo"'))
 case("game-unknown-key", [("game.yaml", None, "colour: red\n")],
-     ("game.yaml", "colour", "colour", "a field that this record declares (id, config_version, title, player_sprite)", 'the key "colour"'))
+     ("game.yaml", "colour", "colour", "a field that this record declares (id, config_version, title, player_sprite, win)", 'the key "colour"'))
 
 # ---- starting_state.yaml
 case("start-lives-high", [("starting_state.yaml", "lives: 3", "lives: 10")], ("starting_state.yaml", "lives", "lives", "an integer from 1 to 9", "10"))

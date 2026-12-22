@@ -96,7 +96,15 @@
     .byte $3C, $42, $81, $81, $81, $81, $42, $3C     ; tile $5D, bit plane 1
     .byte $00, $00, $18, $3C, $3C, $18, $00, $00     ; tile $5E, bit plane 0
     .byte $00, $00, $18, $3C, $3C, $18, $00, $00     ; tile $5E, bit plane 1
-    .res $800 - $5F * 16, $00
+    ; The knife of the Swing (oam_build.s swing_emit, game ROM only), drawn facing right in sprite palette 3 (1 the grip and edge, 2 the lower edge and the grip's wrap, 3 the steel): $5F the grip and
+    ; crossguard, $60 the blade, $61 the point. A Swing to the left draws them mirrored, in reverse order.
+    .byte $00, $03, $01, $FD, $A9, $01, $03, $00     ; tile $5F, bit plane 0
+    .byte $00, $00, $02, $02, $56, $02, $00, $00     ; tile $5F, bit plane 1
+    .byte $00, $00, $FF, $FF, $FF, $00, $00, $00     ; tile $60, bit plane 0
+    .byte $00, $00, $00, $FF, $FF, $FF, $00, $00     ; tile $60, bit plane 1
+    .byte $00, $00, $FC, $FF, $E2, $10, $00, $00     ; tile $61, bit plane 0
+    .byte $00, $00, $00, $FC, $FC, $E0, $00, $00     ; tile $61, bit plane 1
+    .res $800 - $62 * 16, $00
 .else
     half $00, $FF, $FF, $00, $FF, $FF     ; Area R0: tile $01 colour 2, $02 colour 1, $03 colour 3 (task 2.4 uses all three)
 .endif

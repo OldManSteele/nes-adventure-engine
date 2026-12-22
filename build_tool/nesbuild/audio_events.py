@@ -15,7 +15,7 @@ EVENTS = ("weapon_fire", "melee_swing", "item_collect", "extra_life", "damage", 
 NONE = 0xFF
 STREAM0, STREAM1 = 0, 15              # audio.h AUDIO_SFX_STREAM0 / AUDIO_SFX_STREAM1
 DEFAULT_LOOP_FRAMES = 24
-FLOW = (("title_music", "TITLE"), ("ready_jingle", "READY"), ("game_over_jingle", "OVER"), ("area_intro_jingle", "AREA_INTRO"))
+FLOW = (("title_music", "TITLE"), ("ready_jingle", "READY"), ("game_over_jingle", "OVER"), ("area_intro_jingle", "AREA_INTRO"), ("win_jingle", "WIN"))
 def _audio(models: Mapping[str, Any]) -> Mapping[str, Any]:
     return next((d for f, d in sorted(models.items()) if f.split(".", 1)[0] == "audio" and isinstance(d, dict)), {})
 def has_events(models: Mapping[str, Any]) -> bool:

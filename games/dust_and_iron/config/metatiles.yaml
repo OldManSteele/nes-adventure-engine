@@ -12,3 +12,5 @@ metatiles:
   - {name: belt_left, tiles: [28, 29, 22, 23], palette: 1, collision: solid, drift: {direction: left, speed: 1.0}}
   - {name: crate, tiles: [24, 25, 26, 27], palette: 1, collision: solid}
   - {name: water, tiles: [128, 129, 130, 131], palette: 2}                       # the stream: animated (Tiles 128 to 131 change with the Area's tile_animation), not solid
+  - {name: door_top, tiles: [16, 17, 18, 19], palette: 1}                        # the wooden Door, painted under every Door object (make_dust_and_iron.py paint_doors); not solid
+  - {name: door_bottom, tiles: [18, 30, 18, 19], palette: 1}

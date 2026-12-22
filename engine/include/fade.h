@@ -72,6 +72,7 @@ extern unsigned int  fd_intro;      /* the Area_Intro time in frames (60 to 600,
 #define MU_OVER     5       /* task 12.4: the game over jingle begins (the Game Over screen) */
 #define MU_DEATH    6       /* task 12.4: the death sound */
 #define MU_TITLE    7       /* task 12.4 part B: the title music begins (once for the title and the Story_Scroll, flow.c) */
+#define MU_WIN      8       /* the ending screen begins (flow.c, a game with a win condition): its jingle (audio.yaml win_jingle) or no music */
 extern unsigned char mu_req;
 extern unsigned char mu_area;
 extern unsigned char mu_seq;

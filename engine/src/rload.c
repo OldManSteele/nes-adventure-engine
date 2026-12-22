@@ -183,6 +183,19 @@ static void write_palettes(void)
     (void)PPU_STATUS;
     PPU_ADDR = PALETTE_ADDR_HI;
     PPU_ADDR = 0x00;
+#ifdef GAME
+    /* The game ROM loads a Room this way only at power on, under the title (game.c): the Area's colours stay off the PPU, so the screen is black (with rendering off the PPU shows the backdrop) until the
+     * New Game's fade-in writes them (fade.c). Only the HUD's palette 3 is written. */
+    for (i = 0; i < AREA_BACKGROUND; ++i) {
+        PPU_DATA = 0x0F;
+    }
+    for (i = 0; i < 4; ++i) {
+        PPU_DATA = hud_palette[i];
+    }
+    for (i = 0; i < AREA_SPRITE; ++i) {
+        PPU_DATA = 0x0F;
+    }
+#else
     for (i = 0; i < AREA_BACKGROUND; ++i) {
         PPU_DATA = a[i];
     }
@@ -192,6 +205,7 @@ static void write_palettes(void)
     for (i = 0; i < AREA_SPRITE; ++i) {
         PPU_DATA = a[AREA_BACKGROUND + i];
     }
+#endif
 }
 
 #ifndef HUD

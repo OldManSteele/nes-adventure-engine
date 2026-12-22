@@ -204,7 +204,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise BuildError("pipeline", "the ROM needs " + ", ".join(missing) + " (the file is missing)")
     stems = {n: config_stem(n, load_schemas()) for n in ctx.models}
     errors = ErrorList()
-    data = build_rooms(ctx.models, stems, ctx.rooms, errors, ctx.combat or (ctx.hud and ctx.boss))     # part F: the --hud --boss-probe ROM has the Boss section too
+    data = build_rooms(ctx.models, stems, ctx.rooms, errors, ctx.combat or (ctx.hud and ctx.boss), ctx.game)     # part F: the --hud --boss-probe ROM has the Boss section too
     ctx.warnings.extend(errors.warnings)     # the Room checks (R11.21, R10.22 and the rest) warn through this list
     seen = len(errors.warnings)
     if data is None:
@@ -225,6 +225,11 @@ def stage_pipeline(ctx: BuildContext) -> None:
     sprites = None
     if read_sprite_defs(ctx.models) and sheets_present(ctx.models, ctx.project):
         sprites = build_sprites(ctx.project, ctx.models, ctx.rooms, errors, ctx.message, ctx.game)
+    if ctx.game:                # a game is played by people: a Door must have a picture (rooms.py warn_hidden_doors)
+        from .rooms import warn_hidden_doors
+        warn_hidden_doors(ctx.rooms, errors)
+        from .bosses import warn_boss_boxes
+        warn_boss_boxes(ctx.models, errors)
     ctx.warnings.extend(errors.warnings[seen:])
     if errors.errors or flags is None:
         raise ConfigErrors("pipeline", errors.errors)
@@ -234,7 +239,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         tables.append(Table("mt_pal_table", bytes((p >> 3) & 3 for p in props).ljust(256, b"\0"), "fixed", "config/metatiles.yaml"))
     if (ctx.boss_sprites or ctx.game) and sprites is not None:    # task 13.3 part E2 (task 14.1: the game ROM too): the Sprite_Definition index of each Boss, for the OAM builder (the boss_table row has none); the boss sprite ROM only
         from .bosses import emit_boss_sprite_table
-        tables.append(Table("boss_sprite_table", emit_boss_sprite_table(ctx.models, sprites.sprite_index), "fixed", "config/bosses.yaml"))
+        tables.append(Table("boss_sprite_table", emit_boss_sprite_table(ctx.models, sprites.sprite_index, ctx.game), "fixed", "config/bosses.yaml"))
     if ctx.combat:
         if sprites is None:
             raise BuildError("pipeline", "the combat ROM needs the sprite sheets of config/sprites.yaml: the weapon tables are built with the sprites")
@@ -300,6 +305,9 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if ctx.flow:
         from .codegen import flow_story
         flow_story(ctx.models, errors)                  # task 12.4 part B: the story lines of the Story_Scroll (HUD font, Title_Safe_Area, at most 30 lines)
+    if ctx.flow or ctx.game:
+        from .codegen import check_win
+        check_win(ctx.models, ctx.rooms, errors)        # the win condition: its Boss must be placed in a Room
     if ctx.message:
         from .message_text import check_message_texts
         check_message_texts(ctx.models, errors)         # task 13.5 part C: R45.25 and R47.3 for the `strings` texts that an Ability message or a Boss title card shows

@@ -37,3 +37,4 @@ title_music: title
 ready_jingle: ready
 game_over_jingle: over
 area_intro_jingle: intro
+win_jingle: title                 # the ending screen (game.yaml win)

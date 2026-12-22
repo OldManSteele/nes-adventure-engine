@@ -59,6 +59,18 @@ reset:
 @vbl2:
     bit $2002
     bpl @vbl2
+.ifdef GAME
+    ; The game ROM: the palette black at once (the PPU is warm now, in this vblank), so that the screen is black from power on to the title (rendering is off: the PPU shows the backdrop). X = 0, A = 0.
+    lda #$3F
+    sta $2006
+    stx $2006
+    lda #$0F
+@pal:
+    sta $2007
+    inx
+    cpx #32
+    bne @pal
+.endif
 
     ; MMC3: vertical mirroring, PRG-RAM enabled and write-protected, IRQ off.
     lda #$00

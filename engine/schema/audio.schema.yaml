@@ -32,6 +32,7 @@ root:
     ready_jingle: {type: str, required: true, nonempty: true, ref: track}
     game_over_jingle: {type: str, required: true, nonempty: true, ref: track}
     area_intro_jingle: {type: str, required: true, nonempty: true, ref: track}
+    win_jingle: {type: str, nonempty: true, ref: track}
     events:
       type: mapping
       default: {}

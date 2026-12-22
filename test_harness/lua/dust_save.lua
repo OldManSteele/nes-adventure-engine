@@ -158,7 +158,7 @@ on_frame(function(f)
         end
         return
       end
-      local dx = (bossx() + 12) - (px() + 8)
+      local dx = (bossx() + 9) - (px() + 8)          -- boss_x is the left edge of the 18 pixel hitbox (the game ROM: the Sprite origin is its center)
       local dir = dx > 0 and RIGHT or LEFT
       if math.abs(dx) > 16 then pad_now = dir
       elseif n % 8 == 0 then pad_now = B | dir

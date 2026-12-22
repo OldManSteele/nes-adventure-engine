@@ -105,7 +105,7 @@ def test_the_enemy_is_drawn_by_the_oam_builder_once_it_is_on_screen(play600):
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # Task 14.1 part C: the Area's sprite CHR window (MMC3 R3 to R5) on a Room load and on a Fade_Transition into another Area (decision 3 of docs/spec-proposals/chr-13-8.md), in the project games/game_areas.
 AREAS_PROJECT = REPO / "games" / "game_areas"
-OAM_ENGINE_TILES = (0x5B, 0x5C, 0x5D, 0x5E)                                       # the Swing, the thin Swing, the Grapple_Point ring and the rope knot of the OAM builder (sprites.py ENGINE_SPRITE_TILES)
+OAM_ENGINE_TILES = (0x5B, 0x5C, 0x5D, 0x5E, 0x5F, 0x60, 0x61)                     # the Swing, the thin Swing, the Grapple_Point ring, the rope knot and the three knife Tiles of the OAM builder (sprites.py ENGINE_SPRITE_TILES)
 def table_banks(out):
     """{table name: (1 KB CHR bank, byte offset in CHR-ROM)} for the CHR tables of the map file."""
     found = {}

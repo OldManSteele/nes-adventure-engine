@@ -3,3 +3,5 @@ id: dust_and_iron
 config_version: 1
 title: Dust and Iron
 player_sprite: hero
+# The end of the game: defeating the Bandit Chief wins it (the ending screen of text.yaml win and win_line, the win_jingle of audio.yaml, then the title).
+win: {boss: bandit_chief}

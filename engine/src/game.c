@@ -68,6 +68,7 @@ void main(void)
     ppu_mask = 0;                       /* rendering stays off until the first Room is drawn */
     wait_frame();
     room_load(0);
+    ppu_mask = 0;                       /* the Room is not shown: the game starts on the title (game_run blackens the palettes, then turns rendering on) */
     mmc3_set_r6(8);                     /* code bank 8 stays mapped at $8000 for the whole game: every banked call from the loop maps it back (call_bank), and the NMI keeps _bank_r6 */
     game_run();                         /* never returns */
 }
@@ -113,6 +114,15 @@ static void game_music(void)
     case MU_TITLE:
         AUDIO_PLAY_MUSIC(AUDIO_SONG_TITLE);
         break;
+#ifdef WIN_FLAG
+    case MU_WIN:                        /* the ending screen: its jingle, or silence */
+#ifdef AUDIO_SONG_WIN
+        AUDIO_PLAY_MUSIC(AUDIO_SONG_WIN);
+#else
+        AUDIO_STOP_MUSIC();
+#endif
+        break;
+#endif
     case MU_READY:
         AUDIO_PLAY_MUSIC(AUDIO_SONG_READY);
         break;
@@ -196,9 +206,28 @@ static void game_sprites(unsigned char ph)
     }
     oam_build();                        /* once a frame, after all game logic (R30) */
 }
+/* The HUD_Band shows only in gameplay. On the flow's screens (the title, the Story_Scroll, the Ready_Screen, Game Over, Continue), the Area_Intro and the black load of a New Game or a respawn, the attribute row of
+ * the band (nametable 0 row 0, Tile rows 0 to 3) is set to palette 0, which is black there like the rest of the Playfield; the band's Tiles stay as they are. It goes back to palette 3 with the first step of the fade-in (FP_IN, the same NMI as its palettes)
+ * or gameplay runs (FP_IDLE). In the fade-out it is left as it was, so a fade from gameplay keeps it to the black and the boot keeps it hidden. A full ring is tried again on the next pass. */
+#pragma wrapped-call(push, call_bank, 7)
+void __fastcall__ game_hud_band(unsigned char off);    /* code bank 7 (code bank 8 is nearly full), through the bank trampoline: called only on a change, so a frame pays nothing for it */
+#pragma wrapped-call(pop)
+static unsigned char gm_hud_off;        /* 1 while the band's attribute row is palette 0 */
+#pragma code-name(push, "BANK7")
+#pragma rodata-name(push, "BANK7")
+static const unsigned char gm_attr_off[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+static const unsigned char gm_attr_on[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+void __fastcall__ game_hud_band(unsigned char off)
+{
+    if (ppu_queue(0x23C0, off ? gm_attr_off : gm_attr_on, 8)) {
+        gm_hud_off = off;
+    }
+}
+#pragma rodata-name(pop)
+#pragma code-name(pop)
 void game_run(void)
 {
-    static unsigned char pad, last, pressed, ph, n;
+    static unsigned char pad, last, pressed, ph, n, hb;
     static const unsigned char *e;
     mmc3_set_r7((unsigned char)(unsigned)&sprite_table_bank);          /* the Player_Hitbox from the Player's sprite_table entry (bytes 6 to 9), as playtest.c load_hitbox */
     e = sprite_table + *(const unsigned int *)(sprite_table + 1 + 2 * PLAYER_SPRITE);
@@ -209,6 +238,7 @@ void game_run(void)
     tx_oam_first = sprite_budget_table[0];      /* the outgoing Room's Sprites of a Transition_Scroll: the entries behind the Player's region (the builder keeps it at the Player budget) to the end of the OAM */
     tx_oam_count = (unsigned char)(64 - sprite_budget_table[0]);
     audio_init();                       /* the converted tracks of audio.yaml (bank 5) */
+    AUDIO_STOP_MUSIC();                 /* audio_init starts song 0 (the first Area's music); the next NMI stops it before its first note: the game starts on the title and its music */
     hud_new_game();
     n = 0;
     for (;;) {
@@ -219,11 +249,24 @@ void game_run(void)
         pad = pad_read_stable();
         pressed = pad & (unsigned char)~last;
         last = pad;
-        if (n < 9) {                    /* the first Room is on the screen for 9 frames, then the title (R51.1), as the --flow ROM */
-            if (++n == 9) {
-                (void)flow_title();
+        if (n == 0) {                   /* the pass after the boot Room load does nothing else (that load runs over the NMI) */
+            n = 1;
+        } else if (n == 1) {            /* the title comes first (R51.1): the Room was loaded with rendering off and is never on the screen */
+            n = 2;
+            (void)flow_title();
+            ph = fd_fade ? fd_fade : FADE_FRAMES;       /* fade.c fade_len: the fade-out starts at its black step (3 steps of a quarter in), so the palettes go black at once and no Room fades */
+            if (ph < 4) {
+                ph = 4;
             }
+            fd_t = (unsigned char)(3 * (ph >> 2));
+            ph = 0;
         } else {
+            if (n == 2) {
+                n = 3;
+            } else if (n == 3) {        /* the palettes are black since the NMI of the last pass: the screen comes on */
+                n = 4;
+                ppu_mask = 0x1E;
+            }
             ph = flow_frame(pad);
             if (ph == FL_PLAY && transition_frame(pad) == TF_GAMEPLAY) {
                 game_play(pad, pressed);
@@ -231,6 +274,19 @@ void game_run(void)
                 ob_swing[4] = 0;        /* no gameplay frame (a transition, the death sequence, a screen of the flow): no Swing */
                 gm_after = 0;
             }
+        }
+        if ((unsigned char)(fd_phase | gm_hud_off | ph) == 0 && n >= 4) {
+            /* gameplay with the band shown (FP_IDLE, FL_PLAY: both 0): nothing to do, the common case, kept short (the Boss Room arrival pass has few cycles to spare) */
+        } else {
+        hb = gm_hud_off;                /* the HUD_Band rule above */
+        if (n < 4 || ph == FL_TITLE || fd_phase == FP_INTRO || fd_phase == FP_READY || (fd_phase == FP_LOAD && ph == FL_FADE)) {
+            hb = 1;
+        } else if (fd_phase == FP_IDLE || (fd_phase == FP_IN && fd_t != 0)) {     /* fd_t 0: the load ended this pass, the first fade-in step (its palettes) is the next */
+            hb = 0;
+        }
+        if (hb != gm_hud_off) {
+            game_hud_band(hb);
+        }
         }
         hud_update();
         HOOK_FIRE(HK_FRAME_UPDATE, 0, 0, 0);    /* after all game logic, before the OAM is built (task 13.6 decision 8) */
