@@ -69,7 +69,7 @@ static void item_sound(unsigned char item, unsigned char ev)
 #endif
 }
 #endif
-#ifdef GATES
+#if defined(GATES) || defined(GAME)       /* task 14.2 part A: the game ROM shows the Ability message and plays the jingle with or without an Ability_Gate; the other ROMs only under -D GATES (their bytes stay) */
 #ifdef MESSAGES
 #include "message.h"
 #include "message_text.h"
@@ -86,9 +86,15 @@ static void __fastcall__ ability_jingle(unsigned char item) { item_sound(item, A
 #else
 static void __fastcall__ ability_jingle(unsigned char item) { (void)item; }
 #endif
+#endif
+#ifdef GATES
 #ifdef WORLD
 #ifdef MESSAGES
+#ifdef GAME
+#pragma wrapped-call(push, call_bank, 8)              /* task 14.2 part B2: the game ROM's code bank 0 is full; stream.s puts gate_redraw in code bank 8 */
+#else
 #pragma wrapped-call(push, call_bank, 0)              /* task 13.5 part D: stream.s puts gate_redraw in code bank 0 (the fixed code area is full) */
+#endif
 void __fastcall__ gate_redraw(unsigned char g);
 #pragma wrapped-call(pop)
 #else
@@ -320,6 +326,30 @@ static void ammo_add(unsigned char row, unsigned char amount)
 /* Task 11.4 part C (R39.5, R39.6, R11.11, R11.25): gate g is entry g of ov_list. tr_gates bit g is set while the Ability of gate g is missing (world.s reads it for a guarded Doorway and Door: a locked
  * Doorway starts no Room_Transition, a locked Door answers TR_LOCKED). Entry byte 6 is the state the picture shows (0 locked, 1 open); a change calls gate_redraw. Called by item_room_load and on the
  * frame an Ability is granted. The lookup of collide.s reads ability_mask itself, so collision follows the mask at once. */
+#ifdef GAME
+/* Task 14.2: the game ROM's copy of the loop with its index and state in static bytes (no pointer on the C stack): a Room load runs gate_update twice. Same behaviour; the other ROMs keep the loop below. */
+static unsigned char gu_g, gu_o, gu_open;
+static const unsigned char gu_bit[OV_ENTRIES] = { 1, 2, 4, 8 };
+void gate_update(void)
+{
+    for (gu_g = 0, gu_o = 0; gu_g != OV_ENTRIES; ++gu_g, gu_o += OV_SIZE) {
+        if (ov_list[gu_o + 5] == 0xFF) {
+            tr_gates &= (unsigned char)~gu_bit[gu_g];
+            continue;
+        }
+        gu_open = ability_has(ov_list[gu_o + 5]);
+        if (gu_open) {
+            tr_gates &= (unsigned char)~gu_bit[gu_g];
+        } else {
+            tr_gates |= gu_bit[gu_g];
+        }
+        if (gu_open != ov_list[gu_o + 6]) {
+            ov_list[gu_o + 6] = gu_open;
+            gate_redraw(gu_g);
+        }
+    }
+}
+#else
 void gate_update(void)
 {
     unsigned char *e = ov_list;
@@ -341,6 +371,7 @@ void gate_update(void)
         }
     }
 }
+#endif
 #endif
 void __fastcall__ item_apply(unsigned char item)
 {
@@ -373,6 +404,8 @@ void __fastcall__ item_apply(unsigned char item)
         ability_grant(r[1]);
 #ifdef GATES
         gate_update();
+#endif
+#if defined(GATES) || defined(GAME)
         ability_message(r[1]);
         ability_jingle(item);
 #elif defined(SOUND_EVENTS)
@@ -415,6 +448,18 @@ void __fastcall__ item_collect(unsigned char slot)
     item_apply(id);
 }
 #ifdef GATES
+#ifdef GAME
+/* Task 14.2: the game ROM clears the list with an index in a static byte (absolute,y stores, about 600 cycles) instead of the pointer on the C stack below (about 2,000 cycles a call; a Room load
+ * calls it three times, which put the New Game Room load during the fade over one NMI interval). The other ROMs keep the loop below, so their bytes stay. */
+static unsigned char ov_i;
+static void ov_clear(void)
+{
+    for (ov_i = 0; ov_i != OV_ENTRIES * OV_SIZE; ++ov_i) {
+        ov_list[ov_i] = 0;
+    }
+    ov_list[5] = ov_list[5 + OV_SIZE] = ov_list[5 + 2 * OV_SIZE] = ov_list[5 + 3 * OV_SIZE] = 0xFF;     /* unused entries */
+}
+#else
 static void ov_clear(void)
 {
     unsigned char *e;
@@ -424,10 +469,39 @@ static void ov_clear(void)
     }
 }
 #endif
+#endif
 #ifdef GATES
 /* The override list of the Room whose blob is `blob` (in the data window): gates section (header word at 30, count at byte 17): ability u8, x, y, w, h u16 (pixels), guard count u8, 2 bytes per
  * guard. Entry byte 6 starts as the state that the picture of a freshly drawn Room shows (task 11.4 part D: the builders of stream.s draw an open gate open), so gate_update then only sets tr_gates
  * and no redraw is queued at a Room load. */
+#ifdef GAME
+/* Task 14.2: the game ROM's copy with its pointer, coordinates and counters in static variables (a Room load fills the list twice: gate_room_open and item_room_load). Same entries. */
+static const unsigned char *gf_b;
+static unsigned int gf_x, gf_y;
+static unsigned char gf_n;
+static void gate_fill(const unsigned char *blob)
+{
+    gf_b = blob + ((unsigned int)blob[30] | ((unsigned int)blob[31] << 8));
+    gf_n = blob[17];
+    if (gf_n > OV_ENTRIES) {
+        gf_n = OV_ENTRIES;
+    }
+    ov_clear();
+    for (ov_i = 0; gf_n != 0; --gf_n, ov_i += OV_SIZE) {
+        gf_x = (unsigned int)gf_b[1] | ((unsigned int)gf_b[2] << 8);
+        gf_y = (unsigned int)gf_b[3] | ((unsigned int)gf_b[4] << 8);
+        ov_list[ov_i] = (unsigned char)(gf_x >> 4);
+        ov_list[ov_i + 1] = (unsigned char)(gf_y >> 4);
+        ov_list[ov_i + 2] = (unsigned char)(((gf_x + ((unsigned int)gf_b[5] | ((unsigned int)gf_b[6] << 8)) - 1) >> 4) - (gf_x >> 4) + 1);
+        ov_list[ov_i + 3] = (unsigned char)(((gf_y + ((unsigned int)gf_b[7] | ((unsigned int)gf_b[8] << 8)) - 1) >> 4) - (gf_y >> 4) + 1);
+        ov_list[ov_i + 4] = 0;          /* the replacement is Metatile 0, empty (the Build_Tool checks it) */
+        ov_list[ov_i + 5] = gf_b[0];
+        ov_list[ov_i + 6] = ability_has(gf_b[0]);
+        gf_b += 10 + 2 * gf_b[9];
+    }
+    gate_update();                      /* tr_gates of every gate of the new Room (R39.5, R39.6) */
+}
+#else
 static void gate_fill(const unsigned char *blob)
 {
     const unsigned char *b = blob + ((unsigned int)blob[30] | ((unsigned int)blob[31] << 8));
@@ -450,6 +524,7 @@ static void gate_fill(const unsigned char *blob)
     }
     gate_update();                      /* tr_gates of every gate of the new Room (R39.5, R39.6) */
 }
+#endif
 #ifdef WORLD
 /* Task 11.4 part D: the override list of the Room that was just opened (rl_index, its blob in the data window), before it is drawn (room_load) or streamed in (room_open_for_transition, which the
  * Transition_Scroll and the fade call), so that the builders draw its open gates open. item_room_load fills it again after item_room_unload has cleared it. */
@@ -483,9 +558,16 @@ void __fastcall__ item_room_load(unsigned char index)
     }
     blob = (const unsigned char *)((unsigned int)room_dir[(unsigned int)index * 3 + 1] | ((unsigned int)room_dir[(unsigned int)index * 3 + 2] << 8));
 #ifdef GATES
+#if defined(GAME) && defined(WORLD)
+    if (gate_room != index) {           /* task 14.2: in the game ROM the Room was opened (gate_room_open) just before this call and item_room_unload kept its list; gate_update keeps it current */
+        gate_fill(blob);
+        gate_room = index;
+    }
+#else
     gate_fill(blob);
 #ifdef WORLD
     gate_room = index;
+#endif
 #endif
 #endif
     n = blob[16];
@@ -607,10 +689,18 @@ void item_room_unload(void)
 {
     unsigned char i;
 #ifdef GATES
+#if defined(GAME) && defined(WORLD)
+    if (gate_room != rl_index) {        /* task 14.2: every unload of the game ROM follows the open of the new Room (room_load, room_open_for_transition, the fade), whose list is kept, so a Room load fills it once */
+        ov_clear();                     /* R35.7: the override list of the old Room (design 5.3) */
+        tr_gates = 0;
+        gate_room = 0xFF;
+    }
+#else
     ov_clear();                         /* R35.7: the override list of the old Room (design 5.3) */
     tr_gates = 0;
 #ifdef WORLD
     gate_room = 0xFF;                   /* ov_list belongs to no Room until the next gate_room_open or item_room_load */
+#endif
 #endif
 #endif
     for (i = 0; i < ITEM_SLOTS; ++i) {

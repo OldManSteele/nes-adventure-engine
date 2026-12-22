@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "tracks": [
+    {
+      "cycles": 3559,
+      "effect_streams": 2,
+      "pattern": 1,
+      "row": 4,
+      "song": "audio/boss.txt",
+      "track": "Showdown"
+    },
+    {
+      "cycles": 3559,
+      "effect_streams": 2,
+      "pattern": 0,
+      "row": 5,
+      "song": "audio/frontier.txt",
+      "track": "Frontier"
+    },
+    {
+      "cycles": 2701,
+      "effect_streams": 2,
+      "pattern": 0,
+      "row": 48,
+      "song": "audio/intro.txt",
+      "track": "intro"
+    },
+    {
+      "cycles": 2701,
+      "effect_streams": 2,
+      "pattern": 0,
+      "row": 24,
+      "song": "audio/over.txt",
+      "track": "ability_jingle"
+    },
+    {
+      "cycles": 2214,
+      "effect_streams": 2,
+      "pattern": 0,
+      "row": 24,
+      "song": "audio/ready.txt",
+      "track": "item_jingle"
+    },
+    {
+      "cycles": 3566,
+      "effect_streams": 2,
+      "pattern": 0,
+      "row": 5,
+      "song": "audio/title.txt",
+      "track": "Title"
+    }
+  ]
+}

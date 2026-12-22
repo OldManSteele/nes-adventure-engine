@@ -1,0 +1,39 @@
+# Original or CC0 test songs only (audio/SOURCE.md; no Mars): frontier (the Area), boss (the Bandit Chief), title (the title screen), ready, over and intro (the jingles). Song k = track k, effect k = sound k.
+# The sound effects are the seven of games/drift_demo and the five of games/sound_demo for the item, extra life, Ability, Boss defeat and locked gate events (original, CC0). `audio/song_limits.json` is the measurement of the tracks (test_dust_and_iron_song_limits.py), so the build prints no warning.
+tracks:
+  - {name: frontier, file: audio/frontier.txt}
+  - {name: boss, file: audio/boss.txt}
+  - {name: title, file: audio/title.txt}
+  - {name: ready, file: audio/ready.txt}
+  - {name: over, file: audio/over.txt}
+  - {name: intro, file: audio/intro.txt}
+sounds:
+  - {name: shot, file: audio/shot.txt, priority: 2}
+  - {name: hurt, file: audio/hurt.txt, priority: 5}
+  - {name: lasso_hit, file: audio/lasso_hit.txt, priority: 3}
+  - {name: lasso_miss, file: audio/lasso_miss.txt, priority: 3}
+  - {name: swing, file: audio/swing.txt, priority: 2}
+  - {name: death, file: audio/death.txt, priority: 7}
+  - {name: no_ammo, file: audio/no_ammo.txt, priority: 4}
+  - {name: item, file: audio/item.txt, priority: 3}
+  - {name: extra_life, file: audio/extra_life.txt, priority: 3}
+  - {name: ability, file: audio/ability.txt, priority: 4}
+  - {name: boss_defeat, file: audio/boss_defeat.txt, priority: 6}
+  - {name: blocked, file: audio/blocked.txt, priority: 3}
+events:
+  weapon_fire: shot
+  melee_swing: swing
+  item_collect: item
+  extra_life: extra_life
+  damage: hurt
+  death: death
+  ability_acquired: ability
+  boss_defeat: boss_defeat
+  blocked: blocked
+  insufficient_ammo: no_ammo
+  grapple: lasso_hit
+  grapple_miss: lasso_miss
+title_music: title
+ready_jingle: ready
+game_over_jingle: over
+area_intro_jingle: intro

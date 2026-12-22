@@ -132,6 +132,7 @@ if SYM["frame_begin"] and SYM["frame_end"] then
     if SYM["lag_flag"] and emu.read(SYM["lag_flag"], CPU) ~= 0 then
       M.lag_n = M.lag_n + 1
       if M.lag_n == 1 then M.lag_frame, M.lag_cycles = began_frame, d end
+      M.lag_last = began_frame
     end
     if d > NMI_INTERVAL then
       M.over_n = M.over_n + 1
@@ -271,6 +272,7 @@ local function measure_report()
   if M.lag_n > 0 then
     print(string.format("HARNESS INFO measure_lag_first_frame=%d", M.lag_frame))
     print(string.format("HARNESS INFO measure_lag_first_cycles=%d", M.lag_cycles))
+    print(string.format("HARNESS INFO measure_lag_last_frame=%d", M.lag_last))
   end
   print(string.format("HARNESS INFO measure_over_frames=%d", M.over_n))
   if M.over_n > 0 then

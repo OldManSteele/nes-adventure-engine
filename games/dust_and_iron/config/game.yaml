@@ -1,0 +1,5 @@
+# The Reference_Game "Dust & Iron" (task 14.2, the vertical slice). `id` names the ROM file (build/dust_and_iron-game/dust_and_iron-game.nes, `nesbuild build games/dust_and_iron --game`).
+id: dust_and_iron
+config_version: 1
+title: Dust and Iron
+player_sprite: hero

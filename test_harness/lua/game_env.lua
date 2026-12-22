@@ -1,6 +1,6 @@
 -- Task 14.1 part D: the Environment (R10.26, env.c, -D ENV) and the drifting Metatile (R54, -D DRIFT) in the game ROM (`nesbuild build games/game_env --game`, test_game_rom.py). Room start has a drain Environment
 -- (2 Health every 60 frames, key item Canteen) and a belt (belt_right, 0.5 pixel a frame) under columns 1 to 7; Room hub holds the Item `canteen`. The route: the title, START, 120 frames standing on the belt (no input),
--- then RIGHT with a jump every 40 frames through the east Doorway into hub (a Transition_Scroll), RIGHT to the Item, 300 frames more with the key item.
+-- then RIGHT with a jump every 40 frames through the east Doorway into hub (a Transition_Scroll), RIGHT to the Item, its Ability message (task 14.2 part A), 300 frames more with the key item.
 -- Records (info):
 --   fr   = items joined by ';', one for each frame from the first Playfield frame: t:fl_phase:tf_mode:ph_state:ph_drift:x24:health:inv:flags:vis:env_t:calls:envcyc
 --        x24 = ph_x as 24 bits (pixel * 256 + fraction), vis = 1 when OAM entry 0 (the Player) is on screen, calls = calls of env_frame in this frame, envcyc = its cycles from entry to return (0 with no call)
@@ -61,6 +61,7 @@ on_frame(function(f)
       if key() == 1 then pad_now = 0; st = 'after'; t = 0 end
     elseif st == 'after' then
       pad_now = 0
+      if rd8('ph_state') == 7 then t = 0 end                 -- task 14.2 part A: the Ability message of the canteen freezes the Player (PH_ST_FROZEN); the 300 frames count from its end
       if t >= 300 then done(); return true end
     end
   end

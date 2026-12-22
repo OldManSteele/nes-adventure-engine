@@ -1,0 +1,8 @@
+# The slice's Abilities (R48.7 needs four in the full game; the slice has five): the weapon unlocks Dynamite (3) and Lasso (4), and the key items Canteen (10), Lantern (11) and Red_Key (12).
+# Double_Jump and Slide belong to the full game. The ids are those of games/key_world.
+abilities:
+  - {name: Dynamite, id: 3, effect: weapon_unlock, message: msg.dynamite}
+  - {name: Lasso, id: 4, effect: weapon_unlock, message: msg.lasso}
+  - {name: Canteen, id: 10, effect: key, message: msg.canteen}
+  - {name: Lantern, id: 11, effect: key, message: msg.lantern}
+  - {name: Red_Key, id: 12, effect: key, message: msg.red_key}

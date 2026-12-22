@@ -841,7 +841,9 @@ slot_of:
 @done:
     rts
 RING_SLOTS = 28
-.ifdef MESSAGES
+.ifdef GAME
+.segment "BANK8"                                ; task 14.2 part B2: the game ROM with gates: code bank 0 is full there; item.c calls it with bank 8
+.elseif .defined(MESSAGES)
 .segment "BANK0"                                ; task 13.5 part D: the $C000 code area of the message ROM is full; _gate_redraw runs in code bank 0 (wrapped call from item.c, bank 6)
 .else
 .segment "CODE"                                 ; the rest is only for _gate_redraw: the $C000 code area of this ROM (the $E000 bank is full)

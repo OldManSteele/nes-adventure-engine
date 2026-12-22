@@ -171,7 +171,7 @@ MESSAGE_FRAMES = 180                            # MSG_SCREEN_FRAMES (message.h)
 DURING_AT, LATE_AT, AFTER_WAIT, SETTLE = 14, 170, 4, 20
 def message_project(root, room, entry, item, gate):
     """A copy of the template whose New Game starts in `room` at `entry` (x, y) and whose `room` map holds the Item `boots_item` at `item` (x, y) and an Ability_Gate (Boots) at `gate` (x, y, guarded Doorway name): the
-    Engine's acquisition message (item.c ability_message) is built only for a project with an Ability_Gate (-D GATES, build.py gates_in_use)."""
+    Engine's acquisition message (item.c ability_message); since task 14.2 part A the game ROM builds it without an Ability_Gate too (test_game_ability.py), the gate here keeps -D GATES covered."""
     dst = root / "msg_project"
     shutil.copytree(PROJECT, dst)
     config = dst / "config"
@@ -413,7 +413,9 @@ def test_env_frame_runs_once_in_every_gameplay_frame_and_never_in_a_fade_frame(e
     _, frames, _, _ = env_run
     arrival = [b for a, b in zip(frames, frames[1:]) if a["tf"] != 0 and b["tf"] == 0]                          # the frame that ends a Transition_Scroll (the arrival) is not a gameplay frame either
     assert len(arrival) == 1 and arrival[0]["calls"] == 0, arrival
-    gameplay = [f for f in frames if f["phase"] == 0 and f["tf"] == 0 and f is not arrival[0]]
+    message = [f for f in frames if f["phase"] == 0 and f["tf"] == 0 and f["state"] == ST_FROZEN]               # task 14.2 part A: the canteen's Ability message (message.c runs its own frames, game_play does not run)
+    assert len(message) >= 180 and all(f["calls"] == 0 for f in message) and len({(f["env_t"], f["health"], f["inv"]) for f in message}) == 1, message[:2]
+    gameplay = [f for f in frames if f["phase"] == 0 and f["tf"] == 0 and f is not arrival[0] and f["state"] != ST_FROZEN]
     assert len(gameplay) > 600 and all(f["calls"] == 1 for f in gameplay), [f for f in gameplay if f["calls"] != 1][:3]      # the first Playfield frame after the New Game's fade included (game.c calls it from game_play)
     assert all(f["calls"] == 0 for f in frames if f["phase"] != 0 or f["tf"] != 0), [f for f in frames if (f["phase"] != 0 or f["tf"] != 0) and f["calls"]][:3]    # no call in a fade frame or a Transition_Scroll frame
     scroll = [f for f in frames if f["tf"] != 0]

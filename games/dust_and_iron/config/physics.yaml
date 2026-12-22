@@ -1,0 +1,24 @@
+# Player physics of the Reference_Game (R48.17, R48.31). Units: pixels and frames. Full_Jump: 5.5 squared over 2 x 0.25 is 60 pixels, at least 3 Metatiles (48 pixels).
+walking_speed: 2.0
+terminal_fall_velocity: 4.0
+landing_frames: 4
+gravity: 0.25
+initial_jump_velocity: 5.5
+release_gravity_multiplier: 2.0
+ground_acceleration: 2.0
+ground_deceleration: 2.0
+air_acceleration: 2.0
+coyote_frames: 4
+jump_buffer_frames: 4
+drop_through_frames: 8
+knockback_x: 1.5
+knockback_y: 2.5
+knockback_frames: 12
+hazard_damage: 10
+climb_up_speed: 1.0
+climb_down_speed: 1.0
+# R48.14: 2 seconds of invincibility after damage.
+invincibility_frames: 120
+max_active_enemies: 4
+drop_lifetime: 480
+drop_blink_period: 120

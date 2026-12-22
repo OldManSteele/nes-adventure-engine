@@ -1,0 +1,40 @@
+# The weapons of the slice. Main_Weapons: the pocketknife (start) and the Bowie knife (its upgrade, Item `bowie_upgrade`). Temporary_Weapons: armor_piercing_ammo (level 2, 10 rounds a pickup,
+# at most 20; the shot flies 256 pixels, projectiles.yaml), rapid_fire and buckshot. Special_Items: dynamite_blast (Armor_Piercing_Level 1, own Item_Ammo) and the lasso (a grapple).
+main_weapons:
+  - name: pocketknife
+    kind: melee
+    damage: 2
+    melee_hitbox: {width: 10, height: 12, offset_x: 4, offset_y: 0}
+    startup_frames: 1
+    active_frames: 3
+    recovery_frames: 4
+  - name: bowie_knife
+    kind: melee
+    damage: 3
+    melee_hitbox: {width: 22, height: 12, offset_x: 4, offset_y: 0}
+    startup_frames: 1
+    active_frames: 3
+    recovery_frames: 4
+temporary_weapons:
+  - {name: armor_piercing_ammo, kind: ranged, damage: 3, armor_piercing: 2, projectile: ap_shot, max_projectiles: 2, fire_interval: 15, uses: 10, max: 20}
+  - {name: rapid_fire, kind: ranged, damage: 1, projectile: bullet, max_projectiles: 3, fire_interval: 6, uses: 30, max: 60}
+  - name: buckshot
+    kind: ranged
+    damage: 3
+    armor_piercing: 1
+    projectile: bullet
+    max_projectiles: 3
+    shot_pattern: {count: 3, angle_step: 2}
+    uses: 10
+    max: 30
+special_items:
+  - name: dynamite_blast
+    ability: Dynamite
+    action: weapon
+    weapon: {kind: ranged, damage: 8, armor_piercing: 1, projectile: grenade, max_projectiles: 1}
+    item_ammo_max: 9
+    item_ammo_start: 3
+  - name: lasso
+    ability: Lasso
+    action: utility
+    utility: {archetype: grapple, range: 64, pull_speed: 4.0}

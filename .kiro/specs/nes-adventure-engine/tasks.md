@@ -788,7 +788,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-14/14.1-game-rom.md, docs/engineering-notes/task-14/14.1-game-rom.md, docs/maintainer-notes/task-14/14.1-plan.md
     - _Requirements: R2.2, R2.5_
     - _Design: 5.20_
-  - [ ] 14.2 Create the Reference_Game slice with the content listed in R50.3
+  - [x] 14.2 Create the Reference_Game slice with the content listed in R50.3
+    - Done: `games/dust_and_iron`, built with `nesbuild build games/dust_and_iron --game`: one Area (Frontier Town), 12 Rooms (Horizontal, Vertical and Non_Scrolling, a dead-end cache with an Item, a Boss Room), Dynamite, Lasso, Canteen, Lantern and Red_Key, Patrol, Shooter and Sine_Flyer Enemies and an Armor_Level 2 Patrol, the Bandit Chief, the Bowie upgrade, the `armor_piercing_ammo` row, a belt and an animated water Tile, the desert drain and the dark mine, music and sound events; `build_tool/scripts/make_dust_and_iron.py` (byte-for-byte test), `check_slice.py` (R50.3 minimums, `test_check_slice.py`), 99 tests in the `test_dust_*`, `test_check_slice`, `test_game_rom` and `test_game_ability` files. Engine (game ROM only, no pin moved): the Ability message without `-D GATES`, `_gate_redraw` in bank 8, a cheaper gate list on a Room load. The arena keeps its `pickup.c` (decision). Plan: docs/maintainer-notes/task-14/14.2-plan.md; decisions: docs/spec-proposals/slice-14-2.md
     - Carried from 11.3: retire the arena's own `pickup.c`/`pickups.txt` (`-D ARENA`) when a real game uses the general Items (`-D ITEMS`); this changes the arena ROM pin on purpose
     - Include a dead-end Room that holds an Item
     - Build the slice with `--game` (task 14.1)
@@ -800,7 +801,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Carried from 13A.3: the Western rows (the pocketknife start Main_Weapon, the Bowie knife and its `upgrade_main_weapon` Item, the lasso with its rope) go into the Reference_Game project, copied from `test_harness/fixtures/knife_projects/western_knives/`; the arena build keeps the Main_Weapon as a constant (no `wpn_main` byte), so a playable ROM with the upgrade Item uses the `-D ITEMS` build with `wpn_main`
     - Carried from 13A.10: the Reference_Game's key items and Environments (the canteen and a desert drain of 1 Health every 240 frames, the lantern and a dark mine with its dimmed palette set, coloured keys on gates), copied from the rows of `games/key_world`
     - Verify: The slice builds with no Config_Errors; the Limit_Report is checked against the R50.3 minimums by a script.
-    - Docs: docs/task-guides/task-14/14.2-.md
+    - Docs: docs/task-guides/task-14/14.2-slice.md, docs/engineering-notes/task-14/14.2-slice.md, docs/maintainer-notes/task-14/14.2-plan.md
     - _Requirements: R10.21, R50.3, R48.1 to R48.4_
     - _Design: 5.20_
 
@@ -824,6 +825,9 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
   - Carried from 14.1: the game ROM's RAM reserve is 121 bytes in the template game ROM (zero page 252 of 254, RAM 1,033 of 1,152, the PPU ring in the stack page) against the 205 of R9.26 for the Reference_Game; measure the slice and record the options (more ROM tables for RAM copies, smaller pools, work RAM in the PRG-RAM, which R52.1 reserves for the Save_Slot) for the user's decision
   - Carried from 14.1: in the game ROM the arrival frame of a Transition_Scroll into a Boss Room is 27,352 cycles against the 23,980 main-loop line (no lag; the `room_enter` hook moved to the next pass, docs/spec-proposals/game-rom-14-1.md point 6); re-measure with the entry wave move of 10.8a item 14 and decide whether the hook goes back to the arrival frame
   - Carried from 14.1: `gate_update` runs every gameplay frame in the game ROM (about 1,300 cycles in a gate ROM, against the 150 of the plan); measure it in the slice and shorten it or call it only on a change
+  - Carried from 14.2: the game ROM is tight. Bank 2 has 8 bytes free and a `hooks.c` copy of the slice fails to link (bank 2 over by 18 bytes); the zero page is 246 of 254 and RAM has 238 unallocated bytes (R9.26 asks 205). Record the options for the user's decision (move code out of bank 2 under `GAME`, more banks)
+  - Carried from 14.2: the OAM builder's 4-slot Sprite_Definition cache (slot = index and 3) reloads two definitions that share a slot on every pass, about 3,500 cycles; the slice avoids it by naming sprites (`test_dust_sprite_cache_slots.py`). Choose: 8 slots or LRU (80 bytes of RAM, about 4,000 cycles saved), `span` extents precomputed in the `sprite_table` (about 2,200 saved), or a Build_Tool warning for a Room with a collision. Measure with `test_harness/lag_dust_scroll.py`
+  - Carried from 14.2: arrival passes of the slice cost 23,000 to 29,760 cycles by content tuning (Items cost about 2,550 each in `item_room_load` and 1,500 in `oam_build`; a gate Room 2,900; the entry wave 2,900 to 7,500). `mine_tunnel` by Door has 20 to 42 cycles of margin. Split the arrival work over passes or make the scans cheaper (`test_harness/lag_dust_arrival.py` has the breakdown), then lift the content limits (at most one Item in a Room entered by a Doorway)
   - Docs: docs/task-guides/task-15/README.md
   - _Requirements: R50.4, R49.11 to R49.17, R9.8_
   - _Design: 9.3, 10_

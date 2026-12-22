@@ -1,0 +1,26 @@
+# Which Doorway leads to which, both ways (R11.12). The street and the stream run are Horizontal_Scrolling and join only through the store, which is Non_Scrolling (R11.6).
+# A Horizontal_Scrolling and a Vertical_Scrolling Room join only through Non_Scrolling Rooms: the well shaft (vertical) joins the square and the cache. powder and lockbox are reached by Doors (each behind an Ability_Gate). Every Room with an Ability_Gate (desert, mine_tunnel) is entered by Doors only (a Door arrival is a Fade_Transition; a Transition_Scroll arrival into a Room with a gate is over the 29,780-cycle frame): town_gate, mine_road, mine_door and boss_door with their partners.
+connections:
+  - {room: street, doorway: east, to_room: store, to_doorway: west}
+  - {room: store, doorway: west, to_room: street, to_doorway: east}
+  - {room: store, doorway: east, to_room: stream, to_doorway: west}
+  - {room: stream, doorway: west, to_room: store, to_doorway: east}
+  - {room: stream, doorway: east, to_room: square, to_doorway: west}
+  - {room: square, doorway: west, to_room: stream, to_doorway: east}
+  - {room: square, doorway: up, to_room: well, to_doorway: down}
+  - {room: well, doorway: down, to_room: square, to_doorway: up}
+  - {room: well, doorway: up, to_room: cache, to_doorway: down}
+  - {room: cache, doorway: down, to_room: well, to_doorway: up}
+doors:
+  - {room: desert, door: powder, to_room: powder, to_door: back}
+  - {room: powder, door: back, to_room: desert, to_door: powder}
+  - {room: mine_tunnel, door: lockbox, to_room: lockbox, to_door: back}
+  - {room: lockbox, door: back, to_room: mine_tunnel, to_door: lockbox}
+  - {room: square, door: town_gate, to_room: desert, to_door: town_gate_back}
+  - {room: desert, door: town_gate_back, to_room: square, to_door: town_gate}
+  - {room: desert, door: mine_road, to_room: mine_entrance, to_door: desert_road}
+  - {room: mine_entrance, door: desert_road, to_room: desert, to_door: mine_road}
+  - {room: mine_entrance, door: mine_door, to_room: mine_tunnel, to_door: mine_back}
+  - {room: mine_tunnel, door: mine_back, to_room: mine_entrance, to_door: mine_door}
+  - {room: mine_tunnel, door: boss_door, to_room: boss, to_door: boss_back}
+  - {room: boss, door: boss_back, to_room: mine_tunnel, to_door: boss_door}

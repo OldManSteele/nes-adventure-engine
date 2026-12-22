@@ -1,0 +1,37 @@
+# One Area (the slice, R50.3): Frontier Town. The order of `rooms` is the Room index: street 0, store 1, stream 2, square 3, well 4, cache 5, desert 6, mine_entrance 7, mine_tunnel 8, powder 9 (behind
+# the Dynamite gate), lockbox 10 (behind the Red_Key gate), boss 11. Environments are per Room (map property `environment`): desert, mine_entrance and mine_tunnel.
+# NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed.
+areas:
+  - name: Frontier Town
+    tileset: graphics/tiles.png
+    backdrop: 33                  # sky blue
+    tile_animation:               # R10.27: the frames after Tiles 128 to 255 of the tileset (the tileset is frame 0), 128 x 64 pixels each; one step every 16 main-loop passes. 3 frames in all: the stream
+      frames: [graphics/anim_frontier_1.png, graphics/anim_frontier_2.png]
+      frame_time: 16
+    background_palettes:
+      - [39, 23, 7]               # palette 0: sand, brown, dark brown (the street, adobe)
+      - [55, 23, 7]               # palette 1: cream, brown, dark brown (boards, planks, belts, crates)
+      - [49, 17, 1]               # palette 2: pale blue, blue, navy (the stream)
+    sprite_palettes:
+      - [22, 39, 7]               # palette 0: the Player (red shirt, skin, dark hat)
+      - [39, 55, 48]              # palette 1: shots, sparks and Items
+      - [26, 56, 7]               # palette 2: the Enemies
+      - [8, 39, 48]               # palette 3: the Boss
+    music: frontier
+    rooms: [street, store, stream, square, well, cache, desert, mine_entrance, mine_tunnel, powder, lockbox, boss]
+# The Environments (R10.26): used by the Rooms desert (`desert`), mine_entrance and mine_tunnel (`mine`) through the map property `environment`. The desert drains 1 Health every 240 frames (protected by the Canteen); the mine is dark (protected by the Lantern).
+environments:
+  - {name: desert, kind: drain, key: Canteen, amount: 1, interval: 240}
+  - {name: mine, kind: dark, key: Lantern, dark_palette: dim_mine}
+dark_palettes:
+  - name: dim_mine
+    backdrop: 15                  # black
+    background_palettes:
+      - [12, 11, 1]
+      - [12, 1, 1]
+      - [16, 12, 1]
+    sprite_palettes:
+      - [22, 39, 7]               # the Player stays bright
+      - [12, 11, 1]
+      - [12, 11, 1]
+      - [12, 11, 1]

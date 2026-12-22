@@ -1,0 +1,7 @@
+# The slice's Enemies (R48.8, R48.24, R48.40): a Patrol (rattlesnake), a Shooter (outlaw, range 8 Tiles) and a Sine_Flyer (vulture), plus an armadillo, a Patrol with Armor_Level 2 that only the
+# armor-piercing ammo (level 2) hurts. Each drops a heart with 30 percent (R48.13).
+enemies:
+  - {name: rattlesnake, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: vulture, drop: {item: heart, probability: 30}}
+  - {name: outlaw, archetype: Shooter, health: 3, contact_damage: 1, speed: 8, sprite: outlaw, params: {range: 8, fire_interval: 60, patrol: false}, weapon: {kind: ranged, damage: 2, projectile: bullet}, drop: {item: heart, probability: 30}}
+  - {name: vulture, archetype: Sine_Flyer, health: 2, contact_damage: 1, speed: 20, sprite: vulture, params: {amplitude: 24, period: 100}, drop: {item: heart, probability: 30}}
+  - {name: armadillo, archetype: Patrol, health: 6, contact_damage: 2, speed: 8, sprite: armadillo, armor: 2, drop: {item: heart, probability: 30}}

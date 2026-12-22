@@ -1,0 +1,6 @@
+# R48.12 and R48.14: 20 maximum Health, the pocketknife as the Main_Weapon, no Ability needed to progress from the start. The Player starts in the street.
+room: street
+entry_x: 24
+entry_y: 144
+max_health: 20
+main_weapon: pocketknife

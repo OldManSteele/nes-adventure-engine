@@ -1,0 +1,18 @@
+# The Bandit Chief of Frontier Town (R48.9, R48.14): a Phase_Runner of 40 Health whose second phase starts at 50 percent Health (20), a 2-second title card (120 frames) and a reward.
+# The Boss is placed in the Boss Room (task 14.2 part B2).
+bosses:
+  - name: bandit_chief
+    archetype: Phase_Runner
+    params:
+      phases:
+        - health_threshold: 40
+          speed: 16
+        - health_threshold: 20
+          speed: 28
+    health: 40
+    contact_damage: 2
+    sprite: chief
+    music: boss
+    title_card: msg.bandit_chief
+    title_card_frames: 120
+    reward: {item: health_upgrade}

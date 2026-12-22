@@ -1,0 +1,14 @@
+title: DUST AND IRON
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Frontier Town: FRONTIER TOWN
+strings:
+  msg.dynamite: DYNAMITE
+  msg.lasso: LASSO
+  msg.canteen: CANTEEN
+  msg.lantern: LANTERN
+  msg.red_key: RED KEY
+  msg.bandit_chief: BANDIT CHIEF

@@ -5,4 +5,13 @@ graphics: graphics/hud.png
 palette: [22, 15, 48]
 # Rows 2 and 3 are the HUD_Safe_Area (R45.24): the name sits in row 2 and the bar in row 3. Rows 0 and 1 are not safe on every display.
 elements:
-  health_bar: {x: 1, y: 3, width: 10, height: 1, segment_size: 5}
+  weapon_icon: {x: 1, y: 2, width: 2, height: 2}
+  weapon_meter: {x: 3, y: 3, width: 2, height: 1, normal_color: 22, highlight_color: 32, tile: 62}
+  player_label: {x: 6, y: 2, width: 6, height: 1, tile: 106}
+  health_bar: {x: 12, y: 2, width: 10, height: 1, segment_size: 5, tile: 60}
+weapon_icons:
+  - {weapon: pistol, tile: 82}
+  - {weapon: short_blade, tile: 80}
+# The key item icon (R45.22): drawn while the Ability_Mask holds the Canteen. Row 2 (HUD_Safe_Area), 1 x 1 Tile (Tile 116 of the HUD bank).
+icons:
+  - {ability: Canteen, x: 23, y: 2, width: 1, height: 1, tile: 116}

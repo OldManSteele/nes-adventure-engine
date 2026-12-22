@@ -138,7 +138,14 @@ Write the first 12 characters of that SHA-256 in the results file (section "Save
 6. Select NEW GAME, then YES. A new game starts in the first Room. Switch the console off and on: the title shows `PRESS START` and no CONTINUE.
 Do the run twice (a second power cycle between), because the power-on state of RAM differs between starts.
 **Failure:** CONTINUE missing after step 3, or a title that shows CONTINUE with no save (step 1 or 6); CONTINUE that starts in the first Room, with a wrong number of lives, or with garbage on the screen; a question that selects YES first, or erases the save before YES is chosen; a save that is gone after a power cycle when the answer was NO; a save that survives the answer YES; a hang or a black screen in any step. A save that works in Mesen and fails on the hardware is a failure, because battery RAM and power-off behaviour are not modelled the same way in an emulator.
-**Not covered by H10:** the saved Abilities, Item_Ammo and maximum values, and a defeated Boss that stays defeated (R49.21). The flow ROM has no Boss and no Items to collect by hand; the emulator harness tests cover those values. The check on real hardware moves to the slice ROM (task 14.2).
+**Not covered by H10:** the saved Abilities, Item_Ammo and maximum values, and a defeated Boss that stays defeated (R49.21). The flow ROM has no Boss and no Items to collect by hand; H10b runs them on the slice ROM, and the emulator harness tests (`test_dust_save_game.py`) cover the same values.
+### H10b Save of the full state on the slice ROM (R49.21)
+**Build:** `.venv/bin/python -m nesbuild build games/dust_and_iron --game`, then `shasum -a 256 build/dust_and_iron-game/dust_and_iron-game.nes`; write the first 12 characters in the results file. Run it in Mesen first (section 3.1), then on the hardware.
+**Look at:**
+1. From a New Game, collect the Canteen in the square (the Ability message shows) and any ammo or upgrade Items on the way, and touch the Checkpoint of the square.
+2. Switch the console off, wait 5 seconds, switch it on, choose CONTINUE. The Player stands at the Checkpoint, with the same maximum Health, ammo and weapon, and the Canteen still held (the desert drain does not hurt).
+3. Defeat the Bandit Chief in the Boss Room (the Boss Room is reached by Doors from the desert through the mine), collect the reward, then power-cycle and CONTINUE. The Boss does not come back, and the reward does not come back.
+**Failure:** any value that differs after CONTINUE, a Boss that returns, a reward that returns, garbage on the screen, a hang.
 ## 6. Record the result
 
 1. Copy `test_harness/hardware/results-template.md` to `test_harness/hardware/results/<date>-<ROM build identifier>.md` (create the folder) and fill in every field and every item: **pass**, **fail** or **not run**, with a note for each fail and the name of the video.

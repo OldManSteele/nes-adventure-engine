@@ -129,6 +129,10 @@ def font_glyphs() -> dict[str, list[int]]:
     return out
 
 
+def hud_layout_png(path: Path) -> None:
+    """The HUD picture of the hud_demo layout (weapon icon, PLAYER label, Health bar Tiles): the picture code of make_hud_demo.py (imported here, as that module imports this one)."""
+    import make_hud_demo
+    make_hud_demo.hud_png(path)
 def hud_png(path: Path) -> None:
     glyphs = font_glyphs()
     tiles = []
@@ -654,7 +658,7 @@ def write_graphics(out: Path) -> None:
     template_tileset_png(g / "tiles.png")
     for f in range(1, TORCH_FRAMES):
         torch_frame_png(g / f"anim_meadow_{f}.png", f)
-    hud_png(g / "hud.png")
+    hud_layout_png(g / "hud.png")
     hero_png(g / "hero.png")
     spark_png(g / "spark.png")
     metatiles_preview(out / "maps" / "metatiles.png", out / "maps" / "metatiles.tsx", TEMPLATE_METATILES, {**TILE_PICTURES, **torch_tiles(0)})

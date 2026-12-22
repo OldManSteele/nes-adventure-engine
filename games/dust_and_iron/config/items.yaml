@@ -1,0 +1,58 @@
+# The Items of the slice (R48.13). heart restores 5 Health (the Enemies drop it with 30 percent, enemies.yaml); health_upgrade raises the maximum Health by 5; bowie_upgrade is the
+# Bowie knife (the upgrade of the pocketknife); one Item grants each Ability; one pickup for each Special_Item with Item_Ammo (dynamite_box) and for each Temporary_Weapon.
+items:
+  - name: heart
+    effect: restore_health
+    amount: 5
+    sprite: muzzle
+  - name: one_up
+    effect: extra_life
+    sprite: muzzle
+  - name: health_upgrade
+    effect: raise_max_health
+    amount: 5
+    sprite: muzzle
+  - name: bowie_upgrade
+    effect: upgrade_main_weapon
+    main_weapon: bowie_knife
+    sprite: muzzle
+  - name: dynamite
+    effect: grant_ability
+    ability: Dynamite
+    sprite: muzzle
+  - name: lasso_item
+    effect: grant_ability
+    ability: Lasso
+    sprite: muzzle
+  - name: canteen
+    effect: grant_ability
+    ability: Canteen
+    sprite: muzzle
+  - name: lantern
+    effect: grant_ability
+    ability: Lantern
+    sprite: muzzle
+  - name: red_key
+    effect: grant_ability
+    ability: Red_Key
+    sprite: muzzle
+  - name: dynamite_box
+    effect: add_item_ammo
+    amount: 3
+    special_item: dynamite_blast
+    sprite: muzzle
+  - name: rapid_pack
+    effect: add_temporary_weapon
+    amount: 30
+    temporary_weapon: rapid_fire
+    sprite: muzzle
+  - name: buckshot_pack
+    effect: add_temporary_weapon
+    amount: 10
+    temporary_weapon: buckshot
+    sprite: muzzle
+  - name: piercing_pack
+    effect: add_temporary_weapon
+    amount: 10
+    temporary_weapon: armor_piercing_ammo
+    sprite: muzzle

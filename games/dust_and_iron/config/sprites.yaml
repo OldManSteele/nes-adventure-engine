@@ -1,0 +1,98 @@
+# Sprite_Definitions. A sheet lists the frames from left to right; each frame is frame_width by frame_height Tiles. Pictures: build_tool/scripts/make_dust_and_iron.py.
+# R48.43: the Player's origin is 0, 0 and its hitbox is 10 x 24 pixels at offsets 3 and 8.
+# The Enemies and the Boss face left drawn mirrored about their origin (oam_build.s: x' = -x - 8 per Sprite; only the Player flips in place), so their origin_x is the middle of the frame
+# (frame_width * 4) and the hitbox offset_x is -width / 2 (the box is mirrored about the origin too, enemy_a.s). With origin_x 0 the frame jumped a whole frame width to the left on a turn.
+sprites:
+  - name: hero
+    sheet: graphics/hero.png
+    frame_width: 2
+    frame_height: 4
+    frames: 2
+    origin_x: 0
+    origin_y: 0
+    palette: 0
+    placement: shared
+    hitbox: {width: 10, height: 24, offset_x: 3, offset_y: 8}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 30}
+      - name: walk
+        steps:
+          - {frame: 0, duration: 8}
+          - {frame: 1, duration: 8}
+      - name: death             # the Player's 60-frame death sequence (not looping, holds the last step); the sheet has no other art, so it reuses frame 1
+        loop: false
+        steps:
+          - {frame: 1, duration: 60}
+  - name: muzzle
+    sheet: graphics/spark.png
+    frame_width: 1
+    frame_height: 1
+    frames: 1
+    origin_x: 0
+    origin_y: 0
+    palette: 1
+    placement: shared
+    hitbox: {width: 4, height: 4, offset_x: 2, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 1}
+  - name: outlaw
+    sheet: graphics/outlaw.png
+    frame_width: 2
+    frame_height: 2
+    frames: 1
+    origin_x: 8
+    origin_y: 0
+    palette: 2
+    placement: shared
+    hitbox: {width: 10, height: 14, offset_x: -5, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 30}
+  - name: vulture
+    sheet: graphics/vulture.png
+    frame_width: 2
+    frame_height: 1
+    frames: 2
+    origin_x: 8
+    origin_y: 0
+    palette: 2
+    placement: shared
+    hitbox: {width: 14, height: 8, offset_x: -7, offset_y: 0}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 10}
+          - {frame: 1, duration: 10}
+  - name: armadillo
+    sheet: graphics/armadillo.png
+    frame_width: 2
+    frame_height: 2
+    frames: 1
+    origin_x: 8
+    origin_y: 0
+    palette: 2
+    placement: shared
+    hitbox: {width: 14, height: 12, offset_x: -7, offset_y: 3}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 30}
+  - name: chief
+    sheet: graphics/chief.png
+    frame_width: 3
+    frame_height: 3
+    frames: 1
+    origin_x: 12
+    origin_y: 0
+    palette: 3
+    placement: shared
+    hitbox: {width: 18, height: 22, offset_x: -9, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 30}

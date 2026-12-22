@@ -1,0 +1,5 @@
+# ap_shot flies 64 frames at 64 (speed units as in games/combat_probe): a range of at least 256 pixels (R23.47). The grenade has a 60-frame fuse (2 seconds) and a radius of 2 Metatiles (R48.6).
+projectiles:
+  - {name: ap_shot, motion: straight, speed: 64, lifetime: 64, sprite: muzzle}
+  - {name: bullet, motion: straight, speed: 48, sprite: muzzle}
+  - {name: grenade, motion: arc, speed: 24, sprite: muzzle, gravity: 4, lift: 20, detonation: {fuse: 60, radius: 2}}
