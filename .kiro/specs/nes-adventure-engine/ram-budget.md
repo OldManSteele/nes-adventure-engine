@@ -19,7 +19,8 @@ This is a hand estimate for the 2048-byte CPU RAM of the NES, written before any
 | Zero page | Engine hot variables (input, frame counter, Player X/Y, state, scroll, loop temporaries; 114 since task 11.3: the Items module's `ia_c` 2, `ia_t`, `ia_i`, taken from the reserve with the user's approval) | 114 |
 | Zero page | Unallocated, kept for assembly hot paths (the region is 254 bytes, $02-$FF) | 114 |
 | Stack page | Hardware stack (call depth plus NMI and IRQ) | 64 |
-| Stack page | Unused part of the stack page (not counted as reserve) | 192 |
+| Stack page | PPU update buffer of the game ROM (`--game`, $0100-$017F; the other ROMs keep it in RAM; approved after task 14.2, decision 4 of docs/spec-proposals/game-rom-14-1.md) | 128 |
+| Stack page | Unused part of the stack page (not counted as reserve) | 64 |
 | OAM page | OAM_Shadow_Buffer ($0200-$02FF) | 256 |
 | RAM | cc65 software stack | 128 |
 | RAM | Player physics and timers (Requirement 6, criterion 28; 33 since task 8.5: the extra jump count, the invincibility counter and the Knockback timer took 3 bytes, 1 more than the 32 of the plan) | 33 |

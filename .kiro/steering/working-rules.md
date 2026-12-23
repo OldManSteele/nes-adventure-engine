@@ -27,6 +27,7 @@ inclusion: always
 - The user's hardware: NTSC NES front-loader (NES-001) and a flash cartridge (its MMC3 is an FPGA mapper core, not a real MMC3 chip).
 - The demo ROM for hardware tests is built with `.venv/bin/python -m nesbuild build-demo --out build/demo` and run in the Mesen GUI with `tools/mesen/darwin-arm64/Mesen.app/Contents/MacOS/Mesen build/demo/demo.nes`. The checklist is test_harness/hardware/checklist.md.
 - Playable ROMs for Mesen: the 8.7 hub demo `.venv/bin/python -m nesbuild build games/template --playtest` (build/template-playtest/template-playtest.nes); the tour `.venv/bin/python -m nesbuild build games/tour --tour` (build/tour-tour/tour-tour.nes); the random tours `games/tour_r1` to `tour_r3` the same way (build/tour_rN-tour/tour_rN-tour.nes). Open with `tools/mesen/darwin-arm64/Mesen.app/Contents/MacOS/Mesen --doNotSaveSettings <rom>`.
+- Never open the Mesen GUI (the window) yourself. Run ROMs headless only, through the test harness (`harness.run_rom` with a Lua script; screenshots with `emu.takeScreenshot()`), and give the user the Mesen command to run.
 
 ## Working with the user
 - Whenever a task produces or changes a playable ROM, the final report must give the exact command to build it and run it in Mesen (one copy-paste line, with `cd /Users/jeff.steele/nes-adventure-engine &&`), plus the controls in one line. Every task guide for such a ROM carries the same command. Every sub-agent prompt that builds a playable ROM must ask for the command in its report.

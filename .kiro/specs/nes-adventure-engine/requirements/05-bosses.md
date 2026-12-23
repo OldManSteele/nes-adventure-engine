@@ -17,6 +17,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 7. WHEN the Player enters a Boss Room for the first time, THE Engine SHALL display the Boss's configured title card string for the configured duration before the encounter begins.
 8. WHILE the Boss_Vulnerable_Flag of a Boss is clear, WHEN a Player projectile, a melee Swing, or area damage hits the Boss, THE Engine SHALL leave the Boss's Health unchanged, SHALL destroy a hitting projectile, SHALL apply no Hit_Reaction, and SHALL play the Boss's deflect sound when the Boss defines one (deflect feedback).
 9. IF a Room with a Boss placement holds an Enemy_Placement, a Placed_Item, or a Checkpoint, THEN THE Build_Tool SHALL emit a Config_Error naming the Tiled_Map file and the placement; Hazard_Markers and the Boss reward are allowed (assumption stated for review).
+10. WHEN the game ROM is built, THE Build_Tool SHALL treat a Boss placement as the origin of the Boss's Sprite_Definition and SHALL give the Engine the top left corner of the Boss's hitbox (the placement plus the hitbox offsets) as the Boss position, and the OAM builder SHALL draw the Sprite_Definition at that corner minus the hitbox offsets; THE Build_Tool SHALL emit a warning naming the Sprite_Definition and the Boss WHEN the hitbox of a Boss's Sprite_Definition is not centered horizontally on its origin (offset_x other than minus half the width, rounded down), because a Boss facing left is drawn mirrored about its origin while its hitbox is not. (Approved by the user after task 14.2.)
 
 ---
 

@@ -6,6 +6,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 import pytest
+import yaml
 from harness import load_symbols, run_rom
 from nesbuild.build import build_project
 HARNESS_DIR = Path(__file__).resolve().parents[1]
@@ -31,3 +32,7 @@ def test_the_chief_walks_the_arena_and_turns_at_the_walls(fight):
     assert 1 <= int(fight["turns"]) <= 6, fight["turns"]                           # a turn at each wall, not one on every frame
 def test_the_chief_shoots(fight):
     assert int(fight["shots"]) >= 5, fight["shots"]                                # the Shooter block of the phase: a bullet every 60 frames while the Player is in range
+def test_the_boss_song_plays_in_the_boss_room(fight):
+    tracks = [t["name"] for t in yaml.safe_load((PROJECT / "config" / "audio.yaml").read_text())["tracks"]]
+    songs = [int(v) for v in fight["songs"].split(",") if v]
+    assert songs and songs[-1] == tracks.index("boss"), songs                     # bosses.yaml music: boss, started at the fade-in of the Boss Room (R46.3), not the Area song

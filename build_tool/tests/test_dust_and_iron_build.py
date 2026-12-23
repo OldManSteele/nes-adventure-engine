@@ -201,3 +201,15 @@ def test_a_game_without_a_win_condition_has_no_ending_code(tmp_path):
     game.write_text("\n".join(l for l in game.read_text().splitlines() if not l.startswith("win:")) + "\n")
     assert build_project(out, tmp_path / "build", out=io.StringIO(), err=io.StringIO(), game=True) == 0
     assert "WIN_FLAG" not in (tmp_path / "build" / "dust_and_iron-game" / "generated" / "config_generated.h").read_text()
+@pytest.mark.parametrize("file, edit, path", [
+    ("audio.yaml", lambda t: t + "low_health: {sound: hurt, threshold_percent: 25}\n", "low_health"),
+    ("items.yaml", lambda t: t.replace("    effect: restore_health\n    amount: 5\n", "    effect: restore_health\n    amount: 5\n    jingle: ready\n", 1), "items[heart].jingle")])
+def test_a_feature_that_the_game_rom_does_not_run_is_a_config_error(tmp_path, file, edit, path):
+    """build --game (build.py check_game_features): the low-health loop and Item jingles are not played by the game ROM, so configuring one is an error instead of a silent no-op."""
+    out = tmp_path / "dust_and_iron"
+    shutil.copytree(PROJECT, out)
+    f = out / "config" / file
+    f.write_text(edit(f.read_text()))
+    err = io.StringIO()
+    assert build_project(out, tmp_path / "build", out=io.StringIO(), err=err, game=True) != 0
+    assert f"config/{file}" in err.getvalue() and path in err.getvalue() and "game ROM" in err.getvalue(), err.getvalue()

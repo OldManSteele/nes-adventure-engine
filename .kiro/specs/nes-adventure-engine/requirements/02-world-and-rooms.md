@@ -80,6 +80,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 30. THE Build_Tool SHALL emit a warning naming the Room and the Door WHEN a Door lies inside the Action_Safe_Margin of Requirement 10, criterion 22, and SHALL require every Door identifier to be unique within its Room together with the Doorway identifiers of that Room.
 31. THE Engine documentation SHALL tell designers that a Door uses the Fade_Transition, that the Player opens it with up while standing at the Door, that a Door must not be placed on a ladder, and that a house interior or a "background" Room is an ordinary Room of any Room_Type.
 32. IF the span of a Doorway's trigger region along the axis across its Transition_Direction is shorter than the Player_Hitbox along that axis (a left or right Doorway shorter than the Player_Hitbox height, an up or down Doorway narrower than the Player_Hitbox width), THEN THE Build_Tool SHALL emit a Config_Error naming the Room, the Doorway, the span found and the Player_Hitbox size, because the Player could not overlap the whole region.
+33. WHEN the game ROM is built, THE Build_Tool SHALL emit a warning naming the Tiled_Map and the Door WHEN no Metatile under a Door's trigger region is a Metatile that the Room uses only under its Doors, because a Door has no picture of its own and such a Door looks like its surroundings. (Approved by the user after task 14.2.)
 
 ---
 
@@ -145,7 +146,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 10. WHEN a Room_Transition completes, THE Engine SHALL restore gameplay input to the Player on the first frame after the final frame of the Transition_Scroll or Fade_Transition.
 11. WHEN a Room_Transition completes, THE Engine SHALL have the Camera within the destination Room bounds and the Player at the Entry_Position on the Transition_Axis (and, after a Transition_Scroll, at the kept exit position on the other axis, R12.10).
 12. WHEN a Room_Transition completes, THE Engine SHALL spawn the destination Room's Enemies according to the spawn rules of Requirement 29, and SHALL present an undefeated Boss as specified in Requirement 32, criterion 4.
-13. WHEN a Room_Transition completes, THE Engine SHALL fire the Room enter hook event for the destination Room.
+13. WHEN a Room_Transition completes, THE Engine SHALL fire the Room enter hook event for the destination Room. In the game ROM the hook fires at the start of the main-loop pass after the one that completes the Room_Transition, before any game logic of the destination Room, so that the arrival frame of a Boss Room does not lag (approved after task 14.2, decision 6 of docs/spec-proposals/game-rom-14-1.md).
 14. WHEN a Fade_Transition into a Room of a different Area begins its fade-in, THE Engine SHALL start the destination Area's music track.
 15. WHEN a Room_Transition completes, THE Engine SHALL keep the destination Room's Room_Type unchanged until the Player leaves the Room.
 16. WHEN a Room_Transition completes or a Direct_Load completes, THE Engine SHALL set the Coyote_Time, Jump_Buffer, and Drop_Through timers to zero and SHALL resume Physics_Steps on the first frame after completion.

@@ -16,6 +16,7 @@ The carried bullet of 11.3 asked to retire the arena's own pickups. The arena is
 Every Transition_Scroll arrival is at least 1,000 cycles under 29,780. Gate Rooms (`desert`, `mine_tunnel`, `boss`) are entered by Doors (Fade_Transition), and Items sit in Rooms entered by a Door where possible. Margins that are small: `mine_tunnel` by Door 29,738 and 29,760 (a black screen, no lag).
 ## 7. The H10 hardware item
 `test_harness/hardware/checklist.md` has H10b for the slice ROM (the state, the Boss). The user runs it. The emulator tests cover the same values (`test_dust_save_game.py`).
-## For the user
-- Point 3 (the arena keeps its pickups) is a deviation from the 11.3 bullet.
-- The slice shows that the game ROM is tight: bank 2 has 8 bytes free, and a `hooks.c` copy of the slice fails to link (bank 2 over by 18 bytes). Options are in the task 15 bullets.
+## Decided
+- Point 3 (the arena keeps its pickups, a deviation from the 11.3 bullet) was approved after task 14.2 ("go with all recommendations").
+- The game ROM is tight (bank 2 has 8 bytes free, and a `hooks.c` copy of the slice fails to link, bank 2 over by 18 bytes); the options are the task 15 bullets.
+- The play-test follow-ups after 14.2 (the knife, the title first, the HUD in gameplay only, the doors, the Boss box and music, the win condition, the colours, the features the game ROM refuses) are in docs/task-guides/task-14/14.2-slice.md; their decisions are in docs/spec-proposals/win-condition.md.

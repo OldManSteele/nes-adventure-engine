@@ -94,22 +94,43 @@ static unsigned char gm_hidden;         /* 1 while the OAM holds no Sprite becau
 static unsigned char gm_after;          /* swing_draw: frames the Swing is still drawn after its active phase */
 static unsigned char gm_frames;         /* gameplay frames, for the spawn and despawn phases */
 
-/* The music requests of fade.c and flow.c (fade.h) as Sound_Engine requests, once a frame after flow_frame (as flow_music of the --flow-sound ROM, world_probe.c). */
-static void game_music(void)
+/* The music requests of fade.c and flow.c (fade.h) and the Boss music requests of boss.c (boss.h, as tour_boss_music of tour.c) as Sound_Engine requests, after flow_frame on a pass where one of the two
+ * counters moved. Code bank 7 (bank 8 is nearly full); game_run calls it through the bank trampoline only then. tour_area_song (tour_music.h) is in the fixed bank. */
+static unsigned char gm_bdone;          /* boss_mu_seq as of the last Boss request handled */
+static unsigned char gm_bon;            /* the Boss is in the loaded Room and its song is the one that plays (or waits for the fade-in) */
+static unsigned char gm_bsong;          /* its song (BR_MUSIC) */
+static unsigned char gm_bseen;          /* boss_mu_seq as of the last pass (game_run) */
+#pragma code-name(push, "BANK7")
+#pragma rodata-name(push, "BANK7")
+void game_music(void)
 {
+    if (boss_mu_seq != gm_bdone) {      /* the Boss music (R46.3): BM_BOSS from boss_room_load, BM_AREA from boss_defeat */
+        gm_bdone = boss_mu_seq;
+        if (boss_mu_req == BM_BOSS && boss_mu_song != 0xFF) {
+            gm_bon = 1;
+            gm_bsong = boss_mu_song;
+            if (fd_phase == FP_IDLE && fl_phase == FL_PLAY) {
+                AUDIO_PLAY_MUSIC(gm_bsong);     /* a Transition_Scroll arrival: on the next pass; a Fade_Transition or a respawn load: its fade-in (MU_AREA below) starts it; the boot load (under the title): never */
+            }
+        } else if (boss_mu_req == BM_AREA && gm_bon) {
+            gm_bon = 0;
+            AUDIO_PLAY_MUSIC(tour_area_song(rl_area));      /* the Boss is gone: the Area music again */
+        }
+    }
     if (mu_seq == gm_done) {
         return;
     }
     gm_done = mu_seq;
     switch (mu_req) {
     case MU_STOP:
+        gm_bon = 0;                     /* a load follows: a Boss that is there asks again */
         AUDIO_STOP_MUSIC();
         break;
     case MU_JINGLE:
         AUDIO_PLAY_MUSIC(TOUR_SONG_INTRO);
         break;
     case MU_AREA:
-        AUDIO_PLAY_MUSIC(tour_area_song(mu_area));
+        AUDIO_PLAY_MUSIC(gm_bon ? gm_bsong : tour_area_song(mu_area));    /* the first fade-in frame: the Boss song in a Boss Room with its Boss */
         break;
     case MU_TITLE:
         AUDIO_PLAY_MUSIC(AUDIO_SONG_TITLE);
@@ -136,7 +157,15 @@ static void game_music(void)
         break;
     }
 }
-
+#pragma rodata-name(pop)
+#pragma code-name(pop)
+#pragma wrapped-call(push, call_bank, 7)
+void game_music(void);
+#pragma wrapped-call(pop)
+#pragma wrapped-call(push, call_bank, 7)
+void hazard_frame(void);                /* hazard_a.s (task 18.2, code bank 7): hazard contact and the Bottomless_Pit, once in a gameplay frame */
+void env_hazard_frame(void);            /* hazard_a.s with -D ENV: env_frame and then hazard_frame in one banked call */
+#pragma wrapped-call(pop)
 /* One gameplay frame (no transition running, the flow in FL_PLAY). */
 static void game_play(unsigned char pad, unsigned char pressed)
 {
@@ -145,10 +174,7 @@ static void game_play(unsigned char pad, unsigned char pressed)
     }
     physics_step(pad);
     camera_update();
-    if (ph_state == PH_ST_DEAD) {
-        gm_after = swing_draw(gm_after);    /* the Player is dead: no Swing (the builder's box is cleared) */
-        return;                         /* flow_frame begins the death sequence on the next pass */
-    }
+    if (ph_state != PH_ST_DEAD) {       /* the Player is dead: only the Swing's box is cleared (below); flow_frame begins the death sequence on the next pass */
 #ifdef GATES
     gate_update();                      /* tr_gates of every gate from the Ability_Mask, each frame (task 13.5 part E: item_apply calls it on a grant too) */
     if (triggers_test(pad) == TR_LOCKED) {
@@ -179,10 +205,13 @@ static void game_play(unsigned char pad, unsigned char pressed)
     }
     boss_frame();
     item_frame();
-    gm_after = swing_draw(gm_after);    /* after the combat frame: the Swing's box for the builder (the Grapple_Point rings and the rope are drawn from the Room blob) */
 #ifdef ENV
-    env_frame();                        /* task 13A.10, R10.26: the drain and the dark palette set, once in every gameplay frame (not in the death sequence, a fade or a transition frame); a fatal drain makes the state DEAD, which flow_frame sees on the next pass, as a death in the combat frame */
+    env_hazard_frame();                 /* task 18.2: env_frame then hazard_frame (below) in one banked call. Task 13A.10, R10.26: the drain and the dark palette set, once in every gameplay frame (not in the death sequence, a fade or a transition frame); a fatal drain makes the state DEAD, which flow_frame sees on the next pass, as a death in the combat frame */
+#else
+    hazard_frame();                     /* task 18.2: after the Transition triggers (a down Doorway has begun its Transition, R19.9) and the combat code; a fatal hit is the DEAD state that flow_frame sees on the next pass */
 #endif
+    }
+    gm_after = swing_draw(gm_after);    /* after the combat frame (or alone when the Player is dead): the Swing's box for the builder (the Grapple_Point rings and the rope are drawn from the Room blob) */
 }
 
 void oam_flicker_reset(void);           /* oam_build.s (fixed bank): the flicker counter and every Animation state back to "none" */
@@ -240,6 +269,7 @@ void game_run(void)
     audio_init();                       /* the converted tracks of audio.yaml (bank 5) */
     AUDIO_STOP_MUSIC();                 /* audio_init starts song 0 (the first Area's music); the next NMI stops it before its first note: the game starts on the title and its music */
     hud_new_game();
+    gm_hud_off = 1;                     /* rload.c wrote the band's attribute row as palette 0 at the boot load */
     n = 0;
     for (;;) {
         if (tf_enter) {                 /* R14.13, R14.20: the Room enter hook of the transition that completed on the last pass, before any game logic of the destination Room */
@@ -275,9 +305,11 @@ void game_run(void)
                 gm_after = 0;
             }
         }
-        if ((unsigned char)(fd_phase | gm_hud_off | ph) == 0 && n >= 4) {
-            /* gameplay with the band shown (FP_IDLE, FL_PLAY: both 0): nothing to do, the common case, kept short (the Boss Room arrival pass has few cycles to spare) */
-        } else {
+        /* gameplay with the band shown (FP_IDLE, FL_PLAY: all three 0): nothing to do, the common case, in assembler (12 cycles; the Boss Room arrival pass has few cycles to spare) */
+        __asm__("lda %v", gm_hud_off);
+        __asm__("ora %v", fd_phase);
+        __asm__("ora %v", ph);
+        __asm__("beq %g", hud_shown);
         hb = gm_hud_off;                /* the HUD_Band rule above */
         if (n < 4 || ph == FL_TITLE || fd_phase == FP_INTRO || fd_phase == FP_READY || (fd_phase == FP_LOAD && ph == FL_FADE)) {
             hb = 1;
@@ -287,11 +319,23 @@ void game_run(void)
         if (hb != gm_hud_off) {
             game_hud_band(hb);
         }
-        }
+hud_shown:
         hud_update();
         HOOK_FIRE(HK_FRAME_UPDATE, 0, 0, 0);    /* after all game logic, before the OAM is built (task 13.6 decision 8) */
         game_sprites(ph);
+        /* game_music (code bank 7) only when a request came; a Boss request one pass late, so that the arrival pass of a Transition_Scroll (the tightest frame) pays nothing. In assembler for speed. */
+        __asm__("lda %v", mu_seq);
+        __asm__("cmp %v", gm_done);
+        __asm__("bne %g", music_call);
+        __asm__("lda %v", boss_mu_seq);
+        __asm__("cmp %v", gm_bdone);
+        __asm__("beq %g", music_done);
+        __asm__("cmp %v", gm_bseen);
+        __asm__("bne %g", music_done);
+music_call:
         game_music();
+music_done:
+        gm_bseen = boss_mu_seq;
         anim_tick();                    /* the Tile_Animation, once a pass (held by a pause) */
         wait_frame();
         ++playtest_frames;

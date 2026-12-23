@@ -296,6 +296,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         c_sources = [*c_sources, "flow", "flow_screen", "flow_title", "save", "flow_menu"]     # task 13A.4 part B: save.c (code bank 7); task 13A.5 part A: flow_menu.c (the title menu, code bank 7)
     if env:         # task 13A.10: env.c (the Environments, code bank 7) is linked into the --flow ROM of a project that defines an Environment only
         c_sources = [*c_sources, "env"]
+    if game:        # task 18.2: hazard.c (the hazard damage constant for hazard_a.s; code bank 7) is linked into the --game ROM only
+        c_sources = [*c_sources, "hazard"]
     if hud:         # task 13.1 part C2: the HUD code (hud.c, hud_a.s) is linked into the --hud ROM only
         c_sources = [*c_sources, "hud"]
     if message:     # task 13.5 part F: the Message_Screen (message.c, code bank 6) is linked into the --message ROM only
@@ -304,6 +306,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     asm_late = [*asm_late, *([] if "weapon" in asm_late else ["weapon"]), "hud_a"] if hud else asm_late      # task 13.1 part D: weapon.s (code bank 0, as in the combat ROMs) and its stand-ins in hud_a.s
     asm_late = [*asm_late, "oam_build"] if sprites else asm_late        # task 13.3 part C1: the OAM builder (a stub for now), linked only under --sprites
     asm_late = [*asm_late, "arena_draw_a"] if game else asm_late        # task 14.1 part B: swing_draw (the Swing's Melee_Hitbox for the OAM builder, code bank 9); the status line of that file is arena only
+    asm_late = [*asm_late, "hazard_a"] if game else asm_late            # task 18.2: hazard_frame (hazard contact and the Bottomless_Pit; code bank 7, with hazard.c)
     asm_late = [*asm_late, "boss_a"] if boss else asm_late              # task 11.2 part B: the Phase_Runner's phase change and patrol (code bank 4, with boss.c)
     asm_late = [*asm_late, "item_a"] if boss and items else asm_late    # task 11.3 part C: item_frame (code bank 6, with item.c; the Items pool is zero page)
     asm_late = [*asm_late, "save_a"] if flow else asm_late              # task 13A.4 part B: the Save_Record checksum (code bank 7, with save.c)
@@ -390,6 +393,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "MESSAGES"]
     if game:
         defines += ["-D", "GAME", "-D", "BOSS_SPRITES"]     # oam_build.s draws the Bosses and the drops and Items from their pools; item_a.s writes no OAM
+        if env:
+            defines += ["-D", "ENV"]        # task 18.2: hazard_a.s env_hazard_frame (env_frame then hazard_frame, one banked call from game.c); the --game ROM only
     if flow_sound:
         defines += ["-D", "FLOW_SOUND"]         # audio.s: the FamiTracker tempo and the volume track of the converted tracks, as in the tour (task 13.4 part E)
     if sound or arena or boss_sprites or game:      # task 13.4 part D2: the boss sprite ROM has the events and the jingles too (Item collection, extra life, Ability, Boss defeat, locked Door)

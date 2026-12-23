@@ -243,7 +243,11 @@ static void draw_nametables(unsigned char second)
     PPU_ADDR = 0x23;                    /* the attribute row of the HUD_Band: palette 3 everywhere */
     PPU_ADDR = 0xC0;
     for (i = 0; i < 8; ++i) {
+#ifdef GAME
+        PPU_DATA = 0;                   /* the game ROM: palette 0, the band hidden under the title (game.c gm_hud_off starts at 1 and shows it with the first gameplay) */
+#else
         PPU_DATA = 0xFF;
+#endif
     }
 #ifdef HUD
     hud_draw_all();                     /* task 13.1 part C2: the name and the Health bar, rows 2 and 3 only, straight to the PPU (rendering is off) */

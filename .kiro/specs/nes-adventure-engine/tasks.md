@@ -770,7 +770,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-13b/13B.6-drift.md, docs/engineering-notes/task-13b/13B.6-drift.md, docs/maintainer-notes/task-13b/13B.6-plan.md
     - _Requirements: R54.1 to R54.6_
     - _Design: 3 (Drifting Metatiles)_
-- [ ] 14. Template Game_Project and slice content
+- [x] 14. Template Game_Project and slice content
   - Docs: docs/task-guides/task-14/README.md (overview, updated when the last sub-task completes)
   - [x] 14.1 Create the template Game_Project that boots to a playable Room
     - Done: the game ROM `nesbuild build <project> --game` (`build/<project>-game/`): the --flow-sound code base with the HUD, the OAM builder, the sound events and the Message_Screen, the loop of `engine/src/game.c`, code banks 8 and 9, the PPU ring in the stack page, the palettes as a ROM table; `games/template` builds it with no warnings (`audio/song_limits.json`) and has items, one Ability, one Enemy, the death Animation, the torch `tile_animation` and `max_health` 20; test projects `games/game_areas`, `games/game_hooks`, `games/game_env`; `test_game_rom.py` (23 tests) and `test_template_song_limits.py`. Every carried bullet below is done except those carried to 14.2 and 15. The derived demo projects start from the frozen `build_tool/scripts/template_base`. New pins on purpose: the three template ROMs and `games/drift_demo` (its copies of Mars replaced: the third-party rule). Plan: docs/maintainer-notes/task-14/14.1-plan.md; decisions: docs/spec-proposals/game-rom-14-1.md (points 4 and 6 are for the user)
@@ -828,6 +828,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
   - Carried from 14.2: the game ROM is tight. Bank 2 has 8 bytes free and a `hooks.c` copy of the slice fails to link (bank 2 over by 18 bytes); the zero page is 246 of 254 and RAM has 238 unallocated bytes (R9.26 asks 205). Record the options for the user's decision (move code out of bank 2 under `GAME`, more banks)
   - Carried from 14.2: the OAM builder's 4-slot Sprite_Definition cache (slot = index and 3) reloads two definitions that share a slot on every pass, about 3,500 cycles; the slice avoids it by naming sprites (`test_dust_sprite_cache_slots.py`). Choose: 8 slots or LRU (80 bytes of RAM, about 4,000 cycles saved), `span` extents precomputed in the `sprite_table` (about 2,200 saved), or a Build_Tool warning for a Room with a collision. Measure with `test_harness/lag_dust_scroll.py`
   - Carried from 14.2: arrival passes of the slice cost 23,000 to 29,760 cycles by content tuning (Items cost about 2,550 each in `item_room_load` and 1,500 in `oam_build`; a gate Room 2,900; the entry wave 2,900 to 7,500). `mine_tunnel` by Door has 20 to 42 cycles of margin. Split the arrival work over passes or make the scans cheaper (`test_harness/lag_dust_arrival.py` has the breakdown), then lift the content limits (at most one Item in a Room entered by a Doorway)
+  - Carried from the 14.2 play-test audit: the game ROM draws no explosion for a detonating projectile (the Dynamite blast damages, but `game.c` passes `game_blast` with t = 0 to the OAM builder; the arena's `explode_frame` and the `ex_r` table are `-D ARENA` only). Draw it in the game ROM (a blast record in game.c, `ex_r` outside the ARENA guard) and check it on `games/dust_and_iron`'s `dynamite_blast`
+  - Carried from the 14.2 play-test audit: the game ROM does not link the second sound stream (`-D SOUND_JINGLES`), so it plays no low-health loop (audio.yaml `low_health`, R46.6) and no Item jingle (items.yaml `jingle`); a `--game` build refuses both (build.py `check_game_features`). Link it into the game ROM (its RAM and bank cost), play both, and remove those two Config_Errors
   - Docs: docs/task-guides/task-15/README.md
   - _Requirements: R50.4, R49.11 to R49.17, R9.8_
   - _Design: 9.3, 10_
@@ -930,6 +932,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
   - [ ] 17.4 Implement the Arena_Hazard and Weak_Point Archetypes with the override list
     - Carried from 11.4: Enemies, projectiles and Enemy shots do their own cell lookups and do not read the override list (`col_ov_props`), so they see the gate twin's own Collision_Type; make them read it; an open gate always becomes Metatile 0 (add a per-gate `replacement` property if a game needs another)
     - Add the override list call to `room_load` (design 5.19)
+    - Carried from 18.2: the game ROM's hazard scan (`hazard_a.s`) runs only in Rooms that `hz_rooms` (hazard_generated.h, from each Room's static map) flags. A Room in which an Arena_Hazard or an override makes a hazard Metatile must be flagged too
     - Verify: Harness tests: Arena_Hazard has at most one active hazard (P28) and restores the Metatiles; Weak_Point health changes only when exposed (P24).
     - Docs: docs/task-guides/task-17/17.4-.md
     - _Requirements: R35.1 to R35.15, R6.33_
@@ -966,12 +969,13 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 - [ ] 18. Remaining Player movement
   - Docs: docs/task-guides/task-18/README.md (overview, updated when the last sub-task completes)
   - [ ] 18.1 (Removed: wall grab and wall leap were dropped from the project)
-  - [ ] 18.2 Implement hazards and the Bottomless_Pit
+  - [x] 18.2 Implement hazards and the Bottomless_Pit
+    - Done: in the game ROM (`--game`) only: `engine/src/hazard_a.s` and `hazard.c` (code bank 7), called once a gameplay frame from `game.c` (with Environments as one banked call with `env_frame`): the hazard contact of R19.5 to R19.8 (Knockback away from the mean center of the touched hazard cells) in Rooms that `hz_rooms` (hazard_generated.h) flags, and the Bottomless_Pit of R19.9. 84 cycles in a Room without hazards, at most 475 with spikes; the game_hooks Boss Room arrival stays 27,455. The other ROMs keep the 8.7 stand-in and their bytes. Not folded into the Physics_Step (decision 1 of docs/spec-proposals/hazards-18-2.md); R10.24 stays with task 16.7. Tests: `test_dust_hazard_game.py` (12), `test_hazard_rooms.py` (2)
     - The Bottomless_Pit kills the Player within a few frames of leaving the bottom of the Room, before the 16-bit Y position can wrap (the 8.6 reproduction wraps at step 2,055 with a terminal velocity of 16; see docs/engineering-notes/task-08/8.6-movement-and-collision-properties.md). The engine's Y handling stays as it is (no clamp)
     - Arena_Hazard and dynamic override cases: the hazard support check of R10.24 (task 16.7) reads the static Metatile_Map only, so a dynamic Metatile that becomes a hazard (an Arena_Hazard rising floor hazard or an override) must keep a solid Metatile below it
     - Fold the hazard test that task 8.7's playtest frame loop does as a second scan of the cells the Physics_Step already scans (see docs/engineering-notes/task-08/8.7-playable-demo.md) into the Physics_Step's own scan, so hazard contact is detected in one pass and the cost stays inside the Player physics row
     - Verify: Harness tests: hazard Knockback direction, invincibility blocks hazards, pit death regardless of invincibility; a test starts a fall from a Room with no floor and asserts death well before 2,000 steps.
-    - Docs: docs/task-guides/task-18/18.2-.md
+    - Docs: docs/task-guides/task-18/18.2-hazards.md, docs/engineering-notes/task-18/18.2-hazards.md, docs/maintainer-notes/task-18/18.2-plan.md
     - _Requirements: R19.5 to R19.9, R10.24_
     - _Design: 5.15_
   - [ ] 18.3 Implement ladders
@@ -991,6 +995,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
   - Docs: docs/task-guides/task-19/README.md (overview, updated when the last sub-task completes)
   - [ ] 19.1 Implement dynamic Metatiles for gates and Arena_Hazard
     - Twin entries, override list, re-stream on change, clear on Room unload
+    - Carried from 18.2: a dynamic Metatile that becomes a hazard needs its Room flagged in `hz_rooms` (hazard_generated.h), or the game ROM's hazard scan skips the Room
     - Verify: Harness tests: gate and hazard tiles change on screen and in collision together; Room unload restores the original map.
     - Docs: docs/task-guides/task-19/19.1-.md
     - _Requirements: R39.5, R39.6, R35.5 to R35.7, R6.33, R6.34_

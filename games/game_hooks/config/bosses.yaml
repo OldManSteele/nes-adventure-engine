@@ -5,7 +5,7 @@ bosses:
     params:
       phases:
         - health_threshold: 6
-          speed: 16
+          speed: 0                  # stands still: the hook test's route and its measured Transition_Scroll frames assume a Boss that does not walk (it could not walk before the Boss box fix of 14.2's follow-up)
     health: 6
     contact_damage: 1
     sprite: hero
