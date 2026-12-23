@@ -50,6 +50,9 @@
 .exportzp _camera_x, _camera_y, _camera_nt, _split_enable, _split_latch, _split_delay
 .export irq_second, irq2_window_start, irq2_window_end, irqd1_window_start, irqd1_window_end
 .export split_const_delay2, split_const_delay_d1
+.ifdef POPUP
+.export _pop_on, _pop_run, _pop_lat, _pop_kind, _pop_val, irqe_window_start, irqe_window_end, irqm_window_start, irqm_window_end, irqw_window_start, irqw_window_end
+.endif
 .exportzp _area_r0, _area_r1, _spl_hi, _spl_y, _spl_x, _spl_lo, _irq_count
 .exportzp _split_vertical, _spl_n, _spl_en, _spl_d1, _spl_d, _irq_phase, _irq2_count
 .exportzp _split_delay2, _split_delay_d1
@@ -76,10 +79,23 @@ AREA_R1_DEFAULT = 6
 SPLIT_LATCH = 31            ; IRQ on scanline 30
 SPLIT_DELAY = 5             ; wait loops (the second-split dispatch in the handler took 5 of the old 10)
 SPLIT_PAD   = 1             ; extra NOPs (2 cycles each) after the loop to line the first write up
+.ifdef POPUP
+SPLIT_DELAY2 = 12           ; the popup ROM's dispatch (lda _pop_run, beq: 7 cycles) before the ring write: one loop (5 cycles) and one NOP (2) less, so that the write lands where it does in the other ROMs
+SPLIT_PAD2   = 1
+.else
 SPLIT_DELAY2 = 13           ; second split by IRQ: wait loops before the write (found with the sweep, task 2.5)
 SPLIT_PAD2   = 2
+.endif
 SPLIT_DELAY_D1 = 16         ; second split at distance 1: wait loops after the first window
 SPLIT_PAD_D1   = 1
+.ifdef POPUP
+SPLIT_DELAY_E = 7           ; popup chain: wait loops of the R0 write (tuned with the harness, task 15A.1)
+SPLIT_PAD_E   = 0
+SPLIT_DELAY_M = 8           ; ... of the PPUMASK write
+SPLIT_PAD_M   = 0
+SPLIT_DELAY_W = 6           ; ... of the ring-wrap write inside the chain
+SPLIT_PAD_W   = 2
+.endif
 SECOND_V_HI = $00           ; v = $0080: page A, coarse Y 4, fine Y 0, X 0 (first Playfield row of the ring)
 SECOND_V_LO = $80
 
@@ -107,6 +123,22 @@ _split_delay_d1: .res 1     ; wait loops of the distance-1 path
 irq_sa:         .res 1      ; task 13.4 part E (the flow music ROM only): the IRQ keeps A, X and Y here instead of on the stack (see irq)
 irq_sx:         .res 1
 irq_sy:         .res 1
+.endif
+.ifdef POPUP
+; Task 15A.1 (the popup probe, -D POPUP only): the Message_Popup's IRQ chain (design 4, docs/spec-proposals/popup-15a1.md). RAM, not zero page (the game ROM has 2 free zero-page bytes).
+; The main loop (popup.c) fills the tables and sets _pop_on; the NMI latches it in _pop_run for the whole frame and the IRQ handlers read the tables only when _pop_run is set (so a table
+; that is being built is never read). Phase p of the chain (the IRQ after the first one is phase 1) writes _pop_lat[p] as the latch of the next IRQ (0: the last one), then _pop_kind[p]:
+; POP_WRAP the second $2006 write of the ring wrap, POP_R0 the value _pop_val[p] in CHR register R0, POP_MASK the value _pop_val[p] in PPUMASK (the box is hidden while it is drawn
+; or restored). _pop_lat[0] is the latch that the first IRQ writes.
+POP_WRAP = 0
+POP_R0   = 1
+POP_MASK = 2
+.segment "BSS"
+_pop_on:        .res 1
+_pop_run:       .res 1
+_pop_lat:       .res 4
+_pop_kind:      .res 4
+_pop_val:       .res 4
 .endif
 ; Test-only variables: only the tests read them, no Engine code does. They are in TESTZP (zero page, so the cycles are the same), apart
 ; from the Engine figures of ram-budget.md (task 5, build_tool/tests/test_test_segments.py).
@@ -196,6 +228,16 @@ split_nmi:
     lda #1
     sta _spl_d1
 @no_second:
+.ifdef POPUP
+    lda _pop_on             ; task 15A.1: latch the popup for the whole frame; its chain replaces the ring-wrap IRQ of this frame (the chain holds the wrap write itself, popup.c)
+    sta _pop_run
+    beq @pop_done
+    lda _pop_lat
+    sta _spl_n
+    lda #1
+    sta _spl_en
+@pop_done:
+.endif
     ; IRQ: acknowledge, load the latch, reload the counter, enable. Once per frame.
     sta IRQ_OFF
     lda _split_latch
@@ -295,6 +337,66 @@ irq_exit:
 ; Second IRQ of a frame (line 30 + d). Registers are saved and the IRQ is acknowledged. Waits for the horizontal blank
 ; of line 31 + d, the last line before the wrap, and points the PPU at the first Playfield row of the ring.
 irq_second:
+.ifdef POPUP
+    lda _pop_run
+    beq irq_second_ring     ; no popup in this frame: the ring-wrap write below
+    ldx _irq_phase          ; 1 to 3
+    inc _irq_phase
+    inc _irq2_count
+    lda _pop_lat,x          ; the latch of the next IRQ of the chain, 0 after the last one (the counter is 0 now and reloads on the next line, as in the first handler)
+    beq pop_no_next
+    sta IRQ_LATCH
+    sta IRQ_ON
+pop_no_next:
+    ldy _pop_val,x
+    lda _pop_kind,x
+    beq pop_wrap
+    lsr                     ; POP_R0 (1) gives carry 1, POP_MASK (2) gives carry 0
+    bcc pop_mask
+    lda #0
+    sta MMC3_SEL            ; select R0 ahead of the window
+    ldx #SPLIT_DELAY_E
+pop_wait_e:
+    dex
+    bne pop_wait_e
+.repeat SPLIT_PAD_E
+    nop
+.endrepeat
+irqe_window_start:
+    sty MMC3_DATA           ; R0 = the HUD bank (the top of the box) or the Area bank (the bottom)
+irqe_window_end:
+    lda _mmc3_select
+    sta MMC3_SEL
+    jmp irq_pop
+pop_mask:
+    ldx #SPLIT_DELAY_M
+pop_wait_m:
+    dex
+    bne pop_wait_m
+.repeat SPLIT_PAD_M
+    nop
+.endrepeat
+irqm_window_start:
+    sty PPUMASK             ; the Background off (the hidden box) or on again
+irqm_window_end:
+    jmp irq_pop
+pop_wrap:
+    lda #SECOND_V_HI
+    sta PPUADDR             ; first write: t only
+    ldy #SECOND_V_LO
+    ldx #SPLIT_DELAY_W
+pop_wait_w:
+    dex
+    bne pop_wait_w
+.repeat SPLIT_PAD_W
+    nop
+.endrepeat
+irqw_window_start:
+    sty PPUADDR             ; v = $0080
+irqw_window_end:
+    jmp irq_pop
+irq_second_ring:
+.endif
     inc _irq2_count
     lda #SECOND_V_HI
     sta PPUADDR             ; first write: t only

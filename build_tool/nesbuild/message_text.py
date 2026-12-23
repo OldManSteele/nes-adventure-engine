@@ -66,7 +66,7 @@ def check_message_texts(models: Mapping[str, Any], errors: ErrorList) -> None:
             errors.add_text(TEXT_FILE, line_no, path, f"at most {MAX_LINES} lines of {TITLE_SAFE_TILES} Tiles ({used[key]}, R45.25)", f"{len(rows)} lines")
 
 
-def format_message_text(models: Mapping[str, Any], segment: str = MESSAGE_SEGMENT) -> str:
+def format_message_text(models: Mapping[str, Any], segment: str = MESSAGE_SEGMENT, copy_segment: str | None = None) -> str:
     """The assembler file `message_text.s`. Texts that `check_message_texts` refused must not reach this function."""
     strings = (models.get("text.yaml") or {}).get("strings") or {}
     keys = text_keys(models)
@@ -82,6 +82,17 @@ def format_message_text(models: Mapping[str, Any], segment: str = MESSAGE_SEGMEN
         for row in rows:
             tiles = ", ".join(str(t) for t in text_to_tiles(row, f"strings.{key}", TEXT_FILE, cmap))
             out.append(f"    .byte {len(row)}" + (f", {tiles}" if row else ""))
+    if copy_segment:    # task 15 part B7: the --popup ROM has message.c in bank 8 and popup.c in bank 7; both run in the $8000 window and cannot read each other's bank, so popup.c reads its own copy (pop_text_*)
+        out += [f'.segment "{copy_segment}"', ".export pop_text_count, pop_text_ptr, _pop_text_count, _pop_text_ptr", f"pop_text_count: .byte {len(keys)}", "pop_text_ptr:"]
+        out += [f"    .addr pop_text_{i}" for i in range(len(keys))] or ["    .addr 0"]
+        out += ["_pop_text_count = pop_text_count", "_pop_text_ptr = pop_text_ptr"]
+        for i, key in enumerate(keys):
+            rows = text_lines(strings[key])
+            out.append(f"pop_text_{i}:                    ; {key}")
+            out.append(f"    .byte {len(rows)}")
+            for row in rows:
+                tiles = ", ".join(str(t) for t in text_to_tiles(row, f"strings.{key}", TEXT_FILE, cmap))
+                out.append(f"    .byte {len(row)}" + (f", {tiles}" if row else ""))
     return "\n".join(out) + "\n"
 
 
@@ -91,7 +102,7 @@ def format_message_header(models: Mapping[str, Any]) -> str:
                       "#endif"]) + "\n"
 
 
-def write_message_text(models: Mapping[str, Any], out_dir: Path, message: bool, errors: ErrorList | None = None, segment: str = MESSAGE_SEGMENT) -> bool:
+def write_message_text(models: Mapping[str, Any], out_dir: Path, message: bool, errors: ErrorList | None = None, segment: str = MESSAGE_SEGMENT, copy_segment: str | None = None) -> bool:
     """Check the texts and write `message_text.s` and `message_text.h` into `out_dir` only when `message` is set (the BuildContext flag). With `errors` the Config_Errors are
     recorded there and nothing is written when there are new ones; without it the first error list is raised by the caller's own check. Returns whether the files were written."""
     if not message:
@@ -105,6 +116,6 @@ def write_message_text(models: Mapping[str, Any], out_dir: Path, message: bool, 
             raise ConfigErrors("pipeline", own.errors)
         return False
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "message_text.s").write_bytes(format_message_text(models, segment).encode("utf-8"))
+    (out_dir / "message_text.s").write_bytes(format_message_text(models, segment, copy_segment).encode("utf-8"))
     (out_dir / "message_text.h").write_bytes(format_message_header(models).encode("utf-8"))
     return True

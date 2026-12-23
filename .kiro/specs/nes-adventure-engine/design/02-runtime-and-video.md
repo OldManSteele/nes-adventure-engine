@@ -117,7 +117,7 @@ A `game_mode` State_Byte dispatched by `switch` controls the outer loop.
 | PAUSE | Yes | Assumption 1. |
 | DEATH | Yes | Death animation and sound, lives minus one, then READY (lives left) or GAME_OVER (R51.10). |
 
-The Ability-acquired "full-screen display" (R39.4) uses a **Message_Screen**. It blanks the Playfield rows (a nametable fill during several frames) and switches the Playfield CHR banks to a Game_Project message bank that carries the font. The HUD stays. The Area tilesets do not carry a font.
+The Ability-acquired message (R39.4) and the Boss title card (R32.7) use a **Message_Popup** (decided in docs/spec-proposals/popup-messages-15a.md). The Room stays visible. The popup box is written into the nametable cells that the Camera shows, using only Tiles 0 to 127 of the HUD bank (font, frame and fill Tiles) and the HUD palette 3. For the scanlines of the box a second and a third MMC3 IRQ (chained after the HUD split IRQ) write CHR register R0 to the HUD bank and back to the Area bank, so the Area tilesets carry no font. The HUD stays. The Playfield is not blanked; Area changes (Fade_Transition) still go through black.
 
 ---
 

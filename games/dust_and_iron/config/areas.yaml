@@ -26,12 +26,12 @@ environments:
 dark_palettes:
   - name: dim_mine
     backdrop: 15                  # black
-    background_palettes:
-      - [12, 11, 1]
-      - [12, 1, 1]
-      - [16, 12, 1]
+    background_palettes:             # Task 15 part B6: a dark blue tint (NES 18 medium blue, 2 dark blue, 1 navy) over black; the first set (12, 11, 1, 16) read as grey
+      - [18, 2, 1]
+      - [2, 1, 15]
+      - [18, 2, 15]
     sprite_palettes:
       - [22, 39, 7]               # the Player stays bright
-      - [12, 11, 1]
-      - [12, 11, 1]
-      - [12, 11, 1]
+      - [18, 2, 1]
+      - [18, 2, 1]
+      - [18, 2, 1]

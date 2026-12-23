@@ -1,0 +1,20 @@
+# One Area with its three Rooms. The order of `rooms` is the Room index: start is Room 0, climb is Room 1, hub is Room 2.
+# NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed.
+areas:
+  - name: Meadow
+    tileset: graphics/tiles.png
+    backdrop: 17                  # blue sky
+    tile_animation:               # task 14.1 (R10.27): the frames after Tiles 128 to 255 of the tileset (the tileset is frame 0), 128 x 64 pixels each; one step every 12 main-loop passes
+      frames: [graphics/anim_meadow_1.png, graphics/anim_meadow_2.png]
+      frame_time: 12                # 3 frames in all: the torch flame
+    background_palettes:
+      - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground)
+      - [22, 39, 6]               # palette 1: brick red, orange, dark red (bricks and the wall pattern)
+      - [55, 23, 7]               # palette 2: cream, brown, dark brown (planks and ladders)
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: theme
+    rooms: [start, climb, hub]

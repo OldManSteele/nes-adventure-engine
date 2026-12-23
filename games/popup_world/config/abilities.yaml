@@ -1,0 +1,3 @@
+# The template's one Ability (task 14.1): a key Ability, got from the Item `canteen` placed in the hub Room.
+abilities:
+  - {name: Canteen, id: 10, effect: key, message: msg.canteen}

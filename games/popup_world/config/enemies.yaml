@@ -1,0 +1,3 @@
+# The template's Enemy (task 14.1): a Patrol placed in Room start (a Tiled object of class Enemy).
+enemies:
+  - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: spark}

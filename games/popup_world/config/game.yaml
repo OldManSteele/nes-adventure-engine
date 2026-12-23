@@ -1,0 +1,5 @@
+# The game's identity. `id` names the ROM file (build/popup_world/popup_world.nes).
+id: popup_world
+config_version: 1
+title: Popup World
+player_sprite: hero

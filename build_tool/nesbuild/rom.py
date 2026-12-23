@@ -270,7 +270,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False, code_
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, env: bool = False, drift: bool = False, game: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -302,11 +302,14 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         c_sources = [*c_sources, "hud"]
     if message:     # task 13.5 part F: the Message_Screen (message.c, code bank 6) is linked into the --message ROM only
         c_sources = [*c_sources, "message"]
+    if popup:       # task 15A.1: popup.c (the Message_Popup probe, code bank 7) is linked into the --popup ROM only
+        c_sources = [*c_sources, "popup"]
     asm_late = ARENA_ASM_LATE if arena else WORLD_COMBAT_ASM_LATE if combat_world else COMBAT_ASM_LATE if combat else TOUR_ASM_LATE if tour else PLAYTEST_ASM_LATE if playtest else WORLD_ASM_LATE if world else VIEWER_ASM_LATE
     asm_late = [*asm_late, *([] if "weapon" in asm_late else ["weapon"]), "hud_a"] if hud else asm_late      # task 13.1 part D: weapon.s (code bank 0, as in the combat ROMs) and its stand-ins in hud_a.s
     asm_late = [*asm_late, "oam_build"] if sprites else asm_late        # task 13.3 part C1: the OAM builder (a stub for now), linked only under --sprites
     asm_late = [*asm_late, "arena_draw_a"] if game else asm_late        # task 14.1 part B: swing_draw (the Swing's Melee_Hitbox for the OAM builder, code bank 9); the status line of that file is arena only
     asm_late = [*asm_late, "explode_a"] if game else asm_late           # task 15 part B2: explode_frame (the detonation of a Player projectile; code bank 7, with explode.c)
+    asm_late = [*asm_late, "popup_a"] if popup else asm_late            # task 15A.1: pp_seg (one PPU ring entry in assembler for the popup draw frames; code bank 7, with popup.c)
     asm_late = [*asm_late, "hazard_a"] if game else asm_late            # task 18.2: hazard_frame (hazard contact and the Bottomless_Pit; code bank 7, with hazard.c)
     asm_late = [*asm_late, "boss_a"] if boss else asm_late              # task 11.2 part B: the Phase_Runner's phase change and patrol (code bank 4, with boss.c)
     asm_late = [*asm_late, "item_a"] if boss and items else asm_late    # task 11.3 part C: item_frame (code bank 6, with item.c; the Items pool is zero page)
@@ -330,6 +333,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
             cc_flags += ["-D", "ITEMS"]
             if gates:
                 cc_flags += ["-D", "GATES"]     # task 11.4 part B: the override list (collide.s, item.c); only a ROM whose Rooms hold an Ability_Gate
+    if popup:
+        cc_flags += ["-D", "POPUP"]             # task 15A.1: game.c calls popup_frame on SELECT, popup.c
     if game:
         cc_flags += ["-D", "GAME", "-D", "BOSS_SPRITES"]     # BOSS_SPRITES: item.c leaves the Items Sprites to the OAM builder, as in the boss sprite ROM     # task 14.1: game.c, the banks of the game ROM (hud_a.s, oam_build.s), the sound events
     if flow:
@@ -392,6 +397,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "SOUND_JINGLES"]      # audio.s, sound.inc: the jingles, the second stream and the low-health loop (task 15 part B5: the game ROM too)
     if message:
         defines += ["-D", "MESSAGES"]
+    if popup:
+        defines += ["-D", "POPUP"]              # task 15A.1: split.s: the IRQ chain of the Message_Popup
     if game:
         defines += ["-D", "GAME", "-D", "BOSS_SPRITES"]     # oam_build.s draws the Bosses and the drops and Items from their pools; item_a.s writes no OAM
         if env:

@@ -1,0 +1,11 @@
+title: TEMPLATE GAME
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Meadow: MEADOW
+strings:
+  msg.canteen: CANTEEN
+  msg.two: "A SECOND LINE\nFOR THE POPUP"
+  msg.three: "FIRST LINE\nTHE QUICK BROWN FOX JUMPS OV\nTHIRD"

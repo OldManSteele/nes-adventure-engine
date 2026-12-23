@@ -31,7 +31,7 @@ def cmd_build_spike(args: argparse.Namespace) -> int:
 
 def cmd_build(args: argparse.Namespace) -> int:
     from .build import build_project
-    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour, combat=args.combat_probe, combat_world=args.combat_world, arena=args.arena, hud=args.hud, sprites=args.sprites, sound=args.sound, boss=args.boss_probe, flow=args.flow, boss_sprites=args.boss_sprites, flow_sound=args.flow_sound, message=args.message, hooks=args.hooks, anim_tiles=args.anim_tiles, game=args.game)
+    return build_project(Path(args.project), Path(args.build_root) if args.build_root else None, playtest=args.playtest, world=args.world_probe, tour=args.tour, combat=args.combat_probe, combat_world=args.combat_world, arena=args.arena, hud=args.hud, sprites=args.sprites, sound=args.sound, boss=args.boss_probe, flow=args.flow, boss_sprites=args.boss_sprites, flow_sound=args.flow_sound, message=args.message, hooks=args.hooks, anim_tiles=args.anim_tiles, game=args.game, popup=args.popup)
 
 
 def cmd_build_demo(args: argparse.Namespace) -> int:
@@ -126,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="build the task 12.4 game flow test ROM (the combined combat world ROM with the Boss and Items code plus flow.c with -D FLOW, lives, death sequence, Ready_Screen, Game Over and Continue; a project with items.yaml, `games/checkpoint_world`); output goes to build/<project>-flow/")
     b.add_argument("--game", action="store_true",
                    help="build the task 14.1 game ROM (the --flow-sound ROM with the HUD, the OAM builder and the game loop of game.c, the template and the Reference_Game); output goes to build/<project>-game/")
+    b.add_argument("--popup", action="store_true",
+                   help="build the task 15A.1 Message_Popup probe (the --game ROM with -D POPUP: SELECT shows a framed popup over the visible Room through an MMC3 IRQ chain, `games/popup_world`); output goes to build/<project>-popup/")
     b.set_defaults(func=cmd_build)
     bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
     bs.add_argument("--out", default="build/spike", help="output directory")

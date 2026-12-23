@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "tracks": [
+    {
+      "cycles": 2915,
+      "effect_streams": 2,
+      "pattern": 0,
+      "row": 0,
+      "song": "audio/theme.txt",
+      "track": "Blip"
+    }
+  ]
+}

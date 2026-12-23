@@ -96,3 +96,13 @@ def test_the_files_are_written_with_the_flag_and_not_when_a_text_is_refused(tmp_
     with pytest.raises(ConfigErrors):
         write_message_text(bad, tmp_path / "h", True)
     assert not (tmp_path / "h").exists()
+def test_the_popup_copy_is_a_second_table_in_its_own_segment_and_the_default_is_unchanged():
+    """Task 15 part B7: --popup has message.c (bank 8) and popup.c (bank 7) in the same CPU window, so each reads its own table (msg_text_* and pop_text_*)."""
+    m = models(STRINGS)
+    plain = format_message_text(m, "BANK8")
+    both = format_message_text(m, "BANK8", "BANK7")
+    assert both.startswith(plain) and "pop_text" not in plain
+    head, copy = both.split('.segment "BANK7"')
+    assert '.segment "BANK8"' in head and "msg_text_ptr" in head
+    assert "pop_text_count: .byte 3" in copy and "pop_text_2:" in copy and "msg_text" not in copy
+    assert [l for l in copy.splitlines() if l.startswith("    .byte")] == [l for l in head.splitlines() if l.startswith("    .byte")]

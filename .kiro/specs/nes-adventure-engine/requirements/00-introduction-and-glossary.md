@@ -127,6 +127,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Overscan**: The part of the 256 by 240 picture that a display hides behind its bezel or border.
 - **Action_Safe_Margin**: The left 8, right 8, top 16, and bottom 11 pixels that some displays hide; nothing essential is placed in them.
 - **HUD_Safe_Area**: Tile rows 2 and 3 of the HUD_Band (pixels 16 to 31) and tile columns 1 to 30 (pixels 8 to 247), where essential HUD elements are placed.
+- **Message_Popup**: A framed box with text, drawn over the Room in the middle of the Playfield while the Player_State is frozen (an Ability or key item acquisition message, a Boss title card). The Room stays visible around the box, the HUD_Band is not changed, and the Playfield is not blanked. A Fade_Transition between Areas keeps its black Playfield.
 - **Title_Safe_Area**: The area from pixel 16 to 239 across and 24 to 215 down (224 by 192), in which the text of full-screen displays is placed.
 - **Playfield**: The 256×208 pixel (16×13 Metatile) screen area below the HUD_Band in which Rooms, Sprites, and Room transitions are shown.
 - **Scroll_Split**: The MMC3 scanline IRQ event that, at the bottom edge of the HUD_Band, switches the PPU scroll registers from the fixed HUD values to the Camera values.

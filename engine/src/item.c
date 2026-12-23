@@ -77,7 +77,13 @@ static void item_sound(unsigned char item, unsigned char ev)
 /* Hook points (task 11.4 part D), empty until their tasks: 13.5 draws the full-screen acquisition message and freezes the game in ability_message (R39.4), 13.4 plays the pickup jingle in
  * ability_jingle; the blocked sound (R11.25) is gate_blocked below. gate_redraw (part D) is the picture of a gate that changes: stream.s in a ROM with world.s. */
 #ifdef MESSAGES
+#if defined(GAME) && defined(ENV)
+extern unsigned char env_pal;           /* env.c (BSS in the game ROM) */
+/* Task 15 part B6: message.c ends by writing the Area's lit palettes. In a dark Room without the key item that left the Room lit while env_pal still said 1 (dimmed set on the PPU), so env_frame never dimmed it again; env_pal = 0 makes the next env_frame write the dimmed set (one lit frame at most). */
+static void __fastcall__ ability_message(unsigned char id) { message_ability(id); env_pal = 0; }
+#else
 static void __fastcall__ ability_message(unsigned char id) { message_ability(id); }       /* task 13.5 part F (R39.4, R22.8, R22.10): the full-screen message of message.c, the Player frozen for its time */
+#endif
 #else
 static void __fastcall__ ability_message(unsigned char id) { (void)id; }
 #endif

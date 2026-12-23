@@ -835,6 +835,36 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
   - _Requirements: R50.4, R49.11 to R49.17, R9.8_
   - _Design: 9.3, 10_
 
+- [ ] 15A. Popup messages for Item cards and Boss title cards
+  - Added at the user's request after task 15: a Message_Popup (a framed box over the visible Room) instead of the black screen for the Ability and key item acquisition messages (R39.4, R39.15) and the Boss title card (R32.7); Area changes keep the black screen. Decisions: docs/spec-proposals/popup-messages-15a.md. The requirement and design edits are applied.
+  - Docs: docs/task-guides/task-15a/README.md (overview, updated when the last sub-task completes)
+  - [ ] 15A.1 Prove the popup band on a probe ROM: two chained MMC3 IRQs switch R0 to the HUD bank for the box scanlines and back
+    - Build a small probe ROM (a new build option, its own Game_Project; existing ROMs stay byte-identical except for a deliberate Engine change that is named) that draws a framed box of text over a visible Room, in a Horizontal and a Vertical_Scrolling Room, at several Camera positions; measure the extra cycles and check that no scanline is wrong at the box edges
+    - Verify: Harness test compares the frame buffer: the Room is visible outside the box, the box shows the font and frame Tiles, the top and bottom rows of the box are whole Tile rows; no lag frame; the HUD band is unchanged.
+    - Docs: docs/task-guides/task-15a/15A.1-popup-probe.md, docs/engineering-notes/task-15a/15A.1-popup-probe.md, docs/maintainer-notes/task-15a/15A.1-plan.md
+    - _Requirements: R39.4, R45.25 (amended)_
+    - _Design: 3.5, 4 (amended)_
+  - [ ] 15A.2 Show the Ability and key item acquisition messages as a Message_Popup in the game ROM
+    - Replace the blank-screen Message_Screen of `message.c` for the Ability message (the Canteen, the Lantern, the keys, the Dynamite) with the popup; the Room is restored cell by cell afterwards; the jingle, the frozen Player and the HUD behave as before
+    - Verify: Harness test per message: the Room is visible around the box during the message, the text tiles match, the Room picture after the message equals the picture before it, in a Horizontal and a Vertical_Scrolling Room; the existing Message_Screen tests are rewritten for the popup (none is removed or loosened).
+    - Docs: docs/task-guides/task-15a/15A.2-item-popup.md, docs/engineering-notes/task-15a/15A.2-item-popup.md, docs/maintainer-notes/task-15a/15A.2-plan.md
+    - _Requirements: R39.4, R39.15, R45.25_
+    - _Design: 3.5, 5.13_
+  - [ ] 15A.3 Show the Boss title card as a Message_Popup
+    - The card text `BR_CARD` appears as a popup over the Boss Room while `boss_seen & BS_CARD` is set and `boss_timer` counts down; the Boss and the HUD stay visible and frozen
+    - Verify: Harness test: during the card the Room and the Boss are visible, the card text tiles match, the encounter starts when the timer ends and the picture is restored; the Boss Room arrival frame stays under the frame limit.
+    - Docs: docs/task-guides/task-15a/15A.3-boss-card-popup.md, docs/engineering-notes/task-15a/15A.3-boss-card-popup.md, docs/maintainer-notes/task-15a/15A.3-plan.md
+    - _Requirements: R32.7, R45.25_
+    - _Design: 5.13_
+  - [ ] 15A.4 Add the popup to the Hardware_Test_Checklist
+    - One item for the Item card and one for the Boss card on the cartridge (the user's own test); the results template gets the two lines
+    - Verify: Host test: the checklist names both items and the results template has their lines.
+    - Docs: docs/task-guides/task-15a/15A.4-popup-hardware.md
+    - _Requirements: R49.11 to R49.17_
+  - [ ] 15A.5 Group check: popup messages
+    - Verify: Run the popup tests together with the game ROM tests that show a message or a card, and the dust_and_iron walks; zero lag frames.
+    - Docs: docs/task-guides/task-15a/15A.5-group-check.md
+
 ---
 
 ## Milestone 3: Engine feature complete
