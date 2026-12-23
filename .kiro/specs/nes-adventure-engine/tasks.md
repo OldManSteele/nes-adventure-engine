@@ -526,13 +526,13 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
 
 - [x] 12. Title, lives and Checkpoints
   - Docs: docs/task-guides/task-12/README.md (overview, updated when the last sub-task completes)
-  - [ ] 12.1 (Removed: game saves were dropped from the project)
+  - [x] 12.1 (Removed: game saves were dropped from the project)
   - [x] 12.2 Implement Checkpoints and respawn
     - Verify: Harness tests: after a death the Player returns to the most recent Checkpoint, or the Room entry position when there is none; a death leaves the flags, Abilities and maxima unchanged; a Checkpoint on a solid Metatile is rejected (R44.31).
     - Docs: docs/task-guides/task-12/12.2-.md
     - _Requirements: R44.6, R44.17, R44.30, R44.31_
     - _Design: 5.21_
-  - [ ] 12.3 (Removed: game saves were dropped from the project)
+  - [x] 12.3 (Removed: game saves were dropped from the project)
   - [x] 12.4 Implement the title screen, Story_Scroll, Ready_Screen, lives, death sequence, Game Over and Continue
     - Carried from 11.3: `player_health_max` and `lives` are bytes in the item module (`-D ITEMS`) for the raise-max-Health and extra-life effects; hand them to the real Player and the lives system
     - Carried from 11.1: after a death during a Boss fight nothing requests the Area music again; restore it on the respawn or the fade
@@ -566,7 +566,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-13/13.1-hud.md, docs/engineering-notes/task-13/13.1-hud.md, docs/maintainer-notes/task-13/13.1-plan.md
     - _Requirements: R45.1 to R45.9, R45.13, R45.15, R45.16, R45.21 to R45.28_
     - _Design: 5.10_
-  - [ ] 13.2 (Removed: the Minimap was dropped from the project)
+  - [x] 13.2 (Removed: the Minimap was dropped from the project)
   - [x] 13.3 Implement the Sprite_Budget, the OAM builder, Flicker_Policy and the Playfield offset
     - Decisions: docs/spec-proposals/sprites-13-3.md (taken on the user's instruction to follow the recommendations; decision 2, the R30.26 mirror reading, is for the user to overrule); plan and part A result: docs/maintainer-notes/task-13/13.3-plan.md. The builder (`oam_build.s`) is shown in the new ROMs `games/sprite_demo` (`--sprites`) and `games/boss_sprites` (`--boss-sprites`) and replaces the stand-ins of the arena ROM (new arena pin). The tour, template playtest and world probe ROMs keep their stand-in boxes as diagnostic ROMs (their pins are unchanged), like the diagnostic status lines of 13.1.
     - The four arena scanline warnings: the Build_Tool analysis (not the drawing) produces them; after R30.18 was changed to use the budget caps two remain (range 9 of 8, cellar 12 of 8). They are real worst-case bounds of the arena's stress config (many weapons and shooters) and stay as warnings (R30.19); no gameplay config was changed to hide them.
@@ -632,7 +632,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Decisions: docs/spec-proposals/group-13-9.md; plan: docs/maintainer-notes/task-13/13.9-plan.md
     - Docs: docs/task-guides/task-13/13.9-group-check.md, docs/engineering-notes/task-13/13.9-group-check.md
 
-- [ ] 13A. Slice rework: centred Camera, aim without diagonals, short-range default weapon, saves, animated background Tiles
+- [x] 13A. Slice rework: centred Camera, aim without diagonals, short-range default weapon, saves, animated background Tiles
   - Added at the user's request before the template ROM (task 14). Proposals with the exact requirement wording, awaiting the user's approval: docs/spec-proposals/slice-rework-13a.md. A sub-task applies the requirement edit it needs only after the user approves it. Every sub-task moves pins on purpose: report old and new.
   - Docs: docs/task-guides/task-13a/README.md (overview, updated when the last sub-task completes)
   - [x] 13A.1 Keep the Player at the centre of the screen while a Room scrolls
@@ -736,7 +736,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Verify: Run the tests of 13A.1 to 13A.13 together with the HUD, sprite and transition tests (no lag frame in the full-feature recording of 13.9) and the full harness suite green.
     - Run before starting the next task group
     - Docs: docs/task-guides/task-13a/13A.14-group-check.md, docs/engineering-notes/task-13a/13A.14-group-check.md
-- [ ] 13B. Finalize the content catalog
+- [x] 13B. Finalize the content catalog
   - A design session with the user before the template ROM (task 14): decide the Enemy Archetypes, Boss Archetypes, weapon types, item types, Abilities, flags and options. Output: docs/spec-proposals/catalog-13b.md, then the requirement and design edits the user approves, then the new build tasks, which 13B.5 adds to this file.
   - Docs: docs/task-guides/task-13b/README.md (overview, updated when the last sub-task completes)
   - [x] 13B.1 Decide the Abilities, flags and options (including the slide of 13A.9 and the key items of 13A.10)
@@ -805,7 +805,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - _Requirements: R10.21, R50.3, R48.1 to R48.4_
     - _Design: 5.20_
 
-- [ ] 15. Checkpoint: slice gate
+- [x] 15. Checkpoint: slice gate
+  - Done (software part): the slice was measured (docs/maintainer-notes/task-15/15-measurements.md) and fixed: open gates and Door arrivals no longer lag (15.B1), the Dynamite explosion is drawn (15.B2), the weapon change fits the HUD row and the combined route and the Boss Room recording are tests (15.B3), the Limit_Report has the missing rows and the cache slot warning (15.B4), the second sound stream is linked into the game ROM (15.B5). Every other carried bullet is decided in docs/spec-proposals/group-15.md (heading D) or carried to tasks 16, 17 and 24. The cartridge run of the Hardware_Test_Checklist and its results file are the user's own testing. Plans: docs/maintainer-notes/task-15/, notes: docs/engineering-notes/task-15/
   - Carried from 11.6: once the main loop calls `boss_frame`, `item_frame` and `gate_update`, run one scenario that combines them with real transitions (11.6 ran two scenarios, one on `boss_probe` with the frame loop and one on `boss_world` with transitions); `hud_boss` has only 4 bytes free in the fixed bank
   - Carried from 11.3 and 11.4: measure `item_frame` (about 1,700 cycles with 2 live entries against the 150 per entry of the plan) and the open-gate column build (about 5,000 extra cycles against 150); test a gate in a Vertical_Scrolling Room (the row path of `gate_patch` is untested; no project has one)
   - Carried from 13.1 (decision 24 of docs/spec-proposals/hud-13-1.md): the `--hud` ROM's whole Health bar redraw measures 807 cycles and a seconds redraw 821 against the 800 HUD row of design 3.4, and in the arena a weapon change in the cellar with 4 Enemies costs one `hud_update` of 859 cycles (decision 35); shorten those paths or set the row to 830, and re-measure the HUD row on the full frame
@@ -842,6 +843,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 
 - [ ] 16. Remaining Build_Tool validation
   - Docs: docs/task-guides/task-16/README.md (overview, updated when the last sub-task completes)
+  - Carried from 15 (docs/maintainer-notes/task-15/15-measurements.md section 6): add a fixture project with one unaligned Doorway so a Transition_Scroll is refused, and measure the refusal frame (24,044 in 9.6, 20,456 in 9.7, against the 23,980 main-loop line) in a harness test
   - [ ] 16.1 Implement reachability and the gate fixpoint
     - Carried from 10.6: extend `build_tool/nesbuild/reach.py` (`analyse`, `passable`, `guard_table`; Doorway and Door guards of Grapple_Points only) with Ability_Gates, one-way Doorways, Placed_Items and the build report
     - Parse the `guards` list of each Ability_Gate (Doorways, Doors and Placed_Items) and compute reachable Rooms and Items
@@ -911,6 +913,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Design: 5.20_
 - [ ] 17. Remaining Enemy and Boss behavior
   - Docs: docs/task-guides/task-17/README.md (overview, updated when the last sub-task completes)
+  - Carried from 15 (decision 44 of docs/spec-proposals/combat-10-7.md; docs/spec-proposals/group-15.md heading D): spawn the entry wave at the start of the Transition_Scroll slide, from off-screen, instead of on the last slide frame; re-measure the arrival frames of `test_dust_arrivals_game.py` (the Door arrival is split over three black frames since 15.B1) and edit R29.24, R29.31 and design 04 to match (decided on the user's instruction to take the recommendations)
   - [ ] 17.1 Implement the Hopper, Dropper and Turret Archetypes
     - Carried from 10.8a item 15 (decision 46 of docs/spec-proposals/combat-10-7.md): the Turret reads `enemy_grace[i]` (0 means the Spawn_Grace is over) before its first shot (R25.31); add a harness test
     - Verify: Per-Archetype harness tests with scripted Player tracks (Hopper apex within 1 pixel with the physics Gravity and with an Enemy gravity override, Dropper return, Turret 8 directions).
@@ -1087,6 +1090,7 @@ Goal: the full content of R48, built and played through on real hardware.
 
 - [ ] 24. Areas and Rooms
   - Docs: docs/task-guides/task-24/README.md (overview, updated when the last sub-task completes)
+  - Carried from 15 (docs/spec-proposals/group-15.md heading D): while authoring, keep the linker's free RAM above 0 (17 bytes and 2 zero-page bytes free in the slice; move RAM copies to ROM tables first, then shrink pools; the PRG-RAM stays the Save_Slot's), keep code bank 8 and bank 2 within their free bytes (move code to bank 7 under `GAME` when one overflows), and when the Area count passes about 8 compare the world size again (the options: compressed Room maps, 512 KB PRG, a 2-byte Room index); if sprite cache warnings appear, apply the precomputed `span` extents (about 2,200 cycles saved per load)
   - [ ] 24.1 Author the five Areas with tilesets, palettes, sprite sheets and Sprite_Definitions, music and the Rooms of Frontier Town and Desert Canyon
     - Join every horizontal Room to a vertical Room through a one-screen Non_Scrolling Room (R48.45)
     - Verify: Build with no Config_Errors; reachability check passes; one recorded walkthrough of each Area passes in the harness.

@@ -1,4 +1,4 @@
-# Original or CC0 test songs only (audio/SOURCE.md; no Mars): frontier (the Area), boss (the Bandit Chief), title (the title screen), ready, over and intro (the jingles). Song k = track k, effect k = sound k.
+# Original or CC0 test songs only (audio/SOURCE.md; no Mars): frontier (the Area), boss (the Bandit Chief), title (the title screen), ready, over and intro (the jingles), item_jingle and ability_jingle (the Item jingles, task 15 part B5). Song k = track k, effect k = sound k.
 # The sound effects are the seven of games/drift_demo and the five of games/sound_demo for the item, extra life, Ability, Boss defeat and locked gate events (original, CC0). `audio/song_limits.json` is the measurement of the tracks (test_dust_and_iron_song_limits.py), so the build prints no warning.
 tracks:
   - {name: frontier, file: audio/frontier.txt}
@@ -7,6 +7,8 @@ tracks:
   - {name: ready, file: audio/ready.txt}
   - {name: over, file: audio/over.txt}
   - {name: intro, file: audio/intro.txt}
+  - {name: item_jingle, file: audio/item_jingle.txt}          # task 15 part B5: the Item jingles (songs 6 and 7), copies of games/sound_demo/audio (original, CC0)
+  - {name: ability_jingle, file: audio/ability_jingle.txt}
 sounds:
   - {name: shot, file: audio/shot.txt, priority: 2}
   - {name: hurt, file: audio/hurt.txt, priority: 5}
@@ -20,6 +22,7 @@ sounds:
   - {name: ability, file: audio/ability.txt, priority: 4}
   - {name: boss_defeat, file: audio/boss_defeat.txt, priority: 6}
   - {name: blocked, file: audio/blocked.txt, priority: 3}
+  - {name: low_health, file: audio/low_health.txt, priority: 0}   # task 15 part B5: the low-health loop (effect 12, stream 1)
 events:
   weapon_fire: shot
   melee_swing: swing
@@ -33,6 +36,7 @@ events:
   insufficient_ammo: no_ammo
   grapple: lasso_hit
   grapple_miss: lasso_miss
+low_health: {sound: low_health, threshold_percent: 25, loop_frames: 24}
 title_music: title
 ready_jingle: ready
 game_over_jingle: over

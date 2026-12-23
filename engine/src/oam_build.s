@@ -66,7 +66,6 @@ NOTEST = 1                      ; task 13.3 part E2: the boss sprite ROM draws t
 .import _oam_buf, _sprite_table, _sprite_budget_table, _ob_player_sprite
 .ifdef GAME
 .import _game_blast
-_ex_r = 0                       ; the explosion's radius table (explode.c) is not linked: cat_effects reads it only for a blast_t with t <> 0, and the game's _game_blast has t = 0
 .endif
 .ifdef ARENA
 .import _proj_kind, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _projectile_box_table
@@ -78,9 +77,7 @@ _ex_r = 0                       ; the explosion's radius table (explode.c) is no
 .ifndef GAME
 .import _pk_mask, pk_bits
 .endif
-.ifndef GAME
-.import _ex_r
-.endif
+.import _ex_r                          ; explode.c (fixed bank; the game ROM links it since task 15 part B2)
 .import _ph_gp_index, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .endif
 .import _ph_x, _ph_y, _ph_flags, _ph_state, _rl_cam, _rl_type, _tx_px, _tx_py, _tf_mode
@@ -419,7 +416,7 @@ anim_hi:
 .endif
 
 _oam_build:
-.ifndef GAME                           ; the game: void oam_build(void), no explosion (cat_effects reads _game_blast, a blast_t of t = 0)
+.ifndef GAME                           ; the game: void oam_build(void) (cat_effects reads game_blast, the blast_t of game.c)
 .ifdef ARENA                 ; __fastcall__ oam_build(blast_t *): the explosion record of tour.c
     sta ob_bl
     stx ob_bl + 1

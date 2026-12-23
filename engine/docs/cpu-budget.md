@@ -485,6 +485,17 @@ Measured in Mesen 2.1.1 (NTSC) by `test_harness/tests/test_game_rom.py` (the pro
 | `env_frame` (code bank 7, `game_play` calls it once at the end of a gameplay frame), entry to return | quiet frame 413 mean, 485 worst; a drain loss 676 | `test_env_frame_cycles_in_the_game_rom_stay_inside_the_row_of_the_cpu_budget`; limits 540 and 750. The 11 bytes of `env.c` state are ordinary RAM in this ROM (no zero page left), and a frame that writes a dark palette set is not in the route (the key_world row above has it: 3,356) |
 | `enemy_defeated` of an Enemy and of the Boss (combat.s, bank 0) | `hook_call` 570 worst with the hook function 434 inside | once at the killing hit |
 
+### Second sound stream in the game ROM (task 15 part B5, `-D SOUND_JINGLES`)
+Measured in Mesen 2.1.1 (NTSC) on `games/dust_and_iron --game` with `test_harness/measure_slice_walk.py` (walks of 900 frames), `test_harness/lag_dust_scroll.py --weapons rapid` (300 frames) and the `game_hooks` route of `test_game_rom.py`. "Before" is the same project with the Engine of part B2.
+| What | Cycles | Notes |
+|---|---|---|
+| `sound_nmi` with nothing to do (the common NMI) | 7 + `rts`, as before | `snd_any` (1 byte) is set by every request and recomputed at the end of `sound_nmi`; a jingle or a request costs the full path |
+| Worst NMI with music, slice walks (street, stream, desert, mine_tunnel, well, Boss fight) | 6,537 to 6,543 (6,527 to 6,534 before; 6,533 in part A) | +10 at most: the stream 1 and jingle checks run only when `snd_any` is set |
+| `sound_frame` (code bank 6, once a pass of play from `flow_frame`, only when audio.yaml has `low_health`) | 509 worst (a Health change below the threshold: two 8 x 8 multiplies and the stream 1 request), 42 mean, about 32 when Health and maximum Health are unchanged | `test_game_jingles.py` low run; a project without `low_health` has no call |
+| Worst frame of the walks | street 28,802 (28,760 before), stream 27,672 (27,634), well 27,573 (27,532), desert 23,883, mine_tunnel 25,891, Boss fight 24,453; no lag frame | +about 40: the cached `sound_frame` call |
+| Worst frame with rapid_fire (scrolling, shots live) | street 28,897 (28,845 before), stream 28,513 (28,482 before; 28,441 in part A); no pass over 29,780 | 883 cycles left in the worst |
+| Boss Room arrival of `game_hooks` (no `low_health`) | 27,463 (27,464 before) | the first version, without `snd_any` and with the call in every project, ran 28,759: the NMI landed inside the frame |
+
 ## Tile_Animation tick (task 13A.13 part B)
 `anim_tick` (`rload.c`, fixed bank, 46 bytes, once per main-loop pass before `wait_frame`: `tour_run` (the tour, arena, `--hud`, `--sprites` and later ROMs), the `--playtest` main loop and `flow_demo` of the `--flow` ROMs; gameplay, Transition_Scroll and Fade_Transition passes alike). **Counted from the machine code of the tour ROM** (`build/tour-tour/tour-tour.lbl`, `anim_tick` at $C6C9) in part B, then **measured in part C2** in the `anim_demo` ROM (`--anim-tiles`, 933 frames, Harbor and Forge animated): 613 passes at 37 cycles, 75 steps at 69 and 41 paused passes at 19, every call exactly the counted figure (a Lua hook from the entry of `anim_tick` to the instruction after the `jsr`, plus the 6 cycles of the `jsr`; no call had a page crossing or an interrupt inside). The whole frame with the Player standing (no transition, `frame_begin` to `frame_end`): 12,458 cycles on a pass without a step (278 of 304 frames) and 12,490 on a step frame (12,490 on 15 of 18, 12,635 on 3), which is the 32 cycles more of the counted 69 - 37; no frame lags after the boot (`test_tile_animation.py::test_no_frame_lags_and_the_tick_costs_the_counted_cycles`). Each figure includes the 6 cycles of the `jsr` and the 6 of the `rts`; +1 for each table read that crosses a page.
 | Path | Cycles |
@@ -494,3 +505,15 @@ Measured in Mesen 2.1.1 (NTSC) by `test_harness/tests/test_game_rom.py` (the pro
 | The frame steps (every `frame_time` passes; an Area without animation every 256 passes, rewriting the same R1) | 69, with or without the wrap to frame 0 |
 | `set_area_banks` (once per Room load) | +8 in the ROMs with the tick (a second `asl a`, no `clc`, the reload of `anim_timer` from `frame_time`: 4 + 4); +0 in the others (the `asl a` replaces the `clc`) |
 | RAM | 1 byte (`anim_timer`, BSS of `rload.c`); the frame index is not stored, it is (`area_r1` - R0 - 2) / 2 |
+## Task 15 tracked rows
+Measured on `games/dust_and_iron --game` (details: `docs/maintainer-notes/task-15/15-measurements.md`, decisions: `docs/spec-proposals/group-15.md` heading D). Design 3.4 is not edited; these figures are the tracked ones.
+| Row | Planning | Measured worst | Fits the frame |
+|---|---|---|---|
+| Camera and Doorway/Door triggers | 700 | 2,100 (Camera 1,000 without the build, triggers 1,350) | yes |
+| Input, one corrupted read | 460 | 609 (610 tracked; 1,231 if the controller never settles) | yes |
+| NMI with music | 5,800 | 6,543 | yes |
+| HUD pass, weapon change | 800 | 693 after 15.B3 (835 before); Boss bar 1,249 and icon grant 1,239 are one-frame costs | yes |
+| Worst whole frame with combat (rapid_fire, 3 shots) | 29,780 | 28,897 | yes, no lag |
+| Open gate column and row | 150 | 4,054 and 3,257 after 15.B1 (10,754 and 13,916 before) | yes |
+| Door arrival, worst pass | 29,780 | 24,543 after 15.B1 | yes |
+| `item_frame`, `gate_update`, `env_frame` | 150, 150, 4,000 | about 550 an entry, 464 to 950, 3,553 | yes |

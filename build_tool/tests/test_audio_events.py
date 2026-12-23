@@ -105,19 +105,21 @@ def test_the_files_are_byte_identical_on_every_run(tmp_path):
 def test_only_the_sound_event_code_includes_the_event_files_and_only_under_sound_events():
     """Part B: no file included them. Part C (task 13.4): engine/src/sound.inc (included by audio.s under -D SOUND_EVENTS) and tour.c (under -D SOUND_EVENTS) do; nothing else, and (part D2: item.c, boss.c under -D SOUND_EVENTS) the build adds
     -D SOUND_EVENTS only for --sound, the arena (part D1) and --boss-sprites (part D2), so the pins of every other ROM hold (test_sound_build.py)."""
-    allowed = {"sound.inc", "tour.c", "sound.h", "sound_hook.inc", "item.c", "boss.c", "world_probe.c", "env.c", "game.c"}      # game.c (task 14.1): the game ROM only, which always has -D SOUND_EVENTS (rom.py); env.c (task 13A.10) under -D SOUND_EVENTS like item.c; world_probe.c (part E) includes it under -D FLOW_SOUND only; sound.h only names the file in a comment; sound_hook.inc (part D1) includes the generated ids file; item.c and boss.c (part D2) under -D SOUND_EVENTS
+    allowed = {"sound.inc", "tour.c", "sound.h", "sound_hook.inc", "item.c", "boss.c", "world_probe.c", "env.c", "game.c", "flow.c"}      # flow.c (task 15 part B5): under -D GAME only, for AUDIO_LOW_HEALTH_EFFECT; game.c (task 14.1): the game ROM only, which always has -D SOUND_EVENTS (rom.py); env.c (task 13A.10) under -D SOUND_EVENTS like item.c; world_probe.c (part E) includes it under -D FLOW_SOUND only; sound.h only names the file in a comment; sound_hook.inc (part D1) includes the generated ids file; item.c and boss.c (part D2) under -D SOUND_EVENTS
     for src in list((ROOT / "engine").rglob("*.[chs]")) + list((ROOT / "engine").rglob("*.inc")):
         text = src.read_text()
         if src.name in allowed:
             assert "audio_events" in text or src.name != "sound.inc"
             if src.name in ("item.c", "boss.c", "env.c"):
                 assert '#ifdef SOUND_EVENTS\n#include "audio_events.h"\n' in text, src      # part D2: the hooks' ids only under -D SOUND_EVENTS; without it SOUND_EVENT(id) of sound.h is ((void)0)
+            if src.name == "flow.c":
+                assert '#ifdef GAME\n#include "sound.h"' in text and text.count("audio_events") == 1, src      # task 15 part B5: the game ROM's flow.c only (every other ROM with flow.c keeps its bytes)
             continue
         assert "audio_events" not in text, src
     assert "#ifdef SOUND_JINGLES\n#include \"sound.h\"" in (ROOT / "engine" / "src" / "tour.c").read_text()      # part D1: tour.c's calls are the --sound ROM's (SOUND_JINGLES)
     assert ".ifdef SOUND_EVENTS\n.include \"sound.inc\"" in (ROOT / "engine" / "src" / "audio.s").read_text()
     rom = (ROOT / "build_tool" / "nesbuild" / "rom.py").read_text()
-    assert "audio_events" not in rom and rom.count('"SOUND_EVENTS"') == 2 and rom.count('"SOUND_JINGLES"') == 2      # the -D lines (cc65 and ca65), behind `if sound or arena or boss_sprites:` (events) and `if sound or boss_sprites:` (jingles)
+    assert "audio_events" not in rom and rom.count('"SOUND_EVENTS"') == 2 and rom.count('"SOUND_JINGLES"') == 2      # the -D lines (cc65 and ca65), behind `if sound or arena or boss_sprites:` (events) and `if sound or boss_sprites or game:` (jingles; the game ROM since task 15 part B5)
 def test_a_project_without_events_writes_nothing():
     m = models_of_tour()
     assert not ae.has_events(m)

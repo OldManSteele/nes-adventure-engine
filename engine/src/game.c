@@ -27,8 +27,12 @@
 #ifdef ENV
 #include "env.h"           /* env_frame (code bank 7) */
 #endif
+#include "explode.h"       /* blast_t */
+#include "arena_blast.h"   /* generated: BLAST_KIND (0 when no projectile detonates) */
+#include "proj.h"          /* proj_kind */
 #include "message.h"       /* message_card (bank 4; the Ability message is called by item.c) */
 #include "audio.h"
+#include "sound.h"             /* task 15 part B5: sound_music (the song that follows an Item jingle) and sound_stop; the second stream is linked (-D SOUND_JINGLES) */
 #include "audio_events.h"      /* generated: AUDIO_SONG_TITLE, AUDIO_SONG_READY, AUDIO_SONG_OVER */
 #include "tour_music.h"        /* generated: TOUR_SONG_INTRO, TOUR_SFX_DEATH, tour_area_song() */
 
@@ -45,7 +49,7 @@ const unsigned char ob_player_sprite = PLAYER_SPRITE;   /* the builder reads the
 unsigned char ob_eanim[3 * ENEMY_COUNT];
 unsigned char ob_panim[3 * 8];
 typedef char game_enemy_pool_fits_ob_act[11 - ENEMY_COUNT];     /* a pool of more than 10 does not compile */
-const unsigned char game_blast[8] = {0, 0, 0, 0, 0, 0, 0, 0};      /* the arena's blast_t (explode.h) with t = 0: the game has no explosion, oam_build reads this record */
+blast_t game_blast;                     /* task 15 part B2: the arena's blast_t (explode.h): explode_frame follows a detonating projectile in it and oam_build draws the explosion from it (8 bytes of RAM; game_run sets slot EX_NONE) */
 extern unsigned char ob_swing[6];       /* oam_build.s: the Swing's box of this frame (swing_draw); byte 4 is its width, 0 = nothing to draw */
 extern const unsigned char sprite_budget_table[];
 unsigned char __fastcall__ proj_count_direct(unsigned char id);
@@ -110,11 +114,11 @@ void game_music(void)
             gm_bon = 1;
             gm_bsong = boss_mu_song;
             if (fd_phase == FP_IDLE && fl_phase == FL_PLAY) {
-                AUDIO_PLAY_MUSIC(gm_bsong);     /* a Transition_Scroll arrival: on the next pass; a Fade_Transition or a respawn load: its fade-in (MU_AREA below) starts it; the boot load (under the title): never */
+                sound_music(gm_bsong);          /* task 15 part B5: sound_music remembers the song, so an Item jingle in the fight returns to it. A Transition_Scroll arrival: on the next pass; a Fade_Transition or a respawn load: its fade-in (MU_AREA below) starts it; the boot load (under the title): never */
             }
         } else if (boss_mu_req == BM_AREA && gm_bon) {
             gm_bon = 0;
-            AUDIO_PLAY_MUSIC(tour_area_song(rl_area));      /* the Boss is gone: the Area music again */
+            sound_music(tour_area_song(rl_area));           /* the Boss is gone: the Area music again */
         }
     }
     if (mu_seq == gm_done) {
@@ -130,7 +134,7 @@ void game_music(void)
         AUDIO_PLAY_MUSIC(TOUR_SONG_INTRO);
         break;
     case MU_AREA:
-        AUDIO_PLAY_MUSIC(gm_bon ? gm_bsong : tour_area_song(mu_area));    /* the first fade-in frame: the Boss song in a Boss Room with its Boss */
+        sound_music(gm_bon ? gm_bsong : tour_area_song(mu_area));         /* the first fade-in frame: the Boss song in a Boss Room with its Boss (the song an Item jingle returns to) */
         break;
     case MU_TITLE:
         AUDIO_PLAY_MUSIC(AUDIO_SONG_TITLE);
@@ -165,6 +169,28 @@ void game_music(void);
 #pragma wrapped-call(push, call_bank, 7)
 void hazard_frame(void);                /* hazard_a.s (task 18.2, code bank 7): hazard contact and the Bottomless_Pit, once in a gameplay frame */
 void env_hazard_frame(void);            /* hazard_a.s with -D ENV: env_frame and then hazard_frame in one banked call */
+void game_blast_frame(void);     /* explode.c (task 15 part B2, code bank 7): explode_frame on a shot, while a projectile is followed and during an explosion; oam_build draws it */
+#pragma wrapped-call(pop)
+/* The once-only start of game_run, in code bank 7 (code bank 8 is full): the Player_Hitbox, the OAM carry of a Transition_Scroll and the explosion record. */
+#pragma code-name(push, "BANK7")
+#pragma rodata-name(push, "BANK7")
+void game_boot(void)
+{
+    const unsigned char *e;
+    mmc3_set_r7((unsigned char)(unsigned)&sprite_table_bank);          /* the Player_Hitbox from the Player's sprite_table entry (bytes 6 to 9), as playtest.c load_hitbox */
+    e = sprite_table + *(const unsigned int *)(sprite_table + 1 + 2 * PLAYER_SPRITE);
+    ph_hbw = e[6];
+    ph_hbh = e[7];
+    ph_hbx = e[8];
+    ph_hby = e[9];
+    tx_oam_first = sprite_budget_table[0];      /* the outgoing Room's Sprites of a Transition_Scroll: the entries behind the Player's region (the builder keeps it at the Player budget) to the end of the OAM */
+    tx_oam_count = (unsigned char)(64 - sprite_budget_table[0]);
+    game_blast.slot = EX_NONE;          /* task 15 part B2: no projectile followed, no explosion (BSS starts at 0, which would be slot 0) */
+}
+#pragma rodata-name(pop)
+#pragma code-name(pop)
+#pragma wrapped-call(push, call_bank, 7)
+void game_boot(void);
 #pragma wrapped-call(pop)
 /* One gameplay frame (no transition running, the flow in FL_PLAY). */
 static void game_play(unsigned char pad, unsigned char pressed)
@@ -201,7 +227,13 @@ static void game_play(unsigned char pad, unsigned char pressed)
         if (pressed & PH_PAD_SELECT) {
             (void)wpn_select();         /* the SELECT cycle (R23.9, R23.16) */
         }
-        (void)combat_frame(pad, pressed & PH_PAD_B);
+        if (combat_frame(pad, pressed & PH_PAD_B) == WF_SHOT && BLAST_KIND
+            && (proj_kind[0] == BLAST_KIND || proj_kind[1] == BLAST_KIND || proj_kind[2] == BLAST_KIND || proj_kind[3] == BLAST_KIND)) {
+            game_blast.shot = 1;        /* task 15 part B2: a detonating projectile was just thrown (a shot of another weapon costs nothing here: explode_frame is not called; BLAST_KIND 0 would match a free slot) */
+        }
+    }
+    if (BLAST_KIND && (game_blast.shot || game_blast.t || game_blast.slot != EX_NONE)) {
+        game_blast_frame();             /* explode_frame (code bank 7) only on a shot of the kind, while it is followed or during an explosion; it clears game_blast.shot */
     }
     boss_frame();
     item_frame();
@@ -257,15 +289,7 @@ void __fastcall__ game_hud_band(unsigned char off)
 void game_run(void)
 {
     static unsigned char pad, last, pressed, ph, n, hb;
-    static const unsigned char *e;
-    mmc3_set_r7((unsigned char)(unsigned)&sprite_table_bank);          /* the Player_Hitbox from the Player's sprite_table entry (bytes 6 to 9), as playtest.c load_hitbox */
-    e = sprite_table + *(const unsigned int *)(sprite_table + 1 + 2 * PLAYER_SPRITE);
-    ph_hbw = e[6];
-    ph_hbh = e[7];
-    ph_hbx = e[8];
-    ph_hby = e[9];
-    tx_oam_first = sprite_budget_table[0];      /* the outgoing Room's Sprites of a Transition_Scroll: the entries behind the Player's region (the builder keeps it at the Player budget) to the end of the OAM */
-    tx_oam_count = (unsigned char)(64 - sprite_budget_table[0]);
+    game_boot();                        /* the Player_Hitbox, the OAM carry of a Transition_Scroll and the explosion record (code bank 7, once) */
     audio_init();                       /* the converted tracks of audio.yaml (bank 5) */
     AUDIO_STOP_MUSIC();                 /* audio_init starts song 0 (the first Area's music); the next NMI stops it before its first note: the game starts on the title and its music */
     hud_new_game();
@@ -275,6 +299,17 @@ void game_run(void)
         if (tf_enter) {                 /* R14.13, R14.20: the Room enter hook of the transition that completed on the last pass, before any game logic of the destination Room */
             tf_enter = 0;
             hook_fire(HK_ROOM_ENTER, rl_index);
+        }
+        /* Task 15 part B1: the Enemies, then the Boss and the Items of a fade's destination, on the two passes after fade.c open_destination opened the Room and its gates (a Door arrival with an open
+         * gate ran 31,296 cycles in one pass; the Enemies and the Items together on one pass still ran 32,581 into mine_entrance). fd_t is 1, then 2, at the start of exactly one pass each of every FP_LOAD
+         * (a load has at least 13 frames: every Room is at least one Playfield wide and high); the playfield is black. room_enter_enemies comes first: it unloads the old Room's Items (item_room_unload). */
+        if (fd_phase == FP_LOAD) {
+            if (fd_t == 1) {
+                room_enter_enemies(fd_dest);            /* R14.12, R29.24, R27.9, R29.13, R29.31: reseed, clear the pool and the Enemy shots, spawn the entry wave */
+            } else if (fd_t == 2) {
+                boss_room_load(fd_dest);                /* R32.1, R32.4 to R32.7: the Boss and the seal of a Boss Room */
+                item_room_load(fd_dest);                /* R43.2, R43.5, R43.15: the Placed_Items and the Boss reward */
+            }
         }
         pad = pad_read_stable();
         pressed = pad & (unsigned char)~last;

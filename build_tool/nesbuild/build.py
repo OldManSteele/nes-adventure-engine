@@ -230,7 +230,6 @@ def stage_pipeline(ctx: BuildContext) -> None:
         warn_hidden_doors(ctx.rooms, errors)
         from .bosses import warn_boss_boxes
         warn_boss_boxes(ctx.models, errors)
-        check_game_features(ctx.models, errors)        # a feature that a project can configure but the game ROM does not run yet is a Config_Error, not a silent no-op
     ctx.warnings.extend(errors.warnings[seen:])
     if errors.errors or flags is None:
         raise ConfigErrors("pipeline", errors.errors)
@@ -292,7 +291,8 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if load_errors.errors:
         raise ConfigErrors("pipeline", load_errors.errors)
     rep = compute_report(ctx.models, ctx.rooms, measurements=measured, flags=flags, pack=result, plan=dataclasses.replace(plan, chr_bytes=rp.chr_units * 0x2000),
-                         sprites=sprites, fade_doorways=data.fade_doorways())
+                         sprites=sprites, fade_doorways=data.fade_doorways(),
+                         linked=[n for n, on in (("env", env_in_use(ctx)), ("hazard", ctx.game), ("slide", slide_in_use(ctx)), ("jingles", ctx.game)) if on])      # task 15 part B4: the RAM that this ROM links (part B5: the second sound stream of the game ROM)
     ctx.warnings.extend(rep.errors.warnings)
     if rep.errors.errors:
         raise ConfigErrors("pipeline", rep.errors.errors)
@@ -355,6 +355,9 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "audio_events.h").write_text(h)
         (ctx.out_dir / "generated" / "audio_events.inc").write_text(inc)
         (ctx.out_dir / "generated" / "audio_events_ids.inc").write_text(audio_events.event_ids_inc())     # task 13.4 part D1: the ids for the SOUND_EVENT hooks of the engine sources
+    if ctx.game:        # task 15 part B2: the game ROM draws the explosion of a detonating projectile too (explode.c, explode_a.s)
+        from . import weapons
+        (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))
     if ctx.arena:       # task 10.7 part C: the pickup table of the arena (games/arena/pickups.txt), resolved against the Room indexes and the weapon rows
         from . import pickups, weapons
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
@@ -368,6 +371,10 @@ def stage_link(ctx: BuildContext) -> None:
     from . import rom as romlib
     ctx.image = ctx.out_dir / "obj" / f"{ctx.rom_name}.img"
     romlib.link(ctx.out_dir, ctx.objects, ctx.out_dir / "link.cfg", ctx.image, ctx.out_dir / f"{ctx.rom_name}.map", ctx.out_dir / f"{ctx.rom_name}.lbl")
+    if ctx.limit_report is not None:        # task 15 part B4 (R50.5): the linker's free zero page and RAM, and the ROM size with each bank's used and free bytes
+        from .limits import format_report as format_limits, with_link_map
+        with_link_map(ctx.limit_report, (ctx.out_dir / f"{ctx.rom_name}.map").read_text(), ctx.rom_plan.plan.prg_banks, 16 + ctx.rom_plan.plan.prg_banks * 0x2000 + ctx.rom_plan.chr_units * 0x2000)
+        ctx.limit_lines = format_limits(ctx.limit_report)
 
 
 def stage_rom(ctx: BuildContext) -> None:
@@ -406,18 +413,6 @@ def run_stages(stages: Sequence[Stage], ctx: BuildContext, out=None, err=None) -
     return 0
 
 
-def check_game_features(models, errors: ErrorList) -> None:
-    """The game ROM (`build --game`): a Config_Error for each configured feature that the game ROM accepts in the Schema but does not run (the audit after task 14.2): the low-health sound loop
-    (audio.yaml `low_health`) and the Item jingles (items.yaml `jingle`), which need the second sound stream (-D SOUND_JINGLES) that the game ROM does not link yet. When the game ROM runs one, its check goes."""
-    from .audio import _config_records
-    audio = next((d for f, d in sorted(models.items()) if f.split(".", 1)[0] == "audio" and isinstance(d, dict)), {})
-    if audio.get("low_health"):
-        errors.add_text("config/audio.yaml", getattr(audio, "key_lines", {}).get("low_health", 1), "low_health",
-                        "no low_health in a game ROM project (the game ROM does not play the low-health loop yet)", "a low_health entry")
-    for rec in _config_records(models, "items", "items"):
-        if rec.get("jingle"):
-            errors.add_text("config/items.yaml", getattr(rec, "key_lines", {}).get("jingle", getattr(rec, "line", 1)), f"items[{rec['name']}].jingle",
-                            "no jingle on an Item in a game ROM project (the game ROM does not play Item jingles yet)", str(rec["jingle"]))
 def build_project(project: Path, build_root: Path | None = None, stages: Sequence[Stage] | None = None, out=None, err=None, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hooks: bool = False, anim_tiles: bool = False, game: bool = False) -> int:
     """Run the stages. With `playtest` the ROM is the playable stand-in demo of task 8.7, written to `build/<project>-playtest/<id>-playtest.nes`, so it never
     replaces the view-only ROM of the same project. With `world` it is the task 9 test ROM (the Camera and the triggers, task 9.1), written to `build/<project>-world/<id>-world.nes`. With `tour` it is the tour of task 9.6, written to `build/<project>-tour/<id>-tour.nes`. With `combat` it is the task 10.1 test ROM, written to `build/<project>-combat/<id>-combat.nes`."""

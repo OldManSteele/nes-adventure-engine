@@ -48,6 +48,10 @@
 .import _ov_list, ov_bits, _ability_mask, _col_mode, _col_rowlo, _col_rowhi, _col_wlim
 .import _rl_index, _rl_h, _rl_type, _rl_orig, _rl_cam, _ppu_buf, _wait_frame
 .importzp _ppu_head, _ppu_tail
+.ifdef GAME
+.import _call_bank
+.importzp tmp4, ptr4
+.endif
 .endif
 
 PPUCTRL   = $2000
@@ -494,8 +498,9 @@ stream_write_row:
 ; Task 11.4 part D (R39.5, R39.6): the picture of an Ability_Gate. The Room map holds the twin Metatile of every cell of a gate rectangle; a cell of an open gate shows the replacement
 ; Metatile of its override entry (ov_list, collide.s; Metatile 0). cell_mt is the lookup of the picture with the rule of collide.s col_ov_props: the first entry whose rectangle holds the
 ; cell decides, its Ability held (ability_mask) gives the replacement, missing gives the map's twin. Two users:
-;   gate_patch   the end of both builders: when an open gate covers the column (or its attribute partner) or the row (or its partner row), the Tiles and the Attribute bytes of the
-;                entry in _stream_buf are built again through cell_mt. So a column or row that scrolls in, and a Room drawn while the Ability is held, show the gate open.
+;   gate_patch   the end of both builders: for each open gate that covers the column (or its attribute partner) or the row (or its partner row), the Tiles of the cells inside the
+;                rectangle and the Attribute bytes that hold them are built again through cell_mt (task 15 part B1; before, the whole entry was). So a column or row that scrolls in, and a
+;                Room drawn while the Ability is held, show the gate open. In the game ROM the body is in code bank 7.
 ;   _gate_redraw gate g changed state while its Room is on screen (gate_update, item.c): the visible cells of its rectangle get their four Tiles (two entries of 2 Tiles) and their
 ;                Attribute byte (one entry, recomputed from the map and the override list) through the generic PPU buffer (frame.s), written by the next NMI. When the 128-byte
 ;                ring is full it waits for a frame (wait_frame) and goes on; a grant freezes the game for its message anyway (R39.4).
@@ -508,17 +513,240 @@ gt_k = sb_mask
 _gate_room: .res 1          ; the Room index that ov_list was filled for ($FF: none)
 gt_c:       .res 1          ; the cell (Room column, Room row)
 gt_r:       .res 1
-gt_rt:      .res 1          ; the two rows of an Attribute_Table byte (upper, lower; $FF or a row past the Room: palettes 0); any_open's two units
+gt_rt:      .res 1          ; the two rows of an Attribute_Table byte (upper, lower; $FF or a row past the Room: palettes 0)
 gt_rb:      .res 1
 gt_c0:      .res 1          ; _gate_redraw: the visible part of the rectangle
 gt_c1:      .res 1
 gt_r0:      .res 1
-gt_r1:      .res 1
+gt_r1:      .res 1                          ; _gate_redraw: the visible rows; gate_patch: the Room row of a row build
 gt_d0:      .res 1          ; gq: the data, the PPU address
 gt_d1:      .res 1
 gt_alo:     .res 1
 gt_ahi:     .res 1
 .segment "LOWCODE"
+.ifdef GAME
+; Task 15 part B1: only the cells inside the rectangle of an open gate are patched (the builders have already put the map's twin Metatiles into _stream_buf). The first entry that holds a cell decides
+; (cell_mt), so the result is the same as building every cell through cell_mt. Scratch: gt_d0 the entry offset, gt_c0/gt_c1 the first and last+1 row (column) or column (row) of the rectangle,
+; gt_r0 the Attribute byte index, gt_r1 the Room row of a row build.
+gate_patch:
+    lda #7                                      ; the game ROM: the body is in code bank 7 (the $E000 bank has no room for it); a banked call that returns to the builder's caller
+    sta tmp4
+    lda #<gate_patch_b
+    sta ptr4
+    lda #>gate_patch_b
+    sta ptr4+1
+    ldx #0
+    jmp _call_bank
+.segment "BANK7"
+gate_patch_b:
+    lda _gate_room
+    cmp _rl_index
+    bne @rts
+    lda _stream_kind
+    bne @row
+    lda sb_col                                  ; a column: its Metatile column, and the pair of columns that shares the Attribute bytes
+    sta gt_c
+    ldx #0
+@cnext:
+    stx gt_d0
+    jsr gp_col_entry
+    ldx gt_d0
+    txa
+    clc
+    adc #OV_SIZE
+    tax
+    cpx #OV_ENTRIES * OV_SIZE
+    bcc @cnext
+@rts:
+    rts
+@row:
+    lda _srow_ptr                               ; the Room row: (srow_ptr - stream_map) / 16
+    sec
+    sbc _stream_map
+    sta gt_t
+    lda _srow_ptr+1
+    sbc _stream_map+1
+    asl a
+    asl a
+    asl a
+    asl a
+    sta gt_r
+    lda gt_t
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora gt_r
+    sta gt_r
+    sta gt_r1
+    lda sb_col                                  ; the ring slot
+    jsr group_rows                              ; gt_rt, gt_rb: the rows of the Attribute bytes (attr_calc keeps them)
+    ldx #0
+@rnext:
+    stx gt_d0
+    jsr gp_row_entry
+    ldx gt_d0
+    txa
+    clc
+    adc #OV_SIZE
+    tax
+    cpx #OV_ENTRIES * OV_SIZE
+    bcc @rnext
+    rts
+; Entry X of ov_list into the column build of gt_c.
+gp_col_entry:
+    lda _ov_list+5,x
+    bmi @out
+    jsr held
+    beq @out
+    lda sb_col                                  ; the pair of columns must meet the rectangle
+    and #$FE
+    sec
+    sbc _ov_list,x
+    cmp _ov_list+2,x
+    bcc @cyes
+    lda sb_col
+    ora #1
+    sec
+    sbc _ov_list,x
+    cmp _ov_list+2,x
+    bcc @cyes
+@out:
+    rts
+@cyes:
+    lda _ov_list+1,x                            ; rows gt_c0 to gt_c1 - 1 of the rectangle inside the 13 rows
+    cmp #13
+    bcs @out
+    sta gt_c0
+    clc
+    adc _ov_list+3,x
+    cmp #14
+    bcc @c1
+    lda #13
+@c1:
+    sta gt_c1
+    lda gt_c
+    sec
+    sbc _ov_list,x
+    cmp _ov_list+2,x
+    bcs @cattrs                                 ; only the partner column is in the rectangle: no Tile of this column changes
+    lda gt_c0
+    sta gt_r
+@ctile:
+    jsr cell_mt
+    tay
+    lda gt_r
+    asl a
+    tax
+    lda _mt_tl,y
+    sta _stream_buf+2,x
+    lda _mt_bl,y
+    sta _stream_buf+3,x
+    lda _mt_tr,y
+    sta _stream_buf+28,x
+    lda _mt_br,y
+    sta _stream_buf+29,x
+    inc gt_r
+    lda gt_r
+    cmp gt_c1
+    bcc @ctile
+@cattrs:
+    lda gt_c0
+    lsr a
+    sta gt_r0
+@cattr:
+    lda gt_r0
+    asl a
+    sta gt_rt
+    ora #1
+    sta gt_rb
+    jsr attr_calc
+    ldx gt_r0
+    sta _stream_buf+ATTR_OFFSET,x
+    inc gt_r0
+    lda gt_r0
+    asl a
+    cmp gt_c1
+    bcc @cattr
+    rts
+; Entry X of ov_list into the row build of Room row gt_r1.
+gp_row_entry:
+    lda _ov_list+5,x
+    bmi @out
+    jsr held
+    beq @out
+    lda gt_rt                                   ; the rows gt_rt or gt_rb must meet the rectangle
+    sec
+    sbc _ov_list+1,x
+    cmp _ov_list+3,x
+    bcc @ryes
+    lda gt_rb
+    sec
+    sbc _ov_list+1,x
+    cmp _ov_list+3,x
+    bcc @ryes
+@out:
+    rts
+@ryes:
+    lda _ov_list,x                              ; columns gt_c0 to gt_c1 - 1 of the rectangle inside the 16
+    cmp #16
+    bcs @out
+    sta gt_c0
+    clc
+    adc _ov_list+2,x
+    cmp #17
+    bcc @r1
+    lda #16
+@r1:
+    sta gt_c1
+    lda gt_r1
+    sec
+    sbc _ov_list+1,x
+    cmp _ov_list+3,x
+    bcs @rattrs                                 ; only the partner row is in the rectangle: no Tile of this row changes
+    lda gt_r1
+    sta gt_r
+    lda gt_c0
+    sta gt_c
+@rtile:
+    jsr cell_mt
+    tay
+    lda gt_c
+    asl a
+    tax
+    lda _mt_tl,y
+    sta _stream_buf+2,x
+    lda _mt_tr,y
+    sta _stream_buf+3,x
+    lda _mt_bl,y
+    sta _stream_buf+34,x
+    lda _mt_br,y
+    sta _stream_buf+35,x
+    inc gt_c
+    lda gt_c
+    cmp gt_c1
+    bcc @rtile
+@rattrs:
+    lda gt_c0
+    lsr a
+    sta gt_r0
+@rattr:
+    lda gt_r0
+    asl a
+    sta gt_c
+    jsr attr_calc
+    ldx gt_r0
+    sta _stream_buf+ROW_ATTR_OFFSET,x
+    inc gt_r0
+    lda gt_r0
+    asl a
+    cmp gt_c1
+    bcc @rattr
+    rts
+.segment "LOWCODE"
+.else
+; The other ROMs (no code bank 7 for it; the fixed $E000 half of the --flow-sound ROM has no room for the code above) keep the patch of task 11.4 part D: when an open gate covers the unit, every
+; Tile and Attribute byte of the entry is built again through cell_mt.
 gate_patch:
     lda _gate_room
     cmp _rl_index
@@ -627,6 +855,7 @@ gate_patch:
     cpx #8
     bcc @rattr
     rts
+.endif
 ; Z clear (A != 0) when the Ability of override entry X is held. Keeps X. Clobbers Y, gt_t.
 held:
     lda _ov_list+5,x
@@ -642,6 +871,7 @@ held:
     ldx gt_t
     and ov_bits,y
     rts
+.ifndef GAME
 ; C set when an entry whose Ability is held covers unit gt_rt or gt_rb: Y = 0 columns, Y = 1 rows. Clobbers A, X, Y, gt_t, gt_k.
 any_open:
     sty gt_k
@@ -681,6 +911,7 @@ any_open:
     pla
     sec
     rts
+.endif
 OV_SIZE = 7
 OV_ENTRIES = 4
 ; A = the Metatile that cell (gt_c, gt_r) shows (inside the Room). Clobbers X, Y, gt_t, sb_ptr.
@@ -802,7 +1033,8 @@ group_rows:
     beq @alone
     cmp #27
     beq @alone
-    bcc @low
+    cmp #13                                     ; task 15 part B1: slots 13 to 26 were taken as pairs from 0 (a `bcc @low` after `cmp #27` skipped the subtraction), so a gate row in page B
+    bcc @low                                    ; had its Attribute byte built with the wrong partner row (test_gate_vworld.py)
     sbc #13                                     ; carry set: slots 13 to 26 pair up from 13
 @low:
     and #1

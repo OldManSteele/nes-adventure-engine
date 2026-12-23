@@ -275,6 +275,9 @@ static void open_destination(void)
     ph_vx = 0;
     ph_vy = 0;
     camera_start();
+#ifdef GAME
+    /* task 15 part B1: the game ROM runs the three below at the start of the next two passes (game.c game_run, FP_LOAD with fd_t 1 and 2), still in the black load: this pass already opens the Room and its gates */
+#else
 #ifdef COMBAT
     room_enter_enemies(fd_dest);                        /* R14.12, R29.24, R27.9, R29.13, R29.31: the Room change takes effect here, while the playfield is black (R14.3 froze the pool until now): reseed, clear the pool and the Enemy shots, spawn the entry wave */
 #endif
@@ -283,6 +286,7 @@ static void open_destination(void)
 #endif
 #ifdef ITEMS
     item_room_load(fd_dest);                            /* task 11.3 part F (R43.2, R43.5, R43.15): the Placed_Items and the Boss reward of the destination, while the playfield is black */
+#endif
 #endif
 }
 

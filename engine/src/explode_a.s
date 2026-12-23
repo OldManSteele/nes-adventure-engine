@@ -9,7 +9,11 @@
 .import _proj_kind, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _rl_index, _ph_paused
 .importzp ptr1, tmp1, tmp2
 EX_NONE   = $FF
+.ifdef GAME
+.segment "BANK7"                                          ; task 15 part B2: the game ROM (code bank 2 of that ROM is full)
+.else
 .segment "BANK2"
+.endif
 _explode_frame:
     sta ptr1
     stx ptr1 + 1

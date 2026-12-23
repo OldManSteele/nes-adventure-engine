@@ -1,0 +1,5 @@
+
+id: gate_vworld
+config_version: 1
+title: Template Game
+player_sprite: hero

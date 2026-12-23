@@ -422,8 +422,8 @@ def test_every_game_config_loads_with_no_hud_warning(tmp_path, game):
         pytest.fail("\n".join(x.format() for x in e.errors))
     assert [w.format() for w in ctx.warnings if "hud.yaml" in w.file or "hud.png" in w.file] == []
     e = ctx.models["hud.yaml"]["elements"]
-    assert "player_name" not in e and e["health_bar"]["y"] == 3
-    assert len(hud_table(ctx.models)) == HEADER_BYTES
+    assert "player_name" not in e and e["health_bar"]["y"] == (2 if game == "template" else 3)     # the template's layout of the task 14.2 HUD fix (PLAYER label and bar in row 2, test_game_hud.py); the others keep row 3
+    assert len(hud_table(ctx.models)) == HEADER_BYTES + (7 if game == "template" else 0)     # the template has one key item icon (the Canteen, 7 bytes; task 14.2 HUD fix), the others none
 @pytest.mark.parametrize("game", sorted(DEMOS))
 def test_the_hud_demos_load_with_no_hud_warning_and_their_positions_are_the_layouts(tmp_path, game):
     ctx = BuildContext(project=REPO_ROOT / "games" / game, out_dir=tmp_path / "out")

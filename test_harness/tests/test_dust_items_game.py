@@ -63,7 +63,7 @@ def go(builds, name, mode, frames=0, **extra):
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     info = result.info
     if extra.get("DBG"):
-        print("DBG", extra, info["lag"], info["lagf"], info["calls"][:80], info["ahp"], info["shots"][:60], info["maxproj"], info["travel"][:80])
+        print("DBG", info["big"], extra, info["lag"], info["lagf"], info["calls"][:80], info["ahp"], info["shots"][:60], info["maxproj"], info["travel"][:80])
         return info
     assert info["lag"] == "0", info                                              # no lag frame in the gameplay frames
     lag = int(info["measure_lag_frames"])

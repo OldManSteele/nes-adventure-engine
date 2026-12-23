@@ -75,6 +75,18 @@ ENGINE_CONSTANTS = {      # name -> (value, source)
     "Archetype_State bytes (planning)": (ENEMY_ARCHETYPE_STATE, "ram-budget.md; task 10.2 replaces it"),
 }
 
+# Task 15 part B4 (measurements 8): RAM that only some ROMs link. A row is in the RAM table only when the ROM links its source.
+# (flag, name, bytes, source)
+OPTIONAL_RAM: tuple[tuple[str, str, int, str], ...] = (
+    ("env", "Environment (env.c)", 10, "task 15 measurement 8: env.o BSS 10 (env_t, env_loads, env_pal and 7 working bytes); zero page in the --flow ROM, ordinary RAM in the --game ROM"),
+    ("hazard", "Hazard (hazard_a.s)", 5, "task 15 measurement 8: hazard_a.o BSS 5 (hz_n, hz_t, hz_c0, hz_row); the --game ROM"),
+    ("slide", "Slide (physics.s)", 4, "task 15 measurement 8: ph_slide_ok, ph_slide_t, ph_sby, ph_sbh under SLIDE (a project with a slide Ability)"),
+    ("jingles", "Second sound stream (sound.inc)", 17, "task 15 part B5: -D SOUND_JINGLES in the --game ROM, audio.o BSS 180 to 197: stream 1 request and priorities 3, jingle request and count 3, Area song 1, low-health loop 2 and its cache 2, idle flag 1, multiply 5"),
+)
+ZP_REGION_BYTES = 0xFE              # $0002 to $00FF (memmap.ZP_REGION)
+RAM_REGION_BYTES = 0x480            # $0300 to $077F (memmap.RAM_REGION)
+CACHE_SLOTS = 4                     # engine/src/oam_build.s: the OAM builder caches 4 Sprite_Definitions, slot = sprite_table index and 3
+CACHE_MISS_CYCLES = 1100            # task 15 measurement 10: about 1,100 cycles a miss (1,117 in the worst pass)
 # Limits of R6.2 and R6.13 (design 2.6). A `None` maximum means that the spec names no number.
 MAX_ROOMS, MAX_AREAS, MAX_ABILITIES = 256, 16, 16
 MAX_ENEMY_DEFS, MAX_BOSS_DEFS = 32, 16
@@ -110,6 +122,7 @@ class LimitReport:
     rooms: list[tuple[str, str]] = field(default_factory=list)        # per Room: name, the scanline figure or why there is none
     songs: list[tuple[str, str]] = field(default_factory=list)        # per music track: name, the measured result or why there is none
     tools: list[tuple[str, str]] = field(default_factory=list)
+    banks: list[str] = field(default_factory=list)                    # per PRG bank: used and free bytes, from the link map (task 15 part B4)
     errors: ErrorList = field(default_factory=ErrorList)
 
 
@@ -124,13 +137,16 @@ def enemy_entry_size() -> int:
     return ENEMY_ENTRY_SHARED + ENEMY_ARCHETYPE_STATE
 
 
-def ram_items(max_active_enemies: int, max_enemy_placements: int, fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM) -> list[RamItem]:
-    """Every contribution to the RAM total, in a fixed order: the fixed Engine rows, then the two that the Game_Project sizes."""
+def ram_items(max_active_enemies: int, max_enemy_placements: int, fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM,
+              linked: Sequence[str] = ()) -> list[RamItem]:
+    """Every contribution to the RAM total, in a fixed order: the fixed Engine rows, then the two that the Game_Project sizes, then the rows of
+    the optional parts that the ROM links (`linked`: "env", "hazard", "slide"; task 15 part B4)."""
     items = [RamItem(n, b, s) for n, b, s in fixed]
     items.append(RamItem(f"Enemy_Pool ({max_active_enemies} x {enemy_entry_size()} bytes)", max_active_enemies * enemy_entry_size(),
                          "R6.10, R6.20: Max_Active_Enemies times the per-Enemy entry size"))
     items.append(RamItem(f"Enemy_Placement spawn-state flags ({max_enemy_placements} placements in the largest Room)",
                          spawn_flag_bytes(max_enemy_placements), "R6.35"))
+    items += [RamItem(n, b, s) for flag, n, b, s in OPTIONAL_RAM if flag in linked]
     return items
 
 
@@ -314,6 +330,41 @@ def sprite_rows(sprites: Any, pending: str) -> list[Row]:
     return rows
 
 
+def room_sprite_names(room: TiledRoom, models: Mapping[str, Any]) -> list[str]:
+    """The Sprite_Definitions that the OAM builder draws with the cache in one Room: the Player's, the projectiles of the Player's Weapons, and
+    the Sprite and the projectiles of each Enemy and Boss placed in the Room. Sorted by name."""
+    from .sprites import _by_name, _files, _projectile_refs, weapon_shots
+    projectiles, enemies, bosses = _by_name(models, "projectiles", "projectiles"), _by_name(models, "enemies", "enemies"), _by_name(models, "bosses", "bosses")
+    names: set[str] = set()
+    shots: set[str] = {name for *_a, name, _c, _s, _m, _r in weapon_shots(models)}
+    for _f, data in _files(models, "game"):
+        if data.get("player_sprite"):
+            names.add(data["player_sprite"])
+    for p in room.placements:
+        if p.kind == "Enemy" and p.name in enemies:
+            names.add(enemies[p.name]["sprite"])
+            if (enemies[p.name].get("weapon") or {}).get("projectile"):
+                shots.add(enemies[p.name]["weapon"]["projectile"])
+        elif p.kind == "Boss" and p.name in bosses:
+            names.add(bosses[p.name]["sprite"])
+            _projectile_refs(bosses[p.name], shots, set())
+    names |= {projectiles[n]["sprite"] for n in shots if n in projectiles}
+    return sorted(names)
+def check_cache_slots(rooms: Mapping[str, TiledRoom], order: Sequence[str], models: Mapping[str, Any], sprites: Any, errors: ErrorList) -> None:
+    """Task 15 part B4 (measurement 10, option C): the OAM builder caches CACHE_SLOTS Sprite_Definitions, slot = sprite_table index and 3, and the
+    table is sorted by name. Two definitions of one Room in the same slot reload each other on every pass. One warning for each such pair."""
+    if sprites is None:
+        return
+    for n in order:
+        names = [x for x in room_sprite_names(rooms[n], models) if x in sprites.sprite_index]
+        for slot in range(CACHE_SLOTS):
+            same = [x for x in names if sprites.sprite_index[x] & (CACHE_SLOTS - 1) == slot]
+            for i, a in enumerate(same):
+                for b in same[i + 1:]:
+                    errors.add_text(rooms[n].file, 1, "sprite cache slots", f"no two Sprite_Definitions of one Room in the same OAM cache slot (slot = sprite_table index and {CACHE_SLOTS - 1}, {CACHE_SLOTS} slots)",
+                                    f"Room {n}: Sprites '{a}' (index {sprites.sprite_index[a]}) and '{b}' (index {sprites.sprite_index[b]}) share OAM cache slot {slot}; "
+                                    f"each pass that draws both reloads one for the other, about {CACHE_MISS_CYCLES:,} cycles a miss. Rename one so that the sorted indexes differ in the low two bits",
+                                    severity="warning")
 # ------------------------------------------------------------------------------------------------ the per-song limit (DR9)
 
 def load_measurements(path: Path, errors: ErrorList) -> dict[str, dict]:
@@ -379,7 +430,7 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
                    tools: Sequence[tuple[str, str]] | None = None, sprites: Any = None,
                    sprite_pending: str = "the sprite sheets are not all present",
                    ram_fixed: Sequence[tuple[str, int, str]] = ENGINE_RAM, fade_doorways: Sequence[Any] | None = None,
-                   music_bytes: int | None = None) -> LimitReport:
+                   music_bytes: int | None = None, linked: Sequence[str] = ()) -> LimitReport:
     """Every figure of the Limit_Report that the Build_Tool can compute now. Errors and warnings go to `report.errors`."""
     rep = LimitReport()
     errors = rep.errors
@@ -401,7 +452,7 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
                                     f"{size // 2048 + 1} frames: {size // 2048} extra 2 KB CHR banks after the second background bank (R10.31)"))
     rep.rows += flag_rows(flags)
 
-    rep.ram = ram_items(max_active, placements, ram_fixed)
+    rep.ram = ram_items(max_active, placements, ram_fixed, linked)
     rep.ram_total = check_ram(rep.ram, errors, "config/physics.yaml", line)
     rep.ram_reserve = ram_reserve(rep.ram_total)
     pool = next(i for i in rep.ram if i.name.startswith("Enemy_Pool"))
@@ -417,6 +468,7 @@ def compute_report(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], *,
     rep.rows += song_rows
     rep.rows += sprite_rows(sprites, sprite_pending)
     rep.rooms = check_scanlines(rooms, order, models, sprites, errors)
+    check_cache_slots(rooms, order, models, sprites, errors)
     if fade_doorways is None:
         rep.rows.append(Row("Doorways", "Fade_Transition Doorways", None, pending="the Rooms did not pass the graph checks, design 2.2 stage 3, R11.20"))
     else:       # the Doorways and Doors that run as a Fade_Transition, in Room-index order, with the reason the Build_Tool gave (R11.20)
@@ -459,6 +511,8 @@ def format_report(rep: LimitReport) -> list[str]:
         if g == "RAM":
             out.append("  RAM table (bytes, percent of 2048):")
             out += [f"    {i.name:<60}{i.bytes:>6} {percent(i.bytes, RAM_TOTAL):>7}  {i.source}" for i in rep.ram]
+        if g == "ROM":
+            out += [f"    {b}" for b in rep.banks]
         if g == "Music":
             out += [f"  track {n}: {s}" for n, s in rep.songs]
     out.append("Per Room (worst-case Sprite count per scanline, R6.11):")
@@ -494,6 +548,44 @@ def limit_report_for_project(project: Path, measurements_file: Path | None = Non
     rep.errors.items = errors.items + rep.errors.items
     return rep, format_report(rep)
 
+def prg_bank_of(segment: str) -> int | None:
+    """The switched PRG bank that a segment name belongs to: BANK0 to BANK9 and GD10 to GD13 (rom.py link_config)."""
+    import re
+    m = re.fullmatch(r"(?:BANK|GD)(\d+)", segment)
+    return int(m.group(1)) if m else None
+FIXED_C_SEGMENTS = ("ONCE", "CODE", "RODATA", "TESTCODE", "TESTRODATA", "DATA", "GDFIX", "FIXTBL")     # the $C000 half
+FIXED_E_SEGMENTS = ("STARTUP", "LOWCODE", "AUDIO", "VECTORS")                                         # the $E000 half
+def with_link_map(rep: LimitReport, map_text: str, prg_banks: int, rom_bytes: int) -> None:
+    """Task 15 part B4 (R50.5): after the link, add what the linker measured. Rows next to the planning reserve: the free zero page and the free
+    RAM (ZEROPAGE, TESTZP, DATA, BSS and TESTBSS of the map); the line "ROM size and banks" with the size of the file and each bank's used and free bytes."""
+    from .memmap import parse_segments
+    seg = parse_segments(map_text)
+    def size(*names: str) -> int:
+        return sum(seg[n].size for n in names if n in seg)
+    zp_free = ZP_REGION_BYTES - size("ZEROPAGE", "TESTZP")
+    ram_free = RAM_REGION_BYTES - size("DATA", "BSS", "TESTBSS")
+    new = [Row("RAM", "Linker free zero page (bytes)", zp_free, ZP_REGION_BYTES, "from the link map: ZEROPAGE plus TESTZP"),
+           Row("RAM", "Linker free RAM $0300-$077F (bytes)", ram_free, RAM_REGION_BYTES, "from the link map: DATA, BSS and TESTBSS"),
+           Row("RAM", "Linker free zero page plus RAM (bytes)", zp_free + ram_free, ZP_REGION_BYTES + RAM_REGION_BYTES,
+               f"the planning figure 'Unallocated reserve' above is {rep.ram_reserve}; the linker's figure is what the ROM has left")]
+    at = max((i for i, r in enumerate(rep.rows) if r.group == "RAM"), default=len(rep.rows) - 1)
+    rep.rows[at + 1:at + 1] = new
+    used: dict[int, int] = {}
+    for name, s in seg.items():
+        b = prg_bank_of(name)
+        if b is not None:
+            used[b] = used.get(b, 0) + s.size
+    lines = []
+    for b in range(max(prg_banks - 2, 0)):
+        lines.append(f"PRG bank {b}: {used.get(b, 0)} used, {BANK_SIZE - used.get(b, 0)} free")
+    c, e = size(*FIXED_C_SEGMENTS), size(*FIXED_E_SEGMENTS)
+    lines.append(f"PRG bank {prg_banks - 2} (fixed, $C000): {c} used, {BANK_SIZE - c} free")
+    lines.append(f"PRG bank {prg_banks - 1} (fixed, $E000): {e} used, {BANK_SIZE - e} free")
+    rep.rows = [r for r in rep.rows if r.name != "ROM size and banks"]
+    at = max((i for i, r in enumerate(rep.rows) if r.group == "ROM"), default=-1)
+    rep.rows.insert(at + 1, Row("ROM", "ROM size and banks (file bytes, with the 16-byte header)", rom_bytes, 32 * BANK_SIZE + 128 * 1024 + 16,
+                                f"{prg_banks} PRG banks of {BANK_SIZE} bytes; used and free of each bank below"))
+    rep.banks = lines
 def with_music_size(rep: LimitReport, music_bytes: int) -> None:
     """Replace the `Music data size` row of a report by the real size (the audio is converted after the pipeline stage)."""
     rep.rows = [music_rows(music_bytes)[1] if r.name == "Music data size" else r for r in rep.rows]

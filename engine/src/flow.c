@@ -21,6 +21,10 @@
 #endif
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir, as in rload.c */
 #include "rload.h"
+#ifdef GAME
+#include "sound.h"                  /* task 15 part B5: sound_frame (sound.inc, code bank 6 in the game ROM), the low-health loop */
+#include "audio_events.h"           /* generated: AUDIO_LOW_HEALTH_EFFECT only when audio.yaml has low_health */
+#endif
 #ifndef START_LIVES
 #error "flow.c needs START_LIVES in config_generated.h (starting_state.yaml lives)"
 #endif
@@ -225,6 +229,10 @@ unsigned char flow_frame(unsigned char pad)
     fl_press = (unsigned char)(pad & ~fl_prev);
     fl_prev = pad;
     if (fl_phase == FL_PLAY) {
+#if defined(GAME) && defined(AUDIO_LOW_HEALTH_EFFECT)
+        sound_frame();                  /* task 15 part B5 (R46.6): the low-health loop, once in every pass of play (Room transitions and fades included); not in the death sequence, the flow's screens or the ending.
+                                         * A death has Health 0 here on the pass that finds PH_ST_DEAD below, so the loop stops before the death sound; the respawn's full Health ends it too. A game without low_health has no call (no cycles) */
+#endif
         if (sv_req) {                   /* task 13A.5 part B (R52.5, R52.7): a Checkpoint was recorded or a Boss defeated; one write, here (not in the NMI nor inside the fade's banked calls) */
             sv_req = 0;
             save_write();

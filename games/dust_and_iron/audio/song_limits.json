@@ -2,6 +2,14 @@
   "format": 1,
   "tracks": [
     {
+      "cycles": 2701,
+      "effect_streams": 2,
+      "pattern": 0,
+      "row": 24,
+      "song": "audio/ability_jingle.txt",
+      "track": "AbilityJingle"
+    },
+    {
       "cycles": 3559,
       "effect_streams": 2,
       "pattern": 1,
@@ -24,6 +32,14 @@
       "row": 48,
       "song": "audio/intro.txt",
       "track": "intro"
+    },
+    {
+      "cycles": 2214,
+      "effect_streams": 2,
+      "pattern": 0,
+      "row": 24,
+      "song": "audio/item_jingle.txt",
+      "track": "ItemJingle"
     },
     {
       "cycles": 2701,

@@ -201,15 +201,32 @@ def test_a_game_without_a_win_condition_has_no_ending_code(tmp_path):
     game.write_text("\n".join(l for l in game.read_text().splitlines() if not l.startswith("win:")) + "\n")
     assert build_project(out, tmp_path / "build", out=io.StringIO(), err=io.StringIO(), game=True) == 0
     assert "WIN_FLAG" not in (tmp_path / "build" / "dust_and_iron-game" / "generated" / "config_generated.h").read_text()
-@pytest.mark.parametrize("file, edit, path", [
-    ("audio.yaml", lambda t: t + "low_health: {sound: hurt, threshold_percent: 25}\n", "low_health"),
-    ("items.yaml", lambda t: t.replace("    effect: restore_health\n    amount: 5\n", "    effect: restore_health\n    amount: 5\n    jingle: ready\n", 1), "items[heart].jingle")])
-def test_a_feature_that_the_game_rom_does_not_run_is_a_config_error(tmp_path, file, edit, path):
-    """build --game (build.py check_game_features): the low-health loop and Item jingles are not played by the game ROM, so configuring one is an error instead of a silent no-op."""
-    out = tmp_path / "dust_and_iron"
-    shutil.copytree(PROJECT, out)
-    f = out / "config" / file
-    f.write_text(edit(f.read_text()))
+def test_the_slice_game_rom_has_the_low_health_loop_and_the_item_jingles(tmp_path):
+    """Task 15 part B5: the game ROM links the second sound stream (-D SOUND_JINGLES), so the slice's `low_health` and Item `jingle` entries build (they were a Config_Error before) and are in the generated tables."""
+    err, out = io.StringIO(), io.StringIO()
+    assert build_project(PROJECT, tmp_path / "build", out=out, err=err, game=True) == 0, err.getvalue()
+    assert re.search(r"^    Second sound stream \(sound\.inc\) +17 ", out.getvalue(), re.M), out.getvalue()      # the Limit_Report row of the 17 bytes (limits.py OPTIONAL_RAM)
+    gen = tmp_path / "build" / "dust_and_iron-game" / "generated"
+    h, inc = (gen / "audio_events.h").read_text(), (gen / "audio_events.inc").read_text()
+    sounds = [s["name"] for s in config("audio.yaml")["sounds"]]
+    tracks = [t["name"] for t in config("audio.yaml")["tracks"]]
+    assert f"#define AUDIO_LOW_HEALTH_EFFECT {sounds.index('low_health')}" in h and "#define AUDIO_LOW_HEALTH_PERCENT 25" in h and "#define AUDIO_LOW_HEALTH_LOOP_FRAMES 24" in h, h
+    jingles = [str(tracks.index(i["jingle"])) if i.get("jingle") else "255" for i in sorted(config("items.yaml")["items"], key=lambda i: i["name"])]     # the Items in name order (item_table)
+    assert f"item_jingle:\n    .byte {', '.join(jingles)}" in inc, inc
+    assert "warning" not in err.getvalue(), err.getvalue()          # the two new tracks are measured in audio/song_limits.json
+def test_a_game_project_with_a_low_health_entry_and_an_item_jingle_builds(tmp_path):
+    """Task 15 part B5: a copy of games/template with a `low_health` entry (its death effect as the loop sound) and a `jingle` on an Item builds as a game ROM with the loop and the jingle in its tables."""
+    out = tmp_path / "template"
+    shutil.copytree(REPO / "games" / "template", out)
+    audio = out / "config" / "audio.yaml"
+    audio.write_text(audio.read_text() + "low_health: {sound: death, threshold_percent: 30, loop_frames: 20}\n")
+    items = out / "config" / "items.yaml"
+    text = items.read_text()
+    assert text.count("    effect: extra_life\n    sprite: spark\n") == 1
+    items.write_text(text.replace("    effect: extra_life\n    sprite: spark\n", "    effect: extra_life\n    sprite: spark\n    jingle: theme\n"))
     err = io.StringIO()
-    assert build_project(out, tmp_path / "build", out=io.StringIO(), err=err, game=True) != 0
-    assert f"config/{file}" in err.getvalue() and path in err.getvalue() and "game ROM" in err.getvalue(), err.getvalue()
+    assert build_project(out, tmp_path / "build", out=io.StringIO(), err=err, game=True) == 0, err.getvalue()
+    gen = tmp_path / "build" / "template-game" / "generated"
+    h = (gen / "audio_events.h").read_text()
+    assert "#define AUDIO_LOW_HEALTH_EFFECT 0" in h and "#define AUDIO_LOW_HEALTH_PERCENT 30" in h and "#define AUDIO_LOW_HEALTH_LOOP_FRAMES 20" in h, h
+    assert "item_jingle:\n    .byte 255, 0" in (gen / "audio_events.inc").read_text()           # name order: the canteen none, heart track 0 (theme)

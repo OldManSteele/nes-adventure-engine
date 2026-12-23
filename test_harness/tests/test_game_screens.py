@@ -11,7 +11,7 @@ GAMES = HARNESS_DIR.parent / "games"
 pytestmark = pytest.mark.emulator
 BEFORE, TITLE, STARTING, PLAY = 0, 1, 2, 3
 # Every project of games/ that builds a game ROM (`--game`): the template (the start of every new game), the slice and the game ROM test projects. A new game ROM project belongs in this list.
-GAME_PROJECTS = ["dust_and_iron", "template", "flow_sound", "game_areas", "game_env", "game_hooks"]
+GAME_PROJECTS = ["dust_and_iron", "template", "flow_sound", "game_areas", "game_env", "game_hooks", "gate_vworld"]     # gate_vworld: task 15 part B1
 @pytest.fixture(scope="module", params=GAME_PROJECTS)
 def records(request, tmp_path_factory):
     name = request.param

@@ -17,6 +17,8 @@
 ; Two builds (task 13.4 part D1). -D SOUND_EVENTS alone (the arena) has the event half only: stream 0, priorities, the NMI start of a request (RAM: snd_req, snd_rpri, snd_pri = 3 bytes; the arena has
 ; no room for more). -D SOUND_EVENTS -D SOUND_JINGLES (the --sound ROM) adds the second stream, the jingles, the Area song memory and the low-health loop (the RAM below).
 ; RAM (SOUND_JINGLES): snd_req 2, snd_rpri 2, snd_pri 2, snd_jreq 1, snd_jt 2, snd_area 1, snd_low 1, snd_lt 1, sound_max_health 1 and the multiply temporaries 7 = 20 bytes.
+; The game ROM (-D GAME, task 15 part B5): no sound_max_health (ph_max_health is read), the Health cache snd_lph and snd_lmx 2, the idle flag snd_any 1, the multiply 5 = 20 bytes, 17 more than the
+; event half; sound_frame and snd_mul8 are in code bank 6 (their caller flow_frame is there).
 .segment "AUDIO"
 .include "audio_events.inc"             ; generated: audio_event_effect/priority/stream, audio_jingle_frames, AEV_COUNT and AUDIO_LOW_HEALTH_*
 .import _ph_health
@@ -28,7 +30,13 @@ _item_jingle = item_jingle                 ; task 13.4 part D2: the C name of th
 .export snd_req, snd_rpri, snd_pri
 .ifdef SOUND_JINGLES
 .export _sound_jingle, _sound_intro, _sound_music, _sound_frame, _sound_stop
-.export _sound_max_health, snd_jreq, snd_jt, snd_area, snd_low, snd_lt
+.export snd_jreq, snd_jt, snd_area, snd_low, snd_lt
+.ifndef GAME
+.export _sound_max_health
+.else
+.import _ph_max_health                  ; task 15 part B5: the game ROM reads the HUD's maximum Health itself (no copy byte for the main loop to keep)
+.export snd_any                         ; the harness writes a jingle request as sound_jingle does (test_game_jingles.py)
+.endif
 SND_STREAMS = 2
 .else
 SND_STREAMS = 1
@@ -43,10 +51,20 @@ snd_jt:     .res 2                      ; NMIs of the jingle left, 0 = no jingle
 snd_area:   .res 1                      ; the Area song that follows a jingle (song index; 0 at boot: the music of Area 0)
 snd_low:    .res 1                      ; 1 while the low-health loop runs
 snd_lt:     .res 1                      ; frames until the next restart of the low-health effect
+.ifndef GAME
 _sound_max_health: .res 1               ; the Player's maximum Health, kept by the main loop (START_MAX_HEALTH, or ph_max_health with the HUD)
+.else
+snd_any:    .res 1                      ; task 15 part B5 (the game ROM): not 0 while sound_nmi has work (a request on a stream, a jingle request or a jingle count); 0 lets the NMI return at once
+snd_lph:    .res 1                      ; task 15 part B5 (the game ROM): the Health and the maximum Health of the last sound_frame that did the arithmetic, so a frame with both unchanged skips the two multiplies
+snd_lmx:    .res 1
+.endif
+.ifndef GAME
 snd_ml:     .res 1                      ; multiply: the multiplicand (16 bit while shifting) and the multiplier
 snd_mh:     .res 1
 snd_q:      .res 1
+.else
+snd_ml:     .res 1                      ; multiply (the game ROM, task 15 part B5): the multiplicand; the multiplier is shifted out of snd_rl as the product shifts in
+.endif
 snd_rl:     .res 1                      ; the product of the last multiply
 snd_rh:     .res 1
 snd_ll:     .res 1                      ; ph_health * 100
@@ -72,6 +90,9 @@ snd_post:
     sta snd_rpri,x
     tya
     sta snd_req,x
+.if .defined(GAME) .and .defined(SOUND_JINGLES)
+    sta snd_any             ; after the request: an NMI between the two writes sees the old flag and the request waits one NMI, it is never lost
+.endif
     rts
 @drop:
     pla
@@ -105,6 +126,9 @@ _sound_jingle:
     clc
     adc #1
     sta snd_jreq
+.ifdef GAME
+    sta snd_any
+.endif
     rts
 ; void sound_intro(unsigned char song): the Area_Intro jingle (task 13.4 part E). It plays once, and at its end the music STOPS (snd_area = $FF): the owner of the Area music start is fade.c, whose MU_AREA
 ; request at the first fade-in frame (R13.7, R14.14) plays the Area song (sound_music). The Area_Intro lasts longer than the jingle (fd_intro 60 to 600 frames, default 180), so the screen is silent
@@ -115,6 +139,9 @@ _sound_intro:
     clc
     adc #1
     sta snd_jreq
+.ifdef GAME
+    sta snd_any
+.endif
     rts
 ; void sound_music(unsigned char song): play an Area song and remember it as the one that follows a jingle.
 _sound_music:
@@ -128,7 +155,29 @@ _sound_stop:
     lda #$FF
     sta _audio_music_req
     rts
+.ifdef GAME
+.segment "BANK6"                        ; task 15 part B5: in the game ROM the multiply and sound_frame are in code bank 6, next to their only caller (flow.c flow_frame), so the fixed $E000 half keeps its room
+.endif
 ; 8 x 8 bit multiply: A * X -> snd_rh:snd_rl. Clobbers A, X.
+.ifdef GAME
+snd_mul8:                   ; task 15 part B5: the shift-and-add with the multiplier in the low byte of the product (3 bytes of RAM instead of 5, about 150 cycles instead of about 300)
+    sta snd_ml
+    stx snd_rl
+    lda #0
+    ldx #8
+    lsr snd_rl              ; bit 0 of the multiplier
+@bit:
+    bcc @skip
+    clc
+    adc snd_ml
+@skip:
+    ror a                   ; the carry of the add is bit 8 of the partial product
+    ror snd_rl              ; the low bit of the product in, the next bit of the multiplier out to the carry
+    dex
+    bne @bit
+    sta snd_rh
+    rts
+.else
 snd_mul8:
     sta snd_ml
     stx snd_q
@@ -153,10 +202,29 @@ snd_mul8:
     dex
     bne @bit
     rts
+.endif
 ; void sound_frame(void): once a frame from the main loop. Starts, repeats and ends the low-health loop (needs sound_max_health set by the caller).
 _sound_frame:
 .ifdef AUDIO_LOW_HEALTH_EFFECT
+.ifdef GAME
+    lda _ph_health          ; task 15 part B5: the answer only changes with the Health or its maximum; the same pair as last time leaves snd_low as it is (about 25 cycles instead of about 550)
+    cmp snd_lph
+    bne @calc
+    lda _ph_max_health
+    cmp snd_lmx
+    bne @calc
+    lda snd_low
+    bne @loop
+    rts
+@calc:
     lda _ph_health
+    sta snd_lph
+    lda _ph_max_health
+    sta snd_lmx
+    lda _ph_health
+.else
+    lda _ph_health
+.endif
     beq @recovered          ; dead: no loop (the death sound plays)
     ldx #100
     jsr snd_mul8            ; ph_health * 100
@@ -164,7 +232,11 @@ _sound_frame:
     sta snd_ll
     lda snd_rh
     sta snd_lh
+.ifdef GAME
+    lda _ph_max_health
+.else
     lda _sound_max_health
+.endif
     ldx #AUDIO_LOW_HEALTH_PERCENT
     jsr snd_mul8            ; percent * max
     lda snd_ll              ; low when ph_health * 100 < percent * max (R46.6: below the threshold percent of the maximum)
@@ -193,9 +265,15 @@ _sound_frame:
     sta snd_low
     lda #$FF
     sta snd_req+1           ; the NMI silences stream 1 if the low-health effect is what plays there
+.ifdef GAME
+    sta snd_any
+.endif
 @done:
 .endif
     rts
+.ifdef GAME
+.segment "AUDIO"
+.endif
 .endif                      ; SOUND_JINGLES
 ; ---- NMI half
 .macro SND_STREAM idx, off
@@ -233,6 +311,12 @@ drop:
 done:
 .endmacro
 sound_nmi:
+.if .defined(GAME) .and .defined(SOUND_JINGLES)
+    lda snd_any             ; task 15 part B5: nothing to do (the common NMI): 7 cycles, as the one-stream check of the ROM without the jingles
+    bne @busy
+    rts
+@busy:
+.endif
 .ifdef SOUND_JINGLES
     lda snd_jreq
     beq @no_jingle
@@ -274,6 +358,14 @@ sound_nmi:
     SND_STREAM 0, 0
 .ifdef SOUND_JINGLES
     SND_STREAM 1, SND_STREAM_OFFSET1
+.endif
+.if .defined(GAME) .and .defined(SOUND_JINGLES)
+    lda snd_jreq            ; the work left for the next NMI (an NMI cannot be interrupted by the main loop, so the flag is exact here)
+    ora snd_jt
+    ora snd_jt+1
+    ora snd_req
+    ora snd_req+1
+    sta snd_any
 .endif
 sound_nmi_end:
     rts

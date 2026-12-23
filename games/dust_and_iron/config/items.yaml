@@ -1,4 +1,4 @@
-# The Items of the slice (R48.13). heart restores 5 Health (the Enemies drop it with 30 percent, enemies.yaml); health_upgrade raises the maximum Health by 5; bowie_upgrade is the
+# The Items of the slice (R48.13). Task 15 part B5: the one_up, health_upgrade and bowie_upgrade play item_jingle, each Ability Item ability_jingle (the heart and the packs have none). heart restores 5 Health (the Enemies drop it with 30 percent, enemies.yaml); health_upgrade raises the maximum Health by 5; bowie_upgrade is the
 # Bowie knife (the upgrade of the pocketknife); one Item grants each Ability; one pickup for each Special_Item with Item_Ammo (dynamite_box) and for each Temporary_Weapon.
 items:
   - name: heart
@@ -8,34 +8,42 @@ items:
   - name: one_up
     effect: extra_life
     sprite: muzzle
+    jingle: item_jingle
   - name: health_upgrade
     effect: raise_max_health
     amount: 5
     sprite: muzzle
+    jingle: item_jingle
   - name: bowie_upgrade
     effect: upgrade_main_weapon
     main_weapon: bowie_knife
     sprite: muzzle
+    jingle: item_jingle
   - name: dynamite
     effect: grant_ability
     ability: Dynamite
     sprite: muzzle
+    jingle: ability_jingle
   - name: lasso_item
     effect: grant_ability
     ability: Lasso
     sprite: muzzle
+    jingle: ability_jingle
   - name: canteen
     effect: grant_ability
     ability: Canteen
     sprite: muzzle
+    jingle: ability_jingle
   - name: lantern
     effect: grant_ability
     ability: Lantern
     sprite: muzzle
+    jingle: ability_jingle
   - name: red_key
     effect: grant_ability
     ability: Red_Key
     sprite: muzzle
+    jingle: ability_jingle
   - name: dynamite_box
     effect: add_item_ammo
     amount: 3

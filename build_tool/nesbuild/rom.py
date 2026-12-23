@@ -297,7 +297,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     if env:         # task 13A.10: env.c (the Environments, code bank 7) is linked into the --flow ROM of a project that defines an Environment only
         c_sources = [*c_sources, "env"]
     if game:        # task 18.2: hazard.c (the hazard damage constant for hazard_a.s; code bank 7) is linked into the --game ROM only
-        c_sources = [*c_sources, "hazard"]
+        c_sources = [*c_sources, "hazard", "explode"]      # task 15 part B2: explode.c (ex_r in the fixed bank, the radius table of the OAM builder; the detonation constants) is linked into the --game ROM too
     if hud:         # task 13.1 part C2: the HUD code (hud.c, hud_a.s) is linked into the --hud ROM only
         c_sources = [*c_sources, "hud"]
     if message:     # task 13.5 part F: the Message_Screen (message.c, code bank 6) is linked into the --message ROM only
@@ -306,6 +306,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     asm_late = [*asm_late, *([] if "weapon" in asm_late else ["weapon"]), "hud_a"] if hud else asm_late      # task 13.1 part D: weapon.s (code bank 0, as in the combat ROMs) and its stand-ins in hud_a.s
     asm_late = [*asm_late, "oam_build"] if sprites else asm_late        # task 13.3 part C1: the OAM builder (a stub for now), linked only under --sprites
     asm_late = [*asm_late, "arena_draw_a"] if game else asm_late        # task 14.1 part B: swing_draw (the Swing's Melee_Hitbox for the OAM builder, code bank 9); the status line of that file is arena only
+    asm_late = [*asm_late, "explode_a"] if game else asm_late           # task 15 part B2: explode_frame (the detonation of a Player projectile; code bank 7, with explode.c)
     asm_late = [*asm_late, "hazard_a"] if game else asm_late            # task 18.2: hazard_frame (hazard contact and the Bottomless_Pit; code bank 7, with hazard.c)
     asm_late = [*asm_late, "boss_a"] if boss else asm_late              # task 11.2 part B: the Phase_Runner's phase change and patrol (code bank 4, with boss.c)
     asm_late = [*asm_late, "item_a"] if boss and items else asm_late    # task 11.3 part C: item_frame (code bank 6, with item.c; the Items pool is zero page)
@@ -343,8 +344,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "MESSAGES"]          # task 13.5 part D: the message demo (the --hud --boss-probe code base); the Engine code of parts E and F is under #ifdef MESSAGES
     if flow_sound:
         cc_flags += ["-D", "FLOW_SOUND"]        # task 13.4 part E: the flow music ROM: flow_demo (world_probe.c) starts the Sound_Engine and turns the flow's music requests into songs
-    if sound or boss_sprites:
-        cc_flags += ["-D", "SOUND_JINGLES"]     # task 13.4 part D1: the jingles, the second stream and the low-health loop (tour.c test controls) only in the --sound ROM; the arena has the event half only (no RAM for more)
+    if sound or boss_sprites or game:
+        cc_flags += ["-D", "SOUND_JINGLES"]     # task 13.4 part D1: the jingles, the second stream and the low-health loop (tour.c test controls) only in the --sound ROM; the arena has the event half only (no RAM for more); task 15 part B5: the game ROM too (item.c plays the Item jingle, game.c the low-health loop)
     if sound or arena or boss_sprites or game:      # task 14.1: the game ROM too
         cc_flags += ["-D", "SOUND_EVENTS"]      # task 13.4 parts C and D1 (the arena too): tour.c calls the sound events (sound.h); the sound code itself is assembled into audio.o (audio.s includes sound.inc)
     if hud:
@@ -387,8 +388,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "SPRITES"]
     if boss_sprites:
         defines += ["-D", "BOSS_SPRITES"]       # oam_build.s (the Bosses and the drops and Items categories), item_a.s (no OAM writes)
-    if sound or boss_sprites:
-        defines += ["-D", "SOUND_JINGLES"]      # audio.s, sound.inc: the jingles, the second stream and the low-health loop
+    if sound or boss_sprites or game:
+        defines += ["-D", "SOUND_JINGLES"]      # audio.s, sound.inc: the jingles, the second stream and the low-health loop (task 15 part B5: the game ROM too)
     if message:
         defines += ["-D", "MESSAGES"]
     if game:

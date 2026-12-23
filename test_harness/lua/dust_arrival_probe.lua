@@ -1,6 +1,6 @@
 -- Task 14.2 part C2b finding (measurement, not a check): the cost of the arrival pass of a Transition_Scroll in the slice game ROM. Prepended to lua/dust_save.lua (MODE 'walk') by
 -- test_harness/lag_dust_arrival.py. ROUTINES = { {name, address, bank (255 = any)}, ... } are measured inclusively (entry to the return address of the jsr); the passes recorded are those in which the
--- Room index changed, the tf_mode went from not 0 to 0, or the frame (NMI release to frame_end) is above 29,780. Info `arr`: pass|room|tf_mode|frame cycles|name=cycles,... per record, ';' separated.
+-- Room index changed, the tf_mode went from not 0 to 0, room_enter_enemies or item_room_load ran (task 15 part B1), or the frame (NMI release to frame_end) is above 29,780. Info `arr`: pass|room|tf_mode|frame cycles|name=cycles,... per record, ';' separated.
 local PCPU = emu.memType.nesMemory
 local P_LIMIT = 29780
 local pcost, pnames = {}, {}
@@ -29,7 +29,8 @@ emu.addMemoryCallback(function()
   p_n = p_n + 1
   local tot = cycles() - p_nmi_rel
   local room, tf = rd8('rl_index'), rd8('tf_mode')
-  if room ~= p_last_room or (p_last_tf ~= 0 and tf == 0) or tot > P_LIMIT then
+  local loads = (pcost['room_enter_enemies'] and pcost['room_enter_enemies'].calls or 0) + (pcost['item_room_load'] and pcost['item_room_load'].calls or 0)
+  if room ~= p_last_room or (p_last_tf ~= 0 and tf == 0) or tot > P_LIMIT or loads > 0 then     -- task 15 part B1: also the pass that runs the Room's Enemy or Item load (the game ROM's fade runs it one pass after the Room opens)
     local b = {}
     for _, nme in ipairs(pnames) do b[#b + 1] = nme .. '=' .. pcost[nme].sum .. 'x' .. pcost[nme].calls end
     p_recs[#p_recs + 1] = p_n .. '|' .. room .. '|' .. tf .. '|' .. tot .. '|' .. p_nmi_acc .. '|' .. table.concat(b, ',')

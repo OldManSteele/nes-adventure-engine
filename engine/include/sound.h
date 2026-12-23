@@ -16,5 +16,7 @@ void __fastcall__ sound_intro(unsigned char song);     /* the Area_Intro jingle:
 void __fastcall__ sound_music(unsigned char song);      /* play an Area song and remember it as the one that follows a jingle */
 void sound_stop(void);                                  /* stop the music (AUDIO_STOP_MUSIC); a jingle count in progress ends */
 void sound_frame(void);                                 /* once a frame: the low-health loop of R46.6 (reads ph_health and sound_max_health) */
-extern unsigned char sound_max_health;                  /* the Player's maximum Health, set by the main loop before sound_frame */
+#ifndef GAME
+extern unsigned char sound_max_health;                  /* the Player's maximum Health, set by the main loop before sound_frame (the game ROM reads ph_max_health of the HUD instead, task 15 part B5) */
+#endif
 #endif

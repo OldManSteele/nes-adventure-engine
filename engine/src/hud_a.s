@@ -488,6 +488,9 @@ hud_sel_lookup:
     lda #>(_weapon_table + 1)
     sta ptr1 + 1
     ldx #0
+.ifdef GAME                                             ; task 15 part B3: a pass that looks up the selected Special_Item ends with nothing queued (the budget is 0): the meter or the icon of a weapon change is
+    stx _hud_budget                                     ; drawn on the next pass, so no pass of the change holds the look-up and a ring entry (835 and 851 cycles against the 800 row). Costs 3 bytes of code bank 8.
+.endif
 @m: cpx _weapon_table
     bcs @none                                           ; every row is a Main_Weapon
     ldy #W_ABILITY
