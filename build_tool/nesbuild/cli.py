@@ -127,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--game", action="store_true",
                    help="build the task 14.1 game ROM (the --flow-sound ROM with the HUD, the OAM builder and the game loop of game.c, the template and the Reference_Game); output goes to build/<project>-game/")
     b.add_argument("--popup", action="store_true",
-                   help="build the task 15A.1 Message_Popup probe (the --game ROM with -D POPUP: SELECT shows a framed popup over the visible Room through an MMC3 IRQ chain, `games/popup_world`); output goes to build/<project>-popup/")
+                   help="build the task 15A.1 Message_Popup probe (the --game ROM, which links the popup by itself when its content has a message, plus -D POPUP_PROBE: SELECT shows a framed popup over the visible Room through an MMC3 IRQ chain, `games/popup_world`); output goes to build/<project>-popup/")
     b.set_defaults(func=cmd_build)
     bs = sub.add_parser("build-spike", help="build the Milestone 1 spike ROM")
     bs.add_argument("--out", default="build/spike", help="output directory")

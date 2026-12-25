@@ -32,6 +32,8 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 7. THE Build_Tool SHALL write all generated files to a per-Game_Project build output directory outside the Engine and Game_Config directories.
 8. WHEN a build succeeds, THE Build_Tool SHALL print the Limit_Report.
 9. THE Build_Tool SHALL be implemented in Python 3.11 or later and SHALL pin the versions of cc65 and FamiStudio that it uses, and SHALL print these versions in the Limit_Report.
+10. THE Engine SHALL make every Engine feature available to every Game_Project: THE single build command (`nesbuild build <project>`, with no option) SHALL build the game ROM and SHALL include a feature in it WHEN the Game_Config or the content of the Game_Project uses it (a key, a Room placement, a song that needs it), and SHALL NOT require a build option or a ROM-specific build symbol to turn a feature on.
+11. THE Build_Tool SHALL offer build options for harness and test ROMs only (for example `--viewer`, `--tour`, `--arena`, the probes), and no build option SHALL be needed to build a game. WHEN a task adds a feature to a test ROM, THE task SHALL also make it available in the game build, enabled by configuration or content, before the task group is done, or SHALL name the later task that does so in tasks.md.
 
 ---
 

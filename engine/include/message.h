@@ -18,4 +18,17 @@ void message_card(void);
 #if (defined(GAME) && !defined(IN_BANK8)) || (!defined(GAME) && !defined(IN_BANK4))
 #pragma wrapped-call(pop)
 #endif
+#ifdef POPUP
+/* Task 15A.2: the Ability or key item message of a game ROM that links the Message_Popup (popup.c, code bank 7; item.c calls it in place of message_ability): the text of Ability `ability` as a popup over the
+ * visible Room for MSG_SCREEN_FRAMES frames once it is drawn, the Player frozen (R22.8) and given its state back afterwards (R22.10), the Room restored cell by cell. Nothing happens for an Ability without a text. */
+#ifndef IN_BANK7
+#pragma wrapped-call(push, call_bank, 7)
+#endif
+void __fastcall__ popup_ability(unsigned char ability);
+/* Task 15A.3: the Boss title card as a popup (game.c and tour.c call it in place of message_card): the text BR_CARD over the Room with the Player frozen, boss_frame each frame after the draw until boss_timer has run out, the Room restored. */
+void popup_card(void);
+#ifndef IN_BANK7
+#pragma wrapped-call(pop)
+#endif
+#endif
 #endif

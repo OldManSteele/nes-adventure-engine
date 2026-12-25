@@ -1,8 +1,9 @@
-/* The Message_Popup probe (task 15A.1; R39.4, R45.25 (amended); design 3.5 and 4; docs/spec-proposals/popup-messages-15a.md and popup-15a1.md). Built only with -D POPUP (`nesbuild build <project> --popup`),
- * code bank 7. game.c calls popup_frame once a pass while the popup shows, and on SELECT; the Player, the Enemies and the Camera wait (game_play returns), the HUD, the Sprites and the music go on.
+/* The Message_Popup (task 15A.1 probe, task 15A.2 game ROM; R39.4, R45.25 (amended), R2.10; design 3.5 and 4; docs/spec-proposals/popup-messages-15a.md and popup-15a1.md). Built with -D POPUP, code bank 7: the game ROM
+ * links it whenever its content has an Ability or key item message or a Boss title card (build.py popup_in_use), and item.c shows the Ability message with popup_ability. The probe (`nesbuild build <project> --popup`)
+ * adds -D POPUP_PROBE: game.c calls popup_frame once a pass while the popup shows, and on SELECT; the Player, the Enemies and the Camera wait (game_play returns), the HUD, the Sprites and the music go on.
  *
  * What it proves: a framed box of 1 to 3 lines of font text over a VISIBLE Room. The box is written into the nametable cells that the Camera shows (one Tile row a frame, as message.c does), with Tiles 0 to
- * 127 of the HUD bank only (the font, the fill Tile 0 and the two frame Tiles T_TOP and T_BOT) and palette 3, and for its scanlines two MMC3 IRQs chained after the HUD split IRQ write R0 (split.s, _pop_*): R0 = the
+ * 127 of the HUD bank only (the font, the fill Tile 0 and the six border Tiles 120 to 125) and palette 3, and for its scanlines two MMC3 IRQs chained after the HUD split IRQ write R0 (split.s, _pop_*): R0 = the
  * HUD bank at the top and R0 = the Area bank under it. A scanline shows the HUD bank across its whole width, so the box is a full-width band of whole Tile rows: a cell beside a narrower box would show a Room
  * Tile through the wrong bank. While the cells are written or restored the band is hidden by a PPUMASK write (Background off) in the same two IRQs, so the Room is never seen through the wrong bank. At the end
  * the Room cells of the band are queued again (queue_column for the 19 Metatile columns that the Camera shows, queue_row for the slots of the band in a Vertical_Scrolling Room, as message.c does).
@@ -11,12 +12,16 @@
  * shows ring pixel p on the first Playfield scanline 32 (p = 0 in a Horizontal Room; stream_cam_y - 32 on page A and stream_cam_y + 208 on page B), so ring row t starts on scanline 32 + 8 t - p, and the first
  * whole Tile row is t0 = ceil(p / 8) (the box is rounded to whole Tile rows of the Camera). The band has H = 4 (one line) or 8 (two or three lines) Tile rows, starts on a Tile row that begins an Attribute_Table
  * byte of its page (nametable row 0 mod 4), lies in one page and is the candidate closest to the middle of the whole Tile rows; it never starts on the first Tile row (the chain needs 2 or more scanlines between
- * its IRQs) and never has the ring wrap (t = 0) as an edge. Rows of the band: the top rule T_TOP, the lines of text (one Tile row each, centred in the screen columns 2 to 29: row 1 for one line, 2 and 4
- * for two, 1, 3 and 5 for three), the bottom rule T_BOT, the rest fill. */
+ * its IRQs) and never has the ring wrap (t = 0) as an edge. Rows of the band: the top rule T_RULE with the corners, the lines of text (one Tile row each, centred in the screen columns 3 to 28: row 1 for one line, 2 and 4
+ * for two, 1, 3 and 5 for three), the bottom rule, the rest fill; every row except the rules has T_SIDE in the screen columns 2 and 29, and Tile 0 in the cells outside the border (task 15A.2). */
 #ifdef POPUP
 #include "config_generated.h"
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir, as in game.c */
+#include "boss.h"
 #include "frame.h"
+#define IN_BANK7
+#include "message.h"
+#undef IN_BANK7
 #include "physics.h"
 #include "rload.h"
 #include "room.h"
@@ -25,15 +30,20 @@
 #pragma code-name(push, "BANK7")
 #pragma rodata-name(push, "BANK7")
 #define T_FILL        0              /* HUD bank Tile 0: solid colour 2 (black) */
-#define T_TOP         126            /* the frame Tiles of the HUD bank (games/popup_world/graphics/hud.png) */
-#define T_BOT         127
+#define T_TL          120            /* the border Tiles of the HUD bank (task 15A.2): the Build_Tool draws them (popup_frame.py) and refuses a hud.yaml that names them; the line is 2 pixels wide through the middle of the Tile, */
+#define T_TR          121            /*   so one rule Tile and one side Tile serve the top and the bottom, the left and the right; Tiles 126 and 127 are the HUD stripes (chr.s) */
+#define T_BL          122
+#define T_BR          123
+#define T_SIDE        124
+#define T_RULE        125
 #define KIND_WRAP     0              /* split.s POP_* */
 #define KIND_R0       1
 #define KIND_MASK     2
+#define POP_CLOSE     2              /* split.s POP_CLOSE: pop_on asks the NMI to turn the chain off */
 #define PAGE_A_ROWS   26
 #define RING_ROWS     56
-#define TEXT_FIRST    2              /* the Title_Safe_Area: screen columns 2 to 29 (message.c) */
-#define TEXT_WIDTH    28
+#define TEXT_FIRST    3              /* the border takes the screen columns 2 and 29 (the Title_Safe_Area is pixels 16 to 239: columns 2 to 29): the text is in columns 3 to 28 (popup_a.s knows 3 and 29) */
+#define TEXT_WIDTH    26
 #define MASK_BG       0x08           /* PPUMASK bit: Background on */
 #define PP_IDLE       0
 #define PP_OPEN       1
@@ -51,14 +61,18 @@ void __fastcall__ queue_column(unsigned char col);
 void __fastcall__ queue_row(unsigned char row);
 #pragma wrapped-call(pop)
 unsigned char popup_busy;            /* non-zero from the press until the Room is back (game.c) */
+#ifdef POPUP_PROBE
 unsigned char pp_cycle;              /* the next text (the harness may write it) */
+#endif
 unsigned char pp_state;
-unsigned char pp_t, pp_h, pp_top, pp_off, pp_ncells, pp_ntbit, pp_vert, pp_lines, pp_text;      /* not static: the harness reads them */
-static unsigned char pp_ev_top, pp_ev_bot;       /* the phases of the chain that are the top and the bottom edge */
-static unsigned int pp_first;                    /* restore: the first Metatile column, or the Room row of the first slot */
-static unsigned char pp_count;                   /* restore: the columns or the slots */
-/* The band's rows that hold a line: the table of (lines - 1) gives row offsets, 0 ends it. */
-static const unsigned char row_of_line[3][3] = { { 1, 0, 0 }, { 2, 4, 0 }, { 1, 3, 5 } };
+/* Task 15A.2 part 2a-fix (RAM, .kiro/specs/nes-adventure-engine/ram-budget.md): the other variables of the popup take no RAM of their own. popup_a.s defines them as overlays: the ones that the draw and the hold use
+ * lie in stream_buf (stream.s), which nothing writes while a popup is open (the main loop waits, the NMI only reads it while stream_pending is set, and the popup opens only with no entry pending);
+ * the restore's queue_column and queue_row build into stream_buf, so the 5 bytes that the close still uses (pp_t, pp_vert, pp_first, pp_count) lie on message.c's draw variables, which only
+ * that file's Message_Screen uses while it runs. popup_busy and pp_state keep their own bytes: game.c and the next popup read them between popups. */
+extern unsigned char pp_t, pp_h, pp_top, pp_off, pp_ncells, pp_ntbit, pp_vert, pp_lines, pp_text;      /* not static: the harness reads them */
+extern unsigned char pp_ev_top, pp_ev_bot;       /* the phases of the chain that are the top and the bottom edge */
+extern unsigned int pp_first;                    /* restore: the first Metatile column, or the Room row of the first slot */
+extern unsigned char pp_count;                   /* restore: the columns or the slots */
 static const unsigned char *line_of(unsigned char text, unsigned char k)
 {
     const unsigned char *p = (const unsigned char *)pop_text_ptr[text] + 1;
@@ -73,8 +87,8 @@ static unsigned char abs_diff(signed int a)
     return (unsigned char)(a < 0 ? -a : a);
 }
 /* The place of the band. Returns 0 when no candidate fits. Sets pp_top (the ring Tile row), pp_off (the first whole Tile row's scanline offset) in p_off and T through the return of events(). */
-unsigned char p_off, p_u;
-static unsigned char place_t0, place_f, place_best;
+extern unsigned char p_off, p_u;
+extern unsigned char place_t0, place_f, place_best;
 static void try_row(unsigned char t)
 {
     unsigned char u, d;
@@ -182,19 +196,20 @@ static unsigned int row_addr(unsigned char t)
     return (t < PAGE_A_ROWS) ? (unsigned int)(0x2000 + ((unsigned int)(pp_ntbit & 1) << 10) + ((unsigned int)(4 + t) << 5)) : (unsigned int)(0x2800 + ((unsigned int)(t - PAGE_A_ROWS) << 5));
 }
 /* One entry of the PPU ring (popup_a.s pp_seg): `len` bytes at `addr` from `src`, or `val` repeated when src is 0. */
-unsigned int pps_addr;
-unsigned char pps_len, pps_val;
-const unsigned char *pps_src;
+extern unsigned int pps_addr;
+extern unsigned char pps_len, pps_val;
+extern const unsigned char *pps_src;
 unsigned char __fastcall__ pp_seg(void);
-unsigned int pr_base;                              /* the Tile row being drawn: the address of its column 0 in the Camera's page, */
-unsigned char pr_fill, pr_tl, pr_c0, pr_k0, pr_k1;  /*   its fill Tile, and its line of text: length, first cell, the cells to queue */
-const unsigned char *pr_text;                      /*   and the Tiles of the line */
+extern unsigned int pr_base;                           /* the Tile row being drawn: the address of its column 0 in the Camera's page, */
+extern unsigned char pr_fill, pr_tl, pr_c0, pr_k0, pr_k1;  /*   its fill Tile, and its line of text: length, first cell, the cells to queue */
+extern const unsigned char *pr_text;                   /*   and the Tiles of the line */
+extern unsigned char pr_kind;                           /* the row kind: 0 a text, blank or fill row, 1 the top row, 2 the bottom row; popup_a.s holds the tables of the cells 0 to 2 and 29 on (the border and the Tile 0 cells outside it) */
 void pp_cells(void);                               /* popup_a.s: queues the cells [pr_k0, pr_k1) of the row (the arguments are globals: cc65 pushes every argument, and a C version of this loop cost 2,000 cycles a frame) */
 /* The draw: one run of at most 12 cells of one Tile row a frame (pp_cells), so that a frame costs 366 to 1,023 cycles (mean 694; budget 800, see the note of task 15A.1), then the Attribute_Table rows, one a frame. */
-static unsigned char pp_r, pp_new, pp_a;            /* the draw cursor: the band row, 1 when the next call starts a row, and the Attribute_Table row */
-static unsigned char row_line[8];                   /* the line of text that a band row holds, 0xFF for none (worked out in open_popup) */
-static const unsigned char *line_text[3];           /* the Tiles of each line, and their number */
-static unsigned char line_len[3];
+extern unsigned char pp_r, pp_new, pp_a;            /* the draw cursor: the band row, 1 when the next call starts a row, and the Attribute_Table row */
+extern const unsigned char *line_text[3];           /* the Tiles of each line; the byte before them is the length (message_text.s) */
+static const unsigned char line_at_row[24] = {     /* the line of text that band row r holds (0xFF none), by the line count: rows 1; 2 and 4; 1, 3 and 5; in ROM (dust_and_iron has 17 bytes of RAM free; a loop cost 300 cycles in a draw frame) */
+    0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  0xFF, 0xFF, 0, 0xFF, 1, 0xFF, 0xFF, 0xFF,  0xFF, 0, 0xFF, 1, 0xFF, 2, 0xFF, 0xFF };
 static void draw_row(void)
 {
     unsigned char n;
@@ -203,17 +218,16 @@ static void draw_row(void)
         if (pp_r) {
             pr_base += 32;                          /* the next Tile row of the same page (the first one is set in open_popup) */
         }
-        n = row_line[pp_r];
+        n = line_at_row[(unsigned char)((unsigned char)(pp_lines << 3) + pp_r - 8)];      /* one 8-bit index (a two-dimensional one cost 16-bit arithmetic) */
         pr_tl = 0;
         pr_fill = T_FILL;
+        pr_kind = (unsigned char)(pp_r == 0 ? 1 : pp_r == (unsigned char)(pp_h - 1) ? 2 : 0);
         if (n != 0xFF) {
             pr_text = line_text[n];
-            pr_tl = line_len[n];
+            pr_tl = line_text[n][-1];
             pr_c0 = (unsigned char)(TEXT_FIRST + ((TEXT_WIDTH - pr_tl) >> 1));
-        } else if (pp_r == 0) {
-            pr_fill = T_TOP;
-        } else if (pp_r == (unsigned char)(pp_h - 1)) {
-            pr_fill = T_BOT;
+        } else if (pr_kind) {
+            pr_fill = T_RULE;
         }
         pr_k0 = 0;
         pr_k1 = pp_ncells;
@@ -225,8 +239,8 @@ static void draw_row(void)
     }
 }
 /* The Attribute_Table bytes of the band's `a`th group of 4 Tile rows: palette 3 in every quadrant of the groups that the cells touch. */
-static unsigned int pp_abase;                       /* the address of the first Attribute_Table byte of the band's first group of 4 Tile rows (in the Camera's page) */
-static unsigned char pp_g0, pp_groups1, pp_groups2; /* the first group, and the bytes in the Camera's page and in the other page */
+extern unsigned int pp_abase;                       /* the address of the first Attribute_Table byte of the band's first group of 4 Tile rows (in the Camera's page) */
+extern unsigned char pp_g0, pp_groups1, pp_groups2; /* the first group, and the bytes in the Camera's page and in the other page */
 static void draw_attr(void)
 {
     pps_val = 0xFF;
@@ -240,16 +254,12 @@ static void draw_attr(void)
         (void)pp_seg();
     }
 }
-static unsigned char open_popup(void)
+static unsigned char open_popup(unsigned char id)
 {
-    unsigned char id = pp_cycle, n;
-    if (!pop_text_count) {
+    unsigned char n;
+    if (id >= pop_text_count) {
         return 0;
     }
-    if (id >= pop_text_count) {
-        id = 0;
-    }
-    pp_cycle = (unsigned char)(id + 1);
     pp_text = id;
     pp_lines = ((const unsigned char *)pop_text_ptr[id])[0];
     pp_h = (pp_lines == 1) ? 4 : 8;
@@ -261,14 +271,8 @@ static unsigned char open_popup(void)
         return 0;
     }
     events();
-    for (n = 0; n < 8; ++n) {
-        row_line[n] = 0xFF;
-    }
     for (n = 0; n < pp_lines; ++n) {
-        line_text[n] = line_of(pp_text, n);
-        line_len[n] = line_text[n][0];
-        ++line_text[n];
-        row_line[row_of_line[pp_lines - 1][n]] = n;
+        line_text[n] = line_of(pp_text, n) + 1;
     }
     pr_base = row_addr(pp_top);
     pp_g0 = (unsigned char)(pp_off >> 2);
@@ -304,19 +308,31 @@ static void restore_plan(void)
 void popup_end(void)                 /* an empty function: the harness reads the cycle counter at its entry to measure popup_frame (test_harness/lua/popup_probe.lua) */
 {
 }
-static void popup_step(unsigned char pressed)
+void popup_step(unsigned char pressed)   /* not static: the harness measures it (popup_step to popup_end) */
 {
     switch (pp_state) {
+#ifdef POPUP_PROBE
     case PP_IDLE:
         if (!(pressed & PH_PAD_SELECT)) {
             return;
         }
-        if (!open_popup()) {
-            return;
+        {
+            unsigned char id = pp_cycle;
+            if (stream_pending) {
+                return;                                 /* a Streaming entry is still waiting for the NMI: the popup's variables lie in stream_buf (see the top), so it opens on a later press */
+            }
+            if (id >= pop_text_count) {
+                id = 0;
+            }
+            pp_cycle = (unsigned char)(id + 1);
+            if (!open_popup(id)) {
+                return;
+            }
         }
         popup_busy = 1;
         pp_state = PP_OPEN;
         break;
+#endif
     case PP_OPEN:
         if (pp_r < pp_h) {
             draw_row();
@@ -353,7 +369,7 @@ static void popup_step(unsigned char pressed)
         break;
     case PP_DRAIN:
         if (ppu_head == ppu_tail) {                     /* everything is in the PPU: this frame's picture is the restored Room, still hidden */
-            pop_on = 0;
+            pop_on = POP_CLOSE;                         /* task 15A.2 part 2a-lag: the NMI turns the chain off (_pop_run and _pop_on 0) and so pays nothing in a frame without a popup (split.s) */
             pp_state = PP_OFF;
         }
         break;
@@ -362,11 +378,106 @@ static void popup_step(unsigned char pressed)
         popup_busy = 0;
         break;
     }
+    popup_end();
 }
+#ifdef POPUP_PROBE
 void popup_frame(unsigned char pressed)
 {
     popup_step(pressed);
-    popup_end();
+}
+#endif
+/* The game ROM's Ability or key item message (task 15A.2, called from item.c ability_message in code bank 6; message.h): the text of Ability `ability` (its ability_table row names an id of pop_text_ptr, the same as msg_text_ptr) as a
+ * popup, shown until the Player has been frozen for POPUP_FROZEN_FRAMES frames in all (the draw, the hold and the restore).
+ * The routine runs its own frame loop, one wait_frame a frame, so nothing lags and the Player, the Enemies, the Camera and the HUD wait where they were; the Sprites stay (popup-messages-15a decision 4). The Player is frozen
+ * for the whole display (R22.8) and goes back to the state it left at the end (R22.10). The Room is restored cell by cell (popup_step PP_CLOSE) before the state is given back. */
+#define POPUP_FROZEN_FRAMES 184                         /* task 15A.2 part 2a-fix: the frames that the Player is frozen in all (the draw, the hold and the restore of the Room; the old Message_Screen froze it for 180 to 204, the whole is at most 200) */
+#define POPUP_CLOSE_EXTRA   3                           /* the frames of the close besides the one a Metatile column or slot: the switch to PP_DRAIN, the drain and PP_OFF to PP_IDLE */
+extern const unsigned char ability_table[];             /* data bank (abilities.py): u8 count, then id, effect, message id */
+extern const unsigned char ability_table_bank;          /* game_data.s defines it as a constant below 256 */
+#pragma zpsym("ability_table_bank")
+extern const unsigned char pop_ab_id[];                 /* popup_a.s: ability_table - 2, so that pop_ab_id[i] is the id of the row whose message id is ability_table[i] (one absolute,Y load each) */
+static unsigned char pp_f;                              /* task 15A.3: the frames frozen so far (one a frame_f; before popup_run starts, the id of the text) */
+static unsigned char pp_card;                           /* BS_CARD for the Boss title card (so that boss_seen & pp_card is the card's countdown), 0 for the Ability message; the 2 bytes are RAM of their own (message.c gives up 5 in a ROM with the popup) */
+static void frame_f(void)
+{
+    if (boss_seen & pp_card) {
+        boss_frame();                                   /* the card's countdown runs in the draw frames too: the card lasts BR_FRAMES from its first frame (the old message.c show()) */
+    }
+    wait_frame();
+    ++pp_f;
+}
+static void card_countdown(void)
+{
+    while (boss_seen & BS_CARD) {
+        frame_f();                                      /* frame_f calls boss_frame */
+    }
+}
+/* The one display of both messages (task 15A.3 shares it to keep bank 7 small). The Ability message (pp_card 0): the hold is what remains of POPUP_FROZEN_FRAMES after the draw and before the restore.
+ * The Boss title card (pp_card BS_CARD): every frame_f of the open and the draw calls boss_frame, so the card lasts BR_FRAMES from its first frame, the draw included; the hold calls boss_frame each frame until it clears BS_CARD (no frame counter: the hold has no fixed
+ * length). If BS_CARD clears during the draw, the draw finishes and the hold is empty. boss_frame in the spawning state writes only boss_state, boss_timer and boss_seen, so it leaves the overlays (stream_buf and message.c's show() variables) alone. */
+static void __fastcall__ popup_run(unsigned char text)
+{
+    pp_f = 0;
+    if (!request_state(PH_ST_FROZEN)) {
+        return;                                         /* the table forbids the move (dead, in a transition): no display (a card is tried again on the next frame, as message_card did) */
+    }
+    while (stream_pending) {
+        frame_f();                                      /* the popup's variables lie in stream_buf (see the top): the NMI takes the waiting Streaming entry first */
+    }
+    if (open_popup(text)) {
+        popup_busy = 1;
+        pp_state = PP_OPEN;
+        frame_f();                                      /* the NMI latches pop_on: the band is hidden before the first cell is written (as the probe's open frame) */
+        while (pp_state != PP_HOLD) {
+            popup_step(0);
+            frame_f();
+        }
+        if (pp_card) {
+            card_countdown();                           /* the hold of the card: boss_timer counts down, one frame each */
+        } else {
+            restore_plan();                             /* the restore's length (pp_count frames, a column or a slot each); popup_step computes the same again at the close */
+            while ((unsigned char)(pp_f + pp_count) < (unsigned char)(POPUP_FROZEN_FRAMES - POPUP_CLOSE_EXTRA)) {
+                frame_f();                              /* the hold: what remains of POPUP_FROZEN_FRAMES after the draw and before the restore */
+            }
+        }
+        popup_step(PH_PAD_SELECT);                      /* HOLD to CLOSE: the band is hidden again, then the cells of the Room are queued one a frame (PP_CLOSE), the PPU queue drains and the chain goes off */
+        while (pp_state != PP_IDLE) {
+            wait_frame();
+            popup_step(0);                              /* PP_OFF to PP_IDLE: the NMI of this frame latched pop_on = 0, the chain is off */
+        }
+    } else if (pp_card) {
+        card_countdown();                               /* no band could be placed: the countdown only, nothing drawn */
+    }
+    (void)request_state(ph_resume);                     /* R22.10 */
+}
+void __fastcall__ popup_ability(unsigned char ability)
+{
+    unsigned char old = bank_r7, i;
+    mmc3_set_r7((unsigned char)(unsigned)&ability_table_bank);      /* the id of the text of the Ability (message.c text_of); the data window holds the Room, so its bank is put back */
+    pp_f = 0xFF;                                        /* pp_f holds the id of the text until popup_run starts its count */
+    for (i = (unsigned char)(ability_table[0] * 3); i; i -= 3) {    /* the rows from the last: id at i - 2, the message id at i (the ids are unique, abilities.py) */
+        if (pop_ab_id[i] == ability) {
+            pp_f = ability_table[i];
+            break;
+        }
+    }
+    mmc3_set_r7(old);
+    if (pp_f < pop_text_count) {                        /* no text (0xFF) or none in the table: nothing is shown */
+        pp_card = 0;
+        popup_run(pp_f);
+    }
+}
+/* The Boss title card (task 15A.3; game.c and tour.c call it in place of message_card while boss_seen & BS_CARD is set): the text BR_CARD of the Boss as a popup over the Boss Room, the Player frozen (R22.8).
+ * A Boss without a card text keeps the old behaviour: the countdown, nothing drawn, no freeze. boss_table is in the fixed bank (message.c reads it the same way). */
+void popup_card(void)
+{
+    pp_f = boss_table[(unsigned char)(1 + BR_CARD + (boss_def << 4))];    /* 8-bit: at most 16 Bosses, so the offset is at most 243 (bosses.py MAX_BOSSES);  the id of the text (BR_SIZE is 16); pp_f holds it until popup_run starts its count */
+    if (pp_f < pop_text_count) {
+        pp_card = BS_CARD;
+        popup_run(pp_f);
+    } else {
+        card_countdown();
+    }
 }
 #pragma rodata-name(pop)
 #pragma code-name(pop)

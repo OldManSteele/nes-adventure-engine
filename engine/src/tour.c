@@ -609,7 +609,11 @@ void tour_run(void)
         r = transition_frame(pad);
 #ifdef MESSAGES
         if (r == TF_GAMEPLAY && (boss_seen & BS_CARD)) {
+#ifdef POPUP
+            popup_card();
+#else
             message_card();                             /* task 13.5 part F (R32.5, R22.8): the Boss's title card, the Player frozen, until boss_timer has run out; the frames run inside */
+#endif
         }
 #endif
         tour_music();

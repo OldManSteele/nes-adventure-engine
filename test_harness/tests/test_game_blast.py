@@ -35,7 +35,7 @@ def built(tmp_path_factory):
 def play(built, x0, npass, pause, keep=False):
     rom, symbols, _budget = built
     prelude = f"X0 = {x0}\nDYN_SEL = {SPECIALS.index('dynamite_blast') + 1}\nDYN_ABILITY = {DYN_ABILITY}\nNPASS = {npass}\nPAUSE = {1 if pause else 0}\nKEEP = {1 if keep else 0}\n"
-    result = run_rom(rom, symbols, prelude + LUA, timeout_s=250, allow_lag=True)
+    result = run_rom(rom, symbols, prelude + LUA, timeout_s=250, allow_lag=True, save_ram=bytes(8192))      # an erased Save_Slot: Mesen keeps a .sav per ROM name, and a Save_Record left by an earlier test would make the title CONTINUE instead of a New Game
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     assert result.info["over"] == "0", (result.info["over"], result.info["maxpass"])             # no lag frame from the throw on (the boot frames are not measured)
     print(f"BLAST x0={x0}: worst pass {result.info['maxpass']}, worst with the explosion drawn {result.info['maxex']}")

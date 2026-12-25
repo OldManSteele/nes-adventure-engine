@@ -192,7 +192,7 @@ void game_boot(void)
 #pragma wrapped-call(push, call_bank, 7)
 void game_boot(void);
 #pragma wrapped-call(pop)
-#ifdef POPUP
+#ifdef POPUP_PROBE
 #pragma wrapped-call(push, call_bank, 7)
 void popup_frame(unsigned char pressed);        /* popup.c (task 15A.1, the --popup probe ROM only, code bank 7) */
 #pragma wrapped-call(pop)
@@ -201,14 +201,21 @@ extern unsigned char popup_busy;
 /* One gameplay frame (no transition running, the flow in FL_PLAY). */
 static void game_play(unsigned char pad, unsigned char pressed)
 {
-#ifdef POPUP
+#ifdef POPUP_PROBE
     if (popup_busy || (pressed & PH_PAD_SELECT)) {      /* the Message_Popup probe: SELECT opens it and closes it; the Player, the Enemies and the Camera wait while it shows */
         popup_frame(pressed);
         return;
     }
 #endif
     if (boss_seen & BS_CARD) {
+#ifdef POPUP
+        if (ph_state != PH_ST_DEAD) {
+            oam_build();                /* task 15A.3 part B2: the card runs its whole display in this pass, before the builder below has run (the first pass after a fade): the Player and the Boss are in the OAM that the NMI copies during the card */
+        }
+        popup_card();                   /* task 15A.3: the card as a popup (popup.c, code bank 7) */
+#else
         message_card();                 /* R32.5, R22.8: the Boss's title card, the Player frozen, until boss_timer has run out (message.c, code bank 4) */
+#endif
     }
     physics_step(pad);
     camera_update();

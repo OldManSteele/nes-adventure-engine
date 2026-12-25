@@ -47,6 +47,7 @@ BAND_W, BAND_H = 32, 4                  # the HUD_Band in Tiles (256 x 32 pixels
 SAFE_X0, SAFE_X1, SAFE_Y0, SAFE_Y1 = 1, 30, 2, 3        # the HUD_Safe_Area in Tiles (R45.24): columns 1 to 30, rows 2 and 3
 BANK_TILES = 128
 PNG_COLUMNS = 16                        # Tiles in a row of the HUD PNG (decision 13)
+POPUP_TILES = tuple(range(120, 126))         # task 15A.2: the Message_Popup frame Tiles (popup_frame.py), drawn by the Build_Tool; with the stripes 126 and 127 the 8 Tiles 120 to 127 are reserved in every game
 RESERVED_TILES = (126, 127)             # replaced by the stripes at link time (decision 14)
 NO_TILE = 0xFF
 FILE = "config/hud.yaml"
@@ -176,6 +177,10 @@ def check_tiles(hud: Mapping[str, Any], errors: ErrorList, bank: int, reported: 
         if hit and not reported:
             errors.add_text(FILE, _icon_line(hud, tpath), tpath, f"a Tile other than {RESERVED_TILES[0]} and {RESERVED_TILES[1]} (the stripes replace them at link time)",
                             "Tile " + " and ".join(str(t) for t in hit) + f" for {what}")
+        frame = [t for t in POPUP_TILES if first <= t < end]
+        if frame and not reported:
+            errors.add_text(FILE, _icon_line(hud, tpath), tpath, f"a Tile other than {POPUP_TILES[0]} to {POPUP_TILES[-1]} (the Message_Popup frame Tiles, drawn by the Build_Tool)",
+                            f"Tile {frame[0]}" + (f" to {frame[-1]}" if len(frame) > 1 else "") + f" for {what}")
         if end <= bank or (reported and end > reported):
             continue
         errors.add_text(FILE, _icon_line(hud, tpath), tpath, f"Tiles inside the HUD bank (Tiles 0 to {bank - 1}: {why})",

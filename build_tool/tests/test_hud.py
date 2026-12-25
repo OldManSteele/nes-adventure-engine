@@ -102,12 +102,17 @@ def test_the_icon_of_a_key_item_that_is_not_1_x_1_is_an_error(tmp_path, size, ke
     assert errors == [hud_error(t, "ability: Double_Jump", f"icons[Double_Jump].{key}", "1 (the icon of a key item is 1 x 1 Tile)", f"{w} x {h} Tiles")]
 BANK = "Tiles inside the HUD bank (Tiles 0 to 127: the bank holds 128 Tiles)"
 RESERVED = "a Tile other than 126 and 127 (the stripes replace them at link time)"
+POPUP = "a Tile other than 120 to 125 (the Message_Popup frame Tiles, drawn by the Build_Tool)"      # task 15A.2: Tiles 120 to 125 are drawn by the Build_Tool, 126 and 127 are the stripes: the 8 Tiles are reserved in every game
 def test_a_2_high_weapon_icon_uses_the_16_wide_layout_and_its_second_row_must_end_by_tile_127(tmp_path):
     ctx, errors, t = load(tmp_path, [("hud.yaml", LASSO, "{weapon: lasso, tile: 112}")])       # 112, 113, 128, 129
     assert errors == [hud_error(t, "weapon: lasso", "weapon_icons[lasso].tile", BANK, "Tile 128 to 129 for the weapon icon of lasso, so the bank needs 130 Tiles")]
-def test_a_weapon_icon_ending_on_tile_125_is_accepted(tmp_path):
-    _ctx, errors, _ = load(tmp_path, [("hud.yaml", LASSO, "{weapon: lasso, tile: 108}")])       # 108, 109, 124, 125
+def test_a_weapon_icon_ending_on_tile_119_is_accepted_and_one_ending_on_tile_125_is_refused(tmp_path):
+    _ctx, errors, _ = load(tmp_path, [("hud.yaml", LASSO, "{weapon: lasso, tile: 102}")])       # 102, 103, 118, 119 (task 15A.2: the last Tile below the popup frame)
     assert errors == []
+    ctx, errors, t = load(tmp_path / "b", [("hud.yaml", LASSO, "{weapon: lasso, tile: 103}")])       # 103, 104, 119, 120
+    assert errors == [hud_error(t, "weapon: lasso", "weapon_icons[lasso].tile", POPUP, "Tile 120 for the weapon icon of lasso")]
+    ctx, errors, t = load(tmp_path / "c", [("hud.yaml", LASSO, "{weapon: lasso, tile: 108}")])       # 108, 109, 124, 125 (before task 15A.2 this was accepted)
+    assert errors == [hud_error(t, "weapon: lasso", "weapon_icons[lasso].tile", POPUP, "Tile 124 to 125 for the weapon icon of lasso")]
 def test_a_weapon_icon_of_tile_126_or_127_is_an_error(tmp_path):
     ctx, errors, t = load(tmp_path, [("hud.yaml", LASSO, "{weapon: lasso, tile: 110}")])      # 110, 111, 126, 127
     assert errors == [hud_error(t, "weapon: lasso", "weapon_icons[lasso].tile", RESERVED, "Tile 126 and 127 for the weapon icon of lasso")]
@@ -117,11 +122,15 @@ def test_a_weapon_icon_of_tile_126_or_127_is_an_error(tmp_path):
 def test_a_1_wide_2_high_icon_uses_tile_and_tile_plus_16(tmp_path):
     ctx, errors, t = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, width: 1, height: 2, tile: 113}")])        # 113, 129
     assert errors == [hud_error(t, "ability: Double_Jump", "icons[Double_Jump].tile", BANK, "Tile 129 for the icon of Double_Jump, so the bank needs 130 Tiles")]
-    _ctx, errors, _ = load(tmp_path / "b", [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, width: 1, height: 2, tile: 109}")])   # 109, 125
+    _ctx, errors, _ = load(tmp_path / "b", [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, width: 1, height: 2, tile: 103}")])   # 103, 119
     assert errors == []
+    ctx, errors, t = load(tmp_path / "c", [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, width: 1, height: 2, tile: 109}")])   # 109, 125 (accepted before task 15A.2)
+    assert errors == [hud_error(t, "ability: Double_Jump", "icons[Double_Jump].tile", POPUP, "Tile 125 for the icon of Double_Jump")]
 def test_a_2_wide_1_high_icon_uses_two_consecutive_tiles(tmp_path):
-    _ctx, errors, _ = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, width: 2, height: 1, tile: 124}")])       # 124, 125
+    _ctx, errors, _ = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, width: 2, height: 1, tile: 118}")])       # 118, 119
     assert errors == []
+    ctx, errors, t = load(tmp_path / "b", [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, width: 2, height: 1, tile: 124}")])       # 124, 125 (accepted before task 15A.2)
+    assert errors == [hud_error(t, "ability: Double_Jump", "icons[Double_Jump].tile", POPUP, "Tile 124 to 125 for the icon of Double_Jump")]
 def test_an_icon_naming_tile_126_or_127_is_an_error(tmp_path):
     ctx, errors, t = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, tile: 126}")])
     assert errors == [hud_error(t, "ability: Double_Jump", "icons[Double_Jump].tile", RESERVED, "Tile 126 for the icon of Double_Jump")]
@@ -134,23 +143,33 @@ def test_a_label_naming_tile_126_or_127_is_an_error(tmp_path):
     ctx, errors, t = load(tmp_path / "b", [("hud.yaml", PLAYER, "player_label: {x: 6, y: 2, width: 1, height: 1, tile: 126}")])
     assert errors == [hud_error(t, "tile: 126", "elements.player_label.tile", RESERVED, "Tile 126 for the element player_label")]
 def test_a_label_covers_one_tile_for_each_letter(tmp_path):
-    _ctx, errors, _ = load(tmp_path, [("hud.yaml", PLAYER, "player_label: {x: 6, y: 2, width: 6, height: 1, tile: 120}")])        # 120 to 125
+    _ctx, errors, _ = load(tmp_path, [("hud.yaml", PLAYER, "player_label: {x: 6, y: 2, width: 6, height: 1, tile: 114}")])        # 114 to 119
     assert errors == []
+    ctx, errors, t = load(tmp_path / "c", [("hud.yaml", PLAYER, "player_label: {x: 6, y: 2, width: 6, height: 1, tile: 120}")])        # 120 to 125 (accepted before task 15A.2)
+    assert errors == [hud_error(t, "tile: 120", "elements.player_label.tile", POPUP, "Tile 120 to 125 for the element player_label")]
     ctx, errors, t = load(tmp_path / "b", [("hud.yaml", PLAYER, "player_label: {x: 6, y: 2, width: 6, height: 1, tile: 123}")])      # 123 to 128
-    assert len(errors) == 2 and "Tile 126 and 127 for the element player_label" in errors[0] and "so the bank needs 129 Tiles" in errors[1]
+    assert len(errors) == 3 and "Tile 126 and 127 for the element player_label" in errors[0] and "Tile 123 to 125 for the element player_label" in errors[1] and "so the bank needs 129 Tiles" in errors[2]
 def test_the_weapon_meter_owns_10_tiles_and_the_bars_2(tmp_path):
     meter = "    flash_frames: 30\n"
-    _ctx, errors, _ = load(tmp_path, [("hud.yaml", meter, meter + "    tile: 116\n")])           # 116 to 125
+    _ctx, errors, _ = load(tmp_path, [("hud.yaml", meter, meter + "    tile: 110\n")])           # 110 to 119
     assert errors == []
+    ctx, errors, t = load(tmp_path / "e", [("hud.yaml", meter, meter + "    tile: 116\n")])    # 116 to 125 (accepted before task 15A.2)
+    assert errors == [hud_error(t, "tile: 116", "elements.weapon_meter.tile", POPUP, "Tile 120 to 125 for the element weapon_meter")]
     ctx, errors, t = load(tmp_path / "b", [("hud.yaml", meter, meter + "    tile: 120\n")])    # 120 to 129
-    assert len(errors) == 2 and "Tile 126 and 127 for the element weapon_meter" in errors[0] and "Tile 120 to 129 for the element weapon_meter, so the bank needs 130 Tiles" in errors[1]
-    ctx, errors, t = load(tmp_path / "c", [("hud.yaml", BOSS_BAR, "boss_health_bar: {x: 12, y: 3, width: 10, height: 1, tile: 124}")])       # 124, 125
+    assert len(errors) == 3 and "Tile 126 and 127 for the element weapon_meter" in errors[0] and "Tile 120 to 125 for the element weapon_meter" in errors[1] and "Tile 120 to 129 for the element weapon_meter, so the bank needs 130 Tiles" in errors[2]
+    ctx, errors, t = load(tmp_path / "c", [("hud.yaml", BOSS_BAR, "boss_health_bar: {x: 12, y: 3, width: 10, height: 1, tile: 118}")])       # 118, 119
     assert errors == []
+    ctx, errors, t = load(tmp_path / "f", [("hud.yaml", BOSS_BAR, "boss_health_bar: {x: 12, y: 3, width: 10, height: 1, tile: 124}")])       # 124, 125 (accepted before task 15A.2)
+    assert errors == [hud_error(t, "tile: 124", "elements.boss_health_bar.tile", POPUP, "Tile 124 to 125 for the element boss_health_bar")]
     ctx, errors, t = load(tmp_path / "d", [("hud.yaml", BOSS_BAR, "boss_health_bar: {x: 12, y: 3, width: 10, height: 1, tile: 125}")])       # 125, 126
-    assert errors == [hud_error(t, "tile: 125", "elements.boss_health_bar.tile", RESERVED, "Tile 126 for the element boss_health_bar")]
-def test_tiles_125_and_font_tiles_are_accepted(tmp_path):
-    _ctx, errors, _ = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, tile: 125}")])
+    assert errors == [hud_error(t, "tile: 125", "elements.boss_health_bar.tile", RESERVED, "Tile 126 for the element boss_health_bar"),
+                      hud_error(t, "tile: 125", "elements.boss_health_bar.tile", POPUP, "Tile 125 for the element boss_health_bar")]
+def test_tiles_119_and_font_tiles_are_accepted_and_tiles_120_to_125_are_refused(tmp_path):
+    _ctx, errors, _ = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, tile: 119}")])
     assert errors == []
+    for n, tile in enumerate((120, 123, 125)):
+        ctx, errors, t = load(tmp_path / f"p{n}", [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, tile: " + str(tile) + "}")])        # 125 was accepted before task 15A.2
+        assert errors == [hud_error(t, "ability: Double_Jump", "icons[Double_Jump].tile", POPUP, f"Tile {tile} for the icon of Double_Jump")]
     _ctx, errors, _ = load(tmp_path / "b", [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, tile: 0}")])
     assert errors == []
 def test_a_weapon_icon_beyond_a_small_hud_png_is_an_error(tmp_path):

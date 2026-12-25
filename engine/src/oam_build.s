@@ -1752,28 +1752,24 @@ find_anim:
 ; pk_kind = a projectile kind (1 and up): pk_fast = pk_kind and the fast path's constants when the definition has one Sprite and one frame (else pk_fast 0: shot_generic draws every slot of the kind).
 ; In code bank 0 (cold: once per kind until the Camera changes; far_shot_kind). Clobbers X, Y, ptr1, ptr3 and the scratch bytes.
 shot_kind:
+    lda pk_kind                         ; ptr1 = the row of the kind: _projectile_box_table + 1 + 16 * (kind - 1) = (table - 15) + 16 * kind
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta w_t                             ; the high part of 16 * kind
     lda pk_kind
-    sec
-    sbc #1
-    sta w_t
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    clc
-    adc #>(_projectile_box_table + 1)
-    sta ptr1 + 1
-    lda w_t
     asl a
     asl a
     asl a
     asl a
     clc
-    adc #<(_projectile_box_table + 1)
+    adc #<(_projectile_box_table - 15)
     sta ptr1
-    bcc :+
-    inc ptr1 + 1
-:   ldy #R_SPRITE
+    lda w_t
+    adc #>(_projectile_box_table - 15)  ; the carry of the low byte
+    sta ptr1 + 1
+    ldy #R_SPRITE
     lda (ptr1),y
     sta e_def
     and #3                              ; the definition's slot (as draw_ent): 20 * (index and 3)
@@ -1810,21 +1806,19 @@ shot_kind:
     sta pk_tile
     lda sl + F_PAL,x
     sta pk_attr
+    ; K = the hitbox center - the Sprite's offset + Camera, 16 bit, then * 16. The two signed bytes are biased by $80 (an exclusive or) so that one unsigned subtraction gives the 16 bit difference:
+    ; the low byte is the same and the high byte is $00, or $FF with a borrow.
     ldy #1
-    lda (ptr3),y
-    sta w_d0                            ; the Sprite's x offset
+    lda (ptr3),y                        ; the Sprite's x offset
+    eor #$80
+    sta w_d0
     lda sl + F_HCX,x
-    jsr sgn
-    sta w_t
-    lda w_d0
-    jsr sgn
-    sta w_e
-    lda sl + F_HCX,x                    ; K = the hitbox center - the Sprite's offset + Camera x, 16 bit, then * 16
+    eor #$80
     sec
     sbc w_d0
     sta w_u
-    lda w_t
-    sbc w_e
+    lda #0
+    sbc #0
     sta w_t
     lda w_u
     clc
@@ -1835,29 +1829,35 @@ shot_kind:
     sta w_t
     cmp #16                             ; K outside 0 to 4095 (a Camera near the 16 bit wrap): the general way, which keeps every sum in 16 bits
     bcs @gen
-    .repeat 4
-    asl w_u
-    rol w_t
-    .endrepeat
+    asl a                               ; * 16: the high byte is (w_t << 4) or (w_u >> 4), the low byte (w_u << 4)
+    asl a
+    asl a
+    asl a
+    sta w_t
     lda w_u
+    asl a
+    asl a
+    asl a
+    asl a
     sta pk_kxl
-    lda w_t
+    lda w_u
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora w_t
     sta pk_kxh
     ldy #2
-    lda (ptr3),y
-    sta w_d0                            ; the Sprite's y offset
+    lda (ptr3),y                        ; the Sprite's y offset
+    eor #$80
+    sta w_d0
     lda sl + F_HCY,x
-    jsr sgn
-    sta w_t
-    lda w_d0
-    jsr sgn
-    sta w_e
-    lda sl + F_HCY,x
+    eor #$80
     sec
     sbc w_d0
     sta w_u
-    lda w_t
-    sbc w_e
+    lda #0
+    sbc #0
     sta w_t
     lda w_u
     clc
@@ -1868,19 +1868,28 @@ shot_kind:
     sta w_t
     cmp #16
     bcs @gen
-    .repeat 4
-    asl w_u
-    rol w_t
-    .endrepeat
+    asl a
+    asl a
+    asl a
+    asl a
+    sta w_t
     lda w_u
+    asl a
+    asl a
+    asl a
+    asl a
     sta pk_kyl
-    lda w_t
+    lda w_u
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora w_t
     sta pk_kyh
     lda pk_kind
     sta pk_fast
 @gen:
     rts
-
 ; A = a signed byte: A = $00 (not negative) or $FF (negative).
 sgn:
     asl a

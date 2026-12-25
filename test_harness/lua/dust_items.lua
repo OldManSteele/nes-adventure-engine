@@ -2,7 +2,7 @@
 -- (starting_state.yaml). The route: title, START, SETTLE frames standing (PH_ST_GROUNDED), then the MODE below. Prelude from the test: MODE, SETTLE, FROZEN, APPLY_CORE (the address of apply_core in
 -- combat.s: the shared damage function of Swings and projectiles, A = Weapon id, X = target), ARM (the Enemy definition index of the armadillo), AP_ROW, BUCKSHOT_ROW, RAPID_ROW (temp_weapon_table rows),
 -- BOWIE_ROW, POCKET_ROW (weapon_table rows), FRAMES, and for the pack modes START_TYPE and START_VAL (the Temporary_Weapon the Player holds before the pickup).
--- MODE 'canteen': LEFT until the Player is frozen (the Ability message), then until it is free again. Records: frozen (frames in PH_ST_FROZEN), still (1 if x and y never changed while frozen), lag (lag frames from the
+-- MODE 'canteen' (a Message_Popup since task 15A.2; oam_ff stays 1 only if no Sprite shows, so it is now 0; oam_vis = Sprites on screen at the 60th frozen frame; pvars, nt_first, nt_during, nt_after = the popup variables and nametables at the 1st and 60th frozen frame and 4 frames after): LEFT until the Player is frozen (the Ability message), then until it is free again. Records: frozen (frames in PH_ST_FROZEN), still (1 if x and y never changed while frozen), lag (lag frames from the
 --   first gameplay frame to 4 frames after), oam_ff (1 if every OAM Y is 255 on the 60th frozen frame), nt_changed (1 if the nametables differ from the frame before the message), mask_before, mask_after.
 -- MODE 'belt': no input for FRAMES frames. Records: belt = per frame "state:x:drift:health" of the first 40 frames, r1 = per frame area_r1, pat = per frame the sum of the 64 bytes the PPU reads at $0800 (Tiles 128 to 131), lag.
 -- MODE 'fight': the Player walks to the armadillo (DIR 'right', 'left' or 'toward': the side of the armadillo at each press) pressing B every 8 frames (the direction is held on the frame of the press only, so the Player faces it and hardly moves) for FRAMES frames, with the Weapon set by WEAPON ('knife', 'bowie', 'rapid', 'buckshot',
@@ -30,6 +30,13 @@ local calls, shots, last_val, maxproj, dead, ahp_min = {}, {}, nil, 0, 0, 255
 local pj, travel = {}, {}
 local main_before, c_before, c_after, main_reset, main_pick
 local trips, aslot, lagf, hs = 0, -1, {}, {}
+local pvars, nt_first, nt_during, nt_after, oam_vis = '', '', '', '', 0
+local function nt_hex() local t = {} for a = 0x2000, 0x2FFF do t[#t + 1] = string.format('%02x', ppu_read(a)) end return table.concat(t) end
+local function popup_vars()                                        -- the VARS of test_message_popup.py
+  return table.concat({ rd8('stream_cam_x'), rd8('stream_cam_y'), rd8('stream_cam_nt'), rd8('pp_state'), rd8('pp_top'), rd8('pp_h'), rd8('pp_off'), rd8('pp_lines'), rd8('pp_text'),
+                        rd8('p_u'), rd8('p_off'), rd8('pop_run'), rd8('area_r0'), rd8('area_r1'), rd16('rl_cam'), rd16('rl_ring'), rd8('pp_vert'), rd8('ph_state'), rd8('rl_type'),
+                        rd8('camera_y'), rd8('camera_nt'), rd8('camera_x') }, ',')
+end
 if MODE == 'belt' then
   on_exec('irq_window_end', function() local s = 0 for a = 0x0800, 0x083F do s = s + ppu_read(a) * (1 + (a & 7)) end patnow = s end)
 end
@@ -55,7 +62,7 @@ end
 local function finish_all()
   info('lag', lag); info('lagf', table.concat(lagf, ',')); info('dead', dead)
   if MODE == 'canteen' then
-    info('frozen', fz); info('still', still); info('oam_ff', oam_ff); info('nt_changed', nt_changed); info('mask_before', mb); info('mask_after', mask())
+    info('frozen', fz); info('still', still); info('oam_ff', oam_ff); info('oam_vis', oam_vis); info('pvars', pvars); info('nt_first', nt_first); info('nt_during', nt_during); info('nt_after', nt_after); info('nt_changed', nt_changed); info('mask_before', mb); info('mask_after', mask())
   elseif MODE == 'belt' then
     info('belt', table.concat(belt, ',')); info('r1', table.concat(r1s, ',')); info('pat', table.concat(pats, ','))
   elseif MODE == 'fight' then
@@ -104,18 +111,20 @@ on_frame(function(f)
     if MODE == 'canteen' then
       if frozen then
         pad_now = 0; fz = fz + 1
-        if fz == 1 then first = px() .. ':' .. py() end
+        if fz == 1 then first = px() .. ':' .. py(); nt_first = nt_hex() end
         if px() .. ':' .. py() ~= first then still = 0 end
         if fz == 60 then
           local ok = 1
           for i = 0, 63 do if emu.read(0x200 + 4 * i, emu.memType.nesMemory) ~= 0xFF then ok = 0 end end
           oam_ff = ok
+          for i = 0, 63 do if emu.read(0x200 + 4 * i, emu.memType.nesMemory) ~= 0xFF then oam_vis = oam_vis + 1 end end
+          pvars = popup_vars(); nt_during = nt_hex()
           local b = nt()
           for a = 0x2000, 0x27FF do if b[a] ~= nt0[a] then nt_changed = 1 break end end
         end
       elseif fz > 0 then
         since = since + 1
-        if since == 4 then return finish_all() end
+        if since == 4 then nt_after = nt_hex(); return finish_all() end
       elseif n > 600 then expect_true('the Canteen was picked up', false, px()); return finish_all() end
     elseif MODE == 'belt' then
       local s = rd8('ph_state')

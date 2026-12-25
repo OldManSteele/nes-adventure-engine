@@ -107,6 +107,62 @@ Figures from `build/tour-tour/tour-tour.map` (tour ROM) and `build/template-worl
 
 Note: the world-probe total (1,105) is above `ram_max` (1,046) because its TESTBSS is large. The limit test reads the spike ROM only. Decided 2026-12-07, approved by the user: test ROMs (the world-probe, tour, random tour and PLAYTEST ROMs) are not held to `ram_max` (1,046 bytes), because their extra RAM is TESTBSS and TESTZP, test-only RAM that never ships; the limit applies to the shipping Engine and game RAM, which the limit test checks on the spike ROM. The tour TESTBSS in `9.6-tour.md` (386) came from an earlier build; the map says 394.
 
+### Message_Popup RAM in the game ROM (task 15A.2 part 2a-fix)
+
+Task 15A.2 part 2a linked the Message_Popup into every game ROM whose content has a message (`build.py popup_in_use`): 65 more bytes of RAM, 51 of `popup.c` and 14 of the IRQ chain tables in `split.s` (`pop_on`, `pop_run`, `pop_lat[4]`, `pop_kind[4]`, `pop_val[4]`). The RAM region then overflowed: dust_and_iron by 48 bytes, gate_vworld by 36 and game_hooks by 21.
+
+Option A, a smaller cc65 software stack in the game ROM, was measured first and not taken. The harness requires at least 17 bytes of margin (R49.9, `test_harness/harness/limits.py`), and the peak software stack use measured in the affected tests (test_game_ability, test_game_jingles, test_gate_vworld, test_message_popup, test_popup_probe, test_dust_items_game, test_game_rom) was:
+
+| ROM | Peak software stack (bytes of 128) | Where |
+|---|---|---|
+| dust_and_iron (`--game`) | 75 | the armor-piercing ammo fights of test_dust_items_game.py (frame 359); the same 75 with the popup left out |
+| template (`--game`) | 59 | the 600-frame walk of test_game_rom.py; the Ability popup itself 38 |
+| game_hooks (`--game`) | 59 | test_game_rom.py hooks route |
+| game_env (`--game`) | 59 | test_game_rom.py Environment route |
+| popup_world (`--popup`) | 42 | test_popup_probe.py |
+| game_areas (`--game`) | 32 | test_game_rom.py |
+| gate_vworld (`--game`) | 23 | test_gate_vworld.py |
+
+75 + 17 = 92 bytes is the smallest stack that keeps the check passing, which frees 36 bytes, fewer than the 48 that dust_and_iron needs. The stack stays at 128 bytes in every ROM.
+
+Option B is in place: the popup's variables are overlays, defined as symbols in `engine/src/popup_a.s`, and take no RAM of their own except `popup_busy` and `pp_state` (2 bytes), which game.c and the next popup read between popups.
+
+| Popup variables | Bytes | Lie on | Why that RAM is idle |
+|---|---|---|---|
+| The draw and hold variables: `pp_h`, `pp_top`, `pp_off`, `pp_ncells`, `pp_ntbit`, `pp_lines`, `pp_text`, `pp_ev_top`, `pp_ev_bot`, `p_off`, `p_u`, `place_*`, `pps_*`, `pr_*`, `pp_r`, `pp_new`, `pp_a`, `line_text`, `pp_abase`, `pp_g0`, `pp_groups1`, `pp_groups2` | 44 | `stream_buf` bytes 0 to 43 (Streaming entry buffer, 74 bytes, `stream.s`) | While a popup is open the main loop waits in `popup_ability` (the probe: `game_play` returns before `camera_update`), so nothing builds a Streaming entry; the NMI reads `stream_buf` only while `stream_pending` is set, and the popup opens only when no entry is pending (`popup_ability` waits for the NMI, the probe ignores the press). The last reads (`restore_plan`, `shown(0)`) come before the first `queue_column` or `queue_row` of the restore, which rebuild `stream_buf`. |
+| The close variables: `pp_t`, `pp_vert`, `pp_first`, `pp_count` | 5 | `message.c` draw variables `s_c0`, `s_vfirst`, `s_txt`, `s_len` (not static under `-D POPUP`) | They are working variables of `message.c show()` (the Message_Screen of the Boss title card), set before each use there; `show()` and the popup never run at the same time. |
+| The IRQ chain tables of `split.s` | 14 | their own RAM | The NMI and the IRQ handlers read them during the close, while `stream_buf` is rebuilt. |
+
+The Transition (`tx_*`, 16 bytes) and Fade (`fd_*`, 13 bytes) state was audited as the alternative and not used: together they are fewer than the 49 bytes, `tx_flags` keeps the reason of a refused Transition after the call, and `fade.o` also holds the respawn, music and save request bytes (`rs_*`, `mu_*`, `sv_req`), which live across Rooms.
+
+RAM region ($0300-$077F, 1,152 bytes) of the game ROMs after the change (DATA + BSS + TESTBSS from the link maps; zero page 246 of 254 in each):
+
+| ROM | RAM used | RAM free |
+|---|---|---|
+| dust_and_iron | 1,151 | 1 |
+| gate_vworld | 1,139 | 13 |
+| game_hooks | 1,124 | 28 |
+| game_env | 1,097 | 55 |
+| popup_world (`--popup`) | 1,084 | 68 |
+| template | 1,083 | 69 |
+| game_areas | 1,067 | 85 |
+
+The popup now costs 16 bytes of RAM in a game ROM (17 in the probe, with `pp_cycle`) instead of 65. dust_and_iron has 1 byte of the RAM region left: the next RAM the Reference_Game needs has to come from elsewhere.
+
+Task 15A.3 note: `popup.c` also shows the Boss title card (`popup_card`, sharing `popup_run` with `popup_ability`), and `message.c` leaves out `show()` and `message_card` in a ROM that links the popup. That frees 5 RAM bytes of `message.c` and `popup.c` adds 2 (`pp_card`), so every game ROM that links the popup has 3 bytes more free. The close variables still lie on `s_txt`, `s_c0`, `s_len` and `s_vfirst`, which stay defined in `message.c` under `POPUP`. The `oam_build()` call that `game.c` makes before the card added no RAM. Figures before that call (link maps, task 15A.3):
+
+| ROM | RAM used | RAM free |
+|---|---|---|
+| dust_and_iron | 1,148 | 4 |
+| gate_vworld | 1,136 | 16 |
+| game_hooks | 1,121 | 31 |
+| game_env | 1,094 | 58 |
+| popup_world (`--popup`) | 1,081 | 71 |
+| template | 1,080 | 72 |
+| game_areas (no popup) | 1,067 | 85 |
+
+dust_and_iron has 4 bytes of the RAM region left. In the `popup_world` probe ROM bank 7 is 6,492 bytes, exactly at the test ceiling (`0x2000 - 1700`); `dust_and_iron` bank 7 uses 8,014 bytes, 178 free.
+
 ## Sound_Engine (spike ROM, task 3.1)
 The FamiStudio 4.5.4 sound engine and its glue (`engine/src/audio.s`), in the configuration of `audio.s`: NTSC only, no expansion audio, no DPCM, sound effects on with 2 effect streams, no optional track features. `build_tool/tests/test_memory_layout.py` compares these rows with the link map, so a change of the configuration updates this table in the same change. R46.11.
 | Item | Bytes |

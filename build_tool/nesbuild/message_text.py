@@ -15,6 +15,7 @@ from .sprites import _by_name
 TEXT_FILE = "config/text.yaml"
 TITLE_SAFE_TILES = 28           # pixels 16 to 239 (R45.25)
 TITLE_SAFE_FIRST_ROW, TITLE_SAFE_LAST_ROW = 3, 26
+POPUP_TEXT_TILES = 26           # task 15A.2: the Message_Popup text columns 3 to 28 inside the border (docs/spec-proposals/popup-border-15a.md)
 MAX_LINES = 3                   # decision 4 (the rows 3 to 26 hold 24)
 MESSAGE_SEGMENT = "BANK4"
 SYMBOLS = ("msg_text_count", "msg_text_ptr")
@@ -42,7 +43,7 @@ def used_texts(models: Mapping[str, Any]) -> dict[str, str]:
     return used
 
 
-def check_message_texts(models: Mapping[str, Any], errors: ErrorList) -> None:
+def check_message_texts(models: Mapping[str, Any], errors: ErrorList, popup: bool = False, popup_used: bool = False) -> None:
     """R45.25 and R47.3. Every text of `strings` goes through the character map (an unmapped character: Config_Error naming file, key and character). A text that an Ability message or a
     Boss title card uses is also at most MAX_LINES lines of TITLE_SAFE_TILES characters; the Config_Error names file, key, and the width or the line count."""
     strings = (models.get("text.yaml") or {}).get("strings") or {}
@@ -57,6 +58,10 @@ def check_message_texts(models: Mapping[str, Any], errors: ErrorList) -> None:
             one = ErrorList()
             text_to_tiles(row, path, TEXT_FILE, cmap, one, line_no)
             errors.items.extend(one.errors[:1])        # one Config_Error for a line, naming its first unmapped character
+        if popup or (popup_used and key in used):       # task 15A.2: the popup shows every text of `strings` in the probe (it cycles through them), the texts in use in a game ROM that links it, inside its border
+            for n, row in enumerate(rows, 1):
+                if len(row) > POPUP_TEXT_TILES:
+                    errors.add_text(TEXT_FILE, line_no, path, f"line {n} of at most {POPUP_TEXT_TILES} Tiles, inside the border of the Message_Popup (R45.25)", f'"{row}" is {len(row)} Tiles wide')
         if key not in used:
             continue
         for n, row in enumerate(rows, 1):

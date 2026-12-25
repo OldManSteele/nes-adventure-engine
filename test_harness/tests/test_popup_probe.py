@@ -20,7 +20,8 @@ HARNESS_DIR = Path(__file__).resolve().parents[1]
 REPO = HARNESS_DIR.parent
 PROJECT = REPO / "games" / "popup_world"
 emulator = pytest.mark.emulator
-T_TOP, T_BOT = 126, 127
+T_TL, T_TR, T_BL, T_BR, T_SIDE, T_RULE = 120, 121, 122, 123, 124, 125      # the border Tiles (task 15A.2): the corners, the side Tile (screen columns 2 and 29) and the rule Tile
+TEXT_FIRST, TEXT_WIDTH = 3, 26                                               # the text sits in screen columns 3 to 28
 H_STOPS = [0, 40, 60, 33, 80, 47, 29, 71, 53, 100, 37, 22]            # frames of RIGHT between two popups of the Horizontal run
 V_STOPS = [{"stand": True}, {"jump": 0}, {"jump": 3}, {"jump": 6}, {"jump": 9}, {"jump": 12}, {"jump": 16}, {"jump": 20}]
 V_ENTRIES = [(48, 584), (48, 380), (48, 150)]
@@ -135,11 +136,14 @@ def expected_cells(v):
         return ((ntbit << 10) + (4 + t) * 32) if t < 26 else (0x800 + (t - 26) * 32)
 
     for r in range(h):
-        row = [T_TOP if r == 0 else T_BOT if r == h - 1 else 0] * ncell
+        row = [0] * ncell                                                    # the cells outside the border (screen columns 0, 1, 30 on) hold Tile 0
+        edge = (T_TL, T_TR) if r == 0 else (T_BL, T_BR) if r == h - 1 else (T_SIDE, T_SIDE)
+        row[2], row[29] = edge
+        for k in range(TEXT_FIRST, 29):
+            row[k] = T_RULE if r in (0, h - 1) else 0
         if r in ROW_OF_LINE[len(lines)]:
             tiles = lines[ROW_OF_LINE[len(lines)].index(r)]
-            c0 = 2 + (28 - len(tiles)) // 2
-            row = [0] * ncell
+            c0 = TEXT_FIRST + (TEXT_WIDTH - len(tiles)) // 2
             row[c0:c0 + len(tiles)] = tiles
         for k in range(ncell):
             page_flip = ((off + k) >> 5) & 1
@@ -336,3 +340,50 @@ def test_the_cycles_of_a_popup_frame_and_of_its_irqs(all_runs):
         plain = [int(f[4]) for f in frames if f[2] == "0"]
         assert chain and plain
         assert max(chain) - min(plain) <= 700, (max(chain), min(plain))
+# ---- Task 15A.2 part 1: the border (docs/spec-proposals/popup-border-15a.md, Option A) ----
+def cell_offset(v, r, screen_col):
+    """The offset in the nametable dump of the cell of band row r at screen column `screen_col` (the Camera's page and the next one for a Horizontal Room)."""
+    t = v["top"] + r
+    base = ((v["cam_nt"] & 1) << 10) + (4 + t) * 32 if t < 26 else 0x800 + (t - 26) * 32
+    return (base ^ ((((v["off"] + screen_col) >> 5) & 1) << 10)) + ((v["off"] + screen_col) & 31)
+@emulator
+def test_the_side_tiles_are_in_screen_columns_2_and_29_and_the_cells_outside_the_border_hold_tile_0(all_runs):
+    for run in all_runs:
+        for n in run.sessions:
+            v = run.vars(n, "shown")
+            shown = run.nt(n, "shown")
+            cols = 32 if run.vertical else 33
+            for r in range(v["h"]):
+                cell = lambda c: shown[cell_offset(v, r, c)]
+                want = (T_TL, T_TR) if r == 0 else (T_BL, T_BR) if r == v["h"] - 1 else (T_SIDE, T_SIDE)
+                assert (cell(2), cell(29)) == want, (n, r)
+                assert [cell(c) for c in (0, 1, 30, 31, *([32] if cols == 33 else []))] == [0] * (4 + (cols == 33)), (n, r)
+                if r in (0, v["h"] - 1):
+                    assert [cell(c) for c in range(3, 29)] == [T_RULE] * 26, (n, r)
+@emulator
+def test_the_border_line_is_on_the_screen_in_columns_2_and_29_and_the_text_stays_inside_it(all_runs):
+    """Pixels: in a blank or text row the side line is 2 pixels wide at x = 16 - fine X + 3 and 4 (and 232 - fine X + 3 and 4), white, with the black fill beside it; the text Tiles lie in screen columns 3 to 28."""
+    checked = 0
+    for run in all_runs:
+        for n in run.sessions:
+            v = run.vars(n, "shown")
+            fx = 0 if run.vertical else v["pcx"] & 7
+            shot = run.png(n, "shown")
+            top, _bottom = run.band(n)
+            for r in range(1, v["h"] - 1):
+                y = top + 8 * r + 4
+                for left in (16 - fx, 232 - fx):
+                    line, beside = shot[y][left + 3], shot[y][left + 1]
+                    assert shot[y][left + 4] == line and shot[y][left + 2] == beside and shot[y][left + 5] == beside and line != beside, (n, r, left)
+                    checked += 1
+    assert checked > 100
+def test_the_probe_texts_fit_the_26_tiles_and_the_longest_line_is_exactly_26():
+    widths = [len(row) for lines in texts() for row in lines]
+    assert max(widths) == 26 and all(w <= 26 for w in widths)
+def test_the_border_tiles_are_in_the_rom_and_the_stripes_are_still_the_stripes(tmp_path):
+    from nesbuild.popup_frame import FRAME_TILES
+    assert build_project(PROJECT, tmp_path, popup=True, out=io.StringIO(), err=io.StringIO()) == 0
+    chr_ = rom_chr(tmp_path / "popup_world-popup" / "popup_world-popup.nes")
+    for tile, data in FRAME_TILES.items():
+        assert chr_[tile * 16:tile * 16 + 16] == data, tile
+    assert chr_[126 * 16:127 * 16] == bytes(8) + b"\xff" * 8 and chr_[127 * 16:128 * 16] == b"\xff" * 16        # engine/src/chr.s: the HUD stripes of the game ROM stay (the HUD's row 3)

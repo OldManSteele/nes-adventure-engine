@@ -108,7 +108,7 @@ def test_the_palette_after_the_canteen_of_popup_world_equals_the_palette_before_
     last = frames[-1]
     assert last[2] not in ("7", "6"), last
     assert len(before[0]) == 64 and len(last[0]) == 64
-    assert any(f[2] == "7" for f in frames), "the Message_Screen was shown"
+    assert any(f[2] == "7" for f in frames), "the Message_Popup was shown (the Player frozen)"
     assert last[0] == before[0], (kind, before, last)                       # all 32 bytes, Sprite palettes included
     assert last[1] == before[1], (kind, before, last)                       # the PPUMASK
     for f in frames:

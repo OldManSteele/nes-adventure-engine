@@ -207,7 +207,9 @@ def test_generate_writes_the_hook_header_only_for_a_hooks_build(fixture_game):
     files = generate(fixture_game.models, fixture_game.rooms, [Hook("room_enter", "f")], hook_bank=0)
     assert "#define HOOK_MASK 0x0002u" in files[HOOK_HEADER_NAME] and "f(a0)" in files[HOOK_NAME] and "const uint16_t hook_mask = 0x0002;" in files[HOOK_NAME]
 # ---------------------------------------------------------------------------------------------- no function pointers (R31.18)
-FUNCTION_POINTER = [r"\(\s*\*", r"\)\s*\(", r"=\s*\{", r"\btypedef\b", r"\bstruct\b"]
+FUNCTION_POINTER = [r"\(\s*\*", r"\)\s*\(", r"\btypedef\b", r"\bstruct\b"]
+INITIALIZER = re.compile(r"\w+\s*\[[^\]]*\]\s*=\s*\{([^}]*)\}")
+INTEGER = re.compile(r"\s*(0[xX][0-9a-fA-F]+|\d+)[uU]?\s*")
 
 
 def generated_with_everything(game):
@@ -216,12 +218,31 @@ def generated_with_everything(game):
     return generate(game.models, game.rooms, hooks, custom)
 
 
+def function_pointer_problems(name: str, text: str) -> list[str]:
+    """R31.18: no function-pointer table. An initialized array may hold integer literals only (a data table such as
+    hazard_generated.h's hz_rooms of task 18.2); an initializer that names anything else (a function) is a problem,
+    and so is an initializer the scan cannot read."""
+    code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    problems = [f"{name} matches {p}" for p in FUNCTION_POINTER if re.search(p, code)]
+    for m in INITIALIZER.finditer(code):
+        if not all(INTEGER.fullmatch(v) for v in m.group(1).split(",")):
+            problems.append(f"{name} has an initialized array that is not integer literals: {m.group(0)[:60]}")
+    if code.count("= {") + code.count("={") != len(INITIALIZER.findall(code)):
+        problems.append(f"{name} has an initializer the scan cannot read")
+    return problems
+
+
 def test_no_function_pointer_table_is_generated(fixture_game):
     for name, text in generated_with_everything(fixture_game).items():
-        code = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-        for pattern in FUNCTION_POINTER:
-            assert not re.search(pattern, code), f"{name} matches {pattern}"
-        assert not re.search(r"\w+\s*\[[^\]]*\]\s*=", code), f"{name} has an initialized array"
+        assert not function_pointer_problems(name, text)
+
+
+def test_the_function_pointer_scan_rejects_a_table_of_functions():
+    """The scan above must fail on a table of function names, on a pointer type and on a struct initializer."""
+    assert function_pointer_problems("f.c", "const fn_t arch_init[2] = { rattler_init, rattler_init };")
+    assert function_pointer_problems("f.c", "void (*arch_init[2])(uint8_t) = { 0, 0 };")
+    assert function_pointer_problems("f.c", "static const thing t = { 1, 2 };")
+    assert not function_pointer_problems("f.c", "const unsigned char hz_rooms[3] = { 0, 0x01, 1u };")
 
 
 # ---------------------------------------------------------------------------------------------- compile with warnings as errors

@@ -55,11 +55,20 @@ void __fastcall__ queue_column(unsigned char col);      /* world.s (bank 2): bui
 void __fastcall__ queue_row(unsigned char row);         /* world.s (bank 2): the same for a Metatile row of a Vertical_Scrolling Room */
 #endif
 #pragma wrapped-call(pop)
-static const unsigned char *s_txt;                      /* the line being drawn: its Tiles, its first column and its length */
-static unsigned char s_c0, s_len;
-#ifdef GAME
-static unsigned char s_vfirst, s_vrow, s_cy, s_cnt;     /* Vertical_Scrolling: the ring slot of the first line, the Room row of that slot, and the staged Camera that is put back */
+#ifdef POPUP
+#define MSG_SHARED              /* task 15A.2 part 2a-fix: not static, popup_a.s lays the popup's close variables over s_txt, s_c0, s_len and s_vfirst (they are draw variables of show() only) */
+#else
+#define MSG_SHARED static
 #endif
+MSG_SHARED const unsigned char *s_txt;                  /* the line being drawn: its Tiles, its first column and its length */
+MSG_SHARED unsigned char s_c0, s_len;
+#ifdef GAME
+MSG_SHARED unsigned char s_vfirst;
+#ifndef POPUP
+static unsigned char s_vrow, s_cy, s_cnt;     /* Vertical_Scrolling: the ring slot of the first line, the Room row of that slot, and the staged Camera that is put back */
+#endif
+#endif
+#ifndef POPUP                  /* task 15A.3: a game ROM that links the popup draws nothing here (popup.c shows the Ability message and the Boss title card); only the overlay variables above stay */
 static unsigned char s_off, s_nt;                       /* the Tile column of the first screen column on its page, and the page that the screen starts on */
 /* One entry of `len` bytes for the PPU address `addr`; returns the ring index of its first data byte or 0xFF when it does not fit (fade.c qopen). */
 static unsigned char qopen(unsigned int addr, unsigned char len)
@@ -158,6 +167,7 @@ static const unsigned char *line_of(unsigned char text, unsigned char k)
     }
     return p;
 }
+#ifndef POPUP                  /* task 15A.2: a game ROM that links the popup shows the Ability message with popup.c popup_ability (item.c calls it); task 15A.3: popup.c popup_card shows the Boss title card too) */
 /* The id of the text of Ability `ability`, 0xFF when it has none (the data window holds the Room, so its bank is put back). */
 static unsigned char text_of(unsigned char ability)
 {
@@ -174,6 +184,7 @@ static unsigned char text_of(unsigned char ability)
     mmc3_set_r7(old);
     return m;
 }
+#endif
 static void palette_entry(const unsigned char *src)
 {
     unsigned char t = qopen(PAL_BG, 12), i;
@@ -311,6 +322,7 @@ static void show(unsigned char text, unsigned int frames)
     }
     (void)request_state(ph_resume);                     /* R22.10: back to the state the Player left; the Physics_Steps resume with the next frame of the loop */
 }
+#ifndef POPUP
 void __fastcall__ message_ability(unsigned char ability)
 {
     unsigned char id = text_of(ability);
@@ -319,6 +331,8 @@ void __fastcall__ message_ability(unsigned char ability)
     }
     show(id, MSG_SCREEN_FRAMES);
 }
+#endif
+#ifndef POPUP                  /* task 15A.3: a game ROM that links the popup shows the Boss title card with popup.c popup_card */
 void message_card(void)
 {
     unsigned char id = boss_table[1 + (unsigned int)boss_def * BR_SIZE + BR_CARD];
@@ -331,6 +345,8 @@ void message_card(void)
     }
     show(id, 0);
 }
+#endif
+#endif /* !POPUP */
 #pragma rodata-name(pop)
 #pragma code-name(pop)
 #endif /* MESSAGES */

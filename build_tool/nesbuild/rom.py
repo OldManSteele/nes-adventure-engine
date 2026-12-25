@@ -270,7 +270,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False, code_
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -334,7 +334,9 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
             if gates:
                 cc_flags += ["-D", "GATES"]     # task 11.4 part B: the override list (collide.s, item.c); only a ROM whose Rooms hold an Ability_Gate
     if popup:
-        cc_flags += ["-D", "POPUP"]             # task 15A.1: game.c calls popup_frame on SELECT, popup.c
+        cc_flags += ["-D", "POPUP"]             # task 15A.2: message.c calls popup_message, popup.c; the game ROM derives it from its content (build.py popup_in_use)
+    if popup_probe:
+        cc_flags += ["-D", "POPUP_PROBE"]       # task 15A.1: game.c calls popup_frame on SELECT, popup.c (the probe ROM only)
     if game:
         cc_flags += ["-D", "GAME", "-D", "BOSS_SPRITES"]     # BOSS_SPRITES: item.c leaves the Items Sprites to the OAM builder, as in the boss sprite ROM     # task 14.1: game.c, the banks of the game ROM (hud_a.s, oam_build.s), the sound events
     if flow:

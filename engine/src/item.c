@@ -80,9 +80,17 @@ static void item_sound(unsigned char item, unsigned char ev)
 #if defined(GAME) && defined(ENV)
 extern unsigned char env_pal;           /* env.c (BSS in the game ROM) */
 /* Task 15 part B6: message.c ends by writing the Area's lit palettes. In a dark Room without the key item that left the Room lit while env_pal still said 1 (dimmed set on the PPU), so env_frame never dimmed it again; env_pal = 0 makes the next env_frame write the dimmed set (one lit frame at most). */
+#ifdef POPUP
+static void __fastcall__ ability_message(unsigned char id) { popup_ability(id); }      /* task 15A.2: the popup (bank 7) is called from here, one banked call less on the hardware stack than through message.c; it writes no palette, so env_pal stays true (a 0 here would leave a dark Room dimmed after the Lantern) */
+#else
 static void __fastcall__ ability_message(unsigned char id) { message_ability(id); env_pal = 0; }
+#endif
+#else
+#ifdef POPUP
+static void __fastcall__ ability_message(unsigned char id) { popup_ability(id); }        /* task 15A.2 */
 #else
 static void __fastcall__ ability_message(unsigned char id) { message_ability(id); }       /* task 13.5 part F (R39.4, R22.8, R22.10): the full-screen message of message.c, the Player frozen for its time */
+#endif
 #endif
 #else
 static void __fastcall__ ability_message(unsigned char id) { (void)id; }

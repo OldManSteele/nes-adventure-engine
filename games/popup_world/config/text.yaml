@@ -8,4 +8,4 @@ areas:
 strings:
   msg.canteen: CANTEEN
   msg.two: "A SECOND LINE\nFOR THE POPUP"
-  msg.three: "FIRST LINE\nTHE QUICK BROWN FOX JUMPS OV\nTHIRD"
+  msg.three: "FIRST LINE\nTHE QUICK BROWN FOX JUMPED\nTHIRD"

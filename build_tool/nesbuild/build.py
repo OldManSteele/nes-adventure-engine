@@ -35,6 +35,13 @@ PROJECT_DIRS = ("config", "maps", "graphics", "audio", "hooks")   # the Game_Pro
 DEFAULT_BUILD_ROOT = REPO_ROOT / "build"
 
 
+def popup_in_use(ctx: "BuildContext") -> bool:
+    """Task 15A.2 (R2.10): the game ROM links the Message_Popup (popup.c, popup_a.s and the IRQ chain of split.s, -D POPUP) whenever its content has an Ability or key item message or a Boss title card
+    (the texts that message_text.used_texts finds); the probe (`--popup`) always links it. No other ROM does."""
+    if not ctx.game:
+        return False
+    from .message_text import used_texts
+    return ctx.popup or bool(used_texts(ctx.models))
 @dataclass
 class BuildContext:
     """What every stage can see. `out_dir` is the only place a stage may write."""
@@ -55,7 +62,7 @@ class BuildContext:
     objects: list[Path] = field(default_factory=list)           # object files in link order, filled by the compile stage
     image: Path | None = None                                   # the linked image, filled by the link stage
     rom: Path | None = None                                     # the ROM, filled by the rom stage
-    popup: bool = False                                         # task 15A.1 (`build --popup`): the game ROM with -D POPUP, popup.c (the Message_Popup probe) and the IRQ chain of split.s; output goes to build/<project>-popup/
+    popup: bool = False                                         # task 15A.1 (`build --popup`): the probe's SELECT control only (-D POPUP_PROBE, task 15A.2); whether the popup is linked at all is popup_in_use(ctx); output goes to build/<project>-popup/
     game: bool = False                                          # task 14.1 (`build --game`): the game ROM, the flow ROM with the HUD and the OAM builder and the loop of game.c (-D GAME)
     playtest: bool = False                                      # build the playable stand-in demo (task 8.7, `build --playtest`) instead of the view-only ROM
     playtest_room: int | None = None                            # the Room index that the playable demo loads, found by the pipeline stage
@@ -312,17 +319,20 @@ def stage_pipeline(ctx: BuildContext) -> None:
         check_win(ctx.models, ctx.rooms, errors)        # the win condition: its Boss must be placed in a Room
     if ctx.message:
         from .message_text import check_message_texts
-        check_message_texts(ctx.models, errors)         # task 13.5 part C: R45.25 and R47.3 for the `strings` texts that an Ability message or a Boss title card shows
+        check_message_texts(ctx.models, errors, popup=ctx.popup, popup_used=popup_in_use(ctx))         # task 13.5 part C: R45.25 and R47.3 for the `strings` texts that an Ability message or a Boss title card shows
     if errors.errors:
         raise ConfigErrors("pipeline", errors.errors)
     write_generated(out / "generated", generated)
     if ctx.message:
         from .message_text import write_message_text
-        write_message_text(ctx.models, out / "generated", True, segment="BANK8" if ctx.game else "BANK4", copy_segment="BANK7" if ctx.popup else None)   # task 14.1 part C: message.c is in code bank 8 of the game ROM
+        write_message_text(ctx.models, out / "generated", True, segment="BANK8" if ctx.game else "BANK4", copy_segment="BANK7" if popup_in_use(ctx) else None)   # task 14.1 part C: message.c is in code bank 8 of the game ROM
     romlib.write_table_files(out / "data", tables, result)
     hud_chr = romlib.hud_chr_bytes(ctx.project, ctx.models, errors)
     if ctx.flow:
         hud_chr = romlib.with_flow_cursor(hud_chr)      # task 12.4 part B: the cursor ">" at Tile 30 in the --flow ROM only
+    if popup_in_use(ctx):
+        from .popup_frame import with_popup_frame
+        hud_chr = with_popup_frame(hud_chr)             # task 15A.2: the border Tiles 120 to 125 of the Message_Popup, in the ROMs that link the popup only
     if errors.errors:
         raise ConfigErrors("pipeline", errors.errors)
     (out / "data" / "hud_chr.bin").write_bytes(hud_chr)
@@ -364,7 +374,7 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
         (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
         (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=ctx.popup)
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup)
 
 
 def stage_link(ctx: BuildContext) -> None:

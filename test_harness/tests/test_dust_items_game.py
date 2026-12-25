@@ -1,6 +1,6 @@
 """Task 14.2 part C2a: the Items, the belt, the water and the weapons of games/dust_and_iron in the game ROM (`nesbuild build games/dust_and_iron --game`). Project copies start the Player in a chosen Room
 (starting_state.yaml, as test_dust_rooms_game.py); lua/dust_items.lua plays each run.
-1. Room `square`: the Canteen (an Ability Item, no Ability_Gate for it in the Room) shows the full-screen Message_Screen, freezes the Player for the display time (180 frames plus the Room redraw), sets the
+1. Room `square`: the Canteen (an Ability Item, no Ability_Gate for it in the Room) shows the Ability message as a Message_Popup over the visible Room, freezes the Player for the display time (180 frames plus the Room redraw), sets the
    Ability_Mask bit and has no lag frame.
 2. Room `stream`: standing still on belt_right (1 pixel a frame) the Player moves 1 pixel each frame, grounded; the water Tile (Tiles 128 to 131) takes the three frames of the tile_animation in turn (area_r1 0, 1, 2
    and the pattern bytes the PPU reads change), one step every 16 passes.
@@ -72,10 +72,33 @@ def go(builds, name, mode, frames=0, **extra):
 def ints(text):
     return [int(v) for v in text.split(",")] if text else []
 # ------------------------------------------------------------------------------------------------ 1. the Canteen
-def test_the_canteen_shows_the_full_screen_ability_message_and_freezes_the_player(builds):
+def test_the_canteen_shows_the_ability_message_popup_over_the_room_and_freezes_the_player(builds):
+    """Was: the full-screen Message_Screen (no Sprite, the text in the nametables). Now: the popup box holds the CANTEEN text exactly (the model of test_message_popup.py), the Room cells outside the box and the Sprites
+    are still there, the Player stands still for the 184 frames measured (180 hold plus the box draw and the restore), the nametables after equal those before, the Ability_Mask bit is set, no lag."""
+    import test_message_popup as tmp
+    from nesbuild.charmap import charmap_of, text_to_tiles
     info = go(builds, "square", "canteen")
     assert MESSAGE_FRAMES <= int(info["frozen"]) <= MESSAGE_FRAMES + 30, info
-    assert info["still"] == "1" and info["oam_ff"] == "1" and info["nt_changed"] == "1", info          # frozen in place, no Sprite over the text, the text is in the nametables
+    assert int(info["frozen"]) == 184, info["frozen"]                                                    # as measured
+    assert info["still"] == "1" and info["nt_changed"] == "1", info                                      # frozen in place, the popup is in the nametables
+    assert info["oam_ff"] == "0" and int(info["oam_vis"]) > 0, info                                     # the Sprites are not blanked: the Room shows around the box
+    v = dict(zip(tmp.VARS, (int(x) for x in info["pvars"].split(","))))
+    assert v["state"] == 2 and v["lines"] == 1 and v["ph_state"] == FROZEN, v                            # the HOLD state of a one line text
+    text = yaml.safe_load((PROJECT / "config" / "text.yaml").read_text())
+    lines = [text_to_tiles("CANTEEN", "strings.msg.canteen", "text.yaml", charmap_of({"text.yaml": text}))]
+    want = tmp.expected_cells(v, lines)
+    want.update({o + (0x400 if v["vert"] else 0x800): t for o, t in list(want.items())})
+    first, during, after = (bytes.fromhex(info[k]) for k in ("nt_first", "nt_during", "nt_after"))
+    assert [(hex(o), during[o], t) for o, t in want.items() if during[o] != t] == []                    # the text tiles and the border match
+    outside = [o for o in range(0x80, 4096) if o not in want and not 0x400 <= o < 0x480 and first[o] and during[o] != first[o]]    # (cells still 0 at the first frame: the redraw also loads the column ahead of the edge)
+    assert outside == [], [(hex(o), first[o], during[o], after[o]) for o in outside[:8]]                                                  # the Room cells around the box are untouched
+    def beyond_edge(o):                                     # the 33rd cell of a box row (and the 9th Attribute_Table byte): it lies past the right edge of the screen, no pixel of it shows, the stream loads it when the Camera moves
+        page, nt0 = (o >> 10) & 1, v["cam_nt"] & 1
+        if (o & 0x3FF) < 0x3C0:
+            return ((page * 32 + (o & 31)) - (nt0 * 32 + v["off"])) % 64 == 32
+        return ((page * 8 + (o & 7)) - (nt0 * 8 + (v["off"] >> 2))) % 16 == 8
+    restored = [o for o in range(0x80, 0x800) if not 0x400 <= o < 0x480 and first[o] and after[o] != first[o] and not (o in want and beyond_edge(o))]
+    assert restored == [], (v, [(hex(o), first[o], during[o], after[o]) for o in restored[:8]])                                                # and the Room is as before afterwards
     assert info["mask_before"] == "0" and int(info["mask_after"]) & 0x04, info                         # the Canteen is Ability id 10: byte 1, bit 2
     assert info["dead"] == "0", info
 # ------------------------------------------------------------------------------------------------ 2. the belt and the water

@@ -133,6 +133,7 @@ irq_sy:         .res 1
 POP_WRAP = 0
 POP_R0   = 1
 POP_MASK = 2
+POP_CLOSE = 2               ; _pop_on: popup.c asks the NMI to turn the chain off (task 15A.2 part 2a-lag)
 .segment "BSS"
 _pop_on:        .res 1
 _pop_run:       .res 1
@@ -184,6 +185,75 @@ split_nmi:
     lda _ppu_ctrl
     and #$FC
     sta PPUCTRL
+.ifdef POPUP
+    ; Task 15A.2 part 2a-lag: the same work as the code under .else, in fewer cycles, so that the popup's check costs the NMI of a frame without a popup nothing (the other ROMs keep their bytes).
+    ; A = 0 serves the HUD bank (HUD_R0 is 0) and the four variables cleared below; A = _split_latch on the way out serves the IRQ writes; the carry of `cmp #33` / `cmp #1` is already set where `sec` stood.
+    .assert HUD_R0 = 0, error, "split_nmi (POPUP) writes A = 0 as the HUD bank"
+    lda #0
+    sta PPUSCROLL
+    sta PPUSCROLL
+    ; CHR: HUD bank in R0, Area bank in R1 (the IRQ switches R0 to the Area bank)
+    sta MMC3_SEL            ; A = 0
+    sta MMC3_DATA           ; R0 = HUD_R0
+    sta _spl_en
+    sta _spl_d1
+    sta _spl_d
+    sta _irq_phase
+    lda #1
+    sta MMC3_SEL
+    lda _area_r1
+    sta MMC3_DATA
+    ; second split values for the handler (vertical Rooms): as below
+    lda _split_vertical
+    beq @latch
+    lda _camera_nt
+    and #2
+    beq @latch
+    lda _camera_y
+    cmp #33
+    bcc @latch
+    lda #240                ; carry set (Y >= 33)
+    sbc _camera_y
+    sta _spl_d
+    cmp #1
+    beq @distance_one
+    sbc #1                  ; carry set (d > 1)
+    sta _spl_n              ; latch d - 1: the counter reloads on the line after the first IRQ
+    lda #1
+    sta _spl_en
+    lda _split_latch        ; A = the latch for the IRQ writes
+    jmp @no_second
+@distance_one:
+    lda #1
+    sta _spl_d1
+@latch:
+    lda _split_latch
+    sta _spl_n              ; no second IRQ: the handler writes the normal latch again
+@no_second:
+    ; The popup (task 15A.1): popup.c sets _pop_on to 1 (the chain is on from the next frame) or POP_CLOSE (off from the next frame); the NMI latches it in _pop_run for the whole frame, the chain
+    ; replacing the ring-wrap IRQ of the frame (the chain holds the wrap write itself, popup.c). _pop_on and _pop_run change only here, so a frame without a popup pays the load and the branch only.
+    ldx _pop_on
+    beq @pop_done           ; no popup: _pop_run is 0 already
+    dex
+    bne @pop_close          ; POP_CLOSE: the chain goes off
+    inx
+    stx _pop_run            ; 1
+    ldx _pop_lat
+    stx _spl_n
+    ldx #1
+    stx _spl_en
+    bne @pop_done
+@pop_close:
+    ldx #0
+    stx _pop_run
+    stx _pop_on
+@pop_done:
+    ; IRQ: acknowledge, load the latch, reload the counter, enable. Once per frame. A = _split_latch.
+    sta IRQ_OFF
+    sta IRQ_LATCH
+    sta IRQ_RELOAD
+    sta IRQ_ON
+.else
     lda #0
     sta PPUSCROLL
     sta PPUSCROLL
@@ -228,22 +298,13 @@ split_nmi:
     lda #1
     sta _spl_d1
 @no_second:
-.ifdef POPUP
-    lda _pop_on             ; task 15A.1: latch the popup for the whole frame; its chain replaces the ring-wrap IRQ of this frame (the chain holds the wrap write itself, popup.c)
-    sta _pop_run
-    beq @pop_done
-    lda _pop_lat
-    sta _spl_n
-    lda #1
-    sta _spl_en
-@pop_done:
-.endif
     ; IRQ: acknowledge, load the latch, reload the counter, enable. Once per frame.
     sta IRQ_OFF
     lda _split_latch
     sta IRQ_LATCH
     sta IRQ_RELOAD
     sta IRQ_ON
+.endif
 split_nmi_done:
     rts
 

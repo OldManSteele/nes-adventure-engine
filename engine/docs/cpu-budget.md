@@ -486,7 +486,7 @@ Measured in Mesen 2.1.1 (NTSC) by `test_harness/tests/test_game_rom.py` (the pro
 | `enemy_defeated` of an Enemy and of the Boss (combat.s, bank 0) | `hook_call` 570 worst with the hook function 434 inside | once at the killing hit |
 
 ### Second sound stream in the game ROM (task 15 part B5, `-D SOUND_JINGLES`)
-Measured in Mesen 2.1.1 (NTSC) on `games/dust_and_iron --game` with `test_harness/measure_slice_walk.py` (walks of 900 frames), `test_harness/lag_dust_scroll.py --weapons rapid` (300 frames) and the `game_hooks` route of `test_game_rom.py`. "Before" is the same project with the Engine of part B2.
+Measured in Mesen 2.1.1 (NTSC) on the Reference_Game's game ROM (`--game`) with `test_harness/measure_slice_walk.py` (walks of 900 frames), `test_harness/lag_dust_scroll.py --weapons rapid` (300 frames) and the `game_hooks` route of `test_game_rom.py`. "Before" is the same project with the Engine of part B2.
 | What | Cycles | Notes |
 |---|---|---|
 | `sound_nmi` with nothing to do (the common NMI) | 7 + `rts`, as before | `snd_any` (1 byte) is set by every request and recomputed at the end of `sound_nmi`; a jingle or a request costs the full path |
@@ -506,7 +506,7 @@ Measured in Mesen 2.1.1 (NTSC) on `games/dust_and_iron --game` with `test_harnes
 | `set_area_banks` (once per Room load) | +8 in the ROMs with the tick (a second `asl a`, no `clc`, the reload of `anim_timer` from `frame_time`: 4 + 4); +0 in the others (the `asl a` replaces the `clc`) |
 | RAM | 1 byte (`anim_timer`, BSS of `rload.c`); the frame index is not stored, it is (`area_r1` - R0 - 2) / 2 |
 ## Task 15 tracked rows
-Measured on `games/dust_and_iron --game` (details: `docs/maintainer-notes/task-15/15-measurements.md`, decisions: `docs/spec-proposals/group-15.md` heading D). Design 3.4 is not edited; these figures are the tracked ones.
+Measured on the Reference_Game's game ROM (`--game`; details: `docs/maintainer-notes/task-15/15-measurements.md`, decisions: `docs/spec-proposals/group-15.md` heading D). Design 3.4 is not edited; these figures are the tracked ones.
 | Row | Planning | Measured worst | Fits the frame |
 |---|---|---|---|
 | Camera and Doorway/Door triggers | 700 | 2,100 (Camera 1,000 without the build, triggers 1,350) | yes |

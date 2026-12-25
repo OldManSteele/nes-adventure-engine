@@ -599,8 +599,8 @@ BOUNDARY = [
     ("enemies.yaml", "probability: 25", "probability: 100"), ("enemies.yaml", "armor: 1", "armor: 3"), ("enemies.yaml", "jump_height: 24", "jump_height: 96"),
     ("bosses.yaml", "jump_height: 48", "jump_height: 96"), ("bosses.yaml", "jump_height: 48", "jump_height: 8"), ("bosses.yaml", "speed: 24", "speed: 64"),
     ("hud.yaml", "x: 6, y: 2, width: 6", "x: 31, y: 2, width: 1"), ("hud.yaml", "flash_interval_frames: 4", "flash_interval_frames: 15"),
-    ("hud.yaml", "x: 6, y: 2, width: 6, height: 1, tile: 48", "x: 6, y: 2, width: 1, height: 1, tile: 125"), ("hud.yaml", "x: 23, y: 2, tile: 10", "x: 23, y: 2, width: 1, height: 1, tile: 10"),
-    ("hud.yaml", "x: 23, y: 2, tile: 10", "x: 23, y: 2, width: 2, height: 2, tile: 10"), ("hud.yaml", "{weapon: lasso, tile: 30}", "{weapon: lasso, tile: 0}"), ("hud.yaml", "{weapon: lasso, tile: 30}", "{weapon: lasso, tile: 108}"),
+    ("hud.yaml", "x: 6, y: 2, width: 6, height: 1, tile: 48", "x: 6, y: 2, width: 1, height: 1, tile: 119"), ("hud.yaml", "x: 23, y: 2, tile: 10", "x: 23, y: 2, width: 1, height: 1, tile: 10"),
+    ("hud.yaml", "x: 23, y: 2, tile: 10", "x: 23, y: 2, width: 2, height: 2, tile: 10"), ("hud.yaml", "{weapon: lasso, tile: 30}", "{weapon: lasso, tile: 0}"), ("hud.yaml", "{weapon: lasso, tile: 30}", "{weapon: lasso, tile: 102}"),
     ("audio.yaml", "priority: 3", "priority: 0"), ("audio.yaml", "priority: 3", "priority: 7"), ("audio.yaml", "threshold_percent: 25", "threshold_percent: 99"),
     ("physics.yaml", None, "spawn_grace: 0\n"), ("physics.yaml", None, "spawn_grace: 255\n"),                                          # R29.3: the ends of the Spawn_Grace range
     ("enemies.yaml", "health: 3", "health: 3\n    spawn_grace: 0"), ("enemies.yaml", "health: 3", "health: 3\n    spawn_grace: 255"),

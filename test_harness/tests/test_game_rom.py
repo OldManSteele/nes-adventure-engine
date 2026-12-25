@@ -5,7 +5,7 @@ with the HUD, the combat world and the OAM builder, which draws every Sprite cat
   * the Player dies (ph_state written to DEAD): during the 60 frames of FL_DEATH OAM holds the Frame of the hero's `death` Animation every frame, and from the first frame of the respawn fade (FL_FADE) no Sprite is shown;
   * lag: the boot Room load (frame 4, rendering off) is over budget in every flow ROM; no other frame lags or runs over one NMI interval.
 The Enemy and Item categories of this route are not checked here; the Enemy is checked in the 600 frame run of part E (the end of this file's first block).
-Task 14.1 part C (the end of this file): the Message_Screen of the game ROM (message.c in code bank 8) in a Vertical_Scrolling Room and in a Horizontal_Scrolling one (the text Tiles in the nametable while it shows, the Playfield back after it;
+Task 14.1 part C (the end of this file): the Ability Message_Popup of the game ROM (message.c in code bank 8) in a Vertical_Scrolling Room and in a Horizontal_Scrolling one (the text Tiles in the nametable while it shows, the Playfield back after it;
 the template copy gets an Ability, a text, an Item and an Ability_Gate), and the Area's sprite CHR window (MMC3 R3 to R5) after a Room load and after a Fade_Transition into another Area, in games/game_areas (the registers change only on black frames).
 Task 14.1 part D (the end of this file): the Game_Hooks of the game ROM in games/game_hooks (enemy_defeated for an Enemy and for the Boss at the killing hit, game_start once, room_exit and room_enter, their cycles in a Transition_Scroll) and
 the Environment and the drifting Metatile in games/game_env (the damage sound and the flash of a drain loss, the key item, env_frame once in every gameplay frame, the belt, the env_frame cycles).
@@ -159,7 +159,7 @@ def test_r3_to_r5_change_only_while_the_playfield_is_black(areas_run):
     for reg, value, phase, rendering, room in writes:
         assert not rendering or phase == 4, (reg, value, phase, rendering, room)              # rendering is off (a Direct_Load) or the Fade_Transition is in FP_LOAD (FP_LOAD: every palette black)
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-# Task 14.1 part C: the Message_Screen in the game ROM (message.c in code bank 8), in a Vertical_Scrolling Room (carried from 13.5 part F) and in a Horizontal_Scrolling one. The template has no Ability and no text, so the
+# Task 14.1 part C: the Ability Message_Popup in the game ROM (message.c in code bank 8), in a Vertical_Scrolling Room (carried from 13.5 part F) and in a Horizontal_Scrolling one. The template has no Ability and no text, so the
 # test builds a copy of it with the Ability Boots (a 3 line message), an Item that grants it and a placement of that Item; the New Game starts in the Room under test and the Player walks into the Item.
 import json
 import shutil
@@ -167,7 +167,7 @@ import yaml
 from nesbuild.charmap import charmap_of, text_to_tiles
 MESSAGE_LINES = ["YOU FOUND BOOTS", "PRESS A TWICE", "TO JUMP HIGHER"]
 FROZEN = 7                                      # PH_ST_FROZEN (physics.h)
-MESSAGE_FRAMES = 180                            # MSG_SCREEN_FRAMES (message.h)
+MESSAGE_FRAMES = 180                            # MSG_SCREEN_FRAMES (message.h): the hold of the popup, counted in frozen frames (the name is the old Message_Screen one)
 DURING_AT, LATE_AT, AFTER_WAIT, SETTLE = 14, 170, 4, 20
 def message_project(root, room, entry, item, gate):
     """A copy of the template whose New Game starts in `room` at `entry` (x, y) and whose `room` map holds the Item `boots_item` at `item` (x, y) and an Ability_Gate (Boots) at `gate` (x, y, guarded Doorway name): the
@@ -198,91 +198,88 @@ def message_run(tmp_path_factory, room, entry, item, gate):
     result = run_rom(rom, load_symbols(out / "template-game.lbl"), prelude + lua("game_message.lua"), save_ram=bytes(8192), timeout_s=300, allow_lag=True)
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     return result
+def popup_run(tmp_path_factory, room, entry, item, gate):
+    """The game ROM with the Ability_Gate (-D GATES) of message_project, run with the popup script of test_message_popup.py (game_message_popup.lua). Returns (result, rom)."""
+    import test_message_popup as tmp                    # imported here: test_message_popup imports this module
+    root = tmp_path_factory.mktemp(f"game_message_{room}")
+    project = message_project(root, room, entry, item, gate)
+    assert build_project(project, root / "build", game=True) == 0
+    out = root / "build" / "msg_project-game"
+    prelude = f"local FROZEN, DURING_AT, AFTER_WAIT, SETTLE = {FROZEN}, {tmp.DURING_AT}, {tmp.AFTER_WAIT}, {tmp.SETTLE}\n"
+    rom = out / "template-game.nes"
+    result = run_rom(rom, load_symbols(out / "template-game.lbl"), prelude + lua("game_message_popup.lua"), save_ram=bytes(8192), timeout_s=300, allow_lag=True)
+    assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
+    return result, rom
 @pytest.fixture(scope="module")
 def vmessage(tmp_path_factory):
-    return message_run(tmp_path_factory, "climb", (48, 380), (88, 400), (112, 608, "down"))
+    return popup_run(tmp_path_factory, "climb", (48, 380), (88, 400), (112, 608, "down"))
 @pytest.fixture(scope="module")
 def hmessage(tmp_path_factory):
-    return message_run(tmp_path_factory, "start", (24, 168), (88, 150), (744, 144, "east"))
+    return popup_run(tmp_path_factory, "start", (24, 168), (88, 150), (744, 144, "east"))
 def message_tiles():
     text = yaml.safe_load((PROJECT / "config" / "text.yaml").read_text())
     return [text_to_tiles(line, "strings.msg.boots", "text.yaml", charmap_of({"text.yaml": text})) for line in MESSAGE_LINES]
-def snapshot(run, when):
-    return bytes.fromhex(run.info[f"nt_{when}"]), [int(v) for v in run.info[f"cam_{when}"].split(",")]
+def popup_shots(run):
+    import test_message_popup as tmp
+    result, rom = run
+    return tmp.Shot(result, "before"), tmp.Shot(result, "during"), tmp.Shot(result, "after"), rom
+def camera_of(shot):
+    return tuple(shot.vars[k] for k in ("camera_x", "camera_y", "camera_nt"))
 def series(run):
-    return [dict(zip(("st", "x", "y", "lag"), f.split(":"))) for f in run.info["s"].split(";")]
-def line_row(tiles):
-    c0 = 2 + (28 - len(tiles)) // 2
-    row = [0] * 32
-    row[c0:c0 + len(tiles)] = tiles
-    return row
-def slot_page_row(slot):
-    """(page base, Tile row in the page) of the first Tile row of ring slot `slot`: page A from nametable row 4, page B from row 0 (stream.s tile_addr)."""
-    return (0x000, 4 + 2 * slot) if slot < 13 else (0x800, 2 * (slot - 13))
-def vertical_expectation(cam, lines):
-    """The cells that the text of `lines` (Tile lists) owns in a Vertical_Scrolling Room with the Camera `cam` before the message, from the layout rule of message.c: the Camera goes to the first slot that starts on
-    or after the first Playfield line, the line k owns the slot (a + (13 - n) // 2 + k) mod 28 (its text Tile row, then the blank row) and palette 3 in the quadrants of its two Tile rows. Returns (staged Camera y, nt, {nametable offset: byte})."""
-    ring = cam[2]
-    a = ((ring + 15) // 16) % 28
-    q = a * 16
-    y, nt = (32 + q, 0) if q < 208 else (q - 208, 2)
-    cells, attr = {}, {}
-    for k, tiles in enumerate(lines):
-        page, row = slot_page_row((a + (13 - len(lines)) // 2 + k) % 28)
-        base = page + row * 32
-        for c, v in enumerate(line_row(tiles)):
-            cells[base + c] = v
-        for c in range(32):
-            cells[base + 32 + c] = 0
-        byte_row = page + 0x3C0 + (row >> 2) * 8
-        attr[byte_row] = attr.get(byte_row, 0) | (0xF0 if row & 2 else 0x0F)
-    for start, v in attr.items():
-        for c in range(8):
-            cells[start + c] = v
-    return y, nt, cells
+    import test_message_popup as tmp
+    return tmp.series(run[0])
+def outside_box_differences(before, during):
+    import test_message_popup as tmp
+    top, bottom = tmp.band_of(during.vars)
+    return [(x, y) for y in range(32, 240) if not top <= y < bottom for x in range(256)
+            if (x, y) not in before.mask and (x, y) not in during.mask and before.png[y][x] != during.png[y][x]]
+def picture_differences(a, b):
+    return [(x, y) for y in range(32, 240) for x in range(256) if (x, y) not in a.mask and (x, y) not in b.mask and a.png[y][x] != b.png[y][x]]
+def popup_text_cells_wrong(shot, vertical):
+    """The cells of the popup box in `shot` that differ from the 3 lines of MESSAGE_LINES (through the character map), the border Tiles and Tile 0 (test_message_popup.expected_cells)."""
+    import test_message_popup as tmp
+    v = shot.vars
+    assert v["lines"] == 3 and v["state"] == 2 and bool(v["vert"]) == vertical, v
+    want = tmp.expected_cells(v, message_tiles())
+    want.update({o + (0x400 if v["vert"] else 0x800): t for o, t in list(want.items())})
+    return [(hex(o), shot.nt[o], t) for o, t in want.items() if shot.nt[o] != t]
 @emulator
-def test_a_vertical_room_shows_the_text_tiles_in_the_ring_slots_with_the_camera_on_a_slot(vmessage):
-    before, cam_before = snapshot(vmessage, "before")
-    assert cam_before[6] == 2 and cam_before[2] % 16 != 0, cam_before                           # rl_type RL_VERTICAL, and the Camera is not on a slot: the aligning is exercised
-    y, nt, cells = vertical_expectation(cam_before, message_tiles())
-    for when in ("during", "late"):
-        shown, cam = snapshot(vmessage, when)
-        assert (cam[0], cam[1]) == (y, nt), (when, cam, y, nt)                                  # the staged Camera is the slot's, a multiple of 16 on the ring
-        for offset, value in cells.items():
-            assert shown[offset] == value, (when, hex(offset), shown[offset], value)
-    sprites = [int(v) for v in vmessage.info["oam_during"].split(",")]
-    assert all(v == 0xFF for v in sprites), sprites                                              # no Sprite shows over the text
+def test_a_vertical_room_shows_the_popup_text_tiles_in_the_band_with_the_camera_unchanged(vmessage):
+    """Was: the text Tiles in the ring slots with the Camera moved onto a slot and no Sprite over the text (Message_Screen). Now: the popup box holds the 3 text lines exactly, the Camera is not moved (it is off a slot, so
+    the old aligning would show), the Room is visible around the box, and the Sprites stay."""
+    before, during, after, rom = popup_shots(vmessage)
+    assert before.vars["rl_type"] == 2 and before.vars["camera_y"] % 16 != 0, before.vars              # RL_VERTICAL, and the Camera is not on a slot
+    assert popup_text_cells_wrong(during, True) == []
+    assert camera_of(during) == camera_of(before)
+    assert outside_box_differences(before, during) == []
+    assert any(y != 0xFF for y in during.oam[0::4]), "the Sprites are drawn over the Room"
 @emulator
 def test_a_vertical_room_has_the_playfield_back_after_the_message(vmessage):
-    before, cam_before = snapshot(vmessage, "before")
-    after, cam_after = snapshot(vmessage, "after")
-    assert cam_after[:2] == cam_before[:2] and cam_after[2:8] == cam_before[2:8] and cam_after[8] == cam_before[8]        # the Camera, the ring, the Room state and the Area's R0 bank (area_r0)
-    hud = set(range(0x80)) | set(range(0x3C0, 0x3C8))                                           # page A: Tile rows 0 to 3 and Attribute_Table row 0 (the HUD band)
-    changed = [i for i in range(len(before)) if before[i] != after[i] and i not in hud]
-    assert not changed, [hex(i) for i in changed[:20]]                                           # every Room cell and Attribute_Table byte is as it was
-    shown, _ = snapshot(vmessage, "during")
-    assert any(shown[i] != before[i] for i in range(len(before)) if i not in hud)               # and the display did change the ring
+    """The Camera, the Room state and the Playfield picture are as before the popup, and no Room cell of the nametables changed."""
+    before, during, after, rom = popup_shots(vmessage)
+    assert camera_of(after) == camera_of(before) and after.vars["state"] == 0 and after.vars["rl_type"] == before.vars["rl_type"] and after.vars["rl_ring"] == before.vars["rl_ring"]
+    hud = set(range(0x80)) | set(range(0x3C0, 0x3C8)) | set(range(0x400, 0x480))
+    changed = [i for i in range(len(before.nt)) if before.nt[i] != after.nt[i] and i not in hud and before.nt[i]]
+    assert not changed, [hex(i) for i in changed[:20]]
+    assert picture_differences(before, after) == []
+    assert any(during.nt[i] != before.nt[i] for i in range(len(before.nt)) if i not in hud)         # and the popup did change the nametable while it showed
 @emulator
 def test_a_vertical_room_freezes_the_player_for_the_display_and_never_lags(vmessage):
     fr = series(vmessage)
     frozen = [f for f in fr if int(f["st"]) == FROZEN]
-    assert MESSAGE_FRAMES <= len(frozen) <= MESSAGE_FRAMES + 8, len(frozen)                       # then the redraw of the three slots and the palette, still frozen
+    assert MESSAGE_FRAMES <= len(frozen) <= MESSAGE_FRAMES + 8, len(frozen)                       # the hold, then the restore of the band, still frozen
     assert all((f["x"], f["y"]) == (frozen[0]["x"], frozen[0]["y"]) for f in frozen)
     assert not any(int(f["lag"]) for f in fr), [i for i, f in enumerate(fr) if int(f["lag"])]
 @emulator
-def test_a_horizontal_room_still_shows_the_text_and_restores_the_room_in_the_game_rom(hmessage):
-    before, cam_before = snapshot(hmessage, "before")
-    after, cam_after = snapshot(hmessage, "after")
-    assert cam_before[6] == 1, cam_before                                                        # rl_type RL_HORIZONTAL
-    shown, _ = snapshot(hmessage, "during")
-    tiles = message_tiles()
-    r0 = (15 - len(tiles)) & 0xFE
-    for k, line in enumerate(tiles):
-        row = r0 + 2 * k
-        got = [shown[row * 32 + c] for c in range(32)]
-        assert got == line_row(line) or got != [0] * 32, (k, got)                                # the row holds the line (the page that the screen starts on, from the Camera x rounded to 32)
-    assert after[0x80:0x3C0] == before[0x80:0x3C0]                                              # the Room's Tile rows 4 to 29 of the page that the screen shows
-    assert all(after[i] == before[i] for i in range(0x480, 0x7C0) if before[i])                  # and what was loaded in the other page (the redraw also loads the column or two ahead of the right edge)
+def test_a_horizontal_room_still_shows_the_popup_text_and_restores_the_room_in_the_game_rom(hmessage):
+    """Was: a row of the page holds the line (weak: `or got != [0]*32`). Now: every text and border cell of the box is as modelled, the Room is visible around the box, and the picture and the nametables after equal before."""
+    before, during, after, rom = popup_shots(hmessage)
+    assert before.vars["rl_type"] == 1, before.vars                                              # RL_HORIZONTAL
+    assert popup_text_cells_wrong(during, False) == []
+    assert camera_of(during) == camera_of(before) == camera_of(after)
+    assert outside_box_differences(before, during) == []
+    assert picture_differences(before, after) == []
+    assert [i for i in range(0x80, 4096) if not 0x400 <= i < 0x480 and before.nt[i] and after.nt[i] != before.nt[i]] == []
     assert not any(int(f["lag"]) for f in series(hmessage))
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # Task 14.1 part D: the Game_Hooks of the game ROM (games/game_hooks, `--game` with config/hooks.yaml registers them): enemy_defeated for an Enemy and for the Boss at the killing hit (combat.s, bank 0), game_start once

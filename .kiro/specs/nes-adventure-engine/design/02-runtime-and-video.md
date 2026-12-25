@@ -107,7 +107,7 @@ A `game_mode` State_Byte dispatched by `switch` controls the outer loop.
 |---|---|---|
 | BOOT, TITLE | No | Title music. The title shows the game title and the menu NEW GAME and CONTINUE (R52.2, R52.6); CONTINUE is offered only when a valid Save_Record exists, and NEW GAME over a valid Save_Record asks for a confirmation with NO selected first (R52.6). NEW GAME begins a new game (R51.5). An idle counter of 900 frames starts the STORY mode (R51.3). |
 | AREA_INTRO | Yes | Part of a Fade_Transition between Areas: black playfield, the Area name centered, the Area intro jingle for the Area_Intro time (default 180 frames), then fade in with the Area music (R13.6, R13.7). |
-| STORY | No | Story_Scroll over the title background. Title music keeps playing. Any button returns to TITLE (R51.4). |
+| STORY | No | The story's Screen_Pages, each for its seconds, a fade through black between pages (R55.8; nothing scrolls). Title music keeps playing. Any button returns to TITLE (R51.4). |
 | NAME_ENTRY | No | Reserved (Removed: name entry was dropped from the project.) The mode value stays so the values after it do not move. |
 | READY | No | Ready text, lives and the ready jingle for the ready time, then Direct_Load (R51.6). |
 | GAME_OVER | No | Game over text and jingle, then TITLE (R51.10). |
@@ -117,7 +117,7 @@ A `game_mode` State_Byte dispatched by `switch` controls the outer loop.
 | PAUSE | Yes | Assumption 1. |
 | DEATH | Yes | Death animation and sound, lives minus one, then READY (lives left) or GAME_OVER (R51.10). |
 
-The Ability-acquired message (R39.4) and the Boss title card (R32.7) use a **Message_Popup** (decided in docs/spec-proposals/popup-messages-15a.md). The Room stays visible. The popup box is written into the nametable cells that the Camera shows, using only Tiles 0 to 127 of the HUD bank (font, frame and fill Tiles) and the HUD palette 3. For the scanlines of the box a second and a third MMC3 IRQ (chained after the HUD split IRQ) write CHR register R0 to the HUD bank and back to the Area bank, so the Area tilesets carry no font. The HUD stays. The Playfield is not blanked; Area changes (Fade_Transition) still go through black.
+The Ability-acquired message (R39.4) and the Boss title card (R32.7) use a **Message_Popup** (decided in docs/spec-proposals/popup-messages-15a.md). The Room stays visible. The popup box is written into the nametable cells that the Camera shows, using only Tiles 0 to 127 of the HUD bank (font, frame and fill Tiles) and the HUD palette 3. The box is a full-width band of whole Tile rows (one scanline shows one CHR bank across its width) with a border drawn inside it: corner Tiles 120 to 123, one side Tile 124 and one rule Tile 125 (Tiles 126 and 127 are the HUD stripes that `chr.s` writes; Tiles 120 to 127 are all reserved in every game, and the Build_Tool draws 120 to 125), the side Tiles in screen columns 2 and 29 and the text in columns 3 to 28 (26 Tiles), so the border lies inside the Title_Safe_Area; the pixels outside a rounded corner show the black fill Tile 0 (decided in docs/spec-proposals/popup-border-15a.md). For the scanlines of the box a second and a third MMC3 IRQ (chained after the HUD split IRQ) write CHR register R0 to the HUD bank and back to the Area bank, so the Area tilesets carry no font. The HUD stays. The Playfield is not blanked; Area changes (Fade_Transition) still go through black.
 
 ---
 
@@ -207,3 +207,5 @@ The backdrop colour at `$3F00` is shared with the HUD_Band, so it fades to black
 ### 4.7 Direct_Load (R14.18 to R14.21)
 
 Direct_Load turns rendering off, writes the whole Playfield in one pass, sets mirroring, scroll, CHR and palettes, places the Player standing with zero velocity, then turns rendering on. The HUD rows are rewritten in the same pass. This is allowed to show a blank screen for a few frames.
+
+**Configured screens (R55).** The title screen, the story, the Ready_Screen, the Game Over screen, the ending and the Credits_Pages are drawn while rendering is off, as the title and the Ready_Screen are drawn now: no IRQ, no Scroll_Split and no HUD_Band on these screens. A Screen_Picture is one nametable (960 cells), its Attribute_Table (64 bytes) and its CHR in the background pattern table ($0000, R0 and R1, two 2 KB banks), with the font Tiles of the game in the same 4 KB; the Build_Tool merges identical Tiles. A Screen_Page change is a fade to black over the Fade_Transition duration, the draw of the next page with rendering off, and a fade in. Decided in docs/spec-proposals/configured-game-flow.md.

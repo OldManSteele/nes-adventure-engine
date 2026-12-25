@@ -20,7 +20,7 @@ def run(tmp_path_factory):
     assert build_project(PROJECT, root / "build", game=True) == 0
     out = root / "build" / "dust_and_iron-game"
     ys = ", ".join(str(100 if e["archetype"] == "Sine_Flyer" else 176 - 8 * SPRITES[e["sprite"]]["frame_height"]) for e in ENEMIES)      # on the street floor (176), the flyer in the air
-    result = run_rom(out / "dust_and_iron-game.nes", load_symbols(out / "dust_and_iron-game.lbl"), f"NDEFS = {len(ENEMIES)}\nYS = {{{ys}}}\n" + LUA, timeout_s=250, allow_lag=True)
+    result = run_rom(out / "dust_and_iron-game.nes", load_symbols(out / "dust_and_iron-game.lbl"), f"NDEFS = {len(ENEMIES)}\nYS = {{{ys}}}\n" + LUA, timeout_s=250, allow_lag=True, save_ram=bytes(8192))      # an erased Save_Slot: a Save_Record left by an earlier test would make the title CONTINUE
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     assert int(result.info['pstate_max']) < 6, result.info['pstate_max']      # no death (6) and no Room transition (8)
     return result

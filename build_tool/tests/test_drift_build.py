@@ -22,7 +22,7 @@ from test_slide_build import SLIDE_DEMO_SHA256_PREFIX
 DEMO = REPO_ROOT / "games" / "drift_demo"
 SLIDE_DEMO = REPO_ROOT / "games" / "drift_slide_demo"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of a drift demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-DRIFT_DEMO_SHA256_PREFIX = "35839159"          # task 14.1: the original CC0 test songs of games/flow_sound replace the copies of Mars (the third-party rule); was 2216a787 (task 13B.6, the first pin)
+DRIFT_DEMO_SHA256_PREFIX = "742122c7"          # task 15A.3 part A3 (oam_build.s shot_kind: the same behaviour in fewer cycles; the drift demo is an arena ROM): was 35839159; task 14.1: the original CC0 test songs of games/flow_sound replace the copies of Mars (the third-party rule); was 2216a787 (task 13B.6, the first pin)
 DRIFT_SLIDE_DEMO_SHA256_PREFIX = "db3c9208"    # task 13B.6: the first pin of the ROM (games/drift_slide_demo, `--sprites`)
 BELT_RIGHT, BELT_LEFT = "{name: belt_right, tiles: [8, 8, 9, 9], palette: 1, collision: solid, drift: {direction: right, speed: 0.5}}", "{name: belt_left, tiles: [8, 8, 9, 9], palette: 2, collision: solid, drift: {direction: left, speed: 1.0}}"
 def run(project: Path, root: Path, **kw) -> tuple[int, str, str]:

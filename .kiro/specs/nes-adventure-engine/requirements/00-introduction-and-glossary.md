@@ -127,7 +127,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Overscan**: The part of the 256 by 240 picture that a display hides behind its bezel or border.
 - **Action_Safe_Margin**: The left 8, right 8, top 16, and bottom 11 pixels that some displays hide; nothing essential is placed in them.
 - **HUD_Safe_Area**: Tile rows 2 and 3 of the HUD_Band (pixels 16 to 31) and tile columns 1 to 30 (pixels 8 to 247), where essential HUD elements are placed.
-- **Message_Popup**: A framed box with text, drawn over the Room in the middle of the Playfield while the Player_State is frozen (an Ability or key item acquisition message, a Boss title card). The Room stays visible around the box, the HUD_Band is not changed, and the Playfield is not blanked. A Fade_Transition between Areas keeps its black Playfield.
+- **Message_Popup**: A box with text and a border with rounded corners, drawn over the Room in the middle of the Playfield while the Player_State is frozen (an Ability or key item acquisition message, a Boss title card). The Room stays visible around the box, the HUD_Band is not changed, and the Playfield is not blanked. A Fade_Transition between Areas keeps its black Playfield.
 - **Title_Safe_Area**: The area from pixel 16 to 239 across and 24 to 215 down (224 by 192), in which the text of full-screen displays is placed.
 - **Playfield**: The 256×208 pixel (16×13 Metatile) screen area below the HUD_Band in which Rooms, Sprites, and Room transitions are shown.
 - **Scroll_Split**: The MMC3 scanline IRQ event that, at the bottom edge of the HUD_Band, switches the PPU scroll registers from the fixed HUD values to the Camera values.
@@ -191,11 +191,15 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Reward_Position**: The Game_Config field of a Boss that gives the screen position at which the reward Item of that Boss is created.
 - **Lives**: The number of deaths the Player can still suffer before Game Over, one byte from 0 to 9, set from the Starting_State at New Game.
 - **Ready_Screen**: The screen with the ready text, the remaining lives, and the ready jingle that the Engine shows before the Player enters the game after New Game, a death with lives left, or a Continue.
-- **Story_Scroll**: The upward scrolling story text that the Engine shows over the title background after the title idle time.
+- **Story_Scroll**: (Replaced: the story is shown as Screen_Pages that fade into each other; nothing scrolls. Decided in docs/spec-proposals/configured-game-flow.md.)
 - **Game_Over**: The screen shown when the Player dies with no lives left; it then offers CONTINUE and END.
 - **Continue**: The Game_Over choice that resumes play at the active Respawn_Location with the starting lives and everything collected so far (Abilities, Item_Ammo, maximum values, Flag_Bitfield). It is held in RAM only.
 - **Area_Intro**: The part of a Fade_Transition, shown while the playfield is black, that displays the name of the Area the Player enters and plays the Area intro jingle for the Area_Intro time.
 - **Respawn_Location**: The Room and position where the Engine places the Player after New Game, a death or a Continue: the Starting_State or the most recent Checkpoint.
+- **Screen_Picture**: A 256 x 240 PNG of the Game_Project that the Build_Tool converts into a background nametable, Attribute_Table and CHR, drawn behind the text of a configured screen (the title screen, the story, the Ready_Screen, the Game Over screen, the Area_Intro, the ending and the Credits_Pages).
+- **Screen_Page**: One full screen of the story, the ending or the credits: an optional Screen_Picture and texts at configured positions, shown for a configured number of seconds and joined to the next Screen_Page by a fade through black. Nothing scrolls.
+- **Credits_Page**: A Screen_Page of the credits, shown after the ending.
+- **Save_Point**: A place in the content (a Checkpoint placement, a Boss defeat, an Item collection or an Area entry) that the Game_Config marks as a moment to write a Save_Record (Requirement 52, criterion 12).
 - **Save_Slot**: The one battery-backed area of 8 KB PRG-RAM at $6000 to $7FFF that holds two alternating Save_Records.
 - **Save_Record**: The stored game state of a Save_Slot: a Sequence_Counter, the Flag_Bitfield, the Ability_Mask, the Item_Ammo of every Special_Item, every maximum value, the active Respawn_Location (Room, x, y), and a checksum.
 - **Sequence_Counter**: The number stored in a Save_Record that increases by one at every write, so that of two valid Save_Records the one with the larger Sequence_Counter (allowing for wrap-around) is the newer.

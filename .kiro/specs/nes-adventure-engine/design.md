@@ -37,6 +37,9 @@ The system has two halves.
 
 ---
 
+### 1.3 Feature gating (R2.10, R2.11)
+Decided in docs/spec-proposals/engine-features-for-every-game.md. Three kinds of build symbol. (1) Content symbols, set by the Build_Tool from the Game_Project (for example `ITEMS`, `GATES`, `CHECKPOINTS`, `SLIDE`, `DRIFT`, `ENV`, the Sound_Engine features of the songs, `SAVES`, `SCREENS`, `BOSS_EXITS` of design/05): they keep a game that does not use a feature from paying its bytes, and they are the only way a feature is turned on. (2) The game build symbol `GAME`, set by the plain build command `nesbuild build <project>` (no option; task 15D.1 makes it the default, the view-only ROM moves to `--viewer`). (3) Test symbols (`ARENA`, `TOUR`, `PLAYTEST`, `DEMO`, `VIEWER`, `NOTEST` and the probe options): they select harness code, test controls and stand-ins only. A test symbol may also select a faster or smaller variant of a feature for a test ROM, but never the only implementation of it. A ROM-specific symbol on a feature is a defect, recorded in tasks.md with the task that removes it.
+
 ## Design parts
 
 | File | Sections | Contents |

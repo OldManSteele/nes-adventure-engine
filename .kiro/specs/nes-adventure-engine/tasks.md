@@ -19,6 +19,7 @@ A task is done only when **all** of the following hold. A task marked done witho
 9. **Hardware is the final judge.** Milestone checkpoints run on real hardware. A result that passes the emulator but fails on hardware counts as a failure and is fixed before the milestone closes.
 10. **Group checks run before moving on.** Each group of tasks ends with a group check that runs the whole group's tests together, so problems are found before the next group builds on them.
 11. **It is documented.** The task's guide exists at the path named in its Docs line, follows the guide layout above, matches the code as built, and lists open items and anything not verified. A task without its guide is reopened.
+12. **Every feature is in the game build.** A feature added by the task is in the game build, turned on by configuration or content (R2.10, R2.11, design 1.3), or a named later task in tasks.md does that.
 
 **Documentation layout.** Three kinds of documents, each in a two-digit folder per top-level task (task-01 ... task-10). (1) Guides in `docs/task-guides/task-NN/` are for non-technical readers: a `README.md` overview of the task and exactly one guide per sub-task, `N.M-<short-name>.md`, written right after the sub-task passes its Verify line. Every guide and README has only three parts: the title, `## Overview` (a few plain bullets on what the part does for the game and the player) and `## Description` (a plain explanation, with no requirement numbers, file names, byte or cycle counts and no test commands). Each guide part stays under about 60 lines (README about 80). Terms specific to one task are explained in `docs/task-guides/task-NN/glossary.md`; terms used across tasks are in `docs/task-guides/glossary.md`; guides do not have glossary sections. (2) Technical files in `docs/engineering-notes/task-NN/`, one per guide with the same file name: files, tests and how to run them, measurements, decisions, open items and history. Spec, code and tests refer to these. (3) Maintainer notes in `docs/maintainer-notes/task-NN/`: planning passes and measurement logs. A top-level task with no sub-tasks (the checkpoint tasks 5, 15, 22 and 27) gets only a README in each place.
 
@@ -838,32 +839,173 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
 - [ ] 15A. Popup messages for Item cards and Boss title cards
   - Added at the user's request after task 15: a Message_Popup (a framed box over the visible Room) instead of the black screen for the Ability and key item acquisition messages (R39.4, R39.15) and the Boss title card (R32.7); Area changes keep the black screen. Decisions: docs/spec-proposals/popup-messages-15a.md. The requirement and design edits are applied.
   - Docs: docs/task-guides/task-15a/README.md (overview, updated when the last sub-task completes)
-  - [ ] 15A.1 Prove the popup band on a probe ROM: two chained MMC3 IRQs switch R0 to the HUD bank for the box scanlines and back
+  - [x] 15A.1 Prove the popup band on a probe ROM: two chained MMC3 IRQs switch R0 to the HUD bank for the box scanlines and back
     - Build a small probe ROM (a new build option, its own Game_Project; existing ROMs stay byte-identical except for a deliberate Engine change that is named) that draws a framed box of text over a visible Room, in a Horizontal and a Vertical_Scrolling Room, at several Camera positions; measure the extra cycles and check that no scanline is wrong at the box edges
     - Verify: Harness test compares the frame buffer: the Room is visible outside the box, the box shows the font and frame Tiles, the top and bottom rows of the box are whole Tile rows; no lag frame; the HUD band is unchanged.
     - Docs: docs/task-guides/task-15a/15A.1-popup-probe.md, docs/engineering-notes/task-15a/15A.1-popup-probe.md, docs/maintainer-notes/task-15a/15A.1-plan.md
     - _Requirements: R39.4, R45.25 (amended)_
     - _Design: 3.5, 4 (amended)_
-  - [ ] 15A.2 Show the Ability and key item acquisition messages as a Message_Popup in the game ROM
+  - [x] 15A.2 Show the Ability and key item acquisition messages as a Message_Popup in the game ROM
     - Replace the blank-screen Message_Screen of `message.c` for the Ability message (the Canteen, the Lantern, the keys, the Dynamite) with the popup; the Room is restored cell by cell afterwards; the jingle, the frozen Player and the HUD behave as before
     - Verify: Harness test per message: the Room is visible around the box during the message, the text tiles match, the Room picture after the message equals the picture before it, in a Horizontal and a Vertical_Scrolling Room; the existing Message_Screen tests are rewritten for the popup (none is removed or loosened).
     - Docs: docs/task-guides/task-15a/15A.2-item-popup.md, docs/engineering-notes/task-15a/15A.2-item-popup.md, docs/maintainer-notes/task-15a/15A.2-plan.md
+    - Game build (R2.10, docs/spec-proposals/engine-features-for-every-game.md gap 1): the game ROM links the popup and its IRQ chain whenever the game has an Ability or key item message or a Boss title card (content); `-D POPUP` stops being a build option of the game ROM, and `--popup` keeps only the probe's SELECT test control
+    - Border (approved, docs/spec-proposals/popup-border-15a.md, Option A): draw the border with rounded corners inside the band: Tiles 120 to 125 (120 to 123 corners, 124 side, 125 rule; 126 and 127 stay the HUD stripes of `chr.s`, amended after part 1), Tiles 120 to 127 all 8 reserved in every game (the Build_Tool draws them in the template and refuses a `hud.yaml` that names them); side Tiles in screen columns 2 and 29, text in columns 3 to 28 (26 Tiles), a Config_Error for a popup text line wider than 26 Tiles; update the probe ROM `popup_world-popup` (its `msg.three` line is 28 wide and must be shortened), `test_popup_probe.py`, `popup_model.py` and `test_popup_build.py` (none removed or loosened); measure the draw frames (worst case at most 1,023 cycles plus the setup of the extra run, no lag frame) and report the figures; the 15A.1 docs are updated
     - _Requirements: R39.4, R39.15, R45.25_
     - _Design: 3.5, 5.13_
-  - [ ] 15A.3 Show the Boss title card as a Message_Popup
+  - [x] 15A.3 Show the Boss title card as a Message_Popup
     - The card text `BR_CARD` appears as a popup over the Boss Room while `boss_seen & BS_CARD` is set and `boss_timer` counts down; the Boss and the HUD stay visible and frozen
     - Verify: Harness test: during the card the Room and the Boss are visible, the card text tiles match, the encounter starts when the timer ends and the picture is restored; the Boss Room arrival frame stays under the frame limit.
     - Docs: docs/task-guides/task-15a/15A.3-boss-card-popup.md, docs/engineering-notes/task-15a/15A.3-boss-card-popup.md, docs/maintainer-notes/task-15a/15A.3-plan.md
+    - Border: the same border and 26-Tile text width as 15A.2 (one routine, docs/spec-proposals/popup-border-15a.md); the title card text lines are at most 26 Tiles
     - _Requirements: R32.7, R45.25_
     - _Design: 5.13_
   - [ ] 15A.4 Add the popup to the Hardware_Test_Checklist
     - One item for the Item card and one for the Boss card on the cartridge (the user's own test); the results template gets the two lines
     - Verify: Host test: the checklist names both items and the results template has their lines.
+    - The two items also ask to look at the border's corners and sides on the real screen (the user's own test)
     - Docs: docs/task-guides/task-15a/15A.4-popup-hardware.md
     - _Requirements: R49.11 to R49.17_
   - [ ] 15A.5 Group check: popup messages
     - Verify: Run the popup tests together with the game ROM tests that show a message or a card, and the dust_and_iron walks; zero lag frames.
     - Docs: docs/task-guides/task-15a/15A.5-group-check.md
+- [ ] 15B. Free audio assets: Shiru's sound effects and Pomp and Circumstance
+  - Added at the user's request after the popup work. Sources (checked 2026-12, all CC0 on their OpenGameArt pages, the user confirmed Pomp and Space Adventure; Shiru offers CC0 or CC-BY, take CC0): Shiru's NES 8-bit sound effects https://opengameart.org/content/nes-8-bit-sound-effects (`nessfx.zip`, 81 FamiTracker songs in `source.ftm`); NES "Pomp and Circumstance" https://opengameart.org/content/nes-pomp-and-circumstance-high-scoregallery (`pomp_and_circumstance.7z`, one song `Highscore`, 2A03 only). The downloads and their FamiStudio text exports are in `build/audio-candidates/` (not tracked). Result of the check: all 81 effects pass `audio.convert_export` with the default features; Pomp converts to 391 bytes and needs FamiTracker tempo and the volume track, which the game ROM already turns on (`--game` implies `FLOW_SOUND`; corrected by docs/spec-proposals/engine-features-for-every-game.md). Decided: 8-Bit Space Adventure (https://opengameart.org/content/8-bit-space-adventure-theme) is not used: it needs DPCM (design 11 item 15, R46.12) and seven more features; the user may rework it in FamiStudio later, with the snare on the noise channel
+  - Order (decided with the user): work task 15C first; 15B then brings its files into the 15C library (`assets/audio/`) and uses the features that the Build_Tool turns on by itself, so 15B.1 and 15B.2 put their files in the library and do not add an `audio.s` symbol or a per-ROM setting
+  - Docs: docs/task-guides/task-15b/README.md (overview, updated when the last sub-task completes)
+  - [ ] 15B.1 Bring in the sound effects and map them to the sound events
+    - Keep the original `source.ftm` and a `SOURCE.md` (title, author, URL, CC0, format, modifications) in the 15C library `assets/audio/shiru-nes-sfx/`, in the format of `test_harness/fixtures/audio/third_party/sketchylogic-nes-shooter/SOURCE.md`; choose the effects for the sound events that exist (the Item jingle, the Ability message, the death sound, the low-health loop once task 14.2's audio carry-over links the second stream) and name the ones that fit no event; each chosen effect is a `sounds` entry with a priority in the audio.yaml of the demo that plays it; no existing ROM changes bytes unless a game adopts an effect, and a changed ROM is named
+    - Verify: Host test: each chosen effect converts and its `song_limits.json` entry is measured; Harness test: the event plays the effect (the sound stream ticks) in a headless run, no lag frame.
+    - Docs: docs/task-guides/task-15b/15B.1-sound-effects.md, docs/engineering-notes/task-15b/15B.1-sound-effects.md, docs/maintainer-notes/task-15b/15B.1-plan.md
+    - _Requirements: R46.6, R46.12_
+    - _Design: 9.3_
+  - [ ] 15B.2 Add Pomp and Circumstance as a track of the tour or flow ROM
+    - Add `Highscore` from the 15C library as a music track of a game (the game ROM already has FamiTracker tempo and the volume track), converted from the CC0 `.ftm`; with its `SOURCE.md`
+    - Verify: Harness test: the track plays in the headless ROM and its worst `famistudio_update` tick is under the 3,700-cycle limit with two effects busy; the build prints no `not measured` warning.
+    - Docs: docs/task-guides/task-15b/15B.2-pomp.md, docs/engineering-notes/task-15b/15B.2-pomp.md, docs/maintainer-notes/task-15b/15B.2-plan.md
+    - _Requirements: R46.12_
+    - _Design: 9.3_
+  - [ ] 15B.3 Group check: free audio assets
+    - Verify: Run the new audio tests with the existing audio tests; zero lag frames.
+    - Docs: docs/task-guides/task-15b/15B.3-group-check.md
+- [ ] 15C. Songs and effects any game can use without an engine change
+  - Added at the user's request: a game author drops a song into the game and uses it; no one edits `audio.s` or asks for permission per song. Sources of the problem: the Sound_Engine features are set by build symbols in `engine/src/audio.s`; the game ROM has FamiTracker tempo and the volume track (`FLOW_SOUND`, so Pomp and Mars convert), but no game can use the others (slides, vibrato, arpeggio, release notes, volume slides, duty-cycle, pitch): a song that needs one is refused; the third-party README forbids copying fixtures into a Game_Project; there is no shared folder for approved songs.
+  - Docs: docs/task-guides/task-15c/README.md (overview, updated when the last sub-task completes)
+  - [ ] 15C.1 The Build_Tool turns on the Sound_Engine features that a game's songs need
+    - For the game build (the plain build command, task 15D.1), read the features the converted songs require (`audio.required_flags`) and enable exactly those defines for that game's ROM; no setting in `audio.s` by hand and no new key in `audio.yaml`. A game whose songs need none builds byte-identical to today (the pins hold). The build prints the cost (ROM bytes, RAM bytes, zero page) of the features it turned on, and a Config_Error names the song, the feature and the number WHEN the RAM reserve of R9.26 or the 3,700-cycle song limit would be broken. DPCM stays a Config_Error (design 11 item 15, R46.12). An expansion-chip song stays a Config_Error (R49.18)
+    - Verify: Host test per feature: a song that needs it builds, the define is on, a song that does not need it leaves the ROM bytes unchanged; Harness test: a game ROM plays Pomp (FamiTracker tempo, volume track) and the converted Mars headless, worst `famistudio_update` under the limit with two effects busy, zero lag frames; the reserve figures are measured and recorded in ram-budget.md.
+    - Docs: docs/task-guides/task-15c/15C.1-auto-features.md, docs/engineering-notes/task-15c/15C.1-auto-features.md, docs/maintainer-notes/task-15c/15C.1-plan.md
+    - _Requirements: R46.12, R9.26_
+    - _Design: 9.3, 11_
+  - [ ] 15C.2 A shared library of approved songs and effects
+    - A folder `assets/audio/` with one subfolder per source (the original file, `SOURCE.md` in the format of `test_harness/fixtures/audio/third_party/sketchylogic-nes-shooter/SOURCE.md`, the author, URL, license, modifications); `audio.yaml` of any game points to a library file; the Build_Tool refuses a library entry without a `SOURCE.md` or with a license outside the approved list; the approved list is CC0 and CC-BY (a CC-BY entry makes the build write the credit line into `build/<game>/credits.txt`); a game never needs a per-song approval. Move Pomp, Shiru's effects and the converted Mars here (Mars's 2A03 copy is marked as a derived work). Replace the "never copied into a Game_Project" rule of the third-party README with this one
+    - Verify: Host test: a game using a library song builds; an entry without `SOURCE.md` or with a license outside the list is a Config_Error naming the entry; a CC-BY entry writes its credit; two builds are byte-identical.
+    - Docs: docs/task-guides/task-15c/15C.2-audio-library.md, docs/engineering-notes/task-15c/15C.2-audio-library.md, docs/maintainer-notes/task-15c/15C.2-plan.md
+    - _Requirements: R46.12_
+    - _Design: 9.3_
+  - [ ] 15C.3 Group check: self-service audio
+    - Verify: Run the new audio tests with the existing audio tests and the pins of every ROM; zero lag frames.
+    - Docs: docs/task-guides/task-15c/15C.3-group-check.md
+- [ ] 15D. Game build parity checks
+  - Decided with the user: no option is needed to build a game. `nesbuild build <project>` builds the game ROM; every other option is a test ROM (R2.10, R2.11, design 1.3)
+  - From the audit in docs/spec-proposals/engine-features-for-every-game.md (gaps 4, 5 and 7; gap 6, the arena's `pickups.txt`, is retired as a stand-in for Items and drops; gap 8, demo-era symbol names in game code such as `FLOW_SOUND` and `ARENA` in oam_build.s, is renamed by the task that next touches each file)
+  - Docs: docs/task-guides/task-15d/README.md (overview, updated when the last sub-task completes)
+  - [ ] 15D.1 The plain build command builds the game ROM
+    - `nesbuild build <project>` with no option builds what `--game` builds today (the game ROM); the view-only ROM moves to `--viewer` with the same bytes; `--game` is removed (an error message names the plain command); the game ROM's output folder and file name drop the `-game` suffix (`build/<project>/<id>.nes`), and the viewer's take `-viewer`; update every test, script, harness helper and the Mesen commands in docs/task-guides and docs/engineering-notes that build either ROM; every ROM keeps its bytes (only names and folders change), proven by the pins
+    - Verify: Host test: the plain command builds a ROM with the same bytes as the old `--game` ROM of the template and of dust_and_iron; `--viewer` gives the old view-only bytes; `--game` fails with the message; no test or script under build_tool, test_harness or scripts still passes `--game`; the pins of every ROM hold.
+    - Docs: docs/task-guides/task-15d/15D.1-plain-build.md, docs/engineering-notes/task-15d/15D.1-plain-build.md, docs/maintainer-notes/task-15d/15D.1-plan.md
+    - _Requirements: R2.3, R2.10, R2.11_
+    - _Design: 1.3_
+  - [ ] 15D.2 The Enemy random seed in the game ROM
+    - Check whether `random_seed` of physics.yaml reaches the game ROM's Enemy randomness (the arena uses `ENEMY_SEED_STUB`, enemy.c; the game ROM may use a fixed seed of 1); if not, the game ROM takes it from the config
+    - Verify: Harness test: two game ROMs that differ only in `random_seed` give different Enemy choices, and one seed replays identically twice.
+    - Docs: docs/task-guides/task-15d/15D.2-enemy-seed.md, docs/engineering-notes/task-15d/15D.2-enemy-seed.md, docs/maintainer-notes/task-15d/15D.2-plan.md
+  - [ ] 15D.3 The Area_Intro jingle in the game ROM
+    - Compare the tour's `sound_intro` (the song stops when it ends) with the game ROM's `AUDIO_PLAY_MUSIC` of the intro song; if they differ, the game ROM calls `sound_intro`
+    - Verify: Harness test: in the game ROM the Area_Intro jingle plays once and stops, and the Area music starts after it.
+    - Docs: docs/task-guides/task-15d/15D.3-area-intro.md, docs/engineering-notes/task-15d/15D.3-area-intro.md, docs/maintainer-notes/task-15d/15D.3-plan.md
+  - [ ] 15D.4 The fast banked call in the game ROM
+    - Measure the arena's fast `call_bank` (mmc3.s, about 90 against about 160 cycles) in the game ROM; take it if the fixed-bank bytes fit, and record the cycles saved against the cycle carry-overs of task 15
+    - Verify: Harness test: the game ROM's frames with the fast call have zero lag frames and the measured saving is recorded; the other ROMs keep their bytes unless the change is named.
+    - Docs: docs/task-guides/task-15d/15D.4-fast-call.md, docs/engineering-notes/task-15d/15D.4-fast-call.md, docs/maintainer-notes/task-15d/15D.4-plan.md
+  - [ ] 15D.5 Group check: game build parity
+    - Verify: Run the 15D tests with the game ROM tests; zero lag frames.
+    - Docs: docs/task-guides/task-15d/15D.5-group-check.md
+- [ ] 15G. Scrub removed features from the spec, the code and the tests
+  - Decided with the user: features dropped from the project are removed from our files. The numbers of removed criteria are kept and never reused (code, tests and docs cite numbers such as R51.19), and each requirements file gets one note saying so. The guides and notes of finished tasks (docs/task-guides, docs/engineering-notes, docs/maintainer-notes, docs/spec-proposals) stay as they are: they are the project's history. Work after 15D and before 15F
+  - Dropped with the user (2026-12, docs/spec-proposals/drop-custom-code.md): game-written C code, that is the Game_Hooks (R8, task 13.6, `config/hooks.yaml`, `hooks/*.c`, the `--hooks` option, the `HOOKS` symbol, the hook table and the call sites, the projects games/game_hooks and games/hook_demo and their tests) and the Custom_Enemy_Archetypes and Custom_Boss_Archetypes (R28, R37, the custom parts of R7 and R31, R8.7, the Archetypes_File; tasks 16.4 and 17.7 are deleted). Every behavior is an Engine feature with a config key (R2.10)
+  - Dropped features found (2026-12): saves before R52 came back (34 placeholders), the Charger and Chaser, crawling, the Minimap, Minibosses, swimming, water and breath, wall grab and wall leap, naming the Player and name entry, the one-line HUD message, homing weapons, Main_Weapon grapples (task 13A.3)
+  - Docs: docs/task-guides/task-15g/README.md (overview, updated when the last sub-task completes)
+  - [ ] 15G.1 Scrub the spec
+    - Delete every "(Removed: ...)" criterion, row and bullet in requirements/*.md, design.md, design/*.md, milestones.md and tasks.md (about 95 in 15 files), keeping the numbers of the criteria that stay; add the numbering note to each requirements file; remove glossary entries, Coverage Matrix rows and design text that describe only a dropped feature (for the custom code: R8, R28, R37, the custom criteria of R7 and R31, the Game_Hook and Custom_*_Archetype glossary entries, design 5.14 and 6.4 where they cover it, and the Reference_Game criteria of R48 that ask for a custom Archetype); fix the design line "Save_Points stay removed", which contradicts R52.12; check each of the 34 removed save criteria against the optional saves of 15F (R52.11, R52.12) and report any that 15F needs back as a decision for the user, before deleting it
+    - Verify: Host test: no file of the spec contains "(Removed"; no criterion number is reused; every requirement cited by tasks.md and design exists; the glossary terms of the dropped features appear nowhere in the spec.
+    - Docs: docs/task-guides/task-15g/15G.1-spec-scrub.md, docs/engineering-notes/task-15g/15G.1-spec-scrub.md, docs/maintainer-notes/task-15g/15G.1-plan.md
+  - [ ] 15G.2 Scrub the code and the tests
+    - Find what is left of each dropped feature in engine/, build_tool/, test_harness/ and games/ (code, Schema keys, comments, fixtures, tests); remove dead code and comments; remove the Game_Hooks system completely (a ROM without `hooks.yaml` already compiles the call sites empty, so the template and dust_and_iron should keep their bytes; the `--hooks` ROMs and the two hook projects go away with their tests and pins); a test that checks that a dropped key is refused stays only if the Schema still names the key, otherwise it goes with the key (an unknown key is already a Config_Error); a ROM whose bytes change is named and its pin is set again in the same change; the historical docs are not touched
+    - Verify: Host test: no Engine source, Schema or Build_Tool file names a dropped feature; the affected tests pass; every ROM whose bytes did not change keeps its pin, and each changed ROM is named in the notes with the reason.
+    - Docs: docs/task-guides/task-15g/15G.2-code-scrub.md, docs/engineering-notes/task-15g/15G.2-code-scrub.md, docs/maintainer-notes/task-15g/15G.2-plan.md
+  - [ ] 15G.3 Group check: scrub
+    - Verify: Run the 15G tests with the Schema, validation and pin tests; the user's full run covers the rest.
+    - Docs: docs/task-guides/task-15g/15G.3-group-check.md
+- [ ] 15F. Configured game flow: screens with pictures, optional saves, Boss exits, levels and the ending
+  - Decided with the user: docs/spec-proposals/configured-game-flow.md (decisions A to F as recommended; every page of the ending is seen). Requirements R55 (new), R51.1 to R51.4, R51.6, R51.24, R52.1, R52.5, R52.11, R52.12, R32.3, R32.4, R32.11; design/02 and design/05 (Configured screens). Work after 15D (the plain build command) and 15G (the scrub), and before 15E, so the catalogue and the everything-on game include it. Every feature is turned on by config or content only (R2.10, design 1.3)
+  - Docs: docs/task-guides/task-15f/README.md (overview, updated when the last sub-task completes)
+  - [ ] 15F.1 Convert Screen_Pictures
+    - The Build_Tool converts a 256 x 240 PNG into a nametable, an Attribute_Table and CHR beside the game's font (identical Tiles merged); the Config_Errors of R55.2 and R55.3 and the Limit_Report line of R55.7
+    - Verify: Host tests: one per check with the exact error text and a passing fixture at each limit (the most Tiles that fit, 4 palettes); two builds byte-identical.
+    - Docs: docs/task-guides/task-15f/15F.1-screen-pictures.md, docs/engineering-notes/task-15f/15F.1-screen-pictures.md, docs/maintainer-notes/task-15f/15F.1-plan.md
+    - _Requirements: R55.2, R55.3, R55.7_
+    - _Design: 02 (Configured screens), 05_
+  - [ ] 15F.2 The screens file and the title screen
+    - `config/screens.yaml` (Schema, validation, the old keys and their warnings) and the title screen with its picture, text positions and menu
+    - Verify: Harness test: the title picture equals the converted PNG cell for cell and the texts are at their positions; a game without screens.yaml keeps its ROM bytes (pins); the old keys still work and warn.
+    - Docs: docs/task-guides/task-15f/15F.2-title-screen.md, docs/engineering-notes/task-15f/15F.2-title-screen.md, docs/maintainer-notes/task-15f/15F.2-plan.md
+    - _Requirements: R55.1, R55.4, R51.1_
+  - [ ] 15F.3 Screen_Pages for the story, and the Ready_Screen and Game Over pictures
+    - The story as pages that fade into each other (optional; any button returns to the title), the Ready_Screen with its picture and the lives at `lives_at` (always shown), the Game Over picture; the Area_Intro picture (screens.yaml `area_intro` and the per-Area `intro_picture` of areas.yaml, R55.11), with the destination Room written after the intro picture (measure the extra black frames); a plain `story` text is one page; the Story_Scroll is removed and its tests are rewritten for pages (none removed or loosened)
+    - Verify: Harness test: each page shows for its seconds (frame count), the fade between pages, a button returns to the title, no story without one; the lives drawn; the Area_Intro picture of an Area and the default picture, the Area name at its position, the Room correct after the intro, zero lag frames; the story texts of checkpoint_world, flow_sound and key_world play as one page.
+    - Docs: docs/task-guides/task-15f/15F.3-pages.md, docs/engineering-notes/task-15f/15F.3-pages.md, docs/maintainer-notes/task-15f/15F.3-plan.md
+    - _Requirements: R55.8, R55.9, R55.10, R55.11, R51.3, R51.4, R51.6_
+  - [ ] 15F.4 Optional saves and Save_Points
+    - `game.yaml` `saves`; the Save_Point keys; without saves no battery bit, no PRG-RAM, no save code, no title CONTINUE; the template and dust_and_iron get `saves: true` and today's Save_Points
+    - Verify: Host test: each check with its exact text; a `saves: false` ROM has no battery bit and no PRG-RAM in its header; Harness test: a Save_Record is written at each Save_Point kind; the existing save tests pass unchanged; the template and dust_and_iron keep their ROM bytes.
+    - Docs: docs/task-guides/task-15f/15F.4-optional-saves.md, docs/engineering-notes/task-15f/15F.4-optional-saves.md, docs/maintainer-notes/task-15f/15F.4-plan.md
+    - _Requirements: R52.1, R52.5, R52.11, R52.12, R51.2_
+  - [ ] 15F.5 Boss exits after the defeat
+    - `after_boss` (`open`, `sealed`, `appears_locked`, `appears_hidden`) per Door and Doorway of a Boss Room, the redraw through the Metatile twins and `gate_redraw`, and the build checks of R32.11 except the reachability key (task 16.1 adds it: the reachability check does not exist yet)
+    - Verify: Host test: each check with its exact text; Harness test: each value before, during and after the fight and on a later visit.
+    - Docs: docs/task-guides/task-15f/15F.5-boss-exits.md, docs/engineering-notes/task-15f/15F.5-boss-exits.md, docs/maintainer-notes/task-15f/15F.5-plan.md
+    - _Requirements: R32.3, R32.4, R32.11_
+  - [ ] 15F.6 The ending and the Credits_Pages
+    - The ending pages and the Credits_Pages with fades, the controller ignored so every page is seen, the CC-BY page from the 15C.2 library, then the title; a game without an ending shows `win` and `win_line` as one page
+    - Verify: Harness test: every ending and credits page in order for its seconds, buttons ignored, then the title; Host test: the CC-BY page and the Config_Error for a CC-BY asset without credits.
+    - Docs: docs/task-guides/task-15f/15F.6-ending-credits.md, docs/engineering-notes/task-15f/15F.6-ending-credits.md, docs/maintainer-notes/task-15f/15F.6-plan.md
+    - _Requirements: R55.5, R55.6, R51.24_
+  - [ ] 15F.7 A by-level demo game
+    - A new Game_Project `games/levels`: two levels (Areas), each ending in a Boss Room whose level exit is `appears_locked` in one and `appears_hidden` in the other, the second Boss the final Boss; title, story, Ready_Screen, Game Over, an Area_Intro picture per level, ending and credits with pictures; saves on with Save_Points; built with the plain build command only; the other ROMs keep their bytes
+    - Verify: Harness test: a headless run through both levels to the credits and back to the title, the save and CONTINUE, zero lag frames, two replays with equal hashes; the report gives the Mesen command.
+    - Docs: docs/task-guides/task-15f/15F.7-levels-game.md, docs/engineering-notes/task-15f/15F.7-levels-game.md, docs/maintainer-notes/task-15f/15F.7-plan.md
+  - [ ] 15F.8 Group check: configured game flow
+    - Verify: Run the 15F tests with the flow, save and Boss tests and the pins of every ROM; zero lag frames.
+    - Docs: docs/task-guides/task-15f/15F.8-group-check.md
+- [ ] 15E. Feature catalogue and the everything-on game
+  - Added at the user's request: the goal is to write config files and get any feature the Engine has supported anywhere, without asking how. Follows R2.10, R2.11 and design 1.3 (docs/spec-proposals/engine-features-for-every-game.md). Work after 15A, 15C, 15B, 15D, 15G and 15F, so the catalogue lists the popup, the self-service songs, the parity fixes and the configured game flow
+  - Docs: docs/task-guides/task-15e/README.md (overview, updated when the last sub-task completes)
+  - [ ] 15E.1 Write the feature catalogue
+    - `docs/feature-catalogue.md`: one entry per Engine feature (movement and Abilities, weapons and projectiles, Enemies and Bosses, Items and drops, gates, Checkpoints, Environments and hazards, Rooms and transitions, HUD, messages and the popup, Tile_Animation, sound and music, saves, screens and the game flow), each with the config file and key or the content that turns it on, a minimal yaml example, its cost (ROM, RAM, cycles, from the Limit_Report or ram-budget.md) and the project under `games/` that shows it; written for a game author, in the plain style of the task guides. A machine-readable list `build_tool/nesbuild/features.py` (feature id, content symbol or always-on, config key) is the source the catalogue and the tests read
+    - Verify: Host test: every content symbol the Build_Tool sets (rom.py and build.py) and every Game_Config key of the Schemas maps to a catalogue entry, and every entry names a key or content that exists; a new symbol or key without an entry fails the test; every yaml example of the catalogue validates against the Schemas.
+    - Docs: docs/task-guides/task-15e/15E.1-feature-catalogue.md, docs/engineering-notes/task-15e/15E.1-feature-catalogue.md, docs/maintainer-notes/task-15e/15E.1-plan.md
+    - _Requirements: R2.10, R2.11, R3.6_
+    - _Design: 1.3_
+  - [ ] 15E.2 The everything-on game
+    - A new Game_Project `games/everything` that turns on every catalogue feature through its config and content only (built with the plain build command, no option); it builds and plays, or the build refuses with a Limit_Report message that names what overflowed and by how much (ROM bank, RAM, zero page, cycles); record the room left for each budget, and for each overflow the options for the user's decision (move code between banks, more PRG banks, smaller pools); existing ROMs keep their bytes
+    - Verify: Host test: the project builds with the plain build command, every content symbol of the catalogue is set in its ROM, and the Limit_Report figures are recorded; Harness test: a headless walk of its Rooms uses each feature at least once (a check per feature, for example the popup shows, the explosion draws, the song plays), zero lag frames, two replays with equal per-frame hashes. If it does not fit: a host test asserts the exact Limit_Report error, and the fitting subsets are built instead, so that every feature is shown in at least one game build.
+    - Docs: docs/task-guides/task-15e/15E.2-everything-game.md, docs/engineering-notes/task-15e/15E.2-everything-game.md, docs/maintainer-notes/task-15e/15E.2-plan.md
+    - _Requirements: R2.10, R2.8_
+    - _Design: 1.3_
+  - [ ] 15E.3 Group check: feature catalogue and the everything-on game
+    - Verify: Run the 15E tests with the game ROM tests and the pins of every ROM; zero lag frames.
+    - Docs: docs/task-guides/task-15e/15E.3-group-check.md
 
 ---
 
@@ -877,9 +1019,10 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
   - [ ] 16.1 Implement reachability and the gate fixpoint
     - Carried from 10.6: extend `build_tool/nesbuild/reach.py` (`analyse`, `passable`, `guard_table`; Doorway and Door guards of Grapple_Points only) with Ability_Gates, one-way Doorways, Placed_Items and the build report
     - Parse the `guards` list of each Ability_Gate (Doorways, Doors and Placed_Items) and compute reachable Rooms and Items
+    - Moved from 15F.5 (R32.11): the Defeated_Flag of a Boss is the key of the Boss Room's `appears_locked` and `appears_hidden` exits, and a `sealed` exit is not passable after the defeat; Verify adds a fixture world whose second level is reachable only through an `appears_hidden` exit, and one where a `sealed` exit traps the route (reported)
     - Verify: Host tests on fixture worlds: a gate needing an Ability with no source is reported; an unreachable Room is reported; a solvable world passes; one-way Doorways respected; a locked Door hides its interior Room until its Ability is held.
     - Docs: docs/task-guides/task-16/16.1-.md
-    - _Requirements: R4.8, R4.9, R39.3, R39.7, R39.11 to R39.13_
+    - _Requirements: R4.8, R4.9, R39.3, R39.7, R39.11 to R39.13, R32.11_
     - _Design: 5.20_
   - [ ] 16.2 Implement the remaining Limit_Report checks and Build_Tool warnings
     - Add the warning for placements inside the Action_Safe_Margin (R10.22) and the warning for passable outer Metatiles at the Room ends and the bottom row (R10.23)
@@ -897,17 +1040,10 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - Docs: docs/task-guides/task-16/16.3-.md
     - _Requirements: R12.2, R12.3, R15.7 to R15.10, R18.11, R23.18, R24.8 to R24.15, R24.21, R26.15 to R26.18, R26.22, R29.2, R29.3, R30.2 to R30.5, R33.5, R33.6, R33.9, R33.14, R33.17, R34.2, R34.11, R35.8, R35.11, R36.8, R36.18, R36.20, R38.5, R38.11, R38.14 to R38.17, R40.9, R41.5, R41.6, R42.2, R42.7, R42.8, R43.12, R45.7, R46.7, R47.3_
     - _Design: 5.20_
-  - [ ] 16.4 Implement custom Archetype registration, validation and code generation
-    - Enemy and boss sections of the Archetypes_File, link checks, bank placement, index assignment, limits and Behavior_State_Count
-    - Carried from 13.6: the link check must assert `HOOK_BANK = 0` (`rom.py`), because `physics.s` and `combat.s` call `hook_call` directly without `call_bank`
-    - Verify: Fixtures for each Archetypes_File error; a build with a custom Archetype links and calls it; a hook that calls into another switchable bank fails at link time.
-    - Docs: docs/task-guides/task-16/16.4-.md
-    - _Requirements: R7.11, R28.1 to R28.21, R37.1 to R37.17, R31.19 to R31.25, R8.7_
-    - _Design: 5.14, 6.4_
-  - [ ] 16.5 Write host tests for every new validation rule and for the Archetypes_File round trip
-    - Verify: This task is the test suite for 16.1 to 16.4 and 16.6 to 16.8 and must run in CI with coverage reporting. Tasks 16.6, 16.7 and 16.8 write their own host tests (see their Verify lines: the `invincibility_frames` default, range and R19.4 check, the extra jump table values and sum limit, the hazard support check, and the odd-width scroll check); this task checks that those tests are collected and run in CI with coverage reporting.
+  - [ ] 16.5 Write host tests for every new validation rule
+    - Verify: This task is the test suite for 16.1 to 16.3 and 16.6 to 16.8 and must run in CI with coverage reporting. Tasks 16.6, 16.7 and 16.8 write their own host tests (see their Verify lines: the `invincibility_frames` default, range and R19.4 check, the extra jump table values and sum limit, the hazard support check, and the odd-width scroll check); this task checks that those tests are collected and run in CI with coverage reporting.
     - Docs: docs/task-guides/task-16/16.5-.md
-    - _Requirements: R28.23, R37.19, R49.6_
+    - _Requirements: R49.6_
     - _Design: 8 (P1), 9.1_
   - [ ] 16.6 Add the `invincibility_frames` rules and emit the extra jump values from `abilities.yaml`
     - `invincibility_frames` (R19.2): add a default and a range (0 to 255, the range the engine's `phys_cfg.c` accepts) to `engine/schema/physics.schema.yaml`, a field in `build_tool/.../physics.py`, and emit `CFG_INVINCIBILITY_FRAMES` always, so that the template and `phys_cfg.c` no longer depend on the engine's own fallback of 0. Add the R19.4 check: a Knockback duration longer than `invincibility_frames` is a Config_Error naming both fields and both values (this task owns R19.4; 16.3 does not repeat it)
@@ -978,17 +1114,10 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R36.1 to R36.19_
     - _Design: 5.7_
   - [ ] 17.6 (Removed: Minibosses were dropped from the project)
-  - [ ] 17.7 Implement custom Enemy and Boss Archetype runtime support
-    - Bank selection, public header accessors and the Boss_Vulnerable_Flag functions
-    - Carried from 10.8a item 15 (decision 46): add `enemy_grace_over(idx)` to the public header, and a Custom_Enemy_Archetype that fires must honor it (R29.32); edit R28 to name it
-    - Verify: A sample custom Enemy and custom Boss are built, run for 3600 frames, and checked for correct bank restore and state size.
-    - Docs: docs/task-guides/task-17/17.7-.md
-    - _Requirements: R28.14 to R28.19, R37.13 to R37.16, R8.9_
-    - _Design: 5.14_
   - [ ] 17.8 Write harness tests for the remaining Enemy and Boss properties
-    - Verify: This task is the test suite for 17.1 to 17.7 and must run in CI.
+    - Verify: This task is the test suite for 17.1 to 17.5 and must run in CI.
     - Docs: docs/task-guides/task-17/17.8-.md
-    - _Requirements: R25.4, R25.9, R25.12, R31.26, R33.11, R34.12, R35.9, R35.15, R36.9, R36.19, R37.20_
+    - _Requirements: R25.4, R25.9, R25.12, R31.26, R33.11, R34.12, R35.9, R35.15, R36.9, R36.19_
     - _Design: 8 (P13, P23 to P28, P31)_
 
   - [ ] 17.9 Implement the Background_Boss (a large Boss drawn in the background, hit at 1 to 4 Weak_Spots)
@@ -1052,14 +1181,14 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 
 - [ ] 20. Documentation
   - Docs: docs/task-guides/task-20/README.md (overview, updated when the last sub-task completes)
-  - [ ] 20.1 Write the developer guide, limits, hooks, player-states, lifecycle, archetypes, custom-archetypes and asm-routines documents
-    - Include the worked custom Archetype examples and the NTSC statement
+  - [ ] 20.1 Write the developer guide, limits, player-states, lifecycle, archetypes and asm-routines documents
+    - Include the NTSC statement
     - Verify: A script checks that each document names every item listed in its requirement and that all code samples build.
     - Docs: docs/task-guides/task-20/20.1-.md
     - _Requirements: R1.6, R6.1, R7.6, R8.2, R9.20, R15.3, R19.10, R22.3, R22.4, R25.35, R27.5, R28.22, R31.3, R31.23, R33.13, R37.18, R49.18_
     - _Design: 14_
   - [ ] 20.2 Write a CI check that every Archetype and Game_Config field has documentation
-    - Verify: CI fails when a field, Archetype or hook has no documentation entry.
+    - Verify: CI fails when a field or Archetype has no documentation entry.
     - Docs: docs/task-guides/task-20/20.2-.md
     - _Requirements: R1.6, R7.6_
 
@@ -1138,11 +1267,11 @@ Goal: the full content of R48, built and played through on real hardware.
 
 - [ ] 25. Enemies and Bosses
   - Docs: docs/task-guides/task-25/README.md (overview, updated when the last sub-task completes)
-  - [ ] 25.1 Define the six western Enemies, armor examples, a melee Enemy_Weapon and the Custom_Enemy_Archetype
+  - [ ] 25.1 Define the six western Enemies, armor examples, a melee Enemy_Weapon
     - Verify: Per-Enemy harness check that each behaves per its Archetype in its Room; the armor progression check prints no warning.
     - Docs: docs/task-guides/task-25/25.1-.md
     - _Requirements: R48.8, R48.24, R48.25, R48.40, R48.41, R48.26_
-  - [ ] 25.2 Define the five Bosses and the Custom_Boss_Archetype
+  - [ ] 25.2 Define the five Bosses
     - The five Bosses of R48.9 with the numbers of R48.52, the Rock Golem's `boss_defeated` layer, one shared Boss track and the final Boss track, and the rewards Slide, Double_Jump, Health Upgrade, Saloon_Key and none
     - Verify: A recorded fight of each Boss ends with the Boss defeated and the reward present.
     - Docs: docs/task-guides/task-25/25.2-.md
