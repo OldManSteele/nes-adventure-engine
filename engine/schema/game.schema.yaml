@@ -25,3 +25,19 @@ root:
       description: the win condition (the end of the game, followed by the ending screen); without it the game has no end
       fields:
         boss: {type: str, required: true, nonempty: true, ref: boss}
+    mana:
+      type: mapping
+      checks: [mana]
+      description: the shared Mana pool of the spells (R56.1, task 28.6); without it the game has no Mana and the Build_Tool builds no mana code
+      fields:
+        max: {type: int, required: true, min: 1, max: 255}
+        start: {type: int, min: 0, max: 255}
+        regen_frames: {type: int, min: 0, max: 255, default: 0}
+    lights:
+      type: mapping
+      description: the Lights of the unlit Rooms (R58.1, task 28.5); without it a game with no unlit Room builds no light code (a game with an unlit Room gets the defaults)
+      fields:
+        max: {type: int, min: 1, max: 3, default: 3}
+        max_bytes_per_frame: {type: int, min: 1, max: 5, default: 1}
+        player_radius: {type: int, min: 0, max: 2, default: 0}
+        fade: {type: bool, default: false}   # experiment (docs/maintainer-notes/task-28/28.5-fade-experiment.md): a Light is a plus that fades from its centre cell; radius 1 only

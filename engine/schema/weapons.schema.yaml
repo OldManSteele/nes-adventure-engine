@@ -38,6 +38,7 @@ defs:
       active_frames: {type: int, min: 1, max: 60, default: 6, when: {kind: [melee]}}
       recovery_frames: {type: int, min: 0, max: 60, default: 8, when: {kind: [melee]}}
       swing_sprite: {type: str, nonempty: true, ref: sprite, when: {kind: [melee]}}
+      light_radius: {type: int, min: 0, max: 2}    # task 28.5 (R58.3): the radius in cells of the Light that the projectile of this weapon carries while it is alive (needs a `lights` entry in game.yaml)
       swing_projectile:
         type: mapping
         when: {kind: [melee]}
@@ -90,10 +91,13 @@ root:
             required: true
             when: {action: [utility]}
             fields:
-              archetype: {type: str, required: true, choices: [grapple]}
+              archetype: {type: str, required: true, choices: [grapple, light]}      # light: the light spell (task 28.5, needs light_frames)
               range: {type: int, min: 16, max: 128, default: 64}
               pull_speed: {type: number, min: 1.0, max: 8.0, default: 4.0}
               miss_sfx: {type: int, min: 0, max: 255, default: 0}
               sprite: {type: str, nonempty: true, ref: sprite}
+          light_frames: {type: int, min: 1, max: 255, when: {action: [utility]}}      # task 28.5 (R58.3): the light spell turns the Player's Light on for this many frames (utility archetype light)
           item_ammo_max: {type: int, min: 1, max: 255}
           item_ammo_start: {type: int, min: 0, max: 255, default: 0}
+          pool: {type: str, choices: [mana]}
+          cost: {type: int, min: 1, max: 255}

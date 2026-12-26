@@ -76,6 +76,10 @@
 .ifdef BOSS
 .import _hud_boss_table, _boss_state, _boss_def, _boss_bar_value, _boss_bar, _boss_table      ; task 11.1 part F: the Boss bar (boss.c; hud_boss_table from hud.py boss_bar_table)
 .endif
+.ifdef MANA
+.export _hud_mn, _hud_mm
+.import _wpn_mana, _wpn_mana_max, _hud_mana_table       ; task 28.6 (R56.7): the Mana bar (the --game ROM of a project with a `mana` entry); hud_mana_table from mana.py hud_table
+.endif
 .import _ability_mask
 .import mmc3_set_r6
 .importzp _bank_r6
@@ -96,6 +100,7 @@ HUD_D_FLASH  = $04                                      ; the labelled hooks of 
 HUD_D_METER  = $08
 HUD_D_ICONS  = $10
 HUD_D_BOSS   = $20
+HUD_D_MANA   = $40                                      ; task 28.6: the Mana bar (MANA only)
 T_FLAGS    = 0
 T_LBL_X    = 1                                          ; the PLAYER label: x, y, length (letters), first Tile at T_LBL_TILE
 T_LBL_Y    = 2
@@ -178,6 +183,12 @@ _hud_hp:        .res 1                                  ; the Health that the ba
 _hud_bon:       .res 1                                  ; task 11.1 part F: 1 while the Boss bar is drawn (its value is boss_bar), 0 when the band holds the background there
 .endif
 _hud_mx:        .res 1                                  ; the maximum Health that the bar shows
+.ifdef MANA
+_hud_mn:        .res 1                                  ; task 28.6: the Mana and its maximum that the Mana bar shows
+_hud_mm:        .res 1
+_hud_mnf:       .res 1                                  ; the full segments and the segments (full + empty) that the Mana bar shows
+_hud_mns:       .res 1
+.endif
 _hud_nseg:      .res 1                                  ; segments that the bar shows (ceil(max / segment_size), at most the bar width), for hud_mx
 _hud_nsegt:     .res 1                                  ; the same for the maximum Health being drawn (it becomes hud_nseg when the entry is queued)
 _hud_nfull:     .res 1                                  ; full segments that the bar shows
@@ -464,6 +475,187 @@ hud_bar_ring:
     lda #0
     sta _hud_cost                                       ; the Health moved inside a segment: nothing to send
     clc
+    rts
+.endif
+.ifdef MANA
+; ---- The Mana bar (task 28.6, R56.7): the Health bar's picture for the Mana value and its maximum: one Tile a segment, segment i is full (the element's `tile`) when Mana > i * segment_size, empty
+; (`tile + 1`) when only the maximum reaches it, and the space Tile beyond the maximum. The whole bar is one ring entry of the element's width (the Mana changes by whole spends and pickups, rarely a
+; frame at a time); it is made when the value or the maximum differs from what is shown (hud_mn, hud_mm). hud_mana_table (mana.py): 0 x, 1 y, 2 width (0: no mana_bar), 3 segment_size, 4 tile.
+; hud_mceil: A = v -> A = ceil(v / segment_size), 0 for 0 (subtraction only, as hud_ceil). Clobbers X, Y and tmp4.
+hud_mceil:
+    ldy #0
+    cmp #0
+    beq @z
+    ldx _hud_mana_table + 3
+    stx tmp4
+    sec
+@l: iny
+    sbc tmp4
+    beq @z
+    bcs @l
+@z: tya
+    rts
+; hud_mana_prep: tmp3 = full segments, tmp4 = empty ones, ptr2 = Tiles without a segment, for the Mana and the maximum now.
+hud_mana_prep:
+    lda _wpn_mana_max
+    jsr hud_mceil
+    cmp _hud_mana_table + 2
+    bcc :+
+    lda _hud_mana_table + 2                             ; at most the width (the Build_Tool refuses a narrower bar for the highest Mana)
+:   sta ptr2                                            ; the segments of the maximum
+    lda _wpn_mana
+    jsr hud_mceil
+    cmp ptr2
+    bcc :+
+    lda ptr2
+:   sta tmp3
+    lda ptr2
+    sec
+    sbc tmp3
+    sta tmp4
+    lda _hud_mana_table + 2
+    sec
+    sbc ptr2
+    sta ptr2
+    rts
+; hud_mana_lo: A = the low byte of the address of the bar (y * 32 + x; rows 0 to 3 never carry).
+hud_mana_lo:
+    lda _hud_mana_table + 1
+    asl
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc _hud_mana_table + 0
+    rts
+.macro HUD_MANA_BODY ring
+    ldy tmp3
+    beq @e
+    lda _hud_mana_table + 4
+@f: HUD_STORE ring
+    dey
+    bne @f
+@e: ldy tmp4
+    beq @b
+    lda _hud_mana_table + 4
+    clc
+    adc #1
+@m: HUD_STORE ring
+    dey
+    bne @m
+@b: ldy ptr2
+    beq @d
+    lda #0
+@s: HUD_STORE ring
+    dey
+    bne @s
+@d:
+.endmacro
+; hud_mana_whole: the whole bar into the ring (the first draw, or the maximum changed). C set when the ring had no room (nothing queued). hud_cost = width + 6 when queued.
+hud_mana_whole:
+    jsr hud_mana_prep
+    jsr hud_mana_lo
+    sta tmp2
+    lda _hud_mana_table + 2
+    sta tmp1
+    ldy #HUD_NT_HI
+    lda tmp1
+    jsr hud_open
+    bcs @out
+    HUD_MANA_BODY 1
+    stx _ppu_tail
+    lda tmp3
+    sta _hud_mnf                                        ; the bar as drawn: full segments, and segments (full + empty)
+    clc
+    adc tmp4
+    sta _hud_mns
+    lda _wpn_mana
+    sta _hud_mn
+    lda _wpn_mana_max
+    sta _hud_mm
+    clc
+@out:
+    rts
+; hud_mana_ring: the Mana bar into the ring. Only the Tiles that change are sent (as hud_bar_ring): with the maximum as drawn, the segments between the full count that is drawn and the one for the Mana now
+; (the same Tile for all of them: full when it grows, empty when it shrinks); a Mana that moves inside a segment queues nothing. A new maximum draws the whole bar. C set when the ring had no room.
+hud_mana_ring:
+    lda _wpn_mana_max
+    cmp _hud_mm
+    bne hud_mana_whole
+    lda _wpn_mana
+    jsr hud_mceil
+    cmp _hud_mns
+    bcc :+
+    lda _hud_mns
+:   sta tmp3                                            ; the full segments now
+    cmp _hud_mnf
+    beq @same
+    bcs @grow
+    lda _hud_mnf                                        ; fewer: the segments from tmp3 up to the old count become empty
+    sec
+    sbc tmp3
+    sta tmp1
+    lda _hud_mana_table + 4
+    clc
+    adc #1
+    sta tmp4
+    lda tmp3
+    bcc @send                                           ; (always: the Tile + 1 does not carry)
+@grow:                                                  ; more: the segments from the old count up to tmp3 become full
+    sbc _hud_mnf                                        ; C is set
+    sta tmp1
+    lda _hud_mana_table + 4
+    sta tmp4
+    lda _hud_mnf
+@send:
+    sta tmp2                                            ; the first segment
+    jsr hud_mana_lo
+    clc
+    adc tmp2
+    sta tmp2
+    ldy #HUD_NT_HI
+    lda tmp1
+    jsr hud_open
+    bcs @out
+    ldy tmp1
+    lda tmp4
+@t: sta _ppu_buf,x
+    RINC
+    dey
+    bne @t
+    stx _ppu_tail
+    lda tmp3
+    sta _hud_mnf
+    bcc @shown                                          ; (always: hud_open left the carry clear)
+@same:
+    lda #0
+    sta _hud_cost                                       ; the Mana moved inside a segment: nothing to send
+@shown:
+    lda _wpn_mana
+    sta _hud_mn
+    clc
+@out:
+    rts
+; hud_mana_all: the bar straight to the PPU (Room load, rendering off); marks it as drawn.
+hud_mana_all:
+    lda _hud_mana_table + 2
+    beq @r
+    jsr hud_mana_prep
+    lda #HUD_NT_HI
+    sta PPU_ADDR
+    jsr hud_mana_lo
+    sta PPU_ADDR
+    HUD_MANA_BODY 0
+    lda tmp3
+    sta _hud_mnf
+    clc
+    adc tmp4
+    sta _hud_mns
+@r: lda _wpn_mana
+    sta _hud_mn
+    lda _wpn_mana_max
+    sta _hud_mm
     rts
 .endif
 .ifdef ARENA
@@ -1302,6 +1494,19 @@ _hud_update:
     ora #HUD_D_HEALTH
     sta _hud_dirty
 @marked:
+.ifdef MANA
+    lda _wpn_mana                                       ; task 28.6: HUD_D_MANA when the Mana or its maximum differs from what the bar shows
+    cmp _hud_mn
+    bne @mana_mark
+    lda _wpn_mana_max
+    cmp _hud_mm
+    beq @mana_marked
+@mana_mark:
+    lda _hud_dirty
+    ora #HUD_D_MANA
+    sta _hud_dirty
+@mana_marked:
+.endif
 .ifdef BOSS
     jsr hud_boss_mark                                   ; task 11.1 part F: HUD_D_BOSS when the Boss bar differs from the Boss_Slot
 .endif
@@ -1615,6 +1820,38 @@ hud_hook_boss:
     sta _hud_dirty
 @boss_done:
 .endif
+.ifdef MANA
+; the Mana bar (task 28.6; HUD_D_MANA), after the Boss bar: one entry of the element's width, the whole bar. No mana_bar in hud.yaml (width 0): nothing is drawn.
+hud_hook_mana:
+    lda _hud_dirty
+    and #HUD_D_MANA
+    beq @mana_done
+    lda _hud_mana_table + 2
+    beq @mana_off
+    clc
+    adc #HUD_ENTRY_OVERHEAD
+    sta _hud_cost
+    lda _hud_budget
+    cmp _hud_cost                                       ; C set when the frame's budget holds the entry
+    bcc @mana_done
+    jsr hud_mana_ring
+    bcs @mana_done                                      ; the ring was full: dirty for the next frame
+    lda _hud_budget
+    sec
+    sbc _hud_cost
+    sta _hud_budget
+    jmp @mana_clean
+@mana_off:
+    lda _wpn_mana                                       ; nothing to draw: the values count as shown, so the frame stays a steady one
+    sta _hud_mn
+    lda _wpn_mana_max
+    sta _hud_mm
+@mana_clean:
+    lda _hud_dirty
+    and #<~HUD_D_MANA
+    sta _hud_dirty
+@mana_done:
+.endif
 _hud_update_done:
     lda #HUD_FRAME_UNITS
     sec
@@ -1882,6 +2119,9 @@ _hud_draw_all:
     beq @idone
     HUD_BANK6 hud_icons_all
 @idone:
+.ifdef MANA
+    jsr hud_mana_all                                    ; task 28.6: the Mana bar
+.endif
 .ifdef BOSS
     lda #0
     sta _hud_bon                                        ; the Room load redrew the band: no Boss bar shows (hud_boss_mark draws it again for a live Boss)

@@ -76,6 +76,8 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 ### Requirement 48: Reference Game Project "Dust & Iron"
 
+Status (2026-12): the criteria of this requirement that ask for content beyond the vertical slice of R50.3 are not built; the mage game of Milestone 5 replaces the full Dust & Iron. The criteria stay, with their numbers, because finished tasks and tests cite them.
+
 **User Story:** As an engine developer, I want a complete example game in the repository, so that I can prove the Engine works and new developers have a model to copy.
 
 #### Acceptance Criteria

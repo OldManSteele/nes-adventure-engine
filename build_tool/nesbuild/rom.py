@@ -270,7 +270,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False, code_
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, levitate: bool = False, mana: bool = False, lights: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False, light_fade: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -298,6 +298,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         c_sources = [*c_sources, "env"]
     if game:        # task 18.2: hazard.c (the hazard damage constant for hazard_a.s; code bank 7) is linked into the --game ROM only
         c_sources = [*c_sources, "hazard", "explode"]      # task 15 part B2: explode.c (ex_r in the fixed bank, the radius table of the OAM builder; the detonation constants) is linked into the --game ROM too
+    if lights:      # task 28.5: light.c (the tables of light_generated.h, code bank 7) is linked into the --game ROM of a project that uses Lights only
+        c_sources = [*c_sources, "light"]
     if hud:         # task 13.1 part C2: the HUD code (hud.c, hud_a.s) is linked into the --hud ROM only
         c_sources = [*c_sources, "hud"]
     if message:     # task 13.5 part F: the Message_Screen (message.c, code bank 6) is linked into the --message ROM only
@@ -311,6 +313,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     asm_late = [*asm_late, "explode_a"] if game else asm_late           # task 15 part B2: explode_frame (the detonation of a Player projectile; code bank 7, with explode.c)
     asm_late = [*asm_late, "popup_a"] if popup else asm_late            # task 15A.1: pp_seg (one PPU ring entry in assembler for the popup draw frames; code bank 7, with popup.c)
     asm_late = [*asm_late, "hazard_a"] if game else asm_late            # task 18.2: hazard_frame (hazard contact and the Bottomless_Pit; code bank 7, with hazard.c)
+    asm_late = [*asm_late, "light_a"] if lights else asm_late            # task 28.5: the Light list and its Attribute bytes (code bank 7, with light.c)
+    asm_late = [*asm_late, "light_b"] if lights and light_fade else asm_late    # fade experiment: the Tiles of the graded Light (code bank 8, called from light_a.s)
     asm_late = [*asm_late, "boss_a"] if boss else asm_late              # task 11.2 part B: the Phase_Runner's phase change and patrol (code bank 4, with boss.c)
     asm_late = [*asm_late, "item_a"] if boss and items else asm_late    # task 11.3 part C: item_frame (code bank 6, with item.c; the Items pool is zero page)
     asm_late = [*asm_late, "save_a"] if flow else asm_late              # task 13A.4 part B: the Save_Record checksum (code bank 7, with save.c)
@@ -359,6 +363,12 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "HUD"]       # task 13.1 part C1: rload.c draws no "ROOM n", tour.c has no diagnostic rows
     if slide:
         cc_flags += ["-D", "SLIDE"]     # task 13A.9: the SLIDING state and its constants (physics.h, phys_cfg.c, playtest.c, tour.c); only a project with an Ability whose effect is `slide`
+    if mana:
+        cc_flags += ["-D", "MANA"]      # task 28.6: the Mana pool (item.c, save.c, game.c); only the --game ROM of a project with a `mana` entry in game.yaml
+    if lights:
+        cc_flags += ["-D", "LIGHTS"]    # task 28.5: the Light calls of game.c and rload.c, light.c; only the --game ROM of a project with a `lights` entry or an unlit Room
+    if levitate:
+        cc_flags += ["-D", "LEVITATE"]  # task 28.8: the hover constants and the Ability wiring (physics.h, phys_cfg.c, playtest.c, tour.c, game.c); only a project with an Ability whose effect is `levitate`
     if env:
         cc_flags += ["-D", "ENV"]       # task 13A.10: env.c and the call of env_frame in flow.c
     if hook_bank is not None:
@@ -413,6 +423,12 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "HUD"]
     if slide:
         defines += ["-D", "SLIDE"]              # task 13A.9: physics.s (the slide), world.s (the Camera on the standing hitbox), weapon.s (no attack in a slide), oam_build.s (the slide Animation)
+    if mana:
+        defines += ["-D", "MANA"]               # task 28.6: weapon.s (the pool, the spend, the regeneration) and hud_a.s (the mana_bar)
+    if lights:
+        defines += ["-D", "LIGHTS"]             # task 28.5: light_a.s (the Light list, the byte builder and the queue)
+    if levitate:
+        defines += ["-D", "LEVITATE"]           # task 28.8: physics.s (the hover)
     if drift:
         defines += ["-D", "DRIFT"]              # task 13B.6: physics.s (the Player's drift), enemy_a.s (a grounded Enemy's drift), world.s (a drift into a Doorway counts as walking)
     if hook_bank is not None:

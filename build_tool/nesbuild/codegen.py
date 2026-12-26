@@ -32,7 +32,7 @@ FLOW_ROWS_NAME = "flow_rows.s"
 FLOW_MENU_NAME = "flow_menu.s"
 SPRITE_BUDGET_NAMES = tuple(f"SPRITE_BUDGET_{n.upper()}" for n in SPRITE_BUDGET_FIELDS)     # in the order of R30.6
 BOSS_ROTATION_EXEMPT = "CFG_BOSS_ROTATION_EXEMPTION"      # the constant physics_constants() already writes for the physics.yaml field (R30.15)
-INCLUDE_CONSTS = ("START_MAIN_WEAPON", *SPRITE_BUDGET_NAMES, "SPRITE_BUDGET_TOTAL", BOSS_ROTATION_EXEMPT)
+INCLUDE_CONSTS = ("START_MAIN_WEAPON", *SPRITE_BUDGET_NAMES, "SPRITE_BUDGET_TOTAL", BOSS_ROTATION_EXEMPT, "MANA_MAX", "MANA_START", "MANA_REGEN", "LIGHTS_MAX", "LIGHTS_BYTES", "LIGHTS_PLAYER_R", "LIGHTS_PROJ", "LIGHTS_FADE", "LIGHTS_TWINS", "PROJ_VIEW_FREE")
 INCLUDE_NAME = "config_generated.inc"      # the constants of the assembler sources (task 10.7 part B2: START_MAIN_WEAPON for weapon.s under -D ARENA)
 AREA_NAME_CHARS = frozenset(DEFAULT_CHARMAP)      # the characters of the default character map, the HUD font (charmap.py); a game's charmap.yaml replaces it
 AREA_NAME_MAX = 28                                                         # fade.h: the Area_Intro shows at most 28 characters, inside the Title_Safe_Area (R45.25)
@@ -207,6 +207,14 @@ def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], 
     c += hud_constants(models)
     from .slide import slide_constants
     c += slide_constants(models)        # task 13A.9: nothing without a slide Ability
+    from .levitate import levitate_constants
+    c += levitate_constants(models)     # task 28.8: nothing without a levitate Ability
+    from .mana import mana_constants
+    c += mana_constants(models)         # task 28.6: nothing without a `mana` entry in game.yaml
+    from .lights import light_constants
+    c += light_constants(models, rooms)  # task 28.5: nothing without a `lights` entry or an unlit Room
+    from .weapons import view_free_constants
+    c += view_free_constants(models)    # projectiles.yaml free_outside_view: nothing unless it is true
     phys, missing = physics_constants(physics)
     return c + phys, missing
 
@@ -608,7 +616,7 @@ def format_hazard_header(flags: Sequence[int]) -> str:
                       f"const unsigned char hz_rooms[HZ_ROOMS] = {{ {', '.join(str(v) for v in flags) if flags else '0'} }};", "#endif", ""])
 # ------------------------------------------------------------------------------------------------ all four
 def generate(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], hooks: Sequence[Hook] = (),
-             custom_archetypes: Sequence[Archetype] = (), plan: Plan | None = None, errors: ErrorList | None = None, hook_bank: int | None = None) -> dict[str, str]:
+             custom_archetypes: Sequence[Archetype] = (), plan: Plan | None = None, errors: ErrorList | None = None, hook_bank: int | None = None, mana: bool = False) -> dict[str, str]:
     """The generated files, file name -> text. With `hook_bank` (a --hooks ROM, task 13.6) hook_table.h is written too. hook_table.c is compiled by every build but linked
     by the --hooks ROM only, so no other ROM changes."""
     consts, missing = config_constants(models, rooms, plan, custom_enemy_archetypes=len(custom_archetypes))
@@ -623,7 +631,7 @@ def generate(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], hooks: S
             FLOW_MENU_NAME: format_flow_menu(flow_texts(models), charmap_of(models), win_boss(models) is not None)}           # task 13A.5 part A: the title menu rows (linked by the --flow ROM only)     # the story is checked by a --flow build only (build.py): the other ROMs never draw it
     files[HAZARD_HEADER_NAME] = format_hazard_header(hazard_rooms(models, rooms))       # task 18.2: the Rooms with a hazard Metatile (hazard.c, the --game ROM only)
     from .save import generate as save_generate     # task 13A.4: save_record.h and .inc (the Save_Record layout)
-    files.update(save_generate(models, rooms))
+    files.update(save_generate(models, rooms, mana=mana))     # task 28.6: two more bytes with Mana
     from .environment import ENV_HEADER_NAME, env_header, has_environments
     if has_environments(models):                    # task 13A.10: env_generated.h, for a project with Environments only (the --flow ROM compiles env.c with it)
         files[ENV_HEADER_NAME] = env_header(models, rooms)

@@ -382,7 +382,7 @@ def test_an_element_that_is_an_error_is_not_also_a_warning(tmp_path):
 
 
 # ---- task 13A.11: the HUD_Message_Line is removed; a hud.yaml with it is a Config_Error naming the file and the key
-ELEMENTS = "health_bar, weapon_meter, boss_health_bar, weapon_icon, player_label, boss_label"
+ELEMENTS = "health_bar, weapon_meter, boss_health_bar, mana_bar, weapon_icon, player_label, boss_label"
 @pytest.mark.parametrize("value", ["{}", "{x: 2, y: 3, width: 28, message_frames: 120}", "{width: 8}"])
 def test_a_message_line_element_in_hud_yaml_is_a_config_error_naming_the_file_and_the_key(tmp_path, value):
     ctx, errors, t = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: " + value + "\n  boss_health_bar:")])

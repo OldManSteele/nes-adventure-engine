@@ -42,6 +42,11 @@ root:
             flash_frames: {type: int, min: 1, max: 255, default: 30}
             flash_threshold: {type: int, min: 1, max: 15, default: 3}
         boss_health_bar: {use: element}
+        mana_bar:
+          use: element
+          fields:
+            segment_size: {type: int, required: true, min: 1, max: 255}
+            tile: {type: int, required: true, min: 0, max: 127}
         weapon_icon: {use: element}
         player_label:
           use: element

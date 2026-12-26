@@ -81,6 +81,11 @@ OPTIONAL_RAM: tuple[tuple[str, str, int, str], ...] = (
     ("env", "Environment (env.c)", 10, "task 15 measurement 8: env.o BSS 10 (env_t, env_loads, env_pal and 7 working bytes); zero page in the --flow ROM, ordinary RAM in the --game ROM"),
     ("hazard", "Hazard (hazard_a.s)", 5, "task 15 measurement 8: hazard_a.o BSS 5 (hz_n, hz_t, hz_c0, hz_row); the --game ROM"),
     ("slide", "Slide (physics.s)", 4, "task 15 measurement 8: ph_slide_ok, ph_slide_t, ph_sby, ph_sbh under SLIDE (a project with a slide Ability)"),
+    ("levitate", "Levitate (physics.s)", 3, "task 28.8: ph_lev_ok, ph_lev_t, ph_lev_used under LEVITATE (a project with a levitate Ability)"),
+    ("mana", "Mana (weapon.s, hud_a.s)", 7, "task 28.6: wpn_mana, wpn_mana_max, wpn_mana_t (weapon.s) and hud_mn, hud_mm, hud_mnf, hud_mns (hud_a.s) under MANA (the --game ROM of a project with a `mana` entry)"),
+    ("lights", "Lights (light_a.s)", 30, "task 28.5 part 1: the Light list, the applied list, the flight and the temporaries of light_a.s under LIGHTS (a --game ROM with a `lights` entry or an unlit Room); part 2B-1: 3 more (lt_v0, lt_sl, lt_lo, the row window and the ring cursor of a Vertical_Scrolling Room); re-set after a link measures it"),
+    ("light_fade", "Light fade (light_a.s)", 5, "fade experiment: lt_ax, lt_ay and lt_ar have one more entry (the applied Light of the flight before: 3 bytes) and lt_hm and lt_wm (the half-lit and the rewritten cells of a byte) under LIGHTS_FADE"),
+    ("light_proj", "Light projectile ages (light_a.s)", 3, "task 28.5 part 2A: lt_pa (one byte for each Light slot) under LIGHTS_PROJ (a weapon with a light_radius); re-set after a link measures it"),
     ("jingles", "Second sound stream (sound.inc)", 17, "task 15 part B5: -D SOUND_JINGLES in the --game ROM, audio.o BSS 180 to 197: stream 1 request and priorities 3, jingle request and count 3, Area song 1, low-health loop 2 and its cache 2, idle flag 1, multiply 5"),
 )
 ZP_REGION_BYTES = 0xFE              # $0002 to $00FF (memmap.ZP_REGION)
@@ -219,6 +224,11 @@ def gate_twin_count(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom]) -
     if "items.yaml" not in models or not any(p.kind == "Ability_Gate" for r in rooms.values() for p in r.placements):
         return 0
     return len(twin_sources(rooms, {n: read_gates(models, r) for n, r in rooms.items()}))
+def unlit_twin_count(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom]) -> int:
+    """Task 28.4 (R58.7): the dim twin entries of the unlit Rooms, one per Metatile index (except 0) that an unlit Room uses."""
+    from .environment import unlit_rooms
+    from .unlit import twin_sources
+    return len(twin_sources(rooms, unlit_rooms(models, rooms)))
 def _hud_bank_tiles(hud: Mapping[str, Any]) -> int:
     from .hud import bank_tiles
     return bank_tiles(hud) if hud else 0
@@ -227,6 +237,7 @@ def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors
     bosses = len(_records(models, "bosses", "bosses"))
     hud = models.get("hud.yaml") or {}
     twins = gate_twin_count(models, rooms)
+    dim = unlit_twin_count(models, rooms)
     override = max((sum(p.kind in OVERRIDE_KINDS for p in r.placements) for r in rooms.values()), default=0)
     return [
         _count_row(errors, g, "Rooms", len(rooms), MAX_ROOMS, "Rooms"),
@@ -234,8 +245,8 @@ def count_rows(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], errors
         _count_row(errors, g, "Abilities", len(_records(models, "abilities", "abilities")), MAX_ABILITIES, "Abilities"),
         _count_row(errors, g, "Enemy definitions", len(_records(models, "enemies", "enemies")), MAX_ENEMY_DEFS, "Enemy definitions"),
         _count_row(errors, g, "Boss definitions", bosses, MAX_BOSS_DEFS, "Boss definitions"),
-        _count_row(errors, g, "Metatile_Table entries", len(_records(models, "metatiles", "metatiles")) + twins, MAX_METATILES, "Metatile_Table entries",
-                   f"including {twins} dynamic twins of the Metatiles inside Ability_Gate rectangles (R1.34)"),
+        _count_row(errors, g, "Metatile_Table entries", len(_records(models, "metatiles", "metatiles")) + twins + dim, MAX_METATILES, "Metatile_Table entries",
+                   f"including {twins} dynamic twins of the Metatiles inside Ability_Gate rectangles" + (f" and {dim} dim twins of the Metatiles of unlit Rooms" if dim else "") + " (R1.34)"),
         Row(g, "HUD elements", len(hud.get("elements", ()) or ()) + len(hud.get("icons", ()) or ()), None,
             "elements plus icons; the spec names no maximum (open decision)"),
         Row(g, "HUD bank Tiles", _hud_bank_tiles(hud), 128, "the highest Tile that hud.yaml names, plus one, out of the 128 Tiles of the HUD bank (R45.22, task 13A.12)"),

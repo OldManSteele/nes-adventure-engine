@@ -56,6 +56,11 @@ extern const unsigned char pop_text_count;    /* message_text.s: the bank 7 copy
 extern const unsigned int pop_text_ptr[];
 extern unsigned char pop_on, pop_run;
 extern unsigned char pop_lat[4], pop_kind[4], pop_val[4];
+#ifdef LIGHTS
+#pragma wrapped-call(push, call_bank, 6)
+void light_force(void);                         /* light_a.s (task 28.5, code bank 6) */
+#pragma wrapped-call(pop)
+#endif
 #pragma wrapped-call(push, call_bank, 2)
 void __fastcall__ queue_column(unsigned char col);
 void __fastcall__ queue_row(unsigned char row);
@@ -208,7 +213,7 @@ void pp_cells(void);                               /* popup_a.s: queues the cell
 /* The draw: one run of at most 12 cells of one Tile row a frame (pp_cells), so that a frame costs 366 to 1,023 cycles (mean 694; budget 800, see the note of task 15A.1), then the Attribute_Table rows, one a frame. */
 extern unsigned char pp_r, pp_new, pp_a;            /* the draw cursor: the band row, 1 when the next call starts a row, and the Attribute_Table row */
 extern const unsigned char *line_text[3];           /* the Tiles of each line; the byte before them is the length (message_text.s) */
-static const unsigned char line_at_row[24] = {     /* the line of text that band row r holds (0xFF none), by the line count: rows 1; 2 and 4; 1, 3 and 5; in ROM (dust_and_iron has 17 bytes of RAM free; a loop cost 300 cycles in a draw frame) */
+static const unsigned char line_at_row[24] = {     /* the line of text that band row r holds (0xFF none), by the line count: rows 1; 2 and 4; 1, 3 and 5; in ROM (the slice game ROM had 17 bytes of RAM free; a loop cost 300 cycles in a draw frame) */
     0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  0xFF, 0xFF, 0, 0xFF, 1, 0xFF, 0xFF, 0xFF,  0xFF, 0, 0xFF, 1, 0xFF, 2, 0xFF, 0xFF };
 static void draw_row(void)
 {
@@ -448,6 +453,9 @@ static void __fastcall__ popup_run(unsigned char text)
     } else if (pp_card) {
         card_countdown();                               /* no band could be placed: the countdown only, nothing drawn */
     }
+#ifdef LIGHTS
+    light_force();                                      /* task 28.5 part 2A: the restore queued the Room's columns dim; the Lights are rebuilt from the list */
+#endif
     (void)request_state(ph_resume);                     /* R22.10 */
 }
 void __fastcall__ popup_ability(unsigned char ability)

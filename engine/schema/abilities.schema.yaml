@@ -34,6 +34,13 @@ tables:
         the effect grant_ability, is never consumed, is kept by a death, a Continue and a save, can be required by an Ability_Gate, and protects against an `environment`
         of areas.yaml.
       fields: {}
+    levitate:
+      description: >
+        The hover (R57.1 to R57.7, task 28.8, design 5.23). A Player that holds the Ability, is airborne, has spent every extra jump and makes a new jump press that stays held hovers
+        (the vertical speed is held at 0, the horizontal control is normal) for at most `frames` frames; the hover ends on release, at 0, on landing, a hit or a Room_Transition and starts
+        once per airtime. No Mana. At most one Ability has this effect.
+      fields:
+        frames: {type: int, required: true, min: 1, max: 255}
 root:
   type: mapping
   fields:

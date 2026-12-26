@@ -1,0 +1,3 @@
+# The key item of the Environment desert (task 14.1 part D, as games/key_world).
+abilities:
+  - {name: Canteen, id: 10, effect: key, message: msg.canteen}

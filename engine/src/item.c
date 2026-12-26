@@ -38,6 +38,8 @@ extern const unsigned char item_jingle[];       /* sound.inc (audio_events.inc):
 #define IE_ABILITY      4
 #define IE_LIFE         5
 #define IE_UPGRADE      6       /* task 13A.3: upgrade_main_weapon, r[2] is the weapon_table row of the replacement Main_Weapon */
+#define IE_MANA         7       /* task 28.6 (R56.6): refill the Mana by r[1], capped at the maximum */
+#define IE_RAISE_MANA   8       /* task 28.6 (R56.6): raise the Mana maximum by r[1], at most 255 (the Build_Tool keeps max + raises within 255, R39.9) */
 #define IR_ROW          6
 #define W_ROW           20      /* weapon_table row (weapons.py) */
 #define W_ABILITY       3
@@ -410,6 +412,16 @@ void __fastcall__ item_apply(unsigned char item)
     case IE_AMMO:
         ammo_add(r[2], r[1]);
         break;
+#ifdef MANA
+    case IE_MANA:
+        v = (unsigned int)wpn_mana + r[1];
+        wpn_mana = v > wpn_mana_max ? wpn_mana_max : (unsigned char)v;
+        break;
+    case IE_RAISE_MANA:
+        v = (unsigned int)wpn_mana_max + r[1];
+        wpn_mana_max = v > 255 ? 255 : (unsigned char)v;
+        break;
+#endif
     case IE_RAISE:                      /* R40.5, R40.9: the Build_Tool keeps max + raises within 255; the cap is the byte's own */
         v = (unsigned int)player_health_max + r[1];
         player_health_max = v > 255 ? 255 : (unsigned char)v;

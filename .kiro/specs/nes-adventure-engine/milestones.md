@@ -27,10 +27,10 @@ Exit tests:
 
 ## Milestone 3: Engine feature complete
 
-Scope: all Requirements 1 to 47 and 49 implemented and tested against the template Game_Project and test fixtures.
+Scope: all Requirements 1 to 47 and 49 implemented and tested against the template Game_Project and test fixtures. Tasks marked Deferred in tasks.md (Enemy and Boss behavior, documentation, the full test suite and some validation and presentation rules) wait until the mage game is done; the exit tests cover the tasks that stay.
 
-## Milestone 4: Reference_Game
+## Milestone 5: Mage game
 
-Scope: the full "Dust & Iron" content of Requirement 48, built and played through on real hardware.
+Scope: a metroidvania about a mage who frees the realm from an evil wizard, as a new Game_Project built on the Engine, optimized against the measured budgets (cycles per frame, vblank use, free bytes per bank) of task 28.10.
 
-Exit tests: every Hardware_Test_Checklist item passes, including the full playthrough.
+Exit tests: every Emulator_Test_Harness test of the game passes, the budgets hold in the game's worst case, and every Hardware_Test_Checklist item passes, including a full playthrough.

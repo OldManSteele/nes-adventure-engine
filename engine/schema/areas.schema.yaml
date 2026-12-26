@@ -63,8 +63,8 @@ root:
         type: mapping
         fields:
           name: {type: str, required: true, nonempty: true, define: environment}
-          kind: {type: str, required: true, choices: [drain, dark]}
-          key: {type: str, required: true, nonempty: true, ref: ability}
+          kind: {type: str, required: true, choices: [drain, dark, unlit]}
+          key: {type: str, required: true, nonempty: true, ref: ability, when: {kind: [drain, dark]}}
           amount: {type: int, required: true, min: 1, max: 255, when: {kind: [drain]}}
           interval: {type: int, required: true, min: 1, max: 255, when: {kind: [drain]}}
           dark_palette: {type: str, required: true, nonempty: true, ref: dark_palette, when: {kind: [dark]}}

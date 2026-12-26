@@ -55,6 +55,7 @@ class BuildContext:
     report_lines: list[str] = field(default_factory=list)       # the Physics_Report, printed after a successful build (R6.30)
     limit_report: object = None                                 # the LimitReport behind limit_lines (the compile stage fills the music size, task 13.4)
     limit_lines: list[str] = field(default_factory=list)        # the Limit_Report, printed after a successful build (R2.8, filled by the pipeline stage)
+    fade_tiles: int = 0                                         # fade experiment: the half-lit Tiles added to the CHR of each Area with an unlit Room (fade.apply_fade)
     rom_name: str = ""                                          # the ROM is build/<project>/<rom_name>.nes (the game `id`, else the project directory)
     tables: list[Table] = field(default_factory=list)           # the tables that the pipeline stage packed
     pack: PackResult | None = None
@@ -111,6 +112,25 @@ def slide_in_use(ctx: "BuildContext") -> bool:
     """Task 13A.9: -D SLIDE (the SLIDING state of physics.s and its users) only for a project with an Ability whose effect is `slide`; every other ROM keeps its bytes."""
     from .slide import slide_ability
     return slide_ability(ctx.models) is not None
+def mana_in_use(ctx: "BuildContext") -> bool:
+    """Task 28.6: -D MANA (the Mana pool of weapon.s, item.c, save.c and hud_a.s) only in the --game ROM of a project with a `mana` entry in game.yaml; every other ROM keeps its bytes."""
+    from .mana import mana_of
+    return bool(ctx.game and mana_of(ctx.models) is not None)
+def levitate_in_use(ctx: "BuildContext") -> bool:
+    """Task 28.8: -D LEVITATE (the hover of physics.s and its users) only for a project with an Ability whose effect is `levitate`; every other ROM keeps its bytes."""
+    from .levitate import levitate_ability
+    return levitate_ability(ctx.models) is not None
+def fade_on(models) -> bool:
+    from .lights import fade_on as on
+    return on(models)
+def light_proj_in_use(ctx: "BuildContext") -> bool:
+    """Task 28.5 part 2A: a weapon with a light_radius (LIGHTS_PROJ, the Lights of the projectiles)."""
+    from .lights import NO_LIGHT, weapon_radii
+    return any(r != NO_LIGHT for r in weapon_radii(ctx.models))
+def lights_in_use(ctx: "BuildContext") -> bool:
+    """Task 28.5: -D LIGHTS (light_a.s and light.c, the Light list and its Attribute bytes) only in the --game ROM of a project with a `lights` entry in game.yaml or an unlit Room; every other ROM keeps its bytes."""
+    from .lights import in_use
+    return bool(ctx.game and in_use(ctx.models, ctx.rooms))
 def drift_in_use(ctx: "BuildContext") -> bool:
     """Task 13B.6: -D DRIFT (the drift of physics.s, enemy_a.s and world.s) only for a project with a Metatile that has a `drift`; every other ROM keeps its bytes."""
     from .drift import in_use
@@ -230,6 +250,9 @@ def stage_pipeline(ctx: BuildContext) -> None:
             animation.append((1 + len(frames), a["tile_animation"]["frame_time"]))
         else:
             animation.append((1, 0))
+    if data.fade is not None:       # fade experiment (lights.fade): the half-lit twins get their darker Tiles in the CHR of the Areas with an unlit Room
+        from .fade import apply_fade
+        ctx.fade_tiles = apply_fade(data, ctx.models, ctx.rooms, area_chr, errors)
     sprites = None
     if read_sprite_defs(ctx.models) and sheets_present(ctx.models, ctx.project):
         sprites = build_sprites(ctx.project, ctx.models, ctx.rooms, errors, ctx.message, ctx.game)
@@ -272,6 +295,9 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if ctx.game and sprites is not None:       # task 14.1 part B: the Enemies' Sprite_Definition index for the OAM builder, as the arena (a game without Enemies: one byte, never read)
         from .enemies import emit_enemy_sprite_table
         tables.append(Table("enemy_sprite_table", emit_enemy_sprite_table(ctx.models, sprites.sprite_index) or b"\0", "fixed", "config/enemies.yaml"))
+    if mana_in_use(ctx):        # task 28.6: the HUD's mana_bar element (5 bytes), in the --game ROM of a project with a `mana` entry only
+        from .mana import hud_table as mana_hud_table
+        tables.append(Table("hud_mana_table", mana_hud_table(ctx.models), "fixed", "config/hud.yaml"))
     if ctx.game:        # task 14.1: the combat, hud and boss branches above each add the weapon, item and Boss tables; the game ROM has all three, so the first of each name is kept (no other ROM reaches this: they fail on a duplicate)
         seen_names: set[str] = set()
         tables = [t for t in tables if not (t.name in seen_names or seen_names.add(t.name))]
@@ -300,7 +326,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise ConfigErrors("pipeline", load_errors.errors)
     rep = compute_report(ctx.models, ctx.rooms, measurements=measured, flags=flags, pack=result, plan=dataclasses.replace(plan, chr_bytes=rp.chr_units * 0x2000),
                          sprites=sprites, fade_doorways=data.fade_doorways(),
-                         linked=[n for n, on in (("env", env_in_use(ctx)), ("hazard", ctx.game), ("slide", slide_in_use(ctx)), ("jingles", ctx.game)) if on])      # task 15 part B4: the RAM that this ROM links (part B5: the second sound stream of the game ROM)
+                         linked=[n for n, on in (("env", env_in_use(ctx)), ("hazard", ctx.game), ("slide", slide_in_use(ctx)), ("levitate", levitate_in_use(ctx)), ("mana", mana_in_use(ctx)), ("lights", lights_in_use(ctx)), ("light_proj", lights_in_use(ctx) and light_proj_in_use(ctx)), ("light_fade", lights_in_use(ctx) and fade_on(ctx.models)), ("jingles", ctx.game)) if on])      # task 15 part B4: the RAM that this ROM links (part B5: the second sound stream of the game ROM)
     ctx.warnings.extend(rep.errors.warnings)
     if rep.errors.errors:
         raise ConfigErrors("pipeline", rep.errors.errors)
@@ -310,7 +336,10 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if ctx.playtest:
         ctx.playtest_room = playtest_room_index(ctx, order, sprites)
     hook_list = hooks_stage(ctx, errors)
-    generated = generate(ctx.models, ctx.rooms, hook_list if ctx.hooks else (), plan=plan, errors=errors, hook_bank=romlib.HOOK_BANK if ctx.hooks else None)
+    generated = generate(ctx.models, ctx.rooms, hook_list if ctx.hooks else (), plan=plan, errors=errors, hook_bank=romlib.HOOK_BANK if ctx.hooks else None, mana=mana_in_use(ctx))
+    if lights_in_use(ctx):       # task 28.5: light_generated.h (the unlit Rooms, the first dim twin and the palette of each twin's source Metatile), included by light.c of the --game ROM only
+        from .lights import LIGHT_HEADER_NAME, format_light_header
+        generated[LIGHT_HEADER_NAME] = format_light_header(ctx.models, ctx.rooms, order, data.light_tables)
     if ctx.flow:
         from .codegen import flow_story
         flow_story(ctx.models, errors)                  # task 12.4 part B: the story lines of the Story_Scroll (HUD font, Title_Safe_Area, at most 30 lines)
@@ -374,7 +403,7 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
         (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
         (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup)
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), lights=lights_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup, light_fade=lights_in_use(ctx) and fade_on(ctx.models))
 
 
 def stage_link(ctx: BuildContext) -> None:

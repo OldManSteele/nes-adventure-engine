@@ -22,7 +22,8 @@ A utility row (grapple, task 10.6 part A; combat-10-6 decisions 1 and 6) keeps t
     16 miss_sfx (an index into the project's sound effects, default 0; it takes the swing pattern byte, which a utility row never reads because its
     swing projectile index, byte 15, is none). Every other row, and a utility row with the defaults but miss_sfx, is as before.
 `weapon_table` row (20 bytes): core, 18 Item_Ammo maximum (0 when the Special_Item has infinite ammo, which is also 0 for a
-Main_Weapon), 19 Item_Ammo start.
+Main_Weapon), 19 Item_Ammo start. A spell of the Mana pool (`pool: mana`, task 28.6) has 18 = 0 and 19 = its `cost` (1 to 255).
+A light spell (utility archetype `light`, task 28.5) has kind 2, byte 2 (the Armor_Piercing_Level, unused by a utility row) = `light_frames` and bytes 1, 7 and 16 = 0; a grapple row has byte 2 = 0.
 `temp_weapon_table` row (21 bytes): core, 18 limit type (0 uses, 1 seconds), 19 the configured uses or seconds, 20 the maximum."""
 from __future__ import annotations
 
@@ -33,6 +34,12 @@ from .diagnostics import ErrorList
 from .sprites import _by_name, _files, _s8, _signed, projectile_patterns, weapon_shots
 
 NONE = 0xFF
+def view_free_constants(models: Mapping[str, Any]) -> list:
+    """PROJ_VIEW_FREE (projectiles.yaml `free_outside_view: true`, game-wide): a Player projectile whose center is outside the Camera_View is freed (proj.s). Nothing otherwise, so other ROMs keep their bytes."""
+    from .codegen import Const
+    if any(d.get("free_outside_view") is True for _f, d in _files(models, "projectiles") if isinstance(d, Mapping)):
+        return [Const("PROJ_VIEW_FREE", 1, "projectiles.yaml free_outside_view: a Player projectile is freed when its center leaves the Camera_View")]
+    return []
 KIND_RANGED, KIND_MELEE, KIND_UTILITY = 0, 1, 2
 UTIL_RANGE_DEFAULT, UTIL_SPEED_DEFAULT = 64, 4.0
 LIMIT_USES, LIMIT_SECONDS = 0, 1
@@ -181,6 +188,12 @@ def emit_weapon_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]
             core[1] = util.get("range", UTIL_RANGE_DEFAULT) // 2
             core[7] = round(util.get("pull_speed", UTIL_SPEED_DEFAULT) * 16)
             core[16] = util.get("miss_sfx", 0)
+            if util.get("archetype") == "light":      # task 28.5: the light spell has no grapple fields: byte 2 holds light_frames (1 to 255), which the attack gate reads; bytes 1, 7 and 16 are 0
+                core[1] = core[7] = core[16] = 0
+                core[2] = s["light_frames"]
+        if s.get("pool") == "mana":        # task 28.6: a spell of the Mana pool has no Item_Ammo of its own: byte 18 is 0 and byte 19 holds the Mana cost (mana.py)
+            rows.append(core + bytes([0, s["cost"]]))
+            continue
         rows.append(core + bytes([s.get("item_ammo_max", 0), s.get("item_ammo_start", 0) if "item_ammo_max" in s else 0]))
     return bytes([len(rows)]) + b"".join(rows)
 

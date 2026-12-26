@@ -99,6 +99,12 @@ extern unsigned char ph_sby;        /* the standing ph_hby while the hitbox is l
 extern unsigned char ph_sbh;        /* the standing ph_hbh while the hitbox is low; 0 = the hitbox is the standing one */
 #define PH_SLIDE_FROM_START ((unsigned char)((START_ABILITIES >> SLIDE_ABILITY) & 1))     /* the slide Ability in the Starting_State (config_generated.h) */
 #endif
+#ifdef LEVITATE
+extern unsigned char ph_lev_ok;     /* task 28.8: non-zero while the Player holds the levitate Ability (game.c each frame; the tour and playtest loops set it from START_ABILITIES) */
+extern unsigned char ph_lev_t;      /* hover steps left; non-zero = hovering */
+extern unsigned char ph_lev_used;   /* non-zero from the start of a hover to the next landing */
+#define PH_LEVITATE_FROM_START ((unsigned char)((START_ABILITIES >> LEVITATE_ABILITY) & 1))     /* the levitate Ability in the Starting_State (config_generated.h) */
+#endif
 extern unsigned int ph_xvel;    /* the Fixed_Point_8_8 jump velocity (upward, positive) of those jumps; 0 = the Initial_Jump_Velocity (R18.2) */
 extern unsigned char ph_health; /* the Player's Health, 0 to 255 (task 8.5); the maximum Health and the HUD are other tasks' */
 extern unsigned char ph_inv;    /* steps of invincibility left (R19.2); damage_player ignores damage while it is above 0 */

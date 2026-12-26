@@ -1,0 +1,20 @@
+# The Area Meadow with three unlit Rooms (task 28.5 part 2B-1). The order of `rooms` is the Room index: start is Room 0, hub is Room 1, climb is Room 2.
+# Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed. Palette 2 is the Dim_Palette of the unlit Rooms (R58.1): three very dark colours, so that the same
+# Tiles look dim there. The Environment `cellar` is named by the map property `environment` of the Room `unlit`.
+environments:
+  - {name: cellar, kind: unlit}
+areas:
+  - name: Meadow
+    tileset: graphics/tiles.png
+    backdrop: 17                  # blue sky
+    background_palettes:
+      - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground)
+      - [22, 55, 6]               # palette 1: brick red, cream, dark red (bricks and the wall pattern). A colour of the light row (55) keeps the fade-in of the title test (test_game_screens.py): the band shows when the Playfield does
+      - [1, 12, 15]               # palette 2: the Dim_Palette (dark blue, dark teal and black)
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: theme
+    rooms: [start, hub, climb]

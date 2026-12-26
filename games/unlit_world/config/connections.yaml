@@ -1,0 +1,4 @@
+# Which Doorway leads to which, both ways (R11.12). lit and unlit are both Horizontal_Scrolling and the Doorways are on the horizontal axis: a Transition_Scroll (the same Area).
+connections:
+  - {room: lit, doorway: east, to_room: unlit, to_doorway: west}
+  - {room: unlit, doorway: west, to_room: lit, to_doorway: east}

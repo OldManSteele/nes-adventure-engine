@@ -21,7 +21,14 @@
 .export _ability_mask, _wpn_sel, _wpn_tmp_type, _wpn_tmp_val, _wpn_ammo, _wpn_since_shot, _wpn_swing_phase, _wpn_swing_timer, _wpn_warn, _wpn_fire_id
 .export _ability_has, _ability_grant, _wpn_new_game, _wpn_death, _wpn_pickup_temp, _wpn_pickup_special, _wpn_select, _wpn_aim, _wpn_try_fire, _wpn_frame
 .export _wpn_seconds, _wpn_row, _wpn_timed
+.ifdef MANA
+.export _wpn_mana, _wpn_mana_max, _wpn_mana_t       ; task 28.6 (R56): the Mana pool: the value, its maximum (an Item raises it) and the regeneration counter
+.include "config_generated.inc"                     ; MANA_MAX, MANA_START, MANA_REGEN (a project with a `mana` entry in game.yaml; the --game ROM only)
+.endif
 .import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _proj_active, _proj_full
+.ifdef LIGHTS
+.import lt_pt                                       ; task 28.5 (R58.3): the frames the Player's Light has left, set by a light spell (light_a.s)
+.endif
 .include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
 .ifdef ARENA
 .include "config_generated.inc"                     ; START_MAIN_WEAPON: the Starting_State's Main_Weapon row, a constant of the Build_Tool (task 10.7 part B2, decision 8); no RAM byte
@@ -42,6 +49,7 @@ W_AMMO_MAX   = 18
 W_AMMO_START = 19
 T_ROW        = 21                                   ; temp_weapon_table row size
 C_KIND       = 0                                    ; the shared core of both tables
+C_LIGHT      = 2                                    ; a utility row: light_frames of a light spell (task 28.5), 0 for a Grapple
 C_ABILITY    = 3
 C_MAXPROJ    = 6
 C_INTERVAL   = 7
@@ -89,6 +97,11 @@ _wpn_swing_phase: .res 1                            ; SW_*
 _wpn_swing_timer: .res 1                            ; frames left in the phase
 _wpn_warn:        .res 1                            ; frames left of the Ammo_Warning flash (R23.14)
 _wpn_fire_id:     .res 1                            ; the Weapon of the last shot or Swing (the Swing in progress reads its phases from it)
+.ifdef MANA
+_wpn_mana:        .res 1                            ; the Mana, 0 to _wpn_mana_max at all times (R56.2, R56.9)
+_wpn_mana_max:    .res 1                            ; the Mana maximum: MANA_MAX at a New Game, raised by an Item (item.c), kept in the Save_Record
+_wpn_mana_t:      .res 1                            ; frames counted towards the next Mana of the regeneration (MANA_REGEN)
+.endif
 
 .segment "BANK0"
 bit_of: .byte $01, $02, $04, $08, $10, $20, $40, $80
@@ -326,6 +339,13 @@ _wpn_new_game:
     sta _wpn_swing_phase
     sta _wpn_swing_timer
     sta _wpn_warn
+.ifdef MANA
+    sta _wpn_mana_t
+    lda #MANA_MAX                                   ; a New Game: the Mana at its start with its first maximum (a load writes the saved pair after this call)
+    sta _wpn_mana_max
+    lda #MANA_START
+    sta _wpn_mana
+.endif
     lda #NONE
     sta _wpn_tmp_type
     sta _wpn_since_shot                             ; 255: the first press may fire
@@ -569,7 +589,19 @@ spend:
     beq @not_sel
     ldy #W_AMMO_MAX
     lda (ptr1),y
+.ifdef MANA
+    bne @own
+    ldy #W_AMMO_START                               ; task 28.6 (R56.3): the cost of a spell of the Mana pool (the gate checked Mana >= cost, so no borrow); 0 = a Special_Item with infinite ammo
+    lda _wpn_mana
+    sec
+    sbc (ptr1),y
+    bcc @done                                       ; (not reached: the gate refused it)
+    sta _wpn_mana
+    rts
+@own:
+.else
     beq @done
+.endif
     ldx _wpn_sel
     dec _wpn_ammo-1,x
     rts
@@ -612,18 +644,42 @@ _wpn_try_fire:
     lda (ptr1),y
     cmp #KIND_UTILITY
     bne :+
+.ifdef LIGHTS
+    ldy #C_LIGHT                                    ; task 28.5: a light spell goes through the ammo gate below (Item_Ammo or Mana, refused with the Ammo_Warning) and lights the Player
+    lda (ptr1),y
+    bne @light_spell
+.endif
     pla
     lda #WF_UTILITY
     ldx #0
     rts
+.ifdef LIGHTS
+@light_spell:
+    lda #KIND_UTILITY
+.endif
 :   sta tmp3                                        ; kind
     ldx _wpn_sel
     beq @has_ammo
     ldy #W_AMMO_MAX
     lda (ptr1),y
+.ifdef MANA
+    bne @own_ammo
+    ldy #W_AMMO_START                               ; task 28.6 (R56.3, R56.4): a spell of the Mana pool has no Item_Ammo of its own and its cost in byte 19 (0 for any other Special_Item: nothing to spend)
+    lda (ptr1),y
+    beq @has_ammo
+    cmp _wpn_mana
+    beq @has_ammo                                   ; cost = Mana: enough
+    bcc @has_ammo                                   ; cost < Mana: enough
+    bcs @warn                                       ; too little Mana: the refusal of R23.13 (always)
+@own_ammo:
+    lda _wpn_ammo-1,x
+    bne @has_ammo
+@warn:
+.else
     beq @has_ammo
     lda _wpn_ammo-1,x
     bne @has_ammo
+.endif
     lda #0                                          ; Ammo_Warning (R23.13, R23.14, R23.20)
     sta _wpn_sel
     lda #WARN_FRAMES
@@ -638,6 +694,19 @@ _wpn_try_fire:
     rts
 @has_ammo:
     lda tmp3
+.ifdef LIGHTS
+    cmp #KIND_UTILITY
+    bne :+
+    ldy #C_LIGHT                                    ; the light spell: its frames into the Player's Light timer (a second cast starts the time again), the cost spent; no Weapon fires
+    lda (ptr1),y
+    sta lt_pt
+    jsr spend
+    pla
+    lda #WF_NONE
+    ldx #0
+    rts
+:   lda tmp3
+.endif
     cmp #KIND_MELEE
     bne @ranged
     lda tmp4
@@ -718,6 +787,22 @@ _wpn_try_fire:
 ; ---- void wpn_frame(void): one frame of the timers. The fire timer, the Ammo_Warning flash, the time of a timed Temporary_Weapon (removed at 0, R23.29, R23.30) and
 ; the Swing phases.
 _wpn_frame:
+.ifdef MANA
+.if MANA_REGEN > 0
+    lda _wpn_mana                                   ; task 28.6 (R56.5): 1 Mana every MANA_REGEN gameplay frames while below the maximum (wpn_frame runs only in a gameplay frame that is not paused: combat.s)
+    cmp _wpn_mana_max
+    bcs @mana_full
+    inc _wpn_mana_t
+    lda _wpn_mana_t
+    cmp #MANA_REGEN
+    bcc @mana_done
+    inc _wpn_mana                                   ; (below the maximum here: never above it)
+@mana_full:
+    lda #0
+    sta _wpn_mana_t
+@mana_done:
+.endif
+.endif
     lda _wpn_since_shot
     cmp #255
     beq :+

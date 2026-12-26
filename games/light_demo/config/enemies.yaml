@@ -1,0 +1,5 @@
+# The Enemies of the worst-case Light project (task 28.5 part 2B-2): a Patrol and a Sine_Flyer with the spark Sprite (as games/combat_world). Health is high so that they stay on the screen.
+# No Shooter: with two Shooters (and their bullets) the same route lags without any Light code (the Engine's own limit, recorded in docs/maintainer-notes/task-28/28.5-plan.md).
+enemies:
+  - {name: walker, archetype: Patrol, health: 30, contact_damage: 1, speed: 12, sprite: spark}
+  - {name: wave, archetype: Sine_Flyer, health: 30, contact_damage: 1, speed: 20, sprite: spark, params: {amplitude: 24, period: 100}}

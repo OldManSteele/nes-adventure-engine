@@ -1,0 +1,4 @@
+free_outside_view: true
+projectiles:
+  - {name: bullet, motion: straight, speed: 48, sprite: spark}
+  - {name: bolt, motion: arc, speed: 48, gravity: 2, lift: 28, lifetime: 255, sprite: fireball}

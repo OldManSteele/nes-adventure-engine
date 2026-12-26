@@ -57,7 +57,7 @@ Each property is tested where noted. "Host" means Python tests with Hypothesis. 
 
 ### 9.2 Emulator_Test_Harness (R49)
 
-- **Runner.** Mesen in test-runner mode with Lua. `harness run` builds the template and the Reference_Game, runs each test, prints failures and exits non-zero on any failure (R49.2).
+- **Runner.** Mesen in test-runner mode with Lua. `harness run` builds the template game, runs each test, prints failures and exits non-zero on any failure (R49.2).
 - **Input.** A recording is a text file with one line of button states per frame (R49.3). Generated sequences for the property tests use a seeded generator.
 - **State access.** Lua reads and writes RAM by symbol using the `.dbg` or `.sym` file that the Build_Tool writes (R49.4).
 - **Measurement.** Every run records CPU cycles per frame, peak hardware stack and peak software stack, and fails on overrun or on a 16-byte stack margin (R49.8, R49.9).
@@ -85,7 +85,7 @@ The checklist in `test_harness/hardware/checklist.md` follows R49.13 to R49.15. 
 | M1 Spike | MMC3 boot, HUD split, one Horizontal and one Vertical Room with Streaming and the second split (D8), Sound_Engine with one track and one sound effect, harness running one recording, Build_Tool stages for tables, CHR and Room blobs only. Measurements of cycles, RAM, fixed-bank size, IRQ timing. | Stable split on hardware. Budgets recorded. §11 items 1 and 9 resolved. |
 | M2 Vertical slice | Template Game_Project, 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD. Build_Tool stages used by the slice. | Harness passes. Hardware_Test_Checklist passes. |
 | M3 Feature complete | R1 to R47 and R49 against the template and fixtures. | All applicable tests pass. |
-| M4 Reference_Game | Full "Dust & Iron". | Full playthrough on hardware. |
+| M5 Mage game | The mage game, optimized against the budgets of task 28.10. | Full playthrough on hardware. |
 
 ---
 
@@ -94,7 +94,7 @@ The checklist in `test_harness/hardware/checklist.md` follows R49.13 to R49.15. 
 ### 5.20 Reference_Game, template and Build_Tool-only checks (R1, R2, R4, R6, R7, R48)
 
 - **Template Game_Project (R2.2).** One Area, a few Rooms of each Room_Type, one Ability, one of each Enemy kind needed to boot, and a minimal HUD, audio and text. It builds with no warnings and is used by the harness.
-- **Reference_Game (R48).** Content is data only (R48.2, R48.3). The first slice at M2 contains 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss (R50.3). M4 adds all of the following:
+- **Reference_Game (R48).** Content is data only (R48.2, R48.3). The first slice at M2 contains 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss (R50.3). Status (2026-12): the content below is not built (M5 replaces M4); the table is kept as the record of what R48 asked for.
 
 | Item | Content |
 |---|---|

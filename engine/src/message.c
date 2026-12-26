@@ -27,6 +27,11 @@
 #include "room.h"
 #include "split.h"
 #ifdef GAME
+#ifdef LIGHTS
+#pragma wrapped-call(push, call_bank, 6)
+void light_force(void);                         /* light_a.s (task 28.5, code bank 6) */
+#pragma wrapped-call(pop)
+#endif
 #pragma code-name(push, "BANK8")
 #pragma rodata-name(push, "BANK8")
 #else
@@ -320,6 +325,9 @@ static void show(unsigned char text, unsigned int frames)
         palette_entry(area_table + (unsigned int)rl_area * AREA_RECORD);
         wait_frame();
     }
+#ifdef LIGHTS
+    light_force();                                      /* task 28.5 part 2A: the Room's columns were queued dim again; the Lights are rebuilt from the list */
+#endif
     (void)request_state(ph_resume);                     /* R22.10: back to the state the Player left; the Physics_Steps resume with the next frame of the loop */
 }
 #ifndef POPUP

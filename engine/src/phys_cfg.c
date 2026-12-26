@@ -50,4 +50,7 @@ const unsigned char phys_cfg_slide_frames = SLIDE_FRAMES;           /* task 13A.
 const unsigned int phys_cfg_slide_speed = SLIDE_SPEED;              /* the slide speed, Fixed_Point_8_8, positive */
 const unsigned char phys_cfg_slide_h = SLIDE_HEIGHT;                /* the height of the low hitbox in pixels (below the standing height: the Build_Tool checks it) */
 #endif
+#ifdef LEVITATE
+const unsigned char phys_cfg_lev_frames = LEVITATE_FRAMES;          /* task 28.8: the hover duration in steps (the `levitate` Ability's frames, 1 to 255) */
+#endif
 #pragma rodata-name(pop)

@@ -1,0 +1,12 @@
+title: LIGHT DEMO
+ready: GET READY
+game_over: GAME OVER
+continue: CONTINUE
+end: END
+areas:
+  Meadow: MEADOW
+strings:
+  msg.canteen: CANTEEN
+  msg.torch: TORCH
+  msg.fireball: FIREBALL
+  msg.pistol: PISTOL

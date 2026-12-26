@@ -1,0 +1,7 @@
+
+id: light_spell_world
+config_version: 1
+title: Template Game
+player_sprite: hero
+lights: {max: 3, max_bytes_per_frame: 1, player_radius: 1}
+mana: {max: 50, start: 30}

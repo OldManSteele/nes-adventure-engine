@@ -53,6 +53,12 @@ void oam_flicker_reset(void);
 #endif
 #ifdef WORLD
 #include "world.h"
+#ifdef LIGHTS
+#pragma wrapped-call(push, call_bank, 6)
+void light_room(void);                  /* light_a.s (task 28.5, code bank 6): the Room is open: unlit or not, the Light list empty */
+void light_load(void);                  /* light_a.s: the Lights written into the Attribute bytes at the end of the draw (rendering off) */
+#pragma wrapped-call(pop)
+#endif
 #endif
 
 #define PALETTE_ADDR_HI     0x3F
@@ -171,6 +177,9 @@ static void open_room(unsigned char index)
     rl_ring = 0;
 #ifdef WORLD
     rl_orig = 0;
+#endif
+#ifdef LIGHTS
+    light_room();                       /* task 28.5 (R58.5): every Room open (a Direct_Load, a Transition_Scroll, a fade) says whether it is unlit and clears the Light list (the picture is dim: the twins); the Lights of the moment come in below (Direct_Load) or with the frames */
 #endif
 }
 
@@ -470,6 +479,9 @@ void room_load(unsigned char index)
             stream_write_now();
         }
     }
+#endif
+#ifdef LIGHTS
+    light_load();                       /* the Attribute bytes of the Lights, with rendering off: the load agrees with the Light list (R58.5) */
 #endif
     stream_active = 1;
     split_vertical = vertical;

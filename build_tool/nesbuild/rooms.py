@@ -702,7 +702,7 @@ def _u16(*values: int) -> bytes:
 
 def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dict[str, int] | None = None,
                    boss_index: dict[str, int] | None = None, reward: bytes = b"", placed: bytes = b"", gates: list | None = None, twins: dict | None = None,
-                   boss_shift: dict | None = None) -> bytes:
+                   boss_shift: dict | None = None, unlit_twins: dict | None = None) -> bytes:
     """The Room blob of one Room (design 6.2): Room_Header, Doors, Doorways, then the Metatile_Map, then the Grapple_Points.
 
     Room_Header (38 bytes, little endian): type u8, area u8, width u16, height u16 (Metatiles), entry_x u16, entry_y u16 (pixels),
@@ -735,6 +735,7 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
         return order[link.to_room], pool.index(link.to_name), link.one_way
 
     from .abilities import emit_gates, gate_indices, twin_map
+    from .unlit import twin_map as unlit_map
     gates = gates or []
     gate_of_doorway, gate_of_door = gate_indices(gates)
     door_bytes = bytearray()
@@ -771,7 +772,7 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
     header = bytes([ROOM_TYPE_CODE[room.room_type], world.area_index[world.area_of[name]]]) + _u16(room.width, room.height, room.entry_x, room.entry_y)
     header += bytes([255, 255]) + bytes([len(doorways), len(doors)]) + _u16(len(placement_bytes) // 5) + bytes([len(placed) // PLACED_ITEM_SIZE, len(gates), 0, len(grapple_bytes) // GRAPPLE_SIZE, 0, len(checkpoint_bytes) // CHECKPOINT_SIZE]) + _u16(*offsets)
     assert len(header) == HEADER_SIZE, len(header)
-    return header + bytes(door_bytes) + bytes(doorway_bytes) + placement_bytes + placed + gate_bytes + boss_bytes + checkpoint_bytes + (twin_map(room, gates, twins) if twins and gates else bytes(room.metatiles)) + grapple_bytes
+    return header + bytes(door_bytes) + bytes(doorway_bytes) + placement_bytes + placed + gate_bytes + boss_bytes + checkpoint_bytes + (unlit_map(room, unlit_twins) if unlit_twins else twin_map(room, gates, twins) if twins and gates else bytes(room.metatiles)) + grapple_bytes
 
 
 @dataclass
@@ -782,6 +783,8 @@ class RoomData:
     room_index: dict[str, int]
     modes: dict[tuple[str, str], DoorwayMode]
     drift_tables: tuple[bytes, bytes] | None = None     # task 13B.6: drift_lo and drift_hi, only for a project with a drifting Metatile (-D DRIFT)
+    light_tables: tuple[int, bytes] | None = None       # task 28.5: (the Metatile_Table index of the first dim twin, the palette of each twin's source Metatile); only a project with an unlit Room
+    fade: tuple[int, int] | None = None                 # fade experiment (lights.fade): (the index of the first half-lit twin, the number of twins); fade.apply_fade gives the twins their Tiles
 
     def fade_doorways(self) -> list[DoorwayMode]:
         """The Doorways and Doors that use a Fade_Transition, in Room-index order, for the Limit_Report (R11.20)."""
@@ -802,9 +805,15 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
     check_drift_table(models, errors)               # task 13B.6: a drift only on a solid or platform Metatile (R54.1)
     if not errors.errors:
         warn_solid_above(world, errors)             # R54.5 (a warning)
-    from .environment import check_environments
+    from .environment import check_environments, unlit_rooms
     check_environments(models, rooms, errors)      # task 13A.10: the Environments of areas.yaml and the `environment` property of each Room (R10.26)
     from .slide import check_low_passages, check_slide_abilities
+    from .levitate import check_levitate_abilities
+    check_levitate_abilities(models, errors)        # task 28.8: at most one levitate Ability
+    from .mana import check_mana
+    from .lights import check_lights
+    check_lights(models, errors)                    # task 28.5 part 2A: a light_radius or a light_frames needs the `lights` entry
+    check_mana(models, errors)                      # task 28.6: the spells, Items and HUD element that need the `mana` entry of game.yaml (R56)
     slide = check_slide_abilities(models, world.hitbox, errors)     # task 13A.9: the slide Ability's rules and the low passages of every Room
     if slide is not None:
         check_low_passages(world, slide, errors)
@@ -853,12 +862,32 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
         if errors.errors:
             return None
         table, twins = with_twins(table, sources)
+    unlit = unlit_rooms(models, rooms)      # task 28.4 part A (R58.1): the dim twins of the Metatiles that the unlit Rooms use, after the gate twins
+    unlit_twins: dict[int, int] = {}
+    light_tables = None
+    fade_info = None
+    if unlit:
+        from .unlit import check_unlit_rooms, check_unlit_table, twin_sources as unlit_sources, with_twins as unlit_with_twins
+        check_unlit_rooms(rooms, unlit, world.table, errors)
+        sources = unlit_sources(rooms, unlit)
+        from .lights import fade_on
+        fade = fade_on(models)
+        check_unlit_table(table, sources, errors, 2 if fade else 1)
+        if errors.errors:
+            return None
+        from .lights import twin_tables
+        light_tables = twin_tables(table, sources, len(table.entries))     # task 28.5: the palette of each dim twin's source Metatile (read before the twins are added)
+        table, unlit_twins = unlit_with_twins(table, sources)
+        if fade:
+            from .unlit import with_half_twins
+            table, half_first = with_half_twins(table, sources)
+            fade_info = (half_first, len(sources))
     shift = None
     if game and boss_index is not None:
         from .bosses import boss_box_offsets
         shift = boss_box_offsets(models)
-    blobs = {name: emit_room_blob(world, name, checks, enemy_index, boss_index, rewards.get(name, b""), placed_items.get(name, b""), room_gates.get(name), twins, shift) for name in world.room_order()}
-    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes, emit_drift_tables(table) if drift_in_use(models) else None)
+    blobs = {name: emit_room_blob(world, name, checks, enemy_index, boss_index, rewards.get(name, b""), placed_items.get(name, b""), room_gates.get(name), twins, shift, unlit_twins if name in unlit else None) for name in world.room_order()}
+    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes, emit_drift_tables(table) if drift_in_use(models) else None, light_tables, fade_info)
 
 
 def decode_room_blob(data: bytes) -> dict:

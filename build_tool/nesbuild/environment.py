@@ -15,7 +15,8 @@ from .diagnostics import ErrorList
 from .palettes import AreaPalettes, _check_color, _check_palette_list, emit_area_palettes
 FILE = "config/areas.yaml"
 ENV_HEADER_NAME = "env_generated.h"
-KINDS = ("drain", "dark")
+KINDS = ("drain", "dark")          # the kinds of the Engine tables (env_kind); `unlit` (task 28.4, R58.1) has no Engine entry
+UNLIT = "unlit"
 NO_ENVIRONMENT = "none"             # the value of the Room property that removes the Area's Environment
 NONE = 0xFF
 MAX_ENVIRONMENTS = 16
@@ -25,7 +26,7 @@ KEY_EFFECT = "key"
 class Environment:
     name: str
     kind: str
-    key: str
+    key: str | None
     amount: int
     interval: int
     dark_palette: str | None
@@ -33,11 +34,15 @@ class Environment:
 def _data(models: Mapping[str, Any]) -> Mapping[str, Any]:
     return models.get("areas.yaml") or {}
 def has_environments(models: Mapping[str, Any]) -> bool:
-    return bool(_data(models).get("environments"))
-def read_environments(models: Mapping[str, Any]) -> list[Environment]:
+    """True when some Environment is a drain or a dark one: an unlit Environment (task 28.4) is a Build_Tool matter only and does not build env.c."""
+    return bool(read_environments(models))
+def read_environments(models: Mapping[str, Any], with_unlit: bool = False) -> list[Environment]:
+    """The Environments of the Engine tables (drain and dark, in file order); with `with_unlit` the unlit ones too."""
     out = []
     for e in _data(models).get("environments") or ():
-        out.append(Environment(e["name"], e["kind"], e["key"], e.get("amount", 0), e.get("interval", 0), e.get("dark_palette"), getattr(e, "line", 1)))
+        if e["kind"] == UNLIT and not with_unlit:
+            continue
+        out.append(Environment(e["name"], e["kind"], e.get("key"), e.get("amount", 0), e.get("interval", 0), e.get("dark_palette"), getattr(e, "line", 1)))
     return out
 def dark_palettes(models: Mapping[str, Any]) -> list[AreaPalettes]:
     return [AreaPalettes(p["name"], p["backdrop"], tuple(tuple(c) for c in p["background_palettes"]), tuple(tuple(c) for c in p["sprite_palettes"]))
@@ -64,6 +69,8 @@ def check_environments(models: Mapping[str, Any], rooms: Mapping[str, Any], erro
         if name == NO_ENVIRONMENT:
             errors.add_text(FILE, line("name"), f"environments[{name}].name", f'a name other than "{NO_ENVIRONMENT}" (it is the Room property that removes the Environment)', f'"{name}"')
         key = e.get("key")
+        if e.get("kind") == UNLIT:
+            continue
         if key in effects and effects[key] != KEY_EFFECT:
             errors.add_text(FILE, line("key"), f"environments[{name}].key", f"an Ability with the effect {KEY_EFFECT} (a key item, R39.15)", f'Ability "{key}" has the effect {effects[key]}')
     for p in darks:
@@ -89,6 +96,19 @@ def room_environments(models: Mapping[str, Any], rooms: Mapping[str, Any]) -> li
             value = getattr(rooms.get(r), "environment", None)
             value = a.get("environment") if value is None else None if value == NO_ENVIRONMENT else value
             out.append(index.get(value, NONE))
+    return out
+def unlit_rooms(models: Mapping[str, Any], rooms: Mapping[str, Any]) -> set[str]:
+    """The names of the Rooms whose Environment (the Room property when it is there, else the Area's `environment`) is an unlit one (task 28.4, R58.1)."""
+    unlit = {e.name for e in read_environments(models, True) if e.kind == UNLIT}
+    out: set[str] = set()
+    if not unlit:
+        return out
+    for a in _data(models).get("areas") or ():
+        for r in a.get("rooms", ()):
+            value = getattr(rooms.get(r), "environment", None)
+            value = a.get("environment") if value is None else None if value == NO_ENVIRONMENT else value
+            if value in unlit:
+                out.add(r)
     return out
 def _bytes(values: Sequence[int]) -> str:
     return ", ".join(str(v) for v in values) if values else "0"

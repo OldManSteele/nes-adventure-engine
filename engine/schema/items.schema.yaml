@@ -18,13 +18,13 @@ root:
           effect:
             type: str
             required: true
-            choices: [restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life, upgrade_main_weapon]
+            choices: [restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life, upgrade_main_weapon, mana, raise_max_mana]
           amount:
             type: int
             required: true
             min: 1
             max: 255
-            when: {effect: [restore_health, add_temporary_weapon, add_item_ammo, raise_max_health]}
+            when: {effect: [restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, mana, raise_max_mana]}
           ability: {type: str, required: true, nonempty: true, ref: ability, when: {effect: [grant_ability]}}
           temporary_weapon: {type: str, required: true, nonempty: true, ref: temporary_weapon, when: {effect: [add_temporary_weapon]}}
           special_item: {type: str, required: true, nonempty: true, ref: special_item, when: {effect: [add_item_ammo]}}

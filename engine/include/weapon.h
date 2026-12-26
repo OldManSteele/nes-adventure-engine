@@ -45,6 +45,10 @@ extern unsigned char wpn_sel;               /* the SELECT cycle position: 0 = th
 extern unsigned char wpn_tmp_type;          /* temp_weapon_table row of the Temporary_Weapon, WPN_NONE for none */
 extern unsigned int  wpn_tmp_val;           /* remaining uses, or remaining frames of a timed one (R23.27); bit 15 marks a time limit (the count is bits 0 to 14, at most 5,940) */
 extern unsigned char wpn_ammo[SPECIAL_MAX]; /* Item_Ammo of the k-th Special_Item, index k - 1 */
+#ifdef MANA
+extern unsigned char wpn_mana;      /* task 28.6 (R56): the Mana, 0 to wpn_mana_max (weapon.s; a game with a `mana` entry in game.yaml, the --game ROM) */
+extern unsigned char wpn_mana_max;  /* the Mana maximum: MANA_MAX at a New Game, raised by an Item, saved */
+#endif
 extern unsigned char wpn_since_shot;        /* frames since the previous shot of any ranged Weapon, saturating at 255: the shared fire timer (R23.3) */
 extern unsigned char wpn_swing_phase;       /* SW_* */
 extern unsigned char wpn_swing_timer;       /* frames left in the phase */

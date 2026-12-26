@@ -50,7 +50,7 @@ def errors_of(err: str) -> list[str]:
     ("{name: desert, kind: drain, key: Canteen, amount: 2, interval: 256}", "config/areas.yaml:37: environments[desert].interval: expected an integer from 1 to 255, found 256"),
     ("{name: desert, kind: drain, key: Canteen, interval: 60}", "config/areas.yaml:37: environments[desert].amount: expected an integer from 1 to 255, found missing"),
     ("{name: desert, kind: drain, key: Canteen, amount: 2}", "config/areas.yaml:37: environments[desert].interval: expected an integer from 1 to 255, found missing"),
-    ("{name: desert, kind: cold, key: Canteen, amount: 2, interval: 60}", 'config/areas.yaml:37: environments[desert].kind: expected one of drain, dark, found "cold"'),
+    ("{name: desert, kind: cold, key: Canteen, amount: 2, interval: 60}", 'config/areas.yaml:37: environments[desert].kind: expected one of drain, dark, unlit, found "cold"'),
     ("{name: desert, kind: drain, key: Water, amount: 2, interval: 60}", 'config/areas.yaml:37: environments[desert].key: expected the name of an Ability defined in abilities.yaml, found "Water"'),
     ("{name: desert, kind: drain, key: Canteen, amount: 2, interval: 60, dark_palette: dim_cave}",
      "config/areas.yaml:37: environments[desert].dark_palette: expected no field 'dark_palette' (it applies only when kind is dark), found \"dim_cave\""),

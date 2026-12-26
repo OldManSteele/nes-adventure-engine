@@ -205,6 +205,7 @@ class PhysicsReport:
     full_jump_distance_px: float
     extra_jumps: list[tuple[str, float]] = field(default_factory=list)       # (Ability name, extra height in pixels)
     slide: list[str] = field(default_factory=list)                          # task 13A.9: the line of the slide Ability (slide.report_lines), if the project has one
+    levitate: list[str] = field(default_factory=list)                       # task 28.8: the line of the levitate Ability (levitate.report_lines), if the project has one
     drift: list[str] = field(default_factory=list)                          # task 13B.6: one line for each drifting Metatile (drift.report_lines)
 
 
@@ -235,7 +236,7 @@ def format_report(report: PhysicsReport) -> list[str]:
              f"  Full_Jump distance at the walking speed: {_px(report.full_jump_distance_px)} pixels"]
     for name, height in report.extra_jumps:
         lines.append(f"  Extra jump of {name}: adds {_px(height)} pixels at the apex of the previous jump")
-    return lines + list(report.slide) + list(report.drift)
+    return lines + list(report.slide) + list(report.levitate) + list(report.drift)
 
 
 # ------------------------------------------------------------------------------------------------ Hopper (R25.36)
@@ -376,6 +377,8 @@ def report_from_models(models: dict[str, LDict], stems: dict[str, str]) -> Physi
     from .rooms import player_hitbox
     from .slide import report_lines
     report.slide = report_lines(models, player_hitbox(models, stems))
+    from .levitate import report_lines as levitate_report_lines
+    report.levitate = levitate_report_lines(models)
     from .drift import report_lines as drift_report_lines
     report.drift = drift_report_lines(models)
     return report

@@ -4,7 +4,7 @@ The full requirements are split into the files below. Each requirement keeps its
 
 ## Scope
 
-A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that converts a Game_Project (YAML Game_Config, Tiled maps, PNG graphics, FamiStudio audio) into ROM data tables, and the Reference_Game "Dust & Iron". Read the glossary first.
+A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that converts a Game_Project (YAML Game_Config, Tiled maps, PNG graphics, FamiStudio audio) into ROM data tables, the Reference_Game "Dust & Iron" (a vertical slice) and the mage game of Milestone 5. Read the glossary first.
 
 ## Glossary and introduction
 
@@ -63,11 +63,15 @@ A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that c
 | 45 | HUD | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
 | 46 | Audio | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
 | 47 | Text and Starting State | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
-| 48 | Reference Game Project "Dust & Iron" | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
+| 48 | Reference Game Project "Dust & Iron" (vertical slice only) | [requirements/07-presentation-and-reference-game.md](requirements/07-presentation-and-reference-game.md) |
 | 49 | Emulator Test Harness and Real Hardware Testing | [requirements/08-verification-and-milestones.md](requirements/08-verification-and-milestones.md) |
 | 50 | Delivery Milestones and Vertical Slice | [requirements/08-verification-and-milestones.md](requirements/08-verification-and-milestones.md) |
 | 51 | Game Flow, Lives, and Respawn | [requirements/08-verification-and-milestones.md](requirements/08-verification-and-milestones.md) |
 | 54 | Drifting Metatiles | [requirements/02-world-and-rooms.md](requirements/02-world-and-rooms.md) |
+| 56 | Mana and spells | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
+| 57 | Levitate | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
+| 58 | Lights and unlit rooms | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
+| 59 | Study rooms and teleport | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
 
 ## Related documents
 

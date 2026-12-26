@@ -1,0 +1,18 @@
+# The weapons of the light fixture (task 28.5 part 2A). short_blade is the Main_Weapon. The torch is the light spell: it spends 10 Mana and lights the Player for 90 frames. The fireball spends 5 Mana
+# and its projectile carries a Light of radius 2 while it is alive.
+main_weapons:
+  - {name: short_blade, kind: melee, damage: 3, melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}, startup_frames: 2, active_frames: 6, recovery_frames: 8}
+special_items:
+  - name: torch
+    ability: Torch
+    action: utility
+    utility: {archetype: light}
+    light_frames: 90
+    pool: mana
+    cost: 10
+  - name: fireball
+    ability: Fireball
+    action: weapon
+    weapon: {kind: ranged, damage: 4, projectile: bolt, max_projectiles: 2, fire_interval: 10, light_radius: 2}
+    pool: mana
+    cost: 5

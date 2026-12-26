@@ -505,7 +505,46 @@ _proj_update:
     cmp pj_e
     bcc :+
     jmp @free
-:   ldy #R_FUSE                                     ; the fuse (R23.6): a detonating projectile detonates in the update in which its age reaches the fuse
+:
+.ifdef PROJ_VIEW_FREE
+    lda _proj_xlo,x                                 ; projectiles.yaml free_outside_view (game-wide): the center outside the Camera_View frees the slot. Same math as proj_draw: the screen x
+    LSR4                                            ; of the center = (x16 / 16) - cam_x, outside 0 to 255 when the high byte is not 0
+    sta tmp1
+    lda _proj_xhi,x
+    ASL4
+    ora tmp1
+    sec
+    sbc _cam_x
+    php
+    lda _proj_xhi,x
+    LSR4
+    plp
+    sbc _cam_x+1
+    beq :+
+    jmp @free
+:   lda _proj_ylo,x                                 ; the Playfield line of the center = (y16 / 16) - vcam_y: negative (above the view) or 208 and more (below) frees; the Playfield is 208 lines
+    LSR4
+    sta tmp1
+    lda _proj_yhi,x
+    ASL4
+    ora tmp1
+    sec
+    sbc _vcam_y
+    sta tmp2
+    php
+    lda _proj_yhi,x
+    LSR4
+    plp
+    sbc _vcam_y+1
+    beq :+
+    jmp @free
+:   lda tmp2
+    cmp #208
+    bcc :+
+    jmp @free
+:
+.endif
+    ldy #R_FUSE                                     ; the fuse (R23.6): a detonating projectile detonates in the update in which its age reaches the fuse
     lda (pj_ptr),y
     beq @nofuse
     cmp _proj_age,x

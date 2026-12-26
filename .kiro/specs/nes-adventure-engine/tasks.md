@@ -1,6 +1,6 @@
 # Implementation Plan: NES Adventure Engine
 
-Tasks follow the four milestones of [milestones.md](milestones.md). Each milestone ends with a checkpoint that must pass before the next milestone starts (R50). Requirement references name the requirement and, where useful, the criterion (R23.8). Design references name the section number from [design.md](design.md), which maps each section to its part file.
+Tasks follow the five milestones of [milestones.md](milestones.md). Each milestone ends with a checkpoint that must pass before the next milestone starts (R50). Requirement references name the requirement and, where useful, the criterion (R23.8). Design references name the section number from [design.md](design.md), which maps each section to its part file.
 
 Each task has a Verify line. Test tasks are required, not optional.
 
@@ -869,43 +869,18 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
   - [ ] 15A.5 Group check: popup messages
     - Verify: Run the popup tests together with the game ROM tests that show a message or a card, and the dust_and_iron walks; zero lag frames.
     - Docs: docs/task-guides/task-15a/15A.5-group-check.md
-- [ ] 15B. Free audio assets: Shiru's sound effects and Pomp and Circumstance
-  - Added at the user's request after the popup work. Sources (checked 2026-12, all CC0 on their OpenGameArt pages, the user confirmed Pomp and Space Adventure; Shiru offers CC0 or CC-BY, take CC0): Shiru's NES 8-bit sound effects https://opengameart.org/content/nes-8-bit-sound-effects (`nessfx.zip`, 81 FamiTracker songs in `source.ftm`); NES "Pomp and Circumstance" https://opengameart.org/content/nes-pomp-and-circumstance-high-scoregallery (`pomp_and_circumstance.7z`, one song `Highscore`, 2A03 only). The downloads and their FamiStudio text exports are in `build/audio-candidates/` (not tracked). Result of the check: all 81 effects pass `audio.convert_export` with the default features; Pomp converts to 391 bytes and needs FamiTracker tempo and the volume track, which the game ROM already turns on (`--game` implies `FLOW_SOUND`; corrected by docs/spec-proposals/engine-features-for-every-game.md). Decided: 8-Bit Space Adventure (https://opengameart.org/content/8-bit-space-adventure-theme) is not used: it needs DPCM (design 11 item 15, R46.12) and seven more features; the user may rework it in FamiStudio later, with the snare on the noise channel
-  - Order (decided with the user): work task 15C first; 15B then brings its files into the 15C library (`assets/audio/`) and uses the features that the Build_Tool turns on by itself, so 15B.1 and 15B.2 put their files in the library and do not add an `audio.s` symbol or a per-ROM setting
-  - Docs: docs/task-guides/task-15b/README.md (overview, updated when the last sub-task completes)
-  - [ ] 15B.1 Bring in the sound effects and map them to the sound events
-    - Keep the original `source.ftm` and a `SOURCE.md` (title, author, URL, CC0, format, modifications) in the 15C library `assets/audio/shiru-nes-sfx/`, in the format of `test_harness/fixtures/audio/third_party/sketchylogic-nes-shooter/SOURCE.md`; choose the effects for the sound events that exist (the Item jingle, the Ability message, the death sound, the low-health loop once task 14.2's audio carry-over links the second stream) and name the ones that fit no event; each chosen effect is a `sounds` entry with a priority in the audio.yaml of the demo that plays it; no existing ROM changes bytes unless a game adopts an effect, and a changed ROM is named
-    - Verify: Host test: each chosen effect converts and its `song_limits.json` entry is measured; Harness test: the event plays the effect (the sound stream ticks) in a headless run, no lag frame.
-    - Docs: docs/task-guides/task-15b/15B.1-sound-effects.md, docs/engineering-notes/task-15b/15B.1-sound-effects.md, docs/maintainer-notes/task-15b/15B.1-plan.md
-    - _Requirements: R46.6, R46.12_
-    - _Design: 9.3_
-  - [ ] 15B.2 Add Pomp and Circumstance as a track of the tour or flow ROM
-    - Add `Highscore` from the 15C library as a music track of a game (the game ROM already has FamiTracker tempo and the volume track), converted from the CC0 `.ftm`; with its `SOURCE.md`
-    - Verify: Harness test: the track plays in the headless ROM and its worst `famistudio_update` tick is under the 3,700-cycle limit with two effects busy; the build prints no `not measured` warning.
-    - Docs: docs/task-guides/task-15b/15B.2-pomp.md, docs/engineering-notes/task-15b/15B.2-pomp.md, docs/maintainer-notes/task-15b/15B.2-plan.md
-    - _Requirements: R46.12_
-    - _Design: 9.3_
-  - [ ] 15B.3 Group check: free audio assets
-    - Verify: Run the new audio tests with the existing audio tests; zero lag frames.
-    - Docs: docs/task-guides/task-15b/15B.3-group-check.md
 - [ ] 15C. Songs and effects any game can use without an engine change
-  - Added at the user's request: a game author drops a song into the game and uses it; no one edits `audio.s` or asks for permission per song. Sources of the problem: the Sound_Engine features are set by build symbols in `engine/src/audio.s`; the game ROM has FamiTracker tempo and the volume track (`FLOW_SOUND`, so Pomp and Mars convert), but no game can use the others (slides, vibrato, arpeggio, release notes, volume slides, duty-cycle, pitch): a song that needs one is refused; the third-party README forbids copying fixtures into a Game_Project; there is no shared folder for approved songs.
+  - Decided with the user (2026-12): a game adds songs and effects at will by putting files in its own `audio/` folder and naming them in its `audio.yaml`; no shared library, no per-song approval. 15B (Shiru's effects, Pomp and Circumstance) and the shared library (the old 15C.2) are dropped. What is left is the one limit that stops this today: the Sound_Engine features are set by build symbols in `engine/src/audio.s`; the game ROM has FamiTracker tempo and the volume track, but a song that needs slides, vibrato, arpeggio, release notes, volume slides, duty-cycle or pitch effects is refused
   - Docs: docs/task-guides/task-15c/README.md (overview, updated when the last sub-task completes)
   - [ ] 15C.1 The Build_Tool turns on the Sound_Engine features that a game's songs need
-    - For the game build (the plain build command, task 15D.1), read the features the converted songs require (`audio.required_flags`) and enable exactly those defines for that game's ROM; no setting in `audio.s` by hand and no new key in `audio.yaml`. A game whose songs need none builds byte-identical to today (the pins hold). The build prints the cost (ROM bytes, RAM bytes, zero page) of the features it turned on, and a Config_Error names the song, the feature and the number WHEN the RAM reserve of R9.26 or the 3,700-cycle song limit would be broken. DPCM stays a Config_Error (design 11 item 15, R46.12). An expansion-chip song stays a Config_Error (R49.18)
-    - Verify: Host test per feature: a song that needs it builds, the define is on, a song that does not need it leaves the ROM bytes unchanged; Harness test: a game ROM plays Pomp (FamiTracker tempo, volume track) and the converted Mars headless, worst `famistudio_update` under the limit with two effects busy, zero lag frames; the reserve figures are measured and recorded in ram-budget.md.
+    - For the game build (`--game` today, the plain build command once task 15D.1 lands), read the features the converted songs require (`audio.required_flags`) and enable exactly those defines for that game's ROM; no setting in `audio.s` by hand and no new key in `audio.yaml`. A game whose songs need none builds byte-identical to today (the pins hold). The build prints the cost (ROM bytes, RAM bytes, zero page) of the features it turned on, and a Config_Error names the song, the feature and the number WHEN the RAM reserve of R9.26 or the 3,700-cycle song limit would be broken. DPCM stays a Config_Error (design 11 item 15, R46.12). An expansion-chip song stays a Config_Error (R49.18)
+    - Verify: Host test per feature: a song that needs it builds, the define is on, a song that does not need it leaves the ROM bytes unchanged; Harness test: a game ROM plays the converted Mars and a song that needs each feature headless, worst `famistudio_update` under the limit with two effects busy, zero lag frames; the reserve figures are measured and recorded in ram-budget.md.
     - Docs: docs/task-guides/task-15c/15C.1-auto-features.md, docs/engineering-notes/task-15c/15C.1-auto-features.md, docs/maintainer-notes/task-15c/15C.1-plan.md
     - _Requirements: R46.12, R9.26_
     - _Design: 9.3, 11_
-  - [ ] 15C.2 A shared library of approved songs and effects
-    - A folder `assets/audio/` with one subfolder per source (the original file, `SOURCE.md` in the format of `test_harness/fixtures/audio/third_party/sketchylogic-nes-shooter/SOURCE.md`, the author, URL, license, modifications); `audio.yaml` of any game points to a library file; the Build_Tool refuses a library entry without a `SOURCE.md` or with a license outside the approved list; the approved list is CC0 and CC-BY (a CC-BY entry makes the build write the credit line into `build/<game>/credits.txt`); a game never needs a per-song approval. Move Pomp, Shiru's effects and the converted Mars here (Mars's 2A03 copy is marked as a derived work). Replace the "never copied into a Game_Project" rule of the third-party README with this one
-    - Verify: Host test: a game using a library song builds; an entry without `SOURCE.md` or with a license outside the list is a Config_Error naming the entry; a CC-BY entry writes its credit; two builds are byte-identical.
-    - Docs: docs/task-guides/task-15c/15C.2-audio-library.md, docs/engineering-notes/task-15c/15C.2-audio-library.md, docs/maintainer-notes/task-15c/15C.2-plan.md
-    - _Requirements: R46.12_
-    - _Design: 9.3_
-  - [ ] 15C.3 Group check: self-service audio
+  - [ ] 15C.2 Group check: self-service audio
     - Verify: Run the new audio tests with the existing audio tests and the pins of every ROM; zero lag frames.
-    - Docs: docs/task-guides/task-15c/15C.3-group-check.md
+    - Docs: docs/task-guides/task-15c/15C.2-group-check.md
 - [ ] 15D. Game build parity checks
   - Decided with the user: no option is needed to build a game. `nesbuild build <project>` builds the game ROM; every other option is a test ROM (R2.10, R2.11, design 1.3)
   - From the audit in docs/spec-proposals/engine-features-for-every-game.md (gaps 4, 5 and 7; gap 6, the arena's `pickups.txt`, is retired as a stand-in for Items and drops; gap 8, demo-era symbol names in game code such as `FLOW_SOUND` and `ARENA` in oam_build.s, is renamed by the task that next touches each file)
@@ -948,7 +923,7 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Verify: Run the 15G tests with the Schema, validation and pin tests; the user's full run covers the rest.
     - Docs: docs/task-guides/task-15g/15G.3-group-check.md
 - [ ] 15F. Configured game flow: screens with pictures, optional saves, Boss exits, levels and the ending
-  - Decided with the user: docs/spec-proposals/configured-game-flow.md (decisions A to F as recommended; every page of the ending is seen). Requirements R55 (new), R51.1 to R51.4, R51.6, R51.24, R52.1, R52.5, R52.11, R52.12, R32.3, R32.4, R32.11; design/02 and design/05 (Configured screens). Work after 15D (the plain build command) and 15G (the scrub), and before 15E, so the catalogue and the everything-on game include it. Every feature is turned on by config or content only (R2.10, design 1.3)
+  - Decided with the user: docs/spec-proposals/configured-game-flow.md (decisions A to F as recommended; every page of the ending is seen). Requirements R55 (new), R51.1 to R51.4, R51.6, R51.24, R52.1, R52.5, R52.11, R52.12, R32.3, R32.4, R32.11; design/02 and design/05 (Configured screens). Work after 15D (the plain build command) and 15G (the scrub). Every feature is turned on by config or content only (R2.10, design 1.3)
   - Docs: docs/task-guides/task-15f/README.md (overview, updated when the last sub-task completes)
   - [ ] 15F.1 Convert Screen_Pictures
     - The Build_Tool converts a 256 x 240 PNG into a nametable, an Attribute_Table and CHR beside the game's font (identical Tiles merged); the Config_Errors of R55.2 and R55.3 and the Limit_Report line of R55.7
@@ -967,8 +942,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-15f/15F.3-pages.md, docs/engineering-notes/task-15f/15F.3-pages.md, docs/maintainer-notes/task-15f/15F.3-plan.md
     - _Requirements: R55.8, R55.9, R55.10, R55.11, R51.3, R51.4, R51.6_
   - [ ] 15F.4 Optional saves and Save_Points
-    - `game.yaml` `saves`; the Save_Point keys; without saves no battery bit, no PRG-RAM, no save code, no title CONTINUE; the template and dust_and_iron get `saves: true` and today's Save_Points
-    - Verify: Host test: each check with its exact text; a `saves: false` ROM has no battery bit and no PRG-RAM in its header; Harness test: a Save_Record is written at each Save_Point kind; the existing save tests pass unchanged; the template and dust_and_iron keep their ROM bytes.
+    - `game.yaml` `saves`; the Save_Point keys; without saves no battery bit, no PRG-RAM, no save code, no title CONTINUE; the template game gets `saves: true` and today's Save_Points (the dust_and_iron slice, kept only as the pinned test project of finished tasks, keeps `saves: true` too, so its existing tests hold)
+    - Verify: Host test: each check with its exact text; a `saves: false` ROM has no battery bit and no PRG-RAM in its header; Harness test: a Save_Record is written at each Save_Point kind; the existing save tests pass unchanged; the template game and the dust_and_iron slice keep their ROM bytes.
     - Docs: docs/task-guides/task-15f/15F.4-optional-saves.md, docs/engineering-notes/task-15f/15F.4-optional-saves.md, docs/maintainer-notes/task-15f/15F.4-plan.md
     - _Requirements: R52.1, R52.5, R52.11, R52.12, R51.2_
   - [ ] 15F.5 Boss exits after the defeat
@@ -977,8 +952,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Docs: docs/task-guides/task-15f/15F.5-boss-exits.md, docs/engineering-notes/task-15f/15F.5-boss-exits.md, docs/maintainer-notes/task-15f/15F.5-plan.md
     - _Requirements: R32.3, R32.4, R32.11_
   - [ ] 15F.6 The ending and the Credits_Pages
-    - The ending pages and the Credits_Pages with fades, the controller ignored so every page is seen, the CC-BY page from the 15C.2 library, then the title; a game without an ending shows `win` and `win_line` as one page
-    - Verify: Harness test: every ending and credits page in order for its seconds, buttons ignored, then the title; Host test: the CC-BY page and the Config_Error for a CC-BY asset without credits.
+    - The ending pages and the Credits_Pages with fades, the controller ignored so every page is seen, then the title; a game without an ending shows `win` and `win_line` as one page
+    - Verify: Harness test: every ending and credits page in order for its seconds, buttons ignored, then the title.
     - Docs: docs/task-guides/task-15f/15F.6-ending-credits.md, docs/engineering-notes/task-15f/15F.6-ending-credits.md, docs/maintainer-notes/task-15f/15F.6-plan.md
     - _Requirements: R55.5, R55.6, R51.24_
   - [ ] 15F.7 A by-level demo game
@@ -988,34 +963,16 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
   - [ ] 15F.8 Group check: configured game flow
     - Verify: Run the 15F tests with the flow, save and Boss tests and the pins of every ROM; zero lag frames.
     - Docs: docs/task-guides/task-15f/15F.8-group-check.md
-- [ ] 15E. Feature catalogue and the everything-on game
-  - Added at the user's request: the goal is to write config files and get any feature the Engine has supported anywhere, without asking how. Follows R2.10, R2.11 and design 1.3 (docs/spec-proposals/engine-features-for-every-game.md). Work after 15A, 15C, 15B, 15D, 15G and 15F, so the catalogue lists the popup, the self-service songs, the parity fixes and the configured game flow
-  - Docs: docs/task-guides/task-15e/README.md (overview, updated when the last sub-task completes)
-  - [ ] 15E.1 Write the feature catalogue
-    - `docs/feature-catalogue.md`: one entry per Engine feature (movement and Abilities, weapons and projectiles, Enemies and Bosses, Items and drops, gates, Checkpoints, Environments and hazards, Rooms and transitions, HUD, messages and the popup, Tile_Animation, sound and music, saves, screens and the game flow), each with the config file and key or the content that turns it on, a minimal yaml example, its cost (ROM, RAM, cycles, from the Limit_Report or ram-budget.md) and the project under `games/` that shows it; written for a game author, in the plain style of the task guides. A machine-readable list `build_tool/nesbuild/features.py` (feature id, content symbol or always-on, config key) is the source the catalogue and the tests read
-    - Verify: Host test: every content symbol the Build_Tool sets (rom.py and build.py) and every Game_Config key of the Schemas maps to a catalogue entry, and every entry names a key or content that exists; a new symbol or key without an entry fails the test; every yaml example of the catalogue validates against the Schemas.
-    - Docs: docs/task-guides/task-15e/15E.1-feature-catalogue.md, docs/engineering-notes/task-15e/15E.1-feature-catalogue.md, docs/maintainer-notes/task-15e/15E.1-plan.md
-    - _Requirements: R2.10, R2.11, R3.6_
-    - _Design: 1.3_
-  - [ ] 15E.2 The everything-on game
-    - A new Game_Project `games/everything` that turns on every catalogue feature through its config and content only (built with the plain build command, no option); it builds and plays, or the build refuses with a Limit_Report message that names what overflowed and by how much (ROM bank, RAM, zero page, cycles); record the room left for each budget, and for each overflow the options for the user's decision (move code between banks, more PRG banks, smaller pools); existing ROMs keep their bytes
-    - Verify: Host test: the project builds with the plain build command, every content symbol of the catalogue is set in its ROM, and the Limit_Report figures are recorded; Harness test: a headless walk of its Rooms uses each feature at least once (a check per feature, for example the popup shows, the explosion draws, the song plays), zero lag frames, two replays with equal per-frame hashes. If it does not fit: a host test asserts the exact Limit_Report error, and the fitting subsets are built instead, so that every feature is shown in at least one game build.
-    - Docs: docs/task-guides/task-15e/15E.2-everything-game.md, docs/engineering-notes/task-15e/15E.2-everything-game.md, docs/maintainer-notes/task-15e/15E.2-plan.md
-    - _Requirements: R2.10, R2.8_
-    - _Design: 1.3_
-  - [ ] 15E.3 Group check: feature catalogue and the everything-on game
-    - Verify: Run the 15E tests with the game ROM tests and the pins of every ROM; zero lag frames.
-    - Docs: docs/task-guides/task-15e/15E.3-group-check.md
-
 ---
 
 ## Milestone 3: Engine feature complete
 
-Goal: Requirements 1 to 47 and 49 implemented and tested against the template and test fixtures.
+Goal: Requirements 1 to 47 and 49 implemented and tested against the template and test fixtures. Reduced (2026-12, decided with the user): tasks marked Deferred wait until the mage game (Milestone 5) is done, and the gate of task 22 covers the tasks that stay.
 
 - [ ] 16. Remaining Build_Tool validation
+  - Decided with the user (2026-12): 16.1 and 16.5 to 16.8 stay; 16.2 and 16.3 are deferred until the mage game is done; 16.9 (the Boss armor route warning, written for the Reference_Game) is dropped
   - Docs: docs/task-guides/task-16/README.md (overview, updated when the last sub-task completes)
-  - Carried from 15 (docs/maintainer-notes/task-15/15-measurements.md section 6): add a fixture project with one unaligned Doorway so a Transition_Scroll is refused, and measure the refusal frame (24,044 in 9.6, 20,456 in 9.7, against the 23,980 main-loop line) in a harness test
+  - Deferred with 16.2 (carried from 15, docs/maintainer-notes/task-15/15-measurements.md section 6): add a fixture project with one unaligned Doorway so a Transition_Scroll is refused, and measure the refusal frame (24,044 in 9.6, 20,456 in 9.7, against the 23,980 main-loop line) in a harness test
   - [ ] 16.1 Implement reachability and the gate fixpoint
     - Carried from 10.6: extend `build_tool/nesbuild/reach.py` (`analyse`, `passable`, `guard_table`; Doorway and Door guards of Grapple_Points only) with Ability_Gates, one-way Doorways, Placed_Items and the build report
     - Parse the `guards` list of each Ability_Gate (Doorways, Doors and Placed_Items) and compute reachable Rooms and Items
@@ -1024,14 +981,14 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - Docs: docs/task-guides/task-16/16.1-.md
     - _Requirements: R4.8, R4.9, R39.3, R39.7, R39.11 to R39.13, R32.11_
     - _Design: 5.20_
-  - [ ] 16.2 Implement the remaining Limit_Report checks and Build_Tool warnings
+  - [ ] 16.2 (Deferred) Implement the remaining Limit_Report checks and Build_Tool warnings
     - Add the warning for placements inside the Action_Safe_Margin (R10.22) and the warning for passable outer Metatiles at the Room ends and the bottom row (R10.23)
     - Scanline analysis, placement density, drops budget, Fade_Transition duration, override limit, Metatile twins
     - Verify: Each check has a fixture that triggers it and one that does not; warnings do not change the exit status.
     - Docs: docs/task-guides/task-16/16.2-.md
     - _Requirements: R6.8, R6.11, R6.13, R6.16, R6.17, R6.23, R6.33, R6.34, R6.36, R11.20, R13.5, R29.27, R29.28, R30.18, R30.19, R42.19_
     - _Design: 2.6, 5.20_
-  - [ ] 16.3 Implement the remaining validation rules
+  - [ ] 16.3 (Deferred) Implement the remaining validation rules
     - Enemy, Boss, Weapon, Hit_Reaction, Item, HUD, audio and text checks
     - Config_Error when two Enemies share one projectile with different weapon damage (Enemy projectile slots have no owner byte; 10.3)
     - Knockback frames (`ceil(distance / speed)`, design 5.17) must fit the one-byte `hit_timer`: the table builder of 10.2 clamps to 255 and the real maximum is 1,024 (64 px at speed 1), so emit a Config_Error when the Knockback needs more than 255 frames
@@ -1071,13 +1028,8 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Requirements: R10.25, R11.32_
     - _Design: 5.20_
 
-  - [ ] 16.9 Implement the Boss armor route warning
-    - For each Boss Room of the Reference_Game, emit the warning of R48.53 when the Room can be reached on a route on which the Player cannot hold a Weapon with an Armor_Piercing_Level of at least the Boss's Armor_Level (Weapons come from Placed_Items, Boss rewards and the Starting_State, with the reachability of 16.1)
-    - Verify: Host tests: a Boss of Armor_Level 1 with Dynamite reachable first gives no warning; with no source on the route the exact warning names the Boss and its level; level 0 never warns.
-    - Docs: docs/task-guides/task-16/16.9-.md
-    - _Requirements: R48.53_
-    - _Design: 5.20_
-- [ ] 17. Remaining Enemy and Boss behavior
+- [ ] 17. (Deferred) Remaining Enemy and Boss behavior
+  - Deferred (decided with the user, 2026-12): not built now. The sub-tasks below are kept as the record of the behaviors the Engine still lacks; each is worked when a game needs it (the mage game's task 29 names which), with its text unchanged
   - Docs: docs/task-guides/task-17/README.md (overview, updated when the last sub-task completes)
   - Carried from 15 (decision 44 of docs/spec-proposals/combat-10-7.md; docs/spec-proposals/group-15.md heading D): spawn the entry wave at the start of the Transition_Scroll slide, from off-screen, instead of on the last slide frame; re-measure the arrival frames of `test_dust_arrivals_game.py` (the Door arrival is split over three black frames since 15.B1) and edit R29.24, R29.31 and design 04 to match (decided on the user's instruction to take the recommendations)
   - [ ] 17.1 Implement the Hopper, Dropper and Turret Archetypes
@@ -1154,6 +1106,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Design: 8 (P10)_
 
 - [ ] 19. Remaining progression, presentation and audio
+  - Decided with the user (2026-12): 19.1 and 19.2 stay (19.2's raise-maximum Items also serve a maximum-mana Item); 19.3 and 19.4 are deferred until the mage game is done
   - Docs: docs/task-guides/task-19/README.md (overview, updated when the last sub-task completes)
   - [ ] 19.1 Implement dynamic Metatiles for gates and Arena_Hazard
     - Twin entries, override list, re-stream on change, clear on Room unload
@@ -1167,19 +1120,20 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - Docs: docs/task-guides/task-19/19.2-.md
     - _Requirements: R39.9, R39.10, R40.5 to R40.7, R44.6, R32.6, R51.8, R51.11_
     - _Design: 5.18, 5.21_
-  - [ ] 19.3 Implement the remaining HUD rules
+  - [ ] 19.3 (Deferred) Implement the remaining HUD rules
     - Carried from 13.1 (decision 4 of docs/spec-proposals/hud-13-1.md): draw the optional `temporary_weapon_icon` element of `hud.yaml` while a Temporary_Weapon is active, with the 13.1 dirty-flag redraw
     - Verify: Harness test compares HUD rows with expected tiles.
     - Docs: docs/task-guides/task-19/19.3-.md
     - _Requirements: R45.1, R45.8, R45.9_
     - _Design: 5.10_
-  - [ ] 19.4 Implement the low-health warning, channel muting and sound-effect priority
+  - [ ] 19.4 (Deferred) Implement the low-health warning, channel muting and sound-effect priority
     - Verify: Harness test: warning loop at the threshold, channel muting and resume.
     - Docs: docs/task-guides/task-19/19.4-.md
     - _Requirements: R46.4, R46.6, R46.9_
     - _Design: 5.12, 5.21_
 
-- [ ] 20. Documentation
+- [ ] 20. (Deferred) Documentation
+  - Deferred (decided with the user, 2026-12): written when the mage game is done
   - Docs: docs/task-guides/task-20/README.md (overview, updated when the last sub-task completes)
   - [ ] 20.1 Write the developer guide, limits, player-states, lifecycle, archetypes and asm-routines documents
     - Include the NTSC statement
@@ -1192,16 +1146,17 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - Docs: docs/task-guides/task-20/20.2-.md
     - _Requirements: R1.6, R7.6_
 
-- [ ] 21. Full test suite
+- [ ] 21. (Deferred) Full test suite
+  - Deferred (decided with the user, 2026-12): done after the mage game
   - Docs: docs/task-guides/task-21/README.md (overview, updated when the last sub-task completes)
   - [ ] 21.1 Implement every remaining correctness property as a harness or host test
     - Verify: A traceability script lists every FOR ALL criterion and fails when one has no named test.
     - Docs: docs/task-guides/task-21/21.1-.md
     - _Requirements: R49.5, R49.6_
     - _Design: 8_
-  - [ ] 21.2 Make `harness run` build the template and the Reference_Game, run all tests and exit non-zero on failure
+  - [ ] 21.2 Make `harness run` build the template game, run all tests and exit non-zero on failure
     - Run it in CI on every commit to main
-    - Verify: Run `harness run` on a clean checkout and confirm it builds both projects, runs every test and exits non-zero when one test is broken on purpose.
+    - Verify: Run `harness run` on a clean checkout and confirm it builds the project, runs every test and exits non-zero when one test is broken on purpose.
     - Docs: docs/task-guides/task-21/21.2-.md
     - _Requirements: R49.2, R49.10, R9.21, R9.22_
     - _Design: 9.2_
@@ -1219,6 +1174,7 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
     - _Design: 13_
 
 - [ ] 22. Checkpoint: feature-complete gate
+  - Covers the tasks of Milestone 3 that are not marked Deferred (decided with the user, 2026-12); a Deferred task is checked when it is worked
   - Every harness and host test passes in CI
   - RAM reserve is at least 205 bytes and the cycle budget keeps its 10 percent reserve
   - Docs: docs/task-guides/task-22/README.md
@@ -1226,80 +1182,111 @@ Goal: Requirements 1 to 47 and 49 implemented and tested against the template an
 
 ---
 
-## Milestone 4: Reference_Game "Dust & Iron"
+---
 
-Goal: the full content of R48, built and played through on real hardware.
+## Milestone 5: Mage game
 
-- [ ] 23. Content foundations
-  - Docs: docs/task-guides/task-23/README.md (overview, updated when the last sub-task completes)
-  - [ ] 23.1 Define physics, Starting_State, Weapons, Items, HUD, text and audio assignments from R48
-    - Include the starting lives of 3, the extra life Item, the story text, the ready and game over jingles (R48.44), the name of each Area and an Area intro jingle (R48.46)
-    - Define the Main_Weapon, the Temporary_Weapons, the Special_Items and a Grapple_Point as in R48.6 and R48.47
-    - Lay the HUD out inside the HUD_Safe_Area (R48.48)
-    - Verify: The Reference_Game config passes every Schema and the Physics_Report shows at least 48 pixels of Full_Jump.
-    - Docs: docs/task-guides/task-23/23.1-.md
-    - _Requirements: R48.12 to R48.15, R48.17, R48.31, R48.35, R48.39, R48.42, R48.44, R48.46, R48.47, R48.48, R47.1_
-    - _Design: 5.20, 6.5_
-  - [ ] 23.2 Define the Abilities of R48.50 and place their gates
-    - Slide and Double_Jump (granted by the Boss rewards of 25.2), Dynamite, Lasso, the Canteen, the Lantern and the four keys; the Player starts with none
-    - Verify: Harness test: each gate blocks without its Ability and opens with it.
-    - Docs: docs/task-guides/task-23/23.2-.md
-    - _Requirements: R48.6, R48.7, R48.33, R48.34_
-    - _Design: 5.20_
+Goal: a metroidvania about a mage who frees the realm from an evil wizard, built on the Engine as a new Game_Project, optimized against measured budgets (frame cycles, vblank use, free bytes per bank), and playable on the user's hardware.
 
-- [ ] 24. Areas and Rooms
-  - Docs: docs/task-guides/task-24/README.md (overview, updated when the last sub-task completes)
-  - Carried from 15 (docs/spec-proposals/group-15.md heading D): while authoring, keep the linker's free RAM above 0 (17 bytes and 2 zero-page bytes free in the slice; move RAM copies to ROM tables first, then shrink pools; the PRG-RAM stays the Save_Slot's), keep code bank 8 and bank 2 within their free bytes (move code to bank 7 under `GAME` when one overflows), and when the Area count passes about 8 compare the world size again (the options: compressed Room maps, 512 KB PRG, a 2-byte Room index); if sprite cache warnings appear, apply the precomputed `span` extents (about 2,200 cycles saved per load)
-  - [ ] 24.1 Author the five Areas with tilesets, palettes, sprite sheets and Sprite_Definitions, music and the Rooms of Frontier Town and Desert Canyon
-    - Join every horizontal Room to a vertical Room through a one-screen Non_Scrolling Room (R48.45)
-    - Verify: Build with no Config_Errors; reachability check passes; one recorded walkthrough of each Area passes in the harness.
-    - Docs: docs/task-guides/task-24/24.1-.md
-    - _Requirements: R48.5, R48.10, R48.11, R48.15, R48.16, R48.45_
-  - [ ] 24.2 Author the Rooms of Abandoned Mine, Saloon and Bone Gulch
-    - Include at least one Room of each Room_Type, dead-end Item Rooms, ladders and hazards
-    - Verify: Same, plus a Room_Type count check and a dead-end Item check by script.
-    - Docs: docs/task-guides/task-24/24.2-.md
-    - _Requirements: R48.10, R48.16, R48.33_
-  - [ ] 24.3 Place Items, upgrades and Placed_Items within the flag limits
-    - Verify: The Limit_Report shows flag counts within 256 and 32; a script confirms every Item is reachable.
-    - Docs: docs/task-guides/task-24/24.3-.md
-    - _Requirements: R48.13, R48.21, R48.22_
+Decided with the user (2026-12). This milestone replaces the former Milestone 4, the Reference_Game "Dust & Iron" (its tasks 23 to 27 are deleted). `games/dust_and_iron` stays only as the pinned slice that the finished tasks 14 and 15 and their tests use; no content is added to it. The game design: the mage starts with one spell, arcane blast (short range, minimum damage, no mana cost); he finds more spells in the areas; SELECT cycles the spells, shown as icons in the HUD; every spell except arcane blast spends mana from a shared mana bar; levitate (press jump, then press and hold again) lets him move left and right in the air for a set time, then gravity returns, and costs no mana; some spells light the background tiles around the light (the mage and the projectile), which matters in dark and interior rooms; save rooms look like a mage's study, a desk there is the only place to save, and a study is also a teleport room to every study already visited.
 
-- [ ] 25. Enemies and Bosses
-  - Docs: docs/task-guides/task-25/README.md (overview, updated when the last sub-task completes)
-  - [ ] 25.1 Define the six western Enemies, armor examples, a melee Enemy_Weapon
-    - Verify: Per-Enemy harness check that each behaves per its Archetype in its Room; the armor progression check prints no warning.
-    - Docs: docs/task-guides/task-25/25.1-.md
-    - _Requirements: R48.8, R48.24, R48.25, R48.40, R48.41, R48.26_
-  - [ ] 25.2 Define the five Bosses
-    - The five Bosses of R48.9 with the numbers of R48.52, the Rock Golem's `boss_defeated` layer, one shared Boss track and the final Boss track, and the rewards Slide, Double_Jump, Health Upgrade, Saloon_Key and none
-    - Verify: A recorded fight of each Boss ends with the Boss defeated and the reward present.
-    - Docs: docs/task-guides/task-25/25.2-.md
-    - _Requirements: R48.9, R48.14, R48.27, R48.28, R48.30_
+Rules of this milestone:
+- Every feature is an Engine feature turned on by config or content (R2.10, design 1.3), off by default; no game-written C code. The other ROMs keep their bytes unless a task names a deliberate change and says which pins move.
+- The new game is its own Game_Project (`games/mage`) with the plain build command; no existing ROM is changed to carry it.
+- Any task that produces or changes a playable ROM gives the build and Mesen command and the controls in its guide and report.
+- The user does the screen and hardware testing; no task here depends on a number of screens.
+- Spec documents (requirements, design, milestones.md) change only as the user approves in 28.1.
 
-- [ ] 26. Tuning and validation
-  - Docs: docs/task-guides/task-26/README.md (overview, updated when the last sub-task completes)
-  - [ ] 26.1 Balance Weapon damage, Enemy Health, drops and Boss Health
-    - Verify: Balancing recordings (a clear run and a minimum-damage run) still complete; values recorded in the config.
-    - Docs: docs/task-guides/task-26/26.1-.md
-    - _Requirements: R48.39_
-  - [ ] 26.2 Run the Reference_Game through every build check with no Config_Errors and no unexpected warnings
-    - Verify: Build with no Config_Errors and a warnings list that matches an approved baseline file.
-    - Docs: docs/task-guides/task-26/26.2-.md
-    - _Requirements: R48.4, R48.19, R48.20, R48.23, R48.32, R48.37_
-  - [ ] 26.3 Add the rebuild test that changes Ability, Enemy and Area definitions and checks the new ROM
-    - Verify: The test builds a copy with changed definitions and diffs the ROM tables against the expected changes.
-    - Docs: docs/task-guides/task-26/26.3-.md
-    - _Requirements: R48.18, R1.3, R2.5, R48.2, R48.3, R48.38_
-  - [ ] 26.4 Check the Sprite scanline report and the Boss Sprite counts
-    - Verify: The report shows no Room above 8 sprites per scanline or each exception is listed and approved.
-    - Docs: docs/task-guides/task-26/26.4-.md
-    - _Requirements: R48.30, R6.8, R30.18_
+- [ ] 28. Engine features for the mage game
+  - Docs: docs/task-guides/task-28/README.md (overview, updated when the last sub-task completes)
+  - Measured facts the plan starts from (docs/maintainer-notes/task-15/15-measurements.md, the dust_and_iron slice): worst frame 28,441 of 29,780 cycles (1,339 spare); worst NMI 6,533; generic PPU queue budget 80 units a frame, a scrolling column costs 40, one attribute byte costs 7; zero page 2 bytes free and RAM 40 bytes free in the game ROM; bank 2 has 8 bytes free, bank 8 101 and the fixed `$E000` half 153, so new code goes to bank 7 (4,274 free) or bank 6 (1,217 free); background palette 3 belongs to the HUD, so a room has three
+  - Carried from the former task 24: keep the linker's free RAM above 0; keep code bank 8 and bank 2 within their free bytes (move code to bank 7 under `GAME` when one overflows); when the Area count passes about 8, compare the world size again (compressed Room maps, 512 KB PRG, a 2-byte Room index)
+  - [x] 28.1 Spec proposal for the mage game's Engine features
+    - Done: `docs/spec-proposals/mage-game-engine-features.md`, approved by the user with the decisions D1 to D18 as recommended (2026-12). Applied: Requirements 56 to 59 in `requirements/09-mage-game-features.md`, the glossary terms (Mana, Light, Unlit_Room, Dim_Palette, Study, Desk, Teleport_Menu), design 5.22 to 5.25 and the content symbols `MANA`, `STUDIES`, `LEVITATE` and `LIGHTS` in design 1.3, the rows of requirements.md and design.md, and the edits below to 28.3 to 28.9. 28.3 is built only if the free RAM after 28.8 is under 16 bytes (D17). The starting budgets are D18
+    - Verify: The user approves the exact text. No requirement, design or milestones.md file changes before that.
+    - Docs: docs/task-guides/task-28/28.1-proposal.md, docs/engineering-notes/task-28/28.1-proposal.md, docs/maintainer-notes/task-28/28.1-plan.md
+    - _Requirements: R56 to R59 (new, approved)_
+  - [x] 28.2 Measure what a light costs
+    - Done: `test_harness/measure_light_cost.py` (a tool; the Engine is unchanged) and `docs/maintainer-notes/task-28/28.2-measurements.md`. One Attribute byte through the gate-redraw path costs about 1,200 cycles (`attr_calc` 903); the generic PPU buffer takes 5 one-byte entries a frame beside a scrolling column with no deferral (6 or more defer on column frames, 11 back up the ring), at about 110 cycles an entry in the NMI. Decided with the user's go-with-recommendations: `max_bytes_per_frame` is 1 to 5, default 1 (R58.1, D11 edited), and 28.5 builds a light-aware byte builder with a target of 650 cycles or less
+    - A harness script on the slice that times the rebuild of attribute bytes through the gate-style override path (`attr_calc`, `cell_mt`) per byte and per light move, and the PPU queue use of one, two and four bytes a frame beside a scrolling column; no Engine change
+    - Verify: The measured cycles per byte and the queue use are recorded in `docs/maintainer-notes/task-28/28.2-measurements.md` against the 1,339 spare cycles of the worst frame and the 40 free queue units while scrolling; the per-frame cap on light bytes in 28.5 is set from them.
+    - Docs: docs/task-guides/task-28/28.2-light-cost.md, docs/engineering-notes/task-28/28.2-light-cost.md, docs/maintainer-notes/task-28/28.2-plan.md
+  - [ ] 28.3 Work RAM in the battery RAM (only if the free RAM after 28.8 is under 16 bytes, D17)
+    - Work this task after 28.8 and only when the linker map shows fewer than 16 free bytes of RAM. A work-RAM segment in the PRG-RAM `$6000` area, separate from the Save_Slots, for variables that are not hot; a row in the Limit_Report (the linker's real free bytes). If the free RAM stays at 16 or more, this task is closed as not needed, with the figures recorded
+    - Verify: Host test: the linker map shows the segment outside the save slots; Harness test: a save and a load leave the work RAM variables and the save record intact; the existing save tests pass unchanged.
+    - Docs: docs/task-guides/task-28/28.3-work-ram.md, docs/engineering-notes/task-28/28.3-work-ram.md, docs/maintainer-notes/task-28/28.3-plan.md
+  - [x] 28.4 Unlit rooms
+    - Done: the dimming is data only (decided with the user's go-with-recommendations): the Build_Tool gives every Metatile that an unlit Room uses, Metatile 0 included, a dim twin (palette 2, `#unlit`) and stores the twins in the Room's map, so there is no Engine change, no RAM and no cycles. `build_tool/nesbuild/unlit.py`, `environment.py` (unlit Environments are not in the Engine's ENV tables), `rooms.py`, `limits.py`; the schema kind `unlit` with no key; the Config_Errors for palette 2 or 3 in an unlit Room, for an Ability_Gate in one (until 28.5) and for more than 256 entries; the project `games/unlit_world` (`make_unlit_world.py`) and the tests `test_unlit.py` (22), `test_unlit_world_build.py` (3), `test_unlit_world.py` (7). No existing ROM pin moved
+    - The Environment kind `unlit` (R58.1, R58.2, D10), in `areas.yaml` or a Room's map property; the `dark` kind of `env.c` is unchanged. Every cell of an unlit Room uses the Dim_Palette (background palette 2) except the cells inside a Light; the Config_Error for a map that uses palette 2 or 3; the Streaming builders build a column or row dim by default
+    - Verify: Harness test: in an unlit Room every cell shows palette 2 (the Light part is tested in 28.5); a map that uses palette 2 or 3 gives the exact Config_Error; the Fade_Transition and a load still write the Area's palettes; a game with no unlit Room keeps its ROM bytes (content symbol `LIGHTS` off).
+    - Docs: docs/task-guides/task-28/28.4-unlit-rooms.md, docs/engineering-notes/task-28/28.4-unlit-rooms.md, docs/maintainer-notes/task-28/28.4-plan.md
+    - _Requirements: R58.1, R58.2, R58.7_
+    - _Design: 5.24_
+  - [x] 28.5 Light sources
+    - Done: built in five parts (game file `lights`, Light list and light-aware byte builder in code bank 6, projectile `light_radius`, the light spell `light_frames` with `pool: mana`, Vertical rooms, Transition_Scroll). Worst case (three Lights, Enemies, scrolling): zero lag frames at 1 and at 2 bytes a frame, spare 1,238 (horizontal) and 1,205 (vertical) cycles at 1 byte; default stays 1. Decided with the user's go-with-recommendations: the quiet-frame rule, the slide waits for dim bytes, the Ability_Gate Config_Error stays. Projects `light_world`, `light_spell_world`, `light_vworld`, `light_worst`, `light_demo`. No pin moved
+    - Carried to 28.5: a Light must restore a cell's map palette, so 28.5 needs the way back from a dim twin to its source Metatile (the twins follow the gate twins in the table in the order of the sorted source indices; a table `mt_lit` or the same arithmetic), and the Ability_Gate Config_Error of an unlit Room is lifted there if the mage game's design needs gates in dark rooms (the gate twin overlay would need dim gate twins)
+    - From 28.6: support `pool: mana` on a utility Special_Item (the light spell); it is a Config_Error until then
+    - A list of up to `lights.max` (1 to 3) Lights from the Player (`player_radius`), projectiles (`light_radius` on a weapon) and a worn-light utility spell (`light_frames`); the attribute bytes of the lit cells are rebuilt from the map and the Light list through the path the gates use, queued through the generic PPU buffer, at most `max_bytes_per_frame` per frame (range 1 to 5, default 1, set by 28.2: one byte costs about 1,200 cycles through `attr_calc`), correct while the Camera scrolls in Horizontal and Vertical rooms and across a Transition_Scroll. Build a light-aware byte builder: a quadrant outside every Light is the constant Dim_Palette and only the lit quadrants call `cell_pal` (estimate about 650 cycles for a byte with 2 lit quadrants, target 650 or less), so a game may set `max_bytes_per_frame` to 2 when its worst frame has the room
+    - Verify: Harness test: both nametables compared cell for cell (as `test_gate_vworld.py` does) with a Light standing, moving and scrolling, in a Horizontal and a Vertical room; a Light leaving the room restores the dim palette; the worst-case frame (three Lights, projectiles, Enemies, scrolling) has zero lag frames and the figure is recorded.
+    - Docs: docs/task-guides/task-28/28.5-lights.md, docs/engineering-notes/task-28/28.5-lights.md, docs/maintainer-notes/task-28/28.5-plan.md
+    - _Requirements: R58.1, R58.3 to R58.8_
+    - _Design: 5.24_
+  - [x] 28.6 Shared Mana pool
+    - Done: Mana is two RAM bytes and two Save_Record bytes (design 5.22 and R56.3, R56.6 amended with the user's go-with-recommendations); effects `mana` and `raise_max_mana`; the HUD whole-bar redraw is 863 to 925 cycles; project `mana_world`. No pin moved
+    - A `mana` entry in the game file (`max`, `start`, `regen_frames`); the Mana as one Item_Ammo entry with its maximum (D1); `pool: mana` and `cost` on a Special_Item row (D2); the refusal of R23.13 at too little Mana; the Main_Weapon spends none; the Item effect `mana`, the raise-maximum Item (task 19.2) and the `mana_bar` HUD element; the Desk refill is in 28.9
+    - From 28.8: add the R57.5 test that a levitate hover leaves the Mana byte unchanged
+    - Verify: Harness tests: each spell spends its cost, a cast with too little Mana is refused with the Ammo_Warning and the Main_Weapon equipped, arcane blast spends none, regeneration adds 1 every `regen_frames`, the maximum rises with the Item and survives a save and a load, property test of R56.9; the HUD redraw cost is within the HUD row (800 cycles) or the figure is recorded.
+    - Docs: docs/task-guides/task-28/28.6-mana.md, docs/engineering-notes/task-28/28.6-mana.md, docs/maintainer-notes/task-28/28.6-plan.md
+    - _Requirements: R56.1 to R56.9_
+    - _Design: 5.22_
+  - [ ] 28.7 Spell select and icons: test that they work for the mage game
+    - From 28.6: raise the Special_Item limit from 6 (`SPECIAL_MAX`, schema `max_items: 6`) to 8 spells (D5); the Starting_State Main_Weapon must be melee (R23.22), so arcane blast is a short-range melee-type weapon
+    - The select and the icons already exist (`wpn_select`, the `weapon_icon` element and `weapon_icons`, R23.9, R23.16), so this task is the test and any small fix it finds: up to 8 spells cycle in the order of the weapons file with arcane blast first, a spell whose Ability is not held is skipped, the right icon shows, and CONTINUE equips arcane blast (D4: the selection is not saved)
+    - Verify: Harness test: SELECT steps through the held spells in order, skips the ones not held, returns to arcane blast, and the icon in the HUD rows matches; after a save and CONTINUE the Main_Weapon is equipped (R56.8).
+    - Docs: docs/task-guides/task-28/28.7-spell-select.md, docs/engineering-notes/task-28/28.7-spell-select.md, docs/maintainer-notes/task-28/28.7-plan.md
+    - _Requirements: R56.8, R23.9, R23.16_
+    - _Design: 5.22_
+  - [x] 28.8 Levitate
+    - Done: three RAM bytes, code in bank 0 (+10 to +38 cycles in `physics_step`); project `levitate_world`; `ph_xmax`/`ph_xleft` not yet written by the game ROM (bullet in 29.2). No pin moved except the new `levitate_world` pin
+    - An Ability effect `levitate` with `frames` (1 to 255): the second airborne press, held, starts a hover after the extra jumps are spent (D7); the vertical speed is held at 0 and horizontal control is normal; it ends on release, at 0 frames, on landing, a hit or a Room_Transition; once per airtime; no Mana; the duration is in the Physics_Report
+    - Verify: Harness tests with scripted input: the hover lasts the configured frames, ends early when the button is released, starts once per airtime, comes after the extra jumps of a Player that holds both, and gravity resumes at the end; property test of R57.7; a game without the Ability keeps its ROM bytes; the `physics_step` cost is recorded.
+    - Docs: docs/task-guides/task-28/28.8-levitate.md, docs/engineering-notes/task-28/28.8-levitate.md, docs/maintainer-notes/task-28/28.8-plan.md
+    - _Requirements: R57.1 to R57.7_
+    - _Design: 5.23_
+  - [ ] 28.9 Study rooms: the Desk save and the teleport
+    - From 28.6: the Desk refill is `wpn_mana = wpn_mana_max` under `MANA` (weapon.h) and Health full
+    - Work after 15F.4 (optional saves). A Study is an ordinary one-screen Room with a `desk` placement (no shared layout, D12); `studies` in the game file lists at most 16 Rooms with names (D13); using a Desk (Up) opens the Teleport_Menu with SAVE and TELEPORT in the Message_Popup band with a cursor (D16; if the popup cannot take Up and Down selection, a small menu routine in code bank 7); SAVE sets the Study's Saved flag, refills Health and Mana, sets the Respawn_Location and writes a Save_Record; TELEPORT lists the Studies whose flag is set and moves the Player by a Fade_Transition with no Area_Intro (D15); the Config_Errors of R59.1
+    - Verify: Harness tests: a Desk writes a Save_Record, a Study stays listed after a reload, the menu lists only visited Studies in the order of `studies`, a teleport lands at the chosen Desk, no other place saves in a Desk-only game, property test of R59.6; Host tests: the exact Config_Errors (a study with no Desk, a Desk with `saves: false`, 17 studies).
+    - Docs: docs/task-guides/task-28/28.9-studies.md, docs/engineering-notes/task-28/28.9-studies.md, docs/maintainer-notes/task-28/28.9-plan.md
+    - _Requirements: R59.1 to R59.6, R52.5, R52.12_
+    - _Design: 5.25, 5.9_
+  - [ ] 28.10 Group check: Engine features for the mage game, and the budgets
+    - From 28.6: re-measure the whole-bar `mana_bar` redraw (863 to 925 cycles, over the 800-cycle HUD row) in the worst-case recordings, and record the 28.6 bank figures (bank 0 265, bank 8 2,767 free)
+    - From 28.5: measure the mage game over long runs (the slice's 1,339 spare came from 300 frames; two Shooters lag with no light code); the light byte frames reach 2,454 cycles at 1 byte, so the worst-case recordings need Lights, Enemies and scrolling together
+    - Write the budgets the game is optimized against into `engine/docs/cpu-budget.md` and `ram-budget.md`. Starting values (D18 of docs/spec-proposals/mage-game-engine-features.md, replaced by the measured figures): zero lag frames in the worst-case recordings; at least 1,500 cycles spare on the worst frame; generic PPU entries at most 40 units while a column scrolls; worst NMI at most 6,600; at least 16 bytes of RAM and 2 of zero page free; no bank above 98 percent full
+    - Verify: Run the 28 tests with the pins of every ROM; every other ROM keeps its bytes (or each change is named); zero lag frames in the worst case; the budgets are measured and recorded.
+    - Docs: docs/task-guides/task-28/28.10-group-check.md
 
-- [ ] 27. Checkpoint: release gate
-  - Every harness test passes for the Reference_Game
-  - Run the full Hardware_Test_Checklist, the 20 power-off tests and the playthrough from New Game to the final Boss on real hardware
-  - Commit the results file and mark no release final until every item passes
-  - Docs: docs/task-guides/task-27/README.md
-  - _Requirements: R48.36, R49.11 to R49.17, R50.6, R9.8_
-  - _Design: 9.3, 10_
+- [ ] 29. The mage game
+  - Outline. Written in detail when 28.1 is approved, in the style of the former tasks 23 to 26. The deferred behavior of task 17 is worked here, only for the enemies and bosses that the content uses
+  - Docs: docs/task-guides/task-29/README.md (overview, updated when the last sub-task completes)
+  - [ ] 29.1 The Game_Project `games/mage` and its build
+    - Verify: `nesbuild build games/mage` builds with no Config_Errors; the other ROMs keep their bytes.
+    - Docs: docs/task-guides/task-29/29.1-project.md, docs/engineering-notes/task-29/29.1-project.md, docs/maintainer-notes/task-29/29.1-plan.md
+  - [ ] 29.2 Content foundations: the spells, Abilities, HUD, text and audio
+    - From 28.8: the game ROM does not write `ph_xmax` or `ph_xleft` (the extra-jump counters), so a Player with both an extra jump and levitate hovers on the first press; wire them here only if the mage game gives an extra jump (D7)
+    - Verify: The config passes every Schema; the Physics_Report shows the levitate duration.
+    - Docs: docs/task-guides/task-29/29.2-content.md, docs/engineering-notes/task-29/29.2-content.md, docs/maintainer-notes/task-29/29.2-plan.md
+  - [ ] 29.3 Areas and Rooms, with the dark rooms and the studies
+    - Verify: No Config_Errors; the reachability check (16.1) passes; a recorded walkthrough of each Area passes in the harness.
+    - Docs: docs/task-guides/task-29/29.3-areas.md, docs/engineering-notes/task-29/29.3-areas.md, docs/maintainer-notes/task-29/29.3-plan.md
+  - [ ] 29.4 Enemies and Bosses, and the behavior from task 17 that they need
+    - Verify: A harness check per Enemy and a recorded fight per Boss.
+    - Docs: docs/task-guides/task-29/29.4-enemies.md, docs/engineering-notes/task-29/29.4-enemies.md, docs/maintainer-notes/task-29/29.4-plan.md
+  - [ ] 29.5 Tuning and optimization against the budgets of 28.10
+    - From 28.5: a fast shot's Light trails it while Enemies are live (0.5 to 1 byte a frame against about 1.5 needed); judge on screen and tune `max_bytes_per_frame` or the quiet-frame rule if it looks wrong
+    - Verify: Every budget of 28.10 holds in the worst case of the game; balancing recordings still complete; the report gives the Mesen command.
+    - Docs: docs/task-guides/task-29/29.5-tuning.md, docs/engineering-notes/task-29/29.5-tuning.md, docs/maintainer-notes/task-29/29.5-plan.md
+  - [ ] 29.6 Checkpoint: release gate
+    - Every harness test of the game passes; the user runs the full suite and the hardware checklist and plays it through (the user's own testing)
+    - Docs: docs/task-guides/task-29/29.6-release-gate.md

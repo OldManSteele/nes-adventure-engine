@@ -61,6 +61,10 @@
 .import _phys_cfg_slide_frames, _phys_cfg_slide_speed, _phys_cfg_slide_h
 .endif
 .import col_find, _mt_props
+.ifdef LEVITATE
+.export _ph_lev_ok, _ph_lev_t, _ph_lev_used, ph_lev_hover      ; ph_lev_hover is a harness hook: the first instruction of a hovering step
+.import _phys_cfg_lev_frames
+.endif
 .ifdef DRIFT
 .export _ph_drift, _ph_adv, _ph_adv_on, ph_drift_step, ph_drift_rts              ; the last two are harness timing hooks: the entry of the drift step and its `rts`
 .import _drift_lo, _drift_hi                        ; task 13B.6: the drift velocity of each Metatile (Fixed_Point_8_8, low and high byte arrays; 0 = none)
@@ -171,6 +175,11 @@ _ph_slide_t:  .res 1                                ; steps of the timed part of
 _ph_sby:      .res 1                                ; the standing hby while the hitbox is low
 _ph_sbh:      .res 1                                ; the standing hbh while the hitbox is low; 0 = the hitbox is the standing one
 .endif
+.ifdef LEVITATE
+_ph_lev_ok:   .res 1                                ; task 28.8: non-zero while the Player holds the levitate Ability (game.c each frame; the tour and playtest loops from the Starting_State)
+_ph_lev_t:    .res 1                                ; hover steps left; non-zero = hovering (the start step counts as the first of LEVITATE_FRAMES)
+_ph_lev_used: .res 1                                ; non-zero from the start of a hover to the next landing: one hover in an airtime (R57.4)
+.endif
 .ifdef DRIFT
 _ph_adv:      .res 2                                ; task 13B.6: the drift velocity of the Metatile the Player last stood on (Fixed_Point_8_8)
 _ph_adv_on:   .res 1                                ; 1 from a jump to the landing: the Player keeps that velocity in the air
@@ -229,6 +238,10 @@ _physics_step:
     cmp #ST_IN_TRANSITION
     bne @play
 @held:
+.ifdef LEVITATE
+    lda #0                                          ; task 28.8: a Room_Transition (or death, or a freeze) ends the hover (R57.4)
+    sta _ph_lev_t
+.endif
     inx
 @play:
     lda _ph_prev                                    ; Start pressed (held now, not before): pause or resume (R22.13, R14.7)
@@ -882,7 +895,16 @@ ph_vertical:
 @coyote_jump:
     jsr ph_start_jump
     jmp @airborne
-@extra:                                             ; no Coyote_Time: a new press starts an extra airborne jump (R18.1) while one is left. Only a Player that
+.ifdef LEVITATE
+@extra:
+    jsr ph_lev_step                                 ; task 28.8: the hover (R57.2 to R57.4): carry set = the Player hovers in this step (vy = 0, no gravity, no move)
+    bcc @extra_jump
+    rts
+@extra_jump:
+.else
+@extra:
+.endif
+                                                    ; no Coyote_Time: a new press starts an extra airborne jump (R18.1) while one is left. Only a Player that
     lda _ph_ev                                      ; is grounded or airborne takes one (not climbing or knocked back: R20.7, R19.3); a held
     and #EV_PRESS                                   ; state or a masked press never gets here with a press. A remembered press (Jump_Buffer) is not used: an
     beq @to_air                                     ; extra jump needs a press of this step, and a press that finds none left is remembered for the landing
@@ -894,7 +916,14 @@ ph_vertical:
     jsr ph_start_extra
 @to_air:
     jmp @airborne
+.ifdef LEVITATE
 @standing:
+    lda #0                                          ; task 28.8: standing ends the hover and gives the next airtime its hover back
+    sta _ph_lev_t
+    sta _ph_lev_used
+.else
+@standing:
+.endif
     lda _ph_xmax                                    ; a Player on the ground has all its extra airborne jumps (R18.1); they also come back on a landing, below,
     sta _ph_xleft                                   ; and on grabbing a ladder (R20.3, task 17 to 19)
     jsr ph_below                                    ; the row of pixels just under the hitbox
@@ -1105,6 +1134,52 @@ ph_start_extra:
 @done:
     rts
 
+.ifdef LEVITATE
+; The hover (task 28.8, R57.2 to R57.4, D6, D7). Called in an airborne step with no Coyote_Time, before the extra jump. Returns carry set when the Player hovers in this step (vy and the
+; vertical move are done: the caller returns). It starts on a new press of this step, with the Ability, every extra jump spent (ph_xleft = 0, D7) and no hover yet in this airtime; the press is
+; used up. The hover runs while the jump button is held, the state is GROUNDED or AIRBORNE and steps are left: the start step is the first, so it lasts LEVITATE_FRAMES steps at most.
+ph_lev_step:
+    lda _ph_lev_t
+    bne ph_lev_run
+    lda _ph_lev_ok
+    beq ph_lev_no
+    lda _ph_lev_used
+    bne ph_lev_no
+    lda _ph_xleft
+    bne ph_lev_no
+    lda _ph_ev
+    and #EV_PRESS
+    beq ph_lev_no
+    lda _ph_state
+    cmp #(ST_AIRBORNE + 1)
+    bcs ph_lev_no
+    lda _ph_ev                                      ; the press is used up (no Jump_Buffer for the landing)
+    and #<~EV_PRESS
+    sta _ph_ev
+    inc _ph_lev_used
+    lda _phys_cfg_lev_frames
+    sta _ph_lev_t
+ph_lev_run:
+    lda _ph_state
+    cmp #(ST_AIRBORNE + 1)
+    bcs ph_lev_end                                        ; a hit (knockback) or any other state ends it
+    lda ph_pad
+    and #PAD_A
+    beq ph_lev_end                                        ; released
+ph_lev_hover:
+    dec _ph_lev_t
+    lda #0
+    sta _ph_vy
+    sta _ph_vy+1
+    sec
+    rts
+ph_lev_end:
+    lda #0
+    sta _ph_lev_t
+ph_lev_no:
+    clc
+    rts
+.endif
 ; vx moves toward the target in ph_ec by the step phys_cfg[Y] without passing it (design 5.15 `approach`). Clobbers tmp2, tmp3.
 ph_approach_x:
     sec

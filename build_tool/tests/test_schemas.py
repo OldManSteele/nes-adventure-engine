@@ -88,7 +88,7 @@ case("game-version", [("game.yaml", "config_version: 1", "config_version: 2")], 
 case("game-player-sprite-unknown", [("game.yaml", "player_sprite: hero", "player_sprite: heroo")],
      ("game.yaml", "player_sprite", "player_sprite", SPRITE, '"heroo"'))
 case("game-unknown-key", [("game.yaml", None, "colour: red\n")],
-     ("game.yaml", "colour", "colour", "a field that this record declares (id, config_version, title, player_sprite, win)", 'the key "colour"'))
+     ("game.yaml", "colour", "colour", "a field that this record declares (id, config_version, title, player_sprite, win, mana, lights)", 'the key "colour"'))
 
 # ---- starting_state.yaml
 case("start-lives-high", [("starting_state.yaml", "lives: 3", "lives: 10")], ("starting_state.yaml", "lives", "lives", "an integer from 1 to 9", "10"))
@@ -130,7 +130,7 @@ case("ability-name-and-id-duplicate-in-two-files", [],
      add={"abilities.more.yaml": "abilities:\n  - name: Extra_Skill\n    id: 2\n    effect: weapon_unlock\n    message: msg.extra_skill\n"})
 case("ability-effect-unknown", [("abilities.yaml", "name: Extra_Skill\n    id: 2\n    effect: weapon_unlock", "name: Extra_Skill\n    id: 2\n    effect: fly")],
      ("abilities.yaml", "effect: fly", "abilities[Extra_Skill].effect",
-      "one of extra_jump, weapon_unlock, slide, key, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))     # task 13A.9 added slide, 13A.10 key
+      "one of extra_jump, weapon_unlock, slide, key, levitate, or a custom Ability_Effect_Archetype registered in archetypes.yaml", '"fly"'))     # task 13A.9 added slide, 13A.10 key
 case("ability-undeclared-param", [("abilities.yaml", "    effect: weapon_unlock\n    message: msg.dynamite", "    effect: weapon_unlock\n    params: {x: 1}\n    message: msg.dynamite")],
      ("abilities.yaml", "params: {x", "abilities[Dynamite].params.x", "a parameter that weapon_unlock declares (none)", 'the key "x"'))
 case("ability-message-unknown", [("abilities.yaml", "message: msg.extra_skill", "message: msg.extra_skillx")],
@@ -279,7 +279,7 @@ case("weapon-utility-range-low", [("weapons.yaml", "range: 64", "range: 15")], (
 case("weapon-utility-pull-speed-high", [("weapons.yaml", "pull_speed: 4.0", "pull_speed: 8.5")],
      ("weapons.yaml", "pull_speed: 8.5", "special_items[lasso].utility.pull_speed", "a number from 1.0 to 8.0", "8.5"))
 case("weapon-utility-archetype-unknown", [("weapons.yaml", "archetype: grapple", "archetype: rope")],
-     ("weapons.yaml", "archetype: rope", "special_items[lasso].utility.archetype", "one of grapple", '"rope"'))
+     ("weapons.yaml", "archetype: rope", "special_items[lasso].utility.archetype", "one of grapple, light", '"rope"'))
 case("weapon-utility-with-weapon-fields", [("weapons.yaml", "    utility: {archetype: grapple", "    weapon: {kind: melee}\n    utility: {archetype: grapple")],
      ("weapons.yaml", "weapon: {kind: melee}", "special_items[lasso].weapon", "no field 'weapon' (it applies only when action is weapon)", "a mapping"))
 case("weapon-utility-missing", [("weapons.yaml", "    utility: {archetype: grapple, range: 64, pull_speed: 4.0}\n", "")],
@@ -292,12 +292,12 @@ case("weapon-seven-special-items", [("weapons.yaml", None, _seven), ("abilities.
 # ---- items.yaml
 case("item-effect-unknown", [("items.yaml", "effect: restore_health", "effect: heal")],
      ("items.yaml", "effect: heal", "items[heart].effect",
-      "one of restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life, upgrade_main_weapon", '"heal"'))
+      "one of restore_health, add_temporary_weapon, add_item_ammo, raise_max_health, grant_ability, extra_life, upgrade_main_weapon, mana, raise_max_mana", '"heal"'))
 case("item-amount-missing", [("items.yaml", "    amount: 10\n", "")], ("items.yaml", "- name: heart", "items[heart].amount", "an integer from 1 to 255", "missing"))
 case("item-amount-high", [("items.yaml", "amount: 10", "amount: 256")], ("items.yaml", "amount: 256", "items[heart].amount", "an integer from 1 to 255", "256"))
 case("item-extra-life-with-amount", [("items.yaml", "    effect: extra_life\n", "    effect: extra_life\n    amount: 1\n")],
      ("items.yaml", ("amount: 1", 3), "items[extra_life].amount",
-      "no field 'amount' (it applies only when effect is restore_health or add_temporary_weapon or add_item_ammo or raise_max_health)", "1"))
+      "no field 'amount' (it applies only when effect is restore_health or add_temporary_weapon or add_item_ammo or raise_max_health or mana or raise_max_mana)", "1"))
 case("item-grant-without-ability", [("items.yaml", "    ability: Double_Jump\n", "")],
      ("items.yaml", "- name: double_jump_boots", "items[double_jump_boots].ability", "a non-empty string", "missing"))
 case("item-ability-unknown", [("items.yaml", "ability: Double_Jump", "ability: Flying")],
@@ -463,7 +463,7 @@ case("connection-doorway-listed-twice-in-two-files", [],
 case("connection-field-missing", [("connections.yaml", "    to_doorway: west\n", "")], ("connections.yaml", "- room: start", "connections[0].to_doorway", "a non-empty string", "missing"))
 
 # ---- hud.yaml
-ELEMENT_NAMES = "health_bar, weapon_meter, boss_health_bar, weapon_icon, player_label, boss_label"
+ELEMENT_NAMES = "health_bar, weapon_meter, boss_health_bar, mana_bar, weapon_icon, player_label, boss_label"
 case("hud-x-high", [("hud.yaml", "x: 6, y: 2, width: 6", "x: 32, y: 2, width: 6")], ("hud.yaml", "player_label", "elements.player_label.x", "an integer from 0 to 31", "32"))
 case("hud-y-high", [("hud.yaml", "x: 6, y: 2, width: 6", "x: 6, y: 4, width: 6")], ("hud.yaml", "player_label", "elements.player_label.y", "an integer from 0 to 3", "4"))
 case("hud-width-high", [("hud.yaml", "width: 10, height: 1, segment_size", "width: 33, height: 1, segment_size")],

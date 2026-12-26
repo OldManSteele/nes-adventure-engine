@@ -18,6 +18,7 @@ defs:
 root:
   type: mapping
   fields:
+    free_outside_view: {type: bool, default: false}   # true: a Player projectile is freed when its center is outside the Camera_View (game-wide, proj.s PROJ_VIEW_FREE)
     projectiles:
       type: list
       required: true

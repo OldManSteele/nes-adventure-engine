@@ -114,6 +114,10 @@ void save_write(void)
         w += W_ROW;
     }
 #endif
+#ifdef MANA
+    put(wpn_mana);                                                  /* task 28.6 (D1): the Mana pool is one more Item_Ammo entry, its value and its maximum (the maximum can be raised by an Item) */
+    put(wpn_mana_max);
+#endif
     put(wpn_main);
     put(rs_room);
     put((unsigned char)rs_x);
@@ -158,6 +162,10 @@ unsigned char save_load(void)
     for (i = 0; i < COPY_SPECIAL; ++i) {
         wpn_ammo[i] = r[SAVE_OFF_AMMO + i];
     }
+#endif
+#ifdef MANA
+    wpn_mana_max = r[SAVE_OFF_MANA_MAX];                            /* task 28.6: the saved pair (wpn_new_game set the start values; the value is clamped as the record cannot hold more than its maximum, R56.2) */
+    wpn_mana = r[SAVE_OFF_MANA] > wpn_mana_max ? wpn_mana_max : r[SAVE_OFF_MANA];
 #endif
     player_health_max = r[SAVE_OFF_MAX_HEALTH];
     ph_health = player_health_max;

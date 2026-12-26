@@ -22,7 +22,8 @@ def errors_of(proj) -> list[str]:
         load(proj)
     return [e.format() for e in caught.value.errors]
 def test_the_effect_is_appended_so_the_existing_indices_stay():
-    assert EFFECTS == ("restore_health", "add_temporary_weapon", "add_item_ammo", "raise_max_health", "grant_ability", "extra_life", "upgrade_main_weapon")
+    assert EFFECTS == ("restore_health", "add_temporary_weapon", "add_item_ammo", "raise_max_health", "grant_ability", "extra_life", "upgrade_main_weapon",
+                       "mana", "raise_max_mana")        # task 28.6 appended the two Mana effects: the indices 0 to 6 stay
 def test_an_upgrade_item_loads_and_its_table_row_names_the_weapon_table_row_of_the_replacement(project):
     ctx = load(project)
     errors = ErrorList()

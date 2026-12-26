@@ -1,0 +1,5 @@
+
+id: levitate_world
+config_version: 1
+title: Template Game
+player_sprite: hero

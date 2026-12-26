@@ -443,6 +443,11 @@ static void revive(void)
     ph_xleft = 0;
     ph_xmax = 0;
     ph_xvel = 0;
+#ifdef LEVITATE
+    ph_lev_ok = PH_LEVITATE_FROM_START;     /* task 28.8: the levitate Ability of the Starting_State; no hover is running after a respawn */
+    ph_lev_t = 0;
+    ph_lev_used = 0;
+#endif
 #ifdef SLIDE
     ph_slide_ok = PH_SLIDE_FROM_START;  /* task 13A.9: the slide Ability of the Starting_State; the death and DEAD gave back the standing hitbox (physics.s) */
 #endif

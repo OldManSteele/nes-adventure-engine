@@ -15,6 +15,7 @@ decisions 1 to 6 of docs/maintainer-notes/task-13a/13A.12-plan.md).
 Tiles of a picture (decision 13): the HUD PNG is 16 Tiles wide, so a 2 x 2 weapon icon uses `tile`, `tile + 1`, `tile + 16`, `tile + 17`, and an icon of `width` x `height`
 Tiles uses `tile + 16 * row + column`. A 2-high icon needs `tile + 16` at most 127. Tiles 126 and 127 are refused for every element, icon, label and weapon icon (decision 14:
 the stripes replace them at link time); font Tiles stay allowed. `decorative` on an icon (decision 15) only silences the R45.24 warning; it is not in the ROM table.
+Mana bar (task 28.6, R56.7): the `mana_bar` element (x, y, width, `segment_size`, `tile`) is drawn as the Health bar from the Mana value and its maximum; its 5 byte table is mana.py `hud_table`.
 Health bar Tiles (task 13.1 part C2, decision 16): one Tile a segment, `segment_size` Health a segment. The full segment is the element's `tile`, the empty segment is `tile + 1` (the next Tile
 of the HUD bank; the art is the user's), and a bar position past `ceil(max_health / segment_size)` is the space Tile 0. A segment that holds any Health counts as full: the full segments are
 `ceil(health / segment_size)` (health 1 to segment_size = 1 segment, 0 = none). Weapon_Meter `tile` is the first of 10 (the digits 0 to 9; the infinity Tile is gone, a meter that has
@@ -91,7 +92,7 @@ def used_tiles(hud: Mapping[str, Any]) -> list[tuple[str, int, int, str]]:
     out = []
     for name, rec in (hud.get("elements") or {}).items():
         if "tile" in rec:
-            count = rec["width"] if name in LABELS else METER_DIGITS if name == "weapon_meter" else 2 if name in ("health_bar", "boss_health_bar") else 1
+            count = rec["width"] if name in LABELS else METER_DIGITS if name == "weapon_meter" else 2 if name in ("health_bar", "boss_health_bar", "mana_bar") else 1
             out.append((f"elements.{name}.tile", rec["tile"], count, f"the element {name}"))
     for icon in hud.get("icons") or []:
         w, h = icon.get("width", 1), icon.get("height", 1)
@@ -118,6 +119,7 @@ def check_hud(models: Mapping[str, Any], errors: ErrorList) -> None:
                             f"{who} at x {rec['x']}, y {rec['y']}, width {w}, height {h}: x + width = {rec['x'] + w}, y + height = {rec['y'] + h}")
     _check_icons(models, hud, items, outside, errors)
     _check_bar(models, hud, errors)
+    _check_mana_bar(models, hud, errors)
     _check_meter(hud, errors)
     _check_weapon_icons(models, hud, errors)
     _check_meter_values(models, hud, errors)
@@ -199,6 +201,18 @@ def _check_bar(models: Mapping[str, Any], hud: Mapping[str, Any], errors: ErrorL
                         f"width {bar['width']}")
 
 
+def _check_mana_bar(models: Mapping[str, Any], hud: Mapping[str, Any], errors: ErrorList) -> None:
+    """Task 28.6 (R56.7): the `mana_bar` is wide enough for the segments of the highest Mana a Player can have (`mana.max` plus every raise_max_mana amount), one Tile a segment, as the Health bar.
+    Without a `mana` entry the bar is mana.py's Config_Error."""
+    bar = (hud.get("elements") or {}).get("mana_bar")
+    from .mana import reachable_max
+    top = reachable_max(models)
+    if bar is None or top is None:
+        return
+    segments = -(-top // bar["segment_size"])
+    if segments > bar["width"]:
+        errors.add_text(FILE, _line(bar, "width"), "elements.mana_bar.width",
+                        f"a width of at least {segments} Tiles (the highest Mana {top} divided by segment_size {bar['segment_size']}, rounded up, one Tile for each segment)", f"width {bar['width']}")
 def _check_meter(hud: Mapping[str, Any], errors: ErrorList) -> None:
     meter = (hud.get("elements") or {}).get("weapon_meter")
     if meter is not None and meter["width"] != METER_WIDTH:

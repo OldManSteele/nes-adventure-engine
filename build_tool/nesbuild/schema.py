@@ -616,8 +616,22 @@ def check_special_item(v: Validator, args: dict, raw: LDict, out: LDict, path: s
     if "item_ammo_start" in raw and "item_ammo_max" not in raw:
         v.err_text(raw.key_lines["item_ammo_start"], f"{path}.item_ammo_start", "no value (a Special_Item with no item_ammo_max has infinite ammo)",
                    describe(raw["item_ammo_start"]))
+    check_light_spell(v, args, raw, out, path)
 
 
+def check_light_spell(v: Validator, args: dict, raw: LDict, out: LDict, path: str) -> None:
+    """The utility archetype `light` and `light_frames` go together (task 28.5, R58.3)."""
+    util = out.get("utility")
+    arch = util.get("archetype") if isinstance(util, dict) else None
+    if arch == "light" and "light_frames" not in raw:
+        v.err_text(out.key_lines.get("utility", out.line), f"{path}.light_frames", "a light_frames from 1 to 255 (the utility archetype light turns the Player's Light on for that many frames)", "missing")
+    if arch == "grapple" and "light_frames" in raw:
+        v.err_text(raw.key_lines["light_frames"], f"{path}.light_frames", "no light_frames (it applies only to the utility archetype light)", describe(raw["light_frames"]))
+def check_mana(v: Validator, args: dict, raw: LDict, out: LDict, path: str) -> None:
+    """The starting Mana is at most the Mana maximum (R56.1, task 28.6)."""
+    mx, start = out.get("max"), out.get("start")
+    if isinstance(start, int) and isinstance(mx, int) and start > mx:
+        v.err(out.key_lines.get("start", out.line), f"{path}.start", f"an integer from 0 to {mx} (max)", start)
 def check_temporary_weapon(v: Validator, args: dict, raw: LDict, out: LDict, path: str) -> None:
     """The use limit or time limit of a Temporary_Weapon is at most its maximum (R23.18)."""
     mx = out.get("max")
@@ -637,6 +651,7 @@ CHECKS: dict[str, Callable[[Validator, dict, LDict, LDict, str], None]] = {
     "archetype_rules": check_archetype_rules,
     "sprite_frames": check_sprite_frames,
     "special_item": check_special_item,
+    "mana": check_mana,
     "temporary_weapon": check_temporary_weapon,
     "projectile": check_projectile,
 }

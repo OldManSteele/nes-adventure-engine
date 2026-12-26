@@ -1,7 +1,7 @@
 """Items, Drops and Boss rewards for the Build_Tool (task 11.3 part A; R40.9, R41.1 to R41.5, R42.1, R42.2, R42.7, R42.8, R42.19, R43.3 to R43.5, R43.12; design 5.8, 5.18, 5.21).
 Only a combat build (or the `--hud --boss-probe` ROM) packs these tables, and only when `items.yaml` exists, so every ROM of a project without Items stays byte-identical.
 `item_table`: u8 count N, then N rows of 6 bytes, in sorted Item name order (the Item id; at most 255 Items):
-    0 effect (restore_health 0, add_temporary_weapon 1, add_item_ammo 2, raise_max_health 3, grant_ability 4, extra_life 5, upgrade_main_weapon 6),
+    0 effect (restore_health 0, add_temporary_weapon 1, add_item_ammo 2, raise_max_health 3, grant_ability 4, extra_life 5, upgrade_main_weapon 6, mana 7, raise_max_mana 8: task 28.6, the Mana pool of game.yaml),
     1 amount (the Ability id for grant_ability; 1 for extra_life and upgrade_main_weapon; else the Item's amount, 1 to 255),
     2 Weapon row (add_temporary_weapon: the `temp_weapon_table` row; add_item_ammo: the `weapon_table` row of the Special_Item; upgrade_main_weapon: the `weapon_table` row of the replacement Main_Weapon; else 0xFF),
     3 requires Ability (the Ability id, 0xFF none), 4 Sprite_Definition index (the `sprite_table` row), 5 flags (bit 0 Protected_Item by effect: grant_ability, raise_max_health or upgrade_main_weapon, R41.2 and design 04 "Main_Weapon upgrade").
@@ -20,8 +20,8 @@ from .sprites import METATILE, PLAYFIELD_HEIGHT, PLAYFIELD_WIDTH, _by_name, _fil
 NONE = 0xFF
 ROW = 6
 EXTENSION_SIZE = 6
-EFFECTS = ("restore_health", "add_temporary_weapon", "add_item_ammo", "raise_max_health", "grant_ability", "extra_life", "upgrade_main_weapon")
-PROTECTED_EFFECTS = ("grant_ability", "raise_max_health", "upgrade_main_weapon")      # upgrade_main_weapon: design 04 "Main_Weapon upgrade" (task 13A.3)
+EFFECTS = ("restore_health", "add_temporary_weapon", "add_item_ammo", "raise_max_health", "grant_ability", "extra_life", "upgrade_main_weapon", "mana", "raise_max_mana")
+PROTECTED_EFFECTS = ("grant_ability", "raise_max_health", "upgrade_main_weapon", "raise_max_mana")      # upgrade_main_weapon: design 04 "Main_Weapon upgrade" (task 13A.3)
 DEFAULT_DROP_LIFETIME = 480
 DEFAULT_DROP_BLINK = 120
 MAX_ITEMS = 255

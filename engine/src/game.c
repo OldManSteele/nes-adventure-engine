@@ -192,6 +192,11 @@ void game_boot(void)
 #pragma wrapped-call(push, call_bank, 7)
 void game_boot(void);
 #pragma wrapped-call(pop)
+#ifdef LIGHTS
+#pragma wrapped-call(push, call_bank, 6)
+void light_frame(unsigned char quiet);  /* light_a.s (task 28.5, code bank 6): the Light list and its Attribute bytes, once in a gameplay frame after the Camera; quiet: no byte this frame (part 2B-2) */
+#pragma wrapped-call(pop)
+#endif
 #ifdef POPUP_PROBE
 #pragma wrapped-call(push, call_bank, 7)
 void popup_frame(unsigned char pressed);        /* popup.c (task 15A.1, the --popup probe ROM only, code bank 7) */
@@ -217,8 +222,15 @@ static void game_play(unsigned char pad, unsigned char pressed)
         message_card();                 /* R32.5, R22.8: the Boss's title card, the Player frozen, until boss_timer has run out (message.c, code bank 4) */
 #endif
     }
+#ifdef LEVITATE
+    ph_lev_ok = ability_has(LEVITATE_ABILITY);  /* task 28.8: the Ability_Mask decides each frame whether the hover is available */
+#endif
     physics_step(pad);
     camera_update();
+#ifdef LIGHTS
+    light_frame(ph_paused ? 0 : (unsigned char)(gm_frames & 1));     /* task 28.5 (R58.4): after the Camera has streamed its column; a lit Room costs the call and one test. Part 2B-2 (R58.8):
+                                        the frames whose gm_frames is odd (it is counted up below) run the spawn scan or the despawn test, so the Lights build no byte in them while an Enemy is live (quiet) */
+#endif
     if (ph_state != PH_ST_DEAD) {       /* the Player is dead: only the Swing's box is cleared (below); flow_frame begins the death sequence on the next pass */
 #ifdef GATES
     gate_update();                      /* tr_gates of every gate from the Ability_Mask, each frame (task 13.5 part E: item_apply calls it on a grant too) */

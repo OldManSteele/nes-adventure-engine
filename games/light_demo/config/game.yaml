@@ -1,0 +1,7 @@
+
+id: light_demo
+config_version: 1
+title: Light Demo
+player_sprite: hero
+lights: {max: 3, max_bytes_per_frame: 2, player_radius: 1, fade: true}
+mana: {max: 50, start: 50, regen_frames: 20}
