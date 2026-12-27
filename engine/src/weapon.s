@@ -26,9 +26,6 @@
 .include "config_generated.inc"                     ; MANA_MAX, MANA_START, MANA_REGEN (a project with a `mana` entry in game.yaml; the --game ROM only)
 .endif
 .import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _proj_active, _proj_full
-.ifdef LIGHTS
-.import lt_pt                                       ; task 28.5 (R58.3): the frames the Player's Light has left, set by a light spell (light_a.s)
-.endif
 .include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
 .ifdef ARENA
 .include "config_generated.inc"                     ; START_MAIN_WEAPON: the Starting_State's Main_Weapon row, a constant of the Build_Tool (task 10.7 part B2, decision 8); no RAM byte
@@ -49,7 +46,6 @@ W_AMMO_MAX   = 18
 W_AMMO_START = 19
 T_ROW        = 21                                   ; temp_weapon_table row size
 C_KIND       = 0                                    ; the shared core of both tables
-C_LIGHT      = 2                                    ; a utility row: light_frames of a light spell (task 28.5), 0 for a Grapple
 C_ABILITY    = 3
 C_MAXPROJ    = 6
 C_INTERVAL   = 7
@@ -644,19 +640,10 @@ _wpn_try_fire:
     lda (ptr1),y
     cmp #KIND_UTILITY
     bne :+
-.ifdef LIGHTS
-    ldy #C_LIGHT                                    ; task 28.5: a light spell goes through the ammo gate below (Item_Ammo or Mana, refused with the Ammo_Warning) and lights the Player
-    lda (ptr1),y
-    bne @light_spell
-.endif
     pla
     lda #WF_UTILITY
     ldx #0
     rts
-.ifdef LIGHTS
-@light_spell:
-    lda #KIND_UTILITY
-.endif
 :   sta tmp3                                        ; kind
     ldx _wpn_sel
     beq @has_ammo
@@ -694,19 +681,6 @@ _wpn_try_fire:
     rts
 @has_ammo:
     lda tmp3
-.ifdef LIGHTS
-    cmp #KIND_UTILITY
-    bne :+
-    ldy #C_LIGHT                                    ; the light spell: its frames into the Player's Light timer (a second cast starts the time again), the cost spent; no Weapon fires
-    lda (ptr1),y
-    sta lt_pt
-    jsr spend
-    pla
-    lda #WF_NONE
-    ldx #0
-    rts
-:   lda tmp3
-.endif
     cmp #KIND_MELEE
     bne @ranged
     lda tmp4

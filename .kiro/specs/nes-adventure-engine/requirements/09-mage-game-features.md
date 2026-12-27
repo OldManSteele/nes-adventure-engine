@@ -37,20 +37,20 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 ---
 
-### Requirement 58: Lights and unlit rooms
+### Requirement 58: Unlit rooms
 
-**User Story:** As a game designer, I want spells that light the area around them, so that dark and interior rooms can be explored.
+**User Story:** As a game designer, I want dark rooms, so that interior and underground places look different from the rest of the world.
 
 #### Acceptance Criteria
 
-1. THE Game_Config SHALL accept the Environment kind `unlit` in the areas file or a Room's map property, and `lights` in the game file with `max` (1 to 3, default 3), `max_bytes_per_frame` (1 to 5, default 1) and `player_radius` (0 to 2, default 0).
-2. WHILE a Room is unlit, THE Engine SHALL draw every cell with the Dim_Palette (background palette 2) except the cells inside a Light, which SHALL use the palette of the map; THE Build_Tool SHALL emit a Config_Error naming the Room WHEN the map of an unlit Room uses palette 2 or 3.
-3. THE Game_Config SHALL accept on a weapon `light_radius` (0 to 2), lit while its projectile is alive, and a utility Special_Item with `light_frames` (1 to 255) that turns the Player's Light on for that time.
-4. THE Engine SHALL recompute the attribute bytes of a Light from the Metatile_Map and the Light list, SHALL queue at most `max_bytes_per_frame` bytes each frame through the generic PPU buffer, and SHALL leave the Streaming entry untouched; a Light that moves further than the budget allows SHALL catch up on the following frames.
-5. WHEN a Room is loaded, a Transition_Scroll slides, or the Camera streams a column or a row, THE attribute bytes written SHALL agree with the Light list, so that no cell is lit that is outside every Light.
-6. WHEN a Light ends, leaves the Room or the Room unloads, THE Engine SHALL restore the Dim_Palette to its cells.
-7. WHILE no Room is unlit and no Light is configured, THE Build_Tool SHALL build no light code and every other ROM SHALL keep its bytes.
-8. THE frame with the most Lights, projectiles and Enemies that the content allows SHALL show no lag frame in the Emulator_Test_Harness.
+1. THE Game_Config SHALL accept the Environment kind `unlit` in the areas file or a Room's map property.
+2. WHILE a Room is unlit, THE Engine SHALL draw every cell with the Dim_Palette (background palette 2); THE Build_Tool SHALL emit a Config_Error naming the Room WHEN the map of an unlit Room uses palette 2 or 3.
+3. (Removed: Lights were dropped from the project.)
+4. (Removed: Lights were dropped from the project.)
+5. (Removed: Lights were dropped from the project.)
+6. (Removed: Lights were dropped from the project.)
+7. WHILE no Room is unlit, THE Build_Tool SHALL add no dim twin and every other ROM SHALL keep its bytes.
+8. (Removed: Lights were dropped from the project.)
 
 ---
 

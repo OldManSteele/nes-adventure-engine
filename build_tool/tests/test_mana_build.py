@@ -143,6 +143,12 @@ def test_a_spell_has_no_item_ammo_of_its_own(project, tmp_path):
     assert errors(project, tmp_path) == ["config/weapons.yaml:11: special_items[firebolt].item_ammo_max: expected no item_ammo_max (a spell spends from the Mana pool, not from Item_Ammo of its own), found 9"]
 
 
+def test_a_utility_special_item_spends_no_mana(project, tmp_path):
+    """A utility Special_Item (the Grapple) with `pool: mana` is a Config_Error (the light spell, the one utility row that spent Mana, was removed with the Lights)."""
+    edit(project, "weapons.yaml", "    action: weapon\n    weapon: {kind: ranged, damage: 4, projectile: bullet, max_projectiles: 2, fire_interval: 20}\n", "    action: utility\n    utility: {archetype: grapple}\n")
+    code, lines = run(project, tmp_path / "out")
+    assert code != 0
+    assert [ln for ln in lines if ln.startswith("config/")] == ["config/weapons.yaml:9: special_items[firebolt].pool: expected no pool on a utility Special_Item (only a weapon spell spends Mana), found pool: mana"], lines
 def test_a_spell_dearer_than_the_highest_mana_is_a_config_error(project, tmp_path):
     edit(project, "weapons.yaml", "cost: 20", "cost: 61")
     assert errors(project, tmp_path) == ["config/weapons.yaml:22: special_items[thunder].cost: expected a cost of at most 60 (mana.max 50 plus every raise_max_mana Item; the spell would never fire), found 61"]

@@ -783,8 +783,6 @@ class RoomData:
     room_index: dict[str, int]
     modes: dict[tuple[str, str], DoorwayMode]
     drift_tables: tuple[bytes, bytes] | None = None     # task 13B.6: drift_lo and drift_hi, only for a project with a drifting Metatile (-D DRIFT)
-    light_tables: tuple[int, bytes] | None = None       # task 28.5: (the Metatile_Table index of the first dim twin, the palette of each twin's source Metatile); only a project with an unlit Room
-    fade: tuple[int, int] | None = None                 # fade experiment (lights.fade): (the index of the first half-lit twin, the number of twins); fade.apply_fade gives the twins their Tiles
 
     def fade_doorways(self) -> list[DoorwayMode]:
         """The Doorways and Doors that use a Fade_Transition, in Room-index order, for the Limit_Report (R11.20)."""
@@ -811,8 +809,6 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
     from .levitate import check_levitate_abilities
     check_levitate_abilities(models, errors)        # task 28.8: at most one levitate Ability
     from .mana import check_mana
-    from .lights import check_lights
-    check_lights(models, errors)                    # task 28.5 part 2A: a light_radius or a light_frames needs the `lights` entry
     check_mana(models, errors)                      # task 28.6: the spells, Items and HUD element that need the `mana` entry of game.yaml (R56)
     slide = check_slide_abilities(models, world.hitbox, errors)     # task 13A.9: the slide Ability's rules and the low passages of every Room
     if slide is not None:
@@ -864,30 +860,20 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
         table, twins = with_twins(table, sources)
     unlit = unlit_rooms(models, rooms)      # task 28.4 part A (R58.1): the dim twins of the Metatiles that the unlit Rooms use, after the gate twins
     unlit_twins: dict[int, int] = {}
-    light_tables = None
-    fade_info = None
     if unlit:
         from .unlit import check_unlit_rooms, check_unlit_table, twin_sources as unlit_sources, with_twins as unlit_with_twins
         check_unlit_rooms(rooms, unlit, world.table, errors)
         sources = unlit_sources(rooms, unlit)
-        from .lights import fade_on
-        fade = fade_on(models)
-        check_unlit_table(table, sources, errors, 2 if fade else 1)
+        check_unlit_table(table, sources, errors)
         if errors.errors:
             return None
-        from .lights import twin_tables
-        light_tables = twin_tables(table, sources, len(table.entries))     # task 28.5: the palette of each dim twin's source Metatile (read before the twins are added)
         table, unlit_twins = unlit_with_twins(table, sources)
-        if fade:
-            from .unlit import with_half_twins
-            table, half_first = with_half_twins(table, sources)
-            fade_info = (half_first, len(sources))
     shift = None
     if game and boss_index is not None:
         from .bosses import boss_box_offsets
         shift = boss_box_offsets(models)
     blobs = {name: emit_room_blob(world, name, checks, enemy_index, boss_index, rewards.get(name, b""), placed_items.get(name, b""), room_gates.get(name), twins, shift, unlit_twins if name in unlit else None) for name in world.room_order()}
-    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes, emit_drift_tables(table) if drift_in_use(models) else None, light_tables, fade_info)
+    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes, emit_drift_tables(table) if drift_in_use(models) else None)
 
 
 def decode_room_blob(data: bytes) -> dict:

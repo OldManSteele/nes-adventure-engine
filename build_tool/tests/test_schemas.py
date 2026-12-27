@@ -88,7 +88,7 @@ case("game-version", [("game.yaml", "config_version: 1", "config_version: 2")], 
 case("game-player-sprite-unknown", [("game.yaml", "player_sprite: hero", "player_sprite: heroo")],
      ("game.yaml", "player_sprite", "player_sprite", SPRITE, '"heroo"'))
 case("game-unknown-key", [("game.yaml", None, "colour: red\n")],
-     ("game.yaml", "colour", "colour", "a field that this record declares (id, config_version, title, player_sprite, win, mana, lights)", 'the key "colour"'))
+     ("game.yaml", "colour", "colour", "a field that this record declares (id, config_version, title, player_sprite, win, mana)", 'the key "colour"'))
 
 # ---- starting_state.yaml
 case("start-lives-high", [("starting_state.yaml", "lives: 3", "lives: 10")], ("starting_state.yaml", "lives", "lives", "an integer from 1 to 9", "10"))
@@ -279,7 +279,7 @@ case("weapon-utility-range-low", [("weapons.yaml", "range: 64", "range: 15")], (
 case("weapon-utility-pull-speed-high", [("weapons.yaml", "pull_speed: 4.0", "pull_speed: 8.5")],
      ("weapons.yaml", "pull_speed: 8.5", "special_items[lasso].utility.pull_speed", "a number from 1.0 to 8.0", "8.5"))
 case("weapon-utility-archetype-unknown", [("weapons.yaml", "archetype: grapple", "archetype: rope")],
-     ("weapons.yaml", "archetype: rope", "special_items[lasso].utility.archetype", "one of grapple, light", '"rope"'))
+     ("weapons.yaml", "archetype: rope", "special_items[lasso].utility.archetype", "one of grapple", '"rope"'))
 case("weapon-utility-with-weapon-fields", [("weapons.yaml", "    utility: {archetype: grapple", "    weapon: {kind: melee}\n    utility: {archetype: grapple")],
      ("weapons.yaml", "weapon: {kind: melee}", "special_items[lasso].weapon", "no field 'weapon' (it applies only when action is weapon)", "a mapping"))
 case("weapon-utility-missing", [("weapons.yaml", "    utility: {archetype: grapple, range: 64, pull_speed: 4.0}\n", "")],

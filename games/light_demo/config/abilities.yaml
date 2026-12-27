@@ -1,6 +1,0 @@
-# The key item of the template and the two Special_Items of the light fixture (task 28.5 part 2B-2).
-abilities:
-  - {name: Canteen, id: 10, effect: key, message: msg.canteen}
-  - {name: Torch, id: 3, effect: weapon_unlock, message: msg.torch}
-  - {name: Fireball, id: 4, effect: weapon_unlock, message: msg.fireball}
-  - {name: Pistol, id: 5, effect: weapon_unlock, message: msg.pistol}

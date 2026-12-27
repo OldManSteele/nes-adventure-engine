@@ -1,7 +1,0 @@
-
-id: light_worst
-config_version: 1
-title: Template Game
-player_sprite: hero
-lights: {max: 3, max_bytes_per_frame: 1, player_radius: 1}
-mana: {max: 50, start: 50, regen_frames: 20}

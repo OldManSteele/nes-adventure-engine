@@ -32,11 +32,6 @@ unsigned char tf_speed;
 
 #define DEFAULT_SPEED 4     /* Transition_Speed in pixels a frame (R12.1); tf_speed overrides it */
 #define MODE_FADE     1     /* the mode byte of a Doorway record (rooms.py): 0 Transition_Scroll, 1 Fade_Transition */
-#ifdef LIGHTS
-#pragma wrapped-call(push, call_bank, 6)
-unsigned char light_exit(void);     /* light_a.s (task 28.5 part 2B-1, code bank 6): at a Transition_Scroll Doorway hit (IN_TRANSITION), every Light ends and its cells are queued dim; 1 while the bytes are not all written */
-#pragma wrapped-call(pop)
-#endif
 
 /* The Player_Hitbox at the Player_Position overlaps a ladder Metatile (R14.23). The hitbox is at most a few Metatiles wide and tall, so this is a handful of lookups, once per
  * transition. The position is a Room pixel (the Entry_Position is inside the destination Room), the lookup is the destination's (the Room is open). */
@@ -133,15 +128,6 @@ unsigned char __fastcall__ transition_frame(unsigned char pad)
 {
     unsigned char running;
     if (tf_mode == TF_M_IDLE) {
-#ifdef LIGHTS
-        /* task 28.5 part 2B-1 (R58.5, R58.6): before a Transition_Scroll begins, the Lights end and the outgoing screen is made dim, so that no cell is lit outside a Light in any frame of the
-         * slide; the frames this takes (none with no lit cell, one for a radius 1 Light) are frames of the transition (no input, no gameplay), before the exit hook */
-        if (ph_state == PH_ST_IN_TRANSITION && light_exit()) {      /* the state here, so a gameplay frame pays no banked call; light_exit tests the Doorway and its mode */
-            ph_prev = pad;
-            tr_prev = pad;
-            return TF_RUNNING;
-        }
-#endif
         if (ph_state != PH_ST_IN_TRANSITION || !begin()) {
             return TF_GAMEPLAY;
         }

@@ -31,21 +31,13 @@ def with_twins(table: Any, sources: list[int]) -> tuple[Any, dict[int, int]]:
     return dataclasses.replace(table, entries=entries), twins
 
 
-def with_half_twins(table: Any, sources: list[int]) -> tuple[Any, int]:
-    """Fade experiment (lights.fade): after the dim twins, one `#half` twin per source index: the source's collision, props and palette, and (until fade.apply_fade gives it its own darker Tiles) its Tiles.
-    The half twin of dim twin t is t + len(sources). Returns the table and the index of the first half twin."""
-    first = len(table.entries)
-    entries = table.entries + tuple(dataclasses.replace(table.entries[s], name=table.entries[s].name + "#half") for s in sources)
-    return dataclasses.replace(table, entries=entries), first
-
-
 def twin_map(room: Any, twins: Mapping[int, int]) -> bytes:
     """The Metatile_Map of an unlit Room with every index replaced by its twin."""
     return bytes(twins.get(m, m) for m in room.metatiles)
 
 
 def check_unlit_rooms(rooms: Mapping[str, Any], unlit: set[str], table: Any, errors: ErrorList) -> None:
-    """The Config_Errors of an unlit Room: a Metatile of palette 2 or 3 in its map (R58.2) and an Ability_Gate (task 28.5 decided to keep this Config_Error: the mage game has no gates in dark Rooms, and an open gate would need dim gate twins)."""
+    """The Config_Errors of an unlit Room: a Metatile of palette 2 or 3 in its map (R58.2) and an Ability_Gate (the gate twins have no dim version, so a gate in a dark Room would show lit)."""
     for name in sorted(unlit):
         room = rooms.get(name)
         if room is None:
@@ -53,7 +45,7 @@ def check_unlit_rooms(rooms: Mapping[str, Any], unlit: set[str], table: Any, err
         for p in room.placements:
             if p.kind == GATE_KIND:
                 errors.add_text(room.file, p.line, f"placements[{p.name}]" if p.name else f"placements[{GATE_KIND}]", "no Ability_Gate in an unlit Room",
-                                f"Room {name}: an unlit Room cannot hold an Ability_Gate (decided in task 28.5: the Lights draw no dim gate twins, and a gate in a dark Room would show lit)")
+                                f"Room {name}: an unlit Room cannot hold an Ability_Gate (the gate twins have no dim version, so a gate in a dark Room would show lit)")
         seen: set[int] = set()
         for i, m in enumerate(room.metatiles):
             if m in seen or m >= len(table.entries):
@@ -66,10 +58,9 @@ def check_unlit_rooms(rooms: Mapping[str, Any], unlit: set[str], table: Any, err
                                 f"Room {name}: Metatile {entry.name} uses palette {entry.palette}, which an unlit Room keeps for the Dim_Palette (R58.2)")
 
 
-def check_unlit_table(table: Any, sources: list[int], errors: ErrorList, copies: int = 1) -> None:
-    """The table (with its gate twins) plus the unlit twins must fit the 256 entries (R1.34). `copies` is 2 with lights.fade (the dim twins and the half-lit twins)."""
+def check_unlit_table(table: Any, sources: list[int], errors: ErrorList) -> None:
+    """The table (with its gate twins) plus the unlit twins must fit the 256 entries (R1.34)."""
     from .limits import MAX_METATILES
-    if sources and len(table.entries) + copies * len(sources) > MAX_METATILES:
-        what = "dim twins" if copies == 1 else "dim twins and half-lit twins"
-        errors.add_text(table.file, 1, "metatiles", f"at most {MAX_METATILES} Metatile_Table entries including the {copies * len(sources)} {what} of the unlit Rooms (R1.34, R58.7)",
-                        f"{len(table.entries) + copies * len(sources)}")
+    if sources and len(table.entries) + len(sources) > MAX_METATILES:
+        errors.add_text(table.file, 1, "metatiles", f"at most {MAX_METATILES} Metatile_Table entries including the {len(sources)} dim twins of the unlit Rooms (R1.34, R58.7)",
+                        f"{len(table.entries) + len(sources)}")

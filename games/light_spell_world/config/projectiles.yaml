@@ -1,3 +1,0 @@
-projectiles:
-  - {name: bullet, motion: straight, speed: 48, sprite: spark}
-  - {name: bolt, motion: straight, speed: 48, lifetime: 40, sprite: spark}

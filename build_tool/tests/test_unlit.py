@@ -221,7 +221,7 @@ def test_an_ability_gate_in_an_unlit_room_is_a_config_error(tmp_path):
     assert data is None
     got = texts(errors)
     gate = [t for t in got if "cannot hold an Ability_Gate" in t]
-    assert gate and all(t.startswith("maps/hub.json:") and t.endswith("found Room hub: an unlit Room cannot hold an Ability_Gate (decided in task 28.5: the Lights draw no dim gate twins, and a gate in a dark Room would show lit)") for t in gate), got
+    assert gate and all(t.startswith("maps/hub.json:") and t.endswith("found Room hub: an unlit Room cannot hold an Ability_Gate (the gate twins have no dim version, so a gate in a dark Room would show lit)") for t in gate), got
     assert len(gate) == 2         # lasso_gate and dynamite_gate
     assert any("placements[lasso_gate]" in t for t in got)
 

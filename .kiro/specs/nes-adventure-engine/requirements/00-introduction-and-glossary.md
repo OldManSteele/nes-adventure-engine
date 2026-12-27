@@ -201,8 +201,8 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Credits_Page**: A Screen_Page of the credits, shown after the ending.
 - **Save_Point**: A place in the content (a Checkpoint placement, a Boss defeat, an Item collection or an Area entry) that the Game_Config marks as a moment to write a Save_Record (Requirement 52, criterion 12).
 - **Mana**: The one shared pool that every Special_Item with `pool: mana` spends from (Requirement 56). It is stored as one Item_Ammo entry with its maximum.
-- **Light**: A lit region of up to 5 by 5 cells (radius 0 to 2) around the Player or a projectile that restores the map palette to the cells of an Unlit_Room (Requirement 58).
-- **Unlit_Room**: A Room with the Environment kind `unlit`: every cell uses the Dim_Palette except the cells inside a Light.
+- **Light**: (Removed: Lights were dropped from the project.)
+- **Unlit_Room**: A Room with the Environment kind `unlit`: every cell uses the Dim_Palette (Requirement 58).
 - **Dim_Palette**: Background palette 2 of an Unlit_Room, the shared dark palette that the unlit cells use.
 - **Study**: A Room with a Desk that is listed in `studies` of the game file (Requirement 59).
 - **Desk**: The placement in a Study where the Player saves and opens the Teleport_Menu.

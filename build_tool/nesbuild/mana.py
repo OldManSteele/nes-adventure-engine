@@ -9,7 +9,7 @@ HUD: the element `mana_bar` (x, y, width, height 1, segment_size, tile: the full
 entry only): 0 x, 1 y, 2 width (0: no mana_bar), 3 segment_size, 4 tile.
 Save_Record (save.py): with Mana the record has two more bytes after the maxima of the Special_Items, the Mana value and its maximum (D1).
 Config_Errors (each names the file, the field, the expected and the found value): `pool` without a `mana` entry; `pool` without `cost` and `cost` without `pool`; `pool` with an
-`item_ammo_max` or on a utility Special_Item that is not a light spell (task 28.5); a `cost` above the Mana a Player can reach (`max` plus every `raise_max_mana` amount); an Item of the effect `mana` or `raise_max_mana` without a `mana` entry; `max` plus
+`item_ammo_max` or on a utility Special_Item; a `cost` above the Mana a Player can reach (`max` plus every `raise_max_mana` amount); an Item of the effect `mana` or `raise_max_mana` without a `mana` entry; `max` plus
 every raise above 255 (R39.9); a `mana_bar` without a `mana` entry; a `mana_bar` too narrow for the segments of the highest Mana (hud.py)."""
 from __future__ import annotations
 from dataclasses import dataclass
@@ -83,8 +83,8 @@ def check_mana(models: Mapping[str, Any], errors: ErrorList) -> None:
             errors.add_text(where, _line(s, "cost"), f"special_items[{name}].pool", "pool: mana (a cost is the cost from the Mana pool)", "missing")
         if "item_ammo_max" in s and "pool" in s:
             errors.add_text(where, _line(s, "item_ammo_max"), f"special_items[{name}].item_ammo_max", "no item_ammo_max (a spell spends from the Mana pool, not from Item_Ammo of its own)", str(s["item_ammo_max"]))
-        if s.get("action", "weapon") == "utility" and "pool" in s and "light_frames" not in s:     # task 28.5: the light spell may spend Mana; the Grapple may not
-            errors.add_text(where, _line(s, "pool"), f"special_items[{name}].pool", "no pool on a utility Special_Item that is not a light spell (only the light spell, with light_frames, spends Mana)", "pool: mana")
+        if s.get("action", "weapon") == "utility" and "pool" in s:     # a utility Special_Item (the Grapple) spends no Mana
+            errors.add_text(where, _line(s, "pool"), f"special_items[{name}].pool", "no pool on a utility Special_Item (only a weapon spell spends Mana)", "pool: mana")
         cost = s.get("cost")
         if isinstance(cost, int) and reach is not None and cost > reach:
             errors.add_text(where, _line(s, "cost"), f"special_items[{name}].cost",

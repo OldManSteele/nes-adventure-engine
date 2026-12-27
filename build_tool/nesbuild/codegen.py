@@ -32,7 +32,7 @@ FLOW_ROWS_NAME = "flow_rows.s"
 FLOW_MENU_NAME = "flow_menu.s"
 SPRITE_BUDGET_NAMES = tuple(f"SPRITE_BUDGET_{n.upper()}" for n in SPRITE_BUDGET_FIELDS)     # in the order of R30.6
 BOSS_ROTATION_EXEMPT = "CFG_BOSS_ROTATION_EXEMPTION"      # the constant physics_constants() already writes for the physics.yaml field (R30.15)
-INCLUDE_CONSTS = ("START_MAIN_WEAPON", *SPRITE_BUDGET_NAMES, "SPRITE_BUDGET_TOTAL", BOSS_ROTATION_EXEMPT, "MANA_MAX", "MANA_START", "MANA_REGEN", "LIGHTS_MAX", "LIGHTS_BYTES", "LIGHTS_PLAYER_R", "LIGHTS_PROJ", "LIGHTS_FADE", "LIGHTS_TWINS", "PROJ_VIEW_FREE")
+INCLUDE_CONSTS = ("START_MAIN_WEAPON", *SPRITE_BUDGET_NAMES, "SPRITE_BUDGET_TOTAL", BOSS_ROTATION_EXEMPT, "MANA_MAX", "MANA_START", "MANA_REGEN", "PROJ_VIEW_FREE")
 INCLUDE_NAME = "config_generated.inc"      # the constants of the assembler sources (task 10.7 part B2: START_MAIN_WEAPON for weapon.s under -D ARENA)
 AREA_NAME_CHARS = frozenset(DEFAULT_CHARMAP)      # the characters of the default character map, the HUD font (charmap.py); a game's charmap.yaml replaces it
 AREA_NAME_MAX = 28                                                         # fade.h: the Area_Intro shows at most 28 characters, inside the Title_Safe_Area (R45.25)
@@ -211,8 +211,6 @@ def config_constants(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], 
     c += levitate_constants(models)     # task 28.8: nothing without a levitate Ability
     from .mana import mana_constants
     c += mana_constants(models)         # task 28.6: nothing without a `mana` entry in game.yaml
-    from .lights import light_constants
-    c += light_constants(models, rooms)  # task 28.5: nothing without a `lights` entry or an unlit Room
     from .weapons import view_free_constants
     c += view_free_constants(models)    # projectiles.yaml free_outside_view: nothing unless it is true
     phys, missing = physics_constants(physics)

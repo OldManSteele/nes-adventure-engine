@@ -23,7 +23,6 @@ A utility row (grapple, task 10.6 part A; combat-10-6 decisions 1 and 6) keeps t
     swing projectile index, byte 15, is none). Every other row, and a utility row with the defaults but miss_sfx, is as before.
 `weapon_table` row (20 bytes): core, 18 Item_Ammo maximum (0 when the Special_Item has infinite ammo, which is also 0 for a
 Main_Weapon), 19 Item_Ammo start. A spell of the Mana pool (`pool: mana`, task 28.6) has 18 = 0 and 19 = its `cost` (1 to 255).
-A light spell (utility archetype `light`, task 28.5) has kind 2, byte 2 (the Armor_Piercing_Level, unused by a utility row) = `light_frames` and bytes 1, 7 and 16 = 0; a grapple row has byte 2 = 0.
 `temp_weapon_table` row (21 bytes): core, 18 limit type (0 uses, 1 seconds), 19 the configured uses or seconds, 20 the maximum."""
 from __future__ import annotations
 
@@ -188,9 +187,6 @@ def emit_weapon_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]
             core[1] = util.get("range", UTIL_RANGE_DEFAULT) // 2
             core[7] = round(util.get("pull_speed", UTIL_SPEED_DEFAULT) * 16)
             core[16] = util.get("miss_sfx", 0)
-            if util.get("archetype") == "light":      # task 28.5: the light spell has no grapple fields: byte 2 holds light_frames (1 to 255), which the attack gate reads; bytes 1, 7 and 16 are 0
-                core[1] = core[7] = core[16] = 0
-                core[2] = s["light_frames"]
         if s.get("pool") == "mana":        # task 28.6: a spell of the Mana pool has no Item_Ammo of its own: byte 18 is 0 and byte 19 holds the Mana cost (mana.py)
             rows.append(core + bytes([0, s["cost"]]))
             continue

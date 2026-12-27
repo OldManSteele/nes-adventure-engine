@@ -155,5 +155,5 @@ Every requirement appears in at least one design section. Section numbers refer 
 | 50 | Milestones and vertical slice | 10, 12 |
 | 56 | Mana and spells | 5.22 |
 | 57 | Levitate | 5.23 |
-| 58 | Lights and unlit rooms | 5.24 |
+| 58 | Unlit rooms | 5.24 |
 | 59 | Study rooms and teleport | 5.25 |

@@ -1,2 +1,0 @@
-projectiles:
-  - {name: bullet, motion: straight, speed: 48, sprite: spark}

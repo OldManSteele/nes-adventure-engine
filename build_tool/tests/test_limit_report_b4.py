@@ -80,8 +80,8 @@ def test_the_env_hazard_and_slide_rows_are_in_the_ram_table_only_when_linked():
     assert [i.bytes for i in ram_items(4, 0, linked=("env", "hazard"))[len(base):]] == [10, 5]       # env 10 plus hazard 5 are the 15 bytes of measurement 8
     assert sum(i.bytes for i in both) - sum(i.bytes for i in base) == 19
 def test_the_optional_rows_name_their_source():
-    assert {f for f, *_ in OPTIONAL_RAM} == {"env", "hazard", "slide", "levitate", "mana", "lights", "light_proj", "light_fade", "jingles"}        # task 15 part B5 added the second sound stream of the game ROM; task 28.8 the hover; task 28.6 the Mana pool; task 28.5 the Lights and (part 2A) the projectile ages
-    assert all("task 15 measurement 8" in s for f, *_x, s in OPTIONAL_RAM if f not in ("jingles", "levitate", "mana", "lights", "light_proj", "light_fade")) and "task 15 part B5" in OPTIONAL_RAM[-1][3]
+    assert {f for f, *_ in OPTIONAL_RAM} == {"env", "hazard", "slide", "levitate", "mana", "jingles"}        # task 15 part B5 added the second sound stream of the game ROM; task 28.8 the hover; task 28.6 the Mana pool
+    assert all("task 15 measurement 8" in s for f, *_x, s in OPTIONAL_RAM if f not in ("jingles", "levitate", "mana")) and "task 15 part B5" in OPTIONAL_RAM[-1][3]
 def test_compute_report_adds_the_rows_to_the_total_and_lowers_the_reserve():
     plain, linked = compute_report({}, {}), compute_report({}, {}, linked=("env", "hazard", "slide"))
     assert linked.ram_total == plain.ram_total + 19 and linked.ram_reserve == plain.ram_reserve - 19

@@ -401,7 +401,7 @@ def test_a_utility_range_or_pull_speed_out_of_range_is_refused(project, field, v
 def test_an_unknown_utility_archetype_is_refused(project):
     edit(project, "weapons.yaml", "archetype: grapple", "archetype: rope")
     errs = load_errors(project)
-    assert len(errs) == 1 and "special_items[lasso].utility.archetype: expected one of grapple, light, found" in errs[0] and "rope" in errs[0]
+    assert len(errs) == 1 and "special_items[lasso].utility.archetype: expected one of grapple, found" in errs[0] and "rope" in errs[0]
 def test_a_utility_block_on_a_weapon_item_is_refused(project):
     edit(project, "weapons.yaml", "    utility: {archetype: grapple", "    weapon: {kind: melee}\n    utility: {archetype: grapple")
     errs = load_errors(project)

@@ -56,11 +56,6 @@ extern const unsigned char pop_text_count;    /* message_text.s: the bank 7 copy
 extern const unsigned int pop_text_ptr[];
 extern unsigned char pop_on, pop_run;
 extern unsigned char pop_lat[4], pop_kind[4], pop_val[4];
-#ifdef LIGHTS
-#pragma wrapped-call(push, call_bank, 6)
-void light_force(void);                         /* light_a.s (task 28.5, code bank 6) */
-#pragma wrapped-call(pop)
-#endif
 #pragma wrapped-call(push, call_bank, 2)
 void __fastcall__ queue_column(unsigned char col);
 void __fastcall__ queue_row(unsigned char row);
@@ -453,9 +448,6 @@ static void __fastcall__ popup_run(unsigned char text)
     } else if (pp_card) {
         card_countdown();                               /* no band could be placed: the countdown only, nothing drawn */
     }
-#ifdef LIGHTS
-    light_force();                                      /* task 28.5 part 2A: the restore queued the Room's columns dim; the Lights are rebuilt from the list */
-#endif
     (void)request_state(ph_resume);                     /* R22.10 */
 }
 void __fastcall__ popup_ability(unsigned char ability)

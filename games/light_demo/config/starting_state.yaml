@@ -1,6 +1,0 @@
-room: climb
-entry_x: 40
-entry_y: 24
-max_health: 50
-main_weapon: short_blade
-abilities: [Pistol, Torch, Fireball]
