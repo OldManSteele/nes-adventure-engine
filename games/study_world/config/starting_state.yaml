@@ -1,0 +1,6 @@
+room: study_a
+entry_x: 24
+entry_y: 152
+max_health: 50
+main_weapon: arcane_blast
+abilities: [Firebolt, Frost, Thunder]

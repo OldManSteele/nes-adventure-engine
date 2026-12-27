@@ -3,3 +3,4 @@ id: popup_world
 config_version: 1
 title: Popup World
 player_sprite: hero
+saves: true

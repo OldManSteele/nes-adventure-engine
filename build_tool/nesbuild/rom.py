@@ -270,7 +270,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False, code_
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, levitate: bool = False, mana: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, levitate: bool = False, mana: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False, saves: bool = True, studies: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -293,7 +293,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     if boss and items:      # task 11.3 part B: item.c (the Collected_Flags, bank 6) is linked only into a boss ROM of a project with items.yaml
         c_sources = [*c_sources, "item"]
     if flow:        # task 12.4 part A: flow.c (lives, the death sequence; code bank 6) and flow_screen.c (Ready_Screen, Game Over, Continue; code bank 2) is linked into the --flow ROM only
-        c_sources = [*c_sources, "flow", "flow_screen", "flow_title", "save", "flow_menu"]     # task 13A.4 part B: save.c (code bank 7); task 13A.5 part A: flow_menu.c (the title menu, code bank 7)
+        c_sources = [*c_sources, "flow", "flow_screen", "flow_title", *(["save"] if saves else []), "flow_menu"]     # task 13A.4 part B: save.c (code bank 7); task 13A.5 part A: flow_menu.c (the title menu, code bank 7); task 15F.4: no save.c with `saves: false`
     if env:         # task 13A.10: env.c (the Environments, code bank 7) is linked into the --flow ROM of a project that defines an Environment only
         c_sources = [*c_sources, "env"]
     if game:        # task 18.2: hazard.c (the hazard damage constant for hazard_a.s; code bank 7) is linked into the --game ROM only
@@ -313,7 +313,7 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     asm_late = [*asm_late, "hazard_a"] if game else asm_late            # task 18.2: hazard_frame (hazard contact and the Bottomless_Pit; code bank 7, with hazard.c)
     asm_late = [*asm_late, "boss_a"] if boss else asm_late              # task 11.2 part B: the Phase_Runner's phase change and patrol (code bank 4, with boss.c)
     asm_late = [*asm_late, "item_a"] if boss and items else asm_late    # task 11.3 part C: item_frame (code bank 6, with item.c; the Items pool is zero page)
-    asm_late = [*asm_late, "save_a"] if flow else asm_late              # task 13A.4 part B: the Save_Record checksum (code bank 7, with save.c)
+    asm_late = [*asm_late, "save_a"] if flow and saves else asm_late              # task 13A.4 part B: the Save_Record checksum (code bank 7, with save.c)
     cc_flags = ["-t", "nes", "-O", "-W", "error", "-D", "VIEWER", "-I", str(engine / "include"), "-I", str(generated_dir)]
     if playtest:
         cc_flags += ["-D", "PLAYTEST", "-D", f"PLAYTEST_ROOM={playtest_room}"]
@@ -339,6 +339,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "POPUP_PROBE"]       # task 15A.1: game.c calls popup_frame on SELECT, popup.c (the probe ROM only)
     if game:
         cc_flags += ["-D", "GAME", "-D", "BOSS_SPRITES"]     # BOSS_SPRITES: item.c leaves the Items Sprites to the OAM builder, as in the boss sprite ROM     # task 14.1: game.c, the banks of the game ROM (hud_a.s, oam_build.s), the sound events
+    if flow and saves:
+        cc_flags += ["-D", "SAVES"]             # task 15F.4: save.c, the Save_Record writes of flow.c and the title CONTINUE; a flow ROM of a project without `saves: true` has none of them
     if flow:
         cc_flags += ["-D", "FLOW"]              # task 12.4 part A: flow.c, the Ready_Screen call in fade.c, the cap of 9 lives in item.c, the flow probe operations in world_probe.c
     if checkpoints:
@@ -361,6 +363,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "SLIDE"]     # task 13A.9: the SLIDING state and its constants (physics.h, phys_cfg.c, playtest.c, tour.c); only a project with an Ability whose effect is `slide`
     if mana:
         cc_flags += ["-D", "MANA"]      # task 28.6: the Mana pool (item.c, save.c, game.c); only the --game ROM of a project with a `mana` entry in game.yaml
+    if studies:
+        cc_flags += ["-D", "STUDIES"]   # task 28.9: the Desk and the Teleport_Menu (studies_generated.h, the Study texts of the Message_Popup); only the --game ROM of a project with `studies` in game.yaml
     if levitate:
         cc_flags += ["-D", "LEVITATE"]  # task 28.8: the hover constants and the Ability wiring (physics.h, phys_cfg.c, playtest.c, tour.c, game.c); only a project with an Ability whose effect is `levitate`
     if env:
@@ -417,8 +421,12 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "HUD"]
     if slide:
         defines += ["-D", "SLIDE"]              # task 13A.9: physics.s (the slide), world.s (the Camera on the standing hitbox), weapon.s (no attack in a slide), oam_build.s (the slide Animation)
+    if studies:
+        defines += ["-D", "STUDIES"]            # task 28.9: for assembler sources of the Desk (none yet)
     if mana:
         defines += ["-D", "MANA"]               # task 28.6: weapon.s (the pool, the spend, the regeneration) and hud_a.s (the mana_bar)
+    if flow and not saves:
+        defines += ["-D", "NOSAVES"]            # task 15F.4: header.s: no battery bit and no PRG-RAM in the iNES header of a flow or game ROM whose project has no `saves: true`
     if levitate:
         defines += ["-D", "LEVITATE"]           # task 28.8: physics.s (the hover)
     if drift:

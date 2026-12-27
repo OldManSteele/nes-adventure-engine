@@ -24,6 +24,9 @@ extern const unsigned char item_jingle[];       /* sound.inc (audio_events.inc):
 #endif
 #ifdef FLOW
 #include "flow.h"
+#if defined(SAVE_ITEM) && defined(FLOW)
+#include "fade.h"         /* task 15F.4 (R52.12): sv_req, set when an Item with save_on_collect is collected */
+#endif
 #endif
 #ifndef START_MAX_HEALTH
 #error "item.c needs START_MAX_HEALTH in config_generated.h (starting_state.yaml max_health)"
@@ -461,6 +464,11 @@ void __fastcall__ item_apply(unsigned char item)
     HOOK_FIRE(HK_ITEM_COLLECTED, item, r[0], 0);    /* task 13.6: once per collected Item, after its effect; an Ability Item then fires ability_acquired (hooks.h order rules) */
     if (r[0] == IE_ABILITY) {
         HOOK_FIRE(HK_ABILITY_ACQUIRED, r[1], 0, 0);
+    }
+#endif
+#if defined(SAVE_ITEM) && defined(FLOW)
+    if (r[5] & 2) {
+        sv_req = SV_STAND;              /* task 15F.4 (R52.12): the Item's `save_on_collect`: flow_frame writes a Save_Record on the next pass, after the effect */
     }
 #endif
 }

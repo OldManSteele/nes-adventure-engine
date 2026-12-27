@@ -1,0 +1,4 @@
+# One Patrol and one Sine_Flyer (no Shooters), with the spark Sprite (task 28.10 part B1).
+enemies:
+  - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: spark}
+  - {name: wave, archetype: Sine_Flyer, health: 2, contact_damage: 1, speed: 20, sprite: spark, params: {amplitude: 24, period: 100}}

@@ -72,7 +72,7 @@ root:
       type: list
       default: []
       label: name
-      max_items: 6
+      max_items: 8        # 7 and 8 need a `mana` entry (mana.py, task 28.7)
       unique: [ability]
       items:
         type: mapping

@@ -707,7 +707,7 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
 
     Room_Header (38 bytes, little endian): type u8, area u8, width u16, height u16 (Metatiles), entry_x u16, entry_y u16 (pixels),
     reserved_x u8, reserved_y u8 (always 255; the Engine does not read them), counts: doorways u8, doors u8, placements u16,
-    items u8, gates u8, hazard markers u8, grapple points u8, save points u8 (reserved, always 0: Save_Points were removed), checkpoints u8; then the offsets from the blob
+    items u8, gates u8, hazard markers u8, grapple points u8, Checkpoint-is-not-a-Save_Point u8 (task 15F.4: 1 when the Room's Checkpoint has no `save: true`, else 0; saves.py), checkpoints u8; then the offsets from the blob
     start of the eight sections doors, doorways, placements, items, gates, markers, boss, map (u16 each).
     Door (17 bytes): index u8, x, y, w, h u16, dest Room u8, dest Door u8, entry_x, entry_y u16, flags u8 (bit 0 one-way), gate u8.
     Doorway (19 bytes): index u8, x, y, w, h u16, direction u8 (left 0, right 1, up 2, down 3), dest Room u8, dest Doorway u8,
@@ -768,9 +768,10 @@ def emit_room_blob(world: World, name: str, checks: RoomChecks, enemy_index: dic
     gate_bytes = emit_gates(gates)       # task 11.4 part A: the gates section follows the items section
     after_gates = after_items + len(gate_bytes)
     checkpoint_bytes = emit_checkpoints(room)       # task 12.2: between the Boss section and the map
+    from .saves import checkpoint_saves            # task 15F.4: header byte 20
     offsets = [doors_at, doorways_at, placements_at, items_at, after_items, after_gates, after_gates, after_gates + len(boss_bytes) + len(checkpoint_bytes)]
     header = bytes([ROOM_TYPE_CODE[room.room_type], world.area_index[world.area_of[name]]]) + _u16(room.width, room.height, room.entry_x, room.entry_y)
-    header += bytes([255, 255]) + bytes([len(doorways), len(doors)]) + _u16(len(placement_bytes) // 5) + bytes([len(placed) // PLACED_ITEM_SIZE, len(gates), 0, len(grapple_bytes) // GRAPPLE_SIZE, 0, len(checkpoint_bytes) // CHECKPOINT_SIZE]) + _u16(*offsets)
+    header += bytes([255, 255]) + bytes([len(doorways), len(doors)]) + _u16(len(placement_bytes) // 5) + bytes([len(placed) // PLACED_ITEM_SIZE, len(gates), 0, len(grapple_bytes) // GRAPPLE_SIZE, int(bool(checkpoint_bytes) and not checkpoint_saves(checkpoints_of(room)[0])), len(checkpoint_bytes) // CHECKPOINT_SIZE]) + _u16(*offsets)
     assert len(header) == HEADER_SIZE, len(header)
     return header + bytes(door_bytes) + bytes(doorway_bytes) + placement_bytes + placed + gate_bytes + boss_bytes + checkpoint_bytes + (unlit_map(room, unlit_twins) if unlit_twins else twin_map(room, gates, twins) if twins and gates else bytes(room.metatiles)) + grapple_bytes
 
@@ -810,6 +811,10 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
     check_levitate_abilities(models, errors)        # task 28.8: at most one levitate Ability
     from .mana import check_mana
     check_mana(models, errors)                      # task 28.6: the spells, Items and HUD element that need the `mana` entry of game.yaml (R56)
+    from .studies import check_studies
+    check_studies(models, rooms, errors)            # task 28.9: the Desks and `studies` of game.yaml (R59.1)
+    from .saves import check_saves
+    check_saves(models, rooms, errors)              # task 15F.4: a Save_Point in a game whose `saves` is false (R52.12); `saves: true` with no Save_Point is a warning
     slide = check_slide_abilities(models, world.hitbox, errors)     # task 13A.9: the slide Ability's rules and the low passages of every Room
     if slide is not None:
         check_low_passages(world, slide, errors)

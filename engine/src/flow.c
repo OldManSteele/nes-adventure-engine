@@ -234,8 +234,14 @@ unsigned char flow_frame(unsigned char pad)
                                          * A death has Health 0 here on the pass that finds PH_ST_DEAD below, so the loop stops before the death sound; the respawn's full Health ends it too. A game without low_health has no call (no cycles) */
 #endif
         if (sv_req) {                   /* task 13A.5 part B (R52.5, R52.7): a Checkpoint was recorded or a Boss defeated; one write, here (not in the NMI nor inside the fade's banked calls) */
+#ifdef SAVE_FILTER      /* task 15F.4 (R52.12): a Checkpoint, an Area or a Boss that is not a Save_Point asks for no write (save.c save_request) */
+            unsigned char k = sv_req;
+            sv_req = 0;
+            save_request(k);
+#else
             sv_req = 0;
             save_write();
+#endif
         }
 #if defined(ENV) && !defined(GAME)       /* task 14.1: the game loop (game.c) calls env_frame once in every gameplay frame, so the New Game's first frame and the Transition_Scroll frames are not counted here */
         env_frame();                    /* task 13A.10 (R10.26): the drain and the dark palette set of the Room's Environment; a fatal drain makes the state DEAD for the test below */

@@ -14,6 +14,7 @@ areas:
       - [26, 42, 48]
       - [18, 33, 48]
     music: canyon
+    save_on_enter: true
     rooms: [start, climb, hub]
   - name: Canyon
     tileset: graphics/tiles.png
@@ -28,4 +29,5 @@ areas:
       - [26, 42, 48]
       - [18, 33, 48]
     music: canyon
+    save_on_enter: true
     rooms: [arrival, corridor, vault]

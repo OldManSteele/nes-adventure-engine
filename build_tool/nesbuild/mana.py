@@ -10,7 +10,7 @@ entry only): 0 x, 1 y, 2 width (0: no mana_bar), 3 segment_size, 4 tile.
 Save_Record (save.py): with Mana the record has two more bytes after the maxima of the Special_Items, the Mana value and its maximum (D1).
 Config_Errors (each names the file, the field, the expected and the found value): `pool` without a `mana` entry; `pool` without `cost` and `cost` without `pool`; `pool` with an
 `item_ammo_max` or on a utility Special_Item; a `cost` above the Mana a Player can reach (`max` plus every `raise_max_mana` amount); an Item of the effect `mana` or `raise_max_mana` without a `mana` entry; `max` plus
-every raise above 255 (R39.9); a `mana_bar` without a `mana` entry; a `mana_bar` too narrow for the segments of the highest Mana (hud.py)."""
+every raise above 255 (R39.9); a `mana_bar` without a `mana` entry; a `mana_bar` too narrow for the segments of the highest Mana (hud.py); a 7th or 8th Special_Item without a `mana` entry (task 28.7: SPECIAL_MAX is 8 with -D MANA, else 6)."""
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
@@ -72,6 +72,11 @@ def check_mana(models: Mapping[str, Any], errors: ErrorList) -> None:
     """The Config_Errors that need more than one field or file (see the module text). The ranges and `start <= max` are the Schema's."""
     m = mana_of(models)
     reach = reachable_max(models)
+    from .weapons import _sections
+    specials = _sections(models)[1]
+    if m is None and len(specials) > 6:          # task 28.7 (D5): the Engine holds 8 Special_Items only in a ROM built with -D MANA
+        file, extra = specials[6]
+        errors.add_text(f"config/{file}", _line(extra, "name"), f"special_items[{extra['name']}]", f"at most 6 Special_Items (7 and 8 need a `mana` entry in {FILE}, task 28.7)", f"{len(specials)} Special_Items and no mana entry")
     for file, s in spells(models):
         where = f"config/{file}"
         name = s["name"]

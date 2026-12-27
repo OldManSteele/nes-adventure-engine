@@ -4,7 +4,7 @@ Only a combat build (or the `--hud --boss-probe` ROM) packs these tables, and on
     0 effect (restore_health 0, add_temporary_weapon 1, add_item_ammo 2, raise_max_health 3, grant_ability 4, extra_life 5, upgrade_main_weapon 6, mana 7, raise_max_mana 8: task 28.6, the Mana pool of game.yaml),
     1 amount (the Ability id for grant_ability; 1 for extra_life and upgrade_main_weapon; else the Item's amount, 1 to 255),
     2 Weapon row (add_temporary_weapon: the `temp_weapon_table` row; add_item_ammo: the `weapon_table` row of the Special_Item; upgrade_main_weapon: the `weapon_table` row of the replacement Main_Weapon; else 0xFF),
-    3 requires Ability (the Ability id, 0xFF none), 4 Sprite_Definition index (the `sprite_table` row), 5 flags (bit 0 Protected_Item by effect: grant_ability, raise_max_health or upgrade_main_weapon, R41.2 and design 04 "Main_Weapon upgrade").
+    3 requires Ability (the Ability id, 0xFF none), 4 Sprite_Definition index (the `sprite_table` row), 5 flags (bit 0 Protected_Item by effect: grant_ability, raise_max_health or upgrade_main_weapon, R41.2 and design 04 "Main_Weapon upgrade"; bit 1 `save_on_collect`, task 15F.4).
     A Placed_Item or a Boss reward is protected whatever its effect (R41.2); the Engine adds that from the context.
 `enemy_drop_table`: 2 bytes an Enemy in the order of `enemy_table`: Item id (0xFF no drop), probability in percent (0 to 100). Empty when no Enemy has a `drop` or the project has no Items.
 Boss section extension (see `bosses.py`, 6 bytes without Items): the Boss section grows to 12 bytes for a Boss whose project has `items.yaml`: byte 6 reward Item id, 7 reward Collected_Flag
@@ -59,7 +59,7 @@ def emit_item_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) 
         effect = it["effect"]
         amount = abilities.get(it.get("ability"), NONE) if effect == "grant_ability" else 1 if effect in ("extra_life", "upgrade_main_weapon") else it["amount"]
         weapon = temp_row.get(it.get("temporary_weapon"), NONE) if effect == "add_temporary_weapon" else special_row.get(it.get("special_item"), NONE) if effect == "add_item_ammo" else main_row.get(it.get("main_weapon"), NONE) if effect == "upgrade_main_weapon" else NONE
-        row = bytes([EFFECTS.index(effect), amount, weapon, abilities.get(it.get("requires_ability"), NONE), sprite_index[it["sprite"]], int(effect in PROTECTED_EFFECTS)])
+        row = bytes([EFFECTS.index(effect), amount, weapon, abilities.get(it.get("requires_ability"), NONE), sprite_index[it["sprite"]], int(effect in PROTECTED_EFFECTS) | (2 if it.get("save_on_collect") else 0)])
         assert len(row) == ROW
         rows.append(row)
     return bytes([len(rows)]) + b"".join(rows)

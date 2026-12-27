@@ -3,3 +3,4 @@ id: hook_demo
 config_version: 1
 title: Hook Demo
 player_sprite: hero
+saves: true

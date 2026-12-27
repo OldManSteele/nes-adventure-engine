@@ -1,0 +1,16 @@
+# The east Doorway of a Room leads to the west Doorway of the next one, and back; hub leads up to climb.
+connections:
+  - {room: study_a, doorway: east, to_room: study_b, to_doorway: west}
+  - {room: study_b, doorway: west, to_room: study_a, to_doorway: east}
+  - {room: study_b, doorway: east, to_room: study_c, to_doorway: west}
+  - {room: study_c, doorway: west, to_room: study_b, to_doorway: east}
+  - {room: study_c, doorway: east, to_room: study_d, to_doorway: west}
+  - {room: study_d, doorway: west, to_room: study_c, to_doorway: east}
+  - {room: study_d, doorway: east, to_room: field, to_doorway: west}
+  - {room: field, doorway: west, to_room: study_d, to_doorway: east}
+  - {room: field, doorway: east, to_room: cellar, to_doorway: west}
+  - {room: cellar, doorway: west, to_room: field, to_doorway: east}
+  - {room: cellar, doorway: east, to_room: hub, to_doorway: west}
+  - {room: hub, doorway: west, to_room: cellar, to_doorway: east}
+  - {room: hub, doorway: up, to_room: climb, to_doorway: down}
+  - {room: climb, doorway: down, to_room: hub, to_doorway: up}

@@ -1,0 +1,12 @@
+
+id: mage_budget
+config_version: 1
+title: Template Game
+player_sprite: hero
+saves: true
+mana: {max: 50, start: 30}
+studies:
+  - {room: study_a, name: MEADOW GATE}
+  - {room: study_b, name: MEADOW HALL}
+  - {room: study_c, name: CAVE MOUTH}
+  - {room: study_d, name: CAVE DEEP}

@@ -82,7 +82,7 @@ OPTIONAL_RAM: tuple[tuple[str, str, int, str], ...] = (
     ("hazard", "Hazard (hazard_a.s)", 5, "task 15 measurement 8: hazard_a.o BSS 5 (hz_n, hz_t, hz_c0, hz_row); the --game ROM"),
     ("slide", "Slide (physics.s)", 4, "task 15 measurement 8: ph_slide_ok, ph_slide_t, ph_sby, ph_sbh under SLIDE (a project with a slide Ability)"),
     ("levitate", "Levitate (physics.s)", 3, "task 28.8: ph_lev_ok, ph_lev_t, ph_lev_used under LEVITATE (a project with a levitate Ability)"),
-    ("mana", "Mana (weapon.s, hud_a.s)", 7, "task 28.6: wpn_mana, wpn_mana_max, wpn_mana_t (weapon.s) and hud_mn, hud_mm, hud_mnf, hud_mns (hud_a.s) under MANA (the --game ROM of a project with a `mana` entry)"),
+    ("mana", "Mana (weapon.s, hud_a.s)", 9, "task 28.6: wpn_mana, wpn_mana_max, wpn_mana_t (weapon.s) and hud_mn, hud_mm, hud_mnf, hud_mns (hud_a.s) under MANA; task 28.7: 2 more bytes of wpn_ammo (8 spells instead of 6) (the --game ROM of a project with a `mana` entry)"),
     ("jingles", "Second sound stream (sound.inc)", 17, "task 15 part B5: -D SOUND_JINGLES in the --game ROM, audio.o BSS 180 to 197: stream 1 request and priorities 3, jingle request and count 3, Area song 1, low-health loop 2 and its cache 2, idle flag 1, multiply 5"),
 )
 ZP_REGION_BYTES = 0xFE              # $0002 to $00FF (memmap.ZP_REGION)

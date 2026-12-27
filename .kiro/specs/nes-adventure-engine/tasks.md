@@ -941,7 +941,8 @@ Goal: 8 Rooms, 1 Area, 2 Abilities, 3 Enemy Archetypes, 1 Boss, HUD and audio (R
     - Verify: Harness test: each page shows for its seconds (frame count), the fade between pages, a button returns to the title, no story without one; the lives drawn; the Area_Intro picture of an Area and the default picture, the Area name at its position, the Room correct after the intro, zero lag frames; the story texts of checkpoint_world, flow_sound and key_world play as one page.
     - Docs: docs/task-guides/task-15f/15F.3-pages.md, docs/engineering-notes/task-15f/15F.3-pages.md, docs/maintainer-notes/task-15f/15F.3-plan.md
     - _Requirements: R55.8, R55.9, R55.10, R55.11, R51.3, R51.4, R51.6_
-  - [ ] 15F.4 Optional saves and Save_Points
+  - [x] 15F.4 Optional saves and Save_Points
+    - Done (worked before 15D and 15G at the user's request): `saves` (game.yaml), `save` (a Tiled boolean on a Checkpoint), `save_on_defeat`, `save_on_collect`, `save_on_enter`; `build_tool/nesbuild/saves.py`; `-D SAVES` (save.c, save_a.s) and `-D NOSAVES` (no battery, no PRG-RAM) for the flow and game ROMs only; a Save_Point that is off is dropped by `save_request` (save.c, bank 7) and costs nothing when every Save_Point is on; every project that builds a flow or game ROM got `saves: true` and all its Save_Points (`build_tool/scripts/add_saves_keys.py`); tests `test_saves_build.py` (18), `test_saves.py` (6); first pins of the template and slice game ROMs (`bf915032`, `d4f00093`). No pin moved
     - `game.yaml` `saves`; the Save_Point keys; without saves no battery bit, no PRG-RAM, no save code, no title CONTINUE; the template game gets `saves: true` and today's Save_Points (the dust_and_iron slice, kept only as the pinned test project of finished tasks, keeps `saves: true` too, so its existing tests hold)
     - Verify: Host test: each check with its exact text; a `saves: false` ROM has no battery bit and no PRG-RAM in its header; Harness test: a Save_Record is written at each Save_Point kind; the existing save tests pass unchanged; the template game and the dust_and_iron slice keep their ROM bytes.
     - Docs: docs/task-guides/task-15f/15F.4-optional-saves.md, docs/engineering-notes/task-15f/15F.4-optional-saves.md, docs/maintainer-notes/task-15f/15F.4-plan.md
@@ -1235,7 +1236,8 @@ Rules of this milestone:
     - Docs: docs/task-guides/task-28/28.6-mana.md, docs/engineering-notes/task-28/28.6-mana.md, docs/maintainer-notes/task-28/28.6-plan.md
     - _Requirements: R56.1 to R56.9_
     - _Design: 5.22_
-  - [ ] 28.7 Spell select and icons: test that they work for the mage game
+  - [x] 28.7 Spell select and icons: test that they work for the mage game
+    - Done: `SPECIAL_MAX` is 8 under `-D MANA` and 6 otherwise (`weapon.h`, `weapon.s`), so no existing ROM moved; the schema allows 8 and `mana.py` refuses a 7th Special_Item with no `mana` entry; the select and the icons needed no fix; project `spell_world` (arcane blast and 8 spells, `make_spell_world.py`), tests `test_spell_select.py` (10) and `test_spell_select_build.py` (9). The game ROM has 56 bytes of RAM free (2 for `wpn_ammo`). Proposal for the user in the plan: R23.1 and R23.18 still say at most 6
     - From 28.6: raise the Special_Item limit from 6 (`SPECIAL_MAX`, schema `max_items: 6`) to 8 spells (D5); the Starting_State Main_Weapon must be melee (R23.22), so arcane blast is a short-range melee-type weapon
     - The select and the icons already exist (`wpn_select`, the `weapon_icon` element and `weapon_icons`, R23.9, R23.16), so this task is the test and any small fix it finds: up to 8 spells cycle in the order of the weapons file with arcane blast first, a spell whose Ability is not held is skipped, the right icon shows, and CONTINUE equips arcane blast (D4: the selection is not saved)
     - Verify: Harness test: SELECT steps through the held spells in order, skips the ones not held, returns to arcane blast, and the icon in the HUD rows matches; after a save and CONTINUE the Main_Weapon is equipped (R56.8).
@@ -1249,19 +1251,21 @@ Rules of this milestone:
     - Docs: docs/task-guides/task-28/28.8-levitate.md, docs/engineering-notes/task-28/28.8-levitate.md, docs/maintainer-notes/task-28/28.8-plan.md
     - _Requirements: R57.1 to R57.7_
     - _Design: 5.23_
-  - [ ] 28.9 Study rooms: the Desk save and the teleport
+  - [x] 28.9 Study rooms: the Desk save and the teleport
+    - Done: `build_tool/nesbuild/studies.py` (`studies` in game.yaml, the `Desk` placement, the Config_Errors of R59.1, the Saved flags as bits after the Boss bits of the Defeated_Flags, `-D STUDIES`, the 2-line menu texts, `studies_generated.h`); the menu is a redraw-in-place of the Message_Popup (`popup.c`, bank 7) driven from `game.c` (bank 8, `desk_use`); SAVE calls `save_write` directly; TELEPORT runs the Door's Fade_Transition with no Area_Intro and changes neither the Respawn_Location nor Health, Mana or Ammo (decided with the user's go-with-recommendations). Project `games/study_world`, tests `test_studies_build.py` (27), `test_study_world_build.py` (4), `test_studies.py` (15), `test_study_world.py` (5). Bosses plus Studies is at most 32. No pin moved except the new `study_world` pin
     - From 28.6: the Desk refill is `wpn_mana = wpn_mana_max` under `MANA` (weapon.h) and Health full
     - Work after 15F.4 (optional saves). A Study is an ordinary one-screen Room with a `desk` placement (no shared layout, D12); `studies` in the game file lists at most 16 Rooms with names (D13); using a Desk (Up) opens the Teleport_Menu with SAVE and TELEPORT in the Message_Popup band with a cursor (D16; if the popup cannot take Up and Down selection, a small menu routine in code bank 7); SAVE sets the Study's Saved flag, refills Health and Mana, sets the Respawn_Location and writes a Save_Record; TELEPORT lists the Studies whose flag is set and moves the Player by a Fade_Transition with no Area_Intro (D15); the Config_Errors of R59.1
     - Verify: Harness tests: a Desk writes a Save_Record, a Study stays listed after a reload, the menu lists only visited Studies in the order of `studies`, a teleport lands at the chosen Desk, no other place saves in a Desk-only game, property test of R59.6; Host tests: the exact Config_Errors (a study with no Desk, a Desk with `saves: false`, 17 studies).
     - Docs: docs/task-guides/task-28/28.9-studies.md, docs/engineering-notes/task-28/28.9-studies.md, docs/maintainer-notes/task-28/28.9-plan.md
     - _Requirements: R59.1 to R59.6, R52.5, R52.12_
     - _Design: 5.25, 5.9_
-  - [ ] 28.10 Group check: Engine features for the mage game, and the budgets
+  - [x] 28.10 Group check: Engine features for the mage game, and the budgets
+    - Done: the 14 test files of task 28 (210 tests) and the pin tests of the other ROMs pass; no Engine or Build_Tool file changed, no pin moved. New fixture `games/mage_budget` (generator `make_mage_budget.py`, pin 11e62e68, tests `test_mage_budget_build.py` (6)) with every task-28 feature in one ROM; `test_mage_budget.py` (10, 202 s) runs about 7,400 frames per Room kind with Enemies, shots and scrolling: 0 lag frames, spare at least 3,930, worst NMI 5,349, 16 generic units while scrolling; RAM 56 free, zero page 2, fullest bank 97.3 percent; the whole `mana_bar` redraw is 870 to 912 cycles with at least 8,320 spare on those frames. The budgets are in `engine/docs/cpu-budget.md` and `ram-budget.md`; plan: docs/maintainer-notes/task-28/28.10-plan.md. Long test for the user's full run: `test_mage_budget.py`
     - From 28.6: re-measure the whole-bar `mana_bar` redraw (863 to 925 cycles, over the 800-cycle HUD row) in the worst-case recordings, and record the 28.6 bank figures (bank 0 265, bank 8 2,767 free)
     - From 28.5: measure the mage game over long runs (the slice's 1,339 spare came from 300 frames; two Shooters lag), so the worst-case recordings need Enemies and scrolling together
     - Write the budgets the game is optimized against into `engine/docs/cpu-budget.md` and `ram-budget.md`. Starting values (D18 of docs/spec-proposals/mage-game-engine-features.md, replaced by the measured figures): zero lag frames in the worst-case recordings; at least 1,500 cycles spare on the worst frame; generic PPU entries at most 40 units while a column scrolls; worst NMI at most 6,600; at least 16 bytes of RAM and 2 of zero page free; no bank above 98 percent full
     - Verify: Run the 28 tests with the pins of every ROM; every other ROM keeps its bytes (or each change is named); zero lag frames in the worst case; the budgets are measured and recorded.
-    - Docs: docs/task-guides/task-28/28.10-group-check.md
+    - Docs: docs/task-guides/task-28/28.10-group-check.md, docs/engineering-notes/task-28/28.10-group-check.md, docs/maintainer-notes/task-28/28.10-plan.md
 
 - [ ] 29. The mage game
   - Outline. Written in detail when 28.1 is approved, in the style of the former tasks 23 to 26. The deferred behavior of task 17 is worked here, only for the enemies and bosses that the content uses
@@ -1270,6 +1274,7 @@ Rules of this milestone:
     - Verify: `nesbuild build games/mage` builds with no Config_Errors; the other ROMs keep their bytes.
     - Docs: docs/task-guides/task-29/29.1-project.md, docs/engineering-notes/task-29/29.1-project.md, docs/maintainer-notes/task-29/29.1-plan.md
   - [ ] 29.2 Content foundations: the spells, Abilities, HUD, text and audio
+    - From 28.9: the mage game's `studies` (at most 16, a Desk in each), Bosses plus Studies at most 32, and every Save_Point off except the Desks (R59.5)
     - From 28.8: the game ROM does not write `ph_xmax` or `ph_xleft` (the extra-jump counters), so a Player with both an extra jump and levitate hovers on the first press; wire them here only if the mage game gives an extra jump (D7)
     - Verify: The config passes every Schema; the Physics_Report shows the levitate duration.
     - Docs: docs/task-guides/task-29/29.2-content.md, docs/engineering-notes/task-29/29.2-content.md, docs/maintainer-notes/task-29/29.2-plan.md

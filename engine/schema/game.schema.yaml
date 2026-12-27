@@ -20,6 +20,20 @@ root:
       type: str
       required: true
       ref: sprite
+    saves:
+      type: bool
+      default: false
+      description: the game saves its progress (R52.11, task 15F.4); false builds no battery bit, no PRG-RAM, no save code and no title CONTINUE
+    studies:
+      type: list
+      max_items: 16
+      label: room
+      description: the Studies of the Desk save and the teleport (R59.1, task 28.9); each names the Room of its `desk` placement and the text of its TELEPORT entry; needs `saves true`; without it the game has no Desk
+      items:
+        type: mapping
+        fields:
+          room: {type: str, required: true, nonempty: true, ref: room}
+          name: {type: str, required: true, nonempty: true, max_len: 20}
     win:
       type: mapping
       description: the win condition (the end of the game, followed by the ending screen); without it the game has no end

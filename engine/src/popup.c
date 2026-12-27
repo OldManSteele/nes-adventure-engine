@@ -479,6 +479,66 @@ void popup_card(void)
         card_countdown();
     }
 }
+#ifdef STUDIES
+/* Task 28.9 (R59.2, D16): the bank 7 half of the Desk's Teleport_Menu, called by game.c (code bank 8, where the menu logic is: desk_use) with banked calls. The menu is the Message_Popup opened once (desk_open: open_popup and
+ * the draw, as popup_run does) and then redrawn in place (desk_text): all the menu texts have 2 lines (studies.py popup_texts), so the band is the same, and a change of text draws its two text rows (band rows 2 and 4) again
+ * over the visible band, 3 frames a row (the draw is 12 cells a frame as in the open); measured 12 frames from the press to the end of the draw (the press is 2 of them), and the band never hides. The open takes 52 frames from the press (the Player is frozen from frame 3) and the close 18. desk_close restores the Room as popup_run does. The popup's variables lie in stream_buf (see the top). */
+#define MENU_ROW_1    2              /* the band rows of the two lines of a 2-line text (line_at_row) */
+#define MENU_ROW_2    4
+/* Returns 1 when the menu text `STUDY_TEXT_SAVE` is shown, 0 when no band could be placed (nothing was drawn). The Player is frozen by the caller. */
+unsigned char desk_open(void)
+{
+    while (stream_pending) {
+        wait_frame();                                   /* the popup's variables lie in stream_buf (see the top): the NMI takes the waiting Streaming entry first */
+    }
+    if (!open_popup(STUDY_TEXT_SAVE)) {
+        return 0;
+    }
+    popup_busy = 1;
+    pp_state = PP_OPEN;
+    wait_frame();                                       /* the NMI latches pop_on: the band is hidden before the first cell is written */
+    while (pp_state != PP_HOLD) {
+        popup_step(0);
+        wait_frame();
+    }
+    return 1;
+}
+/* Draw the menu text `id` over the open band: the two text rows only (the rest of the band is the same in every text). `last` is the pad of the pass before; returns the buttons that went down during the
+ * draw (about 6 frames), so that a quick second press is not lost. */
+unsigned char desk_text(unsigned char id, unsigned char last)
+{
+    unsigned char n, pad, acc = 0, row = MENU_ROW_1;
+    pp_text = id;
+    for (n = 0; n < pp_lines; ++n) {
+        line_text[n] = line_of(id, n) + 1;
+    }
+    pr_base = row_addr(pp_top) + 32 * (MENU_ROW_1 - 1);     /* draw_row adds 32 at the start of a row whose pp_r is not 0: this is the row before band row 2 */
+    pp_new = 1;
+    for (;;) {
+        pp_r = row;
+        do {
+            draw_row();
+            wait_frame();
+            pad = pad_read_stable();
+            acc |= (unsigned char)(pad & ~last);
+            last = pad;
+        } while (pp_r == row);
+        if (row == MENU_ROW_2) {
+            return acc;
+        }
+        row = MENU_ROW_2;
+        pr_base += 32;                                  /* draw_row adds 32 more at the start of the row: the row after the next */
+    }
+}
+void desk_close(void)
+{
+    popup_step(PH_PAD_SELECT);                          /* HOLD to CLOSE (as popup_run): the Room is restored cell by cell, the chain goes off */
+    while (pp_state != PP_IDLE) {
+        wait_frame();
+        popup_step(0);
+    }
+}
+#endif /* STUDIES */
 #pragma rodata-name(pop)
 #pragma code-name(pop)
 #endif /* POPUP */

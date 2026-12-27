@@ -9,6 +9,15 @@
 #ifndef SAVE_H
 #define SAVE_H
 #include "mmc3.h"
+#include "save_points.h"
+#ifndef SAVES                                   /* task 15F.4 (R52.11): a flow ROM of a project without `saves: true` has no save.c: no Save_Record exists, so the calls are constants */
+#define save_read_slot()    ((unsigned char)0)
+#define save_write()        ((void)0)
+#define save_load()         ((unsigned char)0)
+#define save_erase()        ((void)0)
+#define save_request(k)     ((void)0)
+#define save_probe(op)      ((unsigned char)0)
+#else
 #ifndef IN_BANK7
 #pragma wrapped-call(push, call_bank, 7)
 #endif
@@ -16,8 +25,12 @@ unsigned char save_read_slot(void);
 void save_write(void);
 unsigned char save_load(void);
 void save_erase(void);
+#ifdef SAVE_FILTER
+void save_request(unsigned char k);    /* task 15F.4: the request of flow_frame, filtered by the Save_Points that are off, then save_write */
+#endif
 unsigned char save_probe(unsigned char op);
 #ifndef IN_BANK7
 #pragma wrapped-call(pop)
+#endif
 #endif
 #endif

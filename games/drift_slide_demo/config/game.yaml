@@ -4,3 +4,4 @@ id: drift_slide_demo
 config_version: 1
 title: Drift Slide Demo
 player_sprite: hero
+saves: true

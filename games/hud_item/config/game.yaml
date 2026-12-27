@@ -3,3 +3,4 @@ id: hud_item
 config_version: 1
 title: HUD Boss
 player_sprite: hero
+saves: true

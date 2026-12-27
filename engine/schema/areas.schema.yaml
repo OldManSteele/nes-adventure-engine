@@ -40,6 +40,7 @@ root:
             size: 4
             items: {use: palette}
           music: {type: str, required: true, nonempty: true, ref: track}
+          save_on_enter: {type: bool, default: false}      # R52.12: a Save_Record is written when the Player enters this Area (a level start; game.yaml saves: true)
           intro_jingle: {type: str, nonempty: true, ref: track}
           environment: {type: str, nonempty: true, ref: environment}
           tile_animation:

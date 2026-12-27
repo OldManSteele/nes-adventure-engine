@@ -4,3 +4,4 @@ id: slide_demo
 config_version: 1
 title: Slide Demo
 player_sprite: hero
+saves: true

@@ -10,6 +10,16 @@
 #include "physics.h"
 #include "weapon.h"
 #include "boss.h"
+#if defined(SAVE_AREA_OFF) || defined(SAVE_CHECKPOINT_OFF)
+#undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir, as in rload.c */
+#include "rload.h"
+#include "save_points_generated.h"      /* task 15F.4: save_rooms */
+#ifdef SAVE_AREA_OFF
+#define SAVE_AREA_ENTRY_OFF(a)  ((unsigned char)(((SAVE_AREA_OFF) >> (a)) & 1))
+#else
+#define SAVE_AREA_ENTRY_OFF(a)  0
+#endif
+#endif
 #if SAVE_SIZE_ABILITIES > 2
 #error "the Save_Record holds more Ability_Mask bytes than the 2 bytes of RAM (the Build_Tool refuses more than 16 Abilities)"
 #endif
@@ -184,6 +194,28 @@ void save_erase(void)
     }
     MMC3_RAM_PROTECT = 0xC0;
 }
+#ifdef SAVE_FILTER
+/* Task 15F.4 (R52.12): flow_frame passes the request that it took from sv_req (save_points.h). A 1 is the record of a Checkpoint or of an Area entry: save_rooms (the Room of the Respawn_Location) says
+ * whether that Room's Checkpoint is a Save_Point (1), is not (2) or the Room has none (0, an Area entry: the Area's `save_on_enter` decides); a SV_BOSS is a Boss defeat: the Boss's `save_on_defeat` decides.
+ * A game whose Save_Points are all on calls save_write directly (flow.c). */
+void save_request(unsigned char k)
+{
+#if defined(SAVE_AREA_OFF) || defined(SAVE_CHECKPOINT_OFF)
+    if (k == 1) {
+        k = save_rooms[rs_room];
+        k = (unsigned char)(k == 2 ? 0 : (k == 0 && SAVE_AREA_ENTRY_OFF(rl_area)) ? 0 : 1);
+    }
+#endif
+#ifdef SAVE_BOSS_OFF
+    if (k == SV_BOSS && ((SAVE_BOSS_OFF >> boss_def) & 1)) {
+        k = 0;
+    }
+#endif
+    if (k) {
+        save_write();
+    }
+}
+#endif
 unsigned char save_probe(unsigned char op)
 {
     switch (op) {

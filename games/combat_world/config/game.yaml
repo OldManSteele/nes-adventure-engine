@@ -3,3 +3,4 @@ id: combat_world
 config_version: 1
 title: Combat World
 player_sprite: hero
+saves: true

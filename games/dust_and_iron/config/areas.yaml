@@ -18,6 +18,7 @@ areas:
       - [26, 56, 7]               # palette 2: the Enemies
       - [8, 39, 48]               # palette 3: the Boss
     music: frontier
+    save_on_enter: true
     rooms: [street, store, stream, square, well, cache, desert, mine_entrance, mine_tunnel, powder, lockbox, boss]
 # The Environments (R10.26): used by the Rooms desert (`desert`), mine_entrance and mine_tunnel (`mine`) through the map property `environment`. The desert drains 1 Health every 240 frames (protected by the Canteen); the mine is dark (protected by the Lantern).
 environments:

@@ -517,3 +517,15 @@ Measured on the Reference_Game's game ROM (`--game`; details: `docs/maintainer-n
 | Open gate column and row | 150 | 4,054 and 3,257 after 15.B1 (10,754 and 13,916 before) | yes |
 | Door arrival, worst pass | 29,780 | 24,543 after 15.B1 | yes |
 | `item_frame`, `gate_update`, `env_frame` | 150, 150, 4,000 | about 550 an entry, 464 to 950, 3,553 | yes |
+## The mage game budgets (task 28.10)
+Measured on the `--game` ROM of `games/mage_budget` (Mana with 8 spells and the `mana_bar`, levitate, a dark Room, 4 Studies with Desks, a Horizontal and a Vertical scrolling Room, each with a Patrol and a Sine_Flyer, shots on screen). Runs of 7,400 loaded frames a Room kind; every input is a function of the frame count. Details: `docs/maintainer-notes/task-28/28.10-plan.md`. These limits replace the starting values of D18 (`docs/spec-proposals/mage-game-engine-features.md`); the mage game (task 29.5) is optimized against them.
+| Item | Limit | Measured worst | Task | Measured by |
+|---|---|---|---|---|
+| Lag frames in the worst-case runs | 0 (the first frame of a boot excepted) | 0 | 28.10 | `test_mage_budget.py::test_the_worst_case_walks_have_no_lag_frame_and_stay_in_the_budgets` (field, climb, cellar), `test_the_desk_menu_save_and_teleport_run_has_no_lag_frame_and_stays_in_the_budgets` |
+| Spare cycles on the worst frame (29,780 less the worst frame) | at least 1,500 | 3,930 (Vertical), 6,404 (Horizontal), 10,392 (dark Room), 4,589 (Desk menu, SAVE, TELEPORT) | 28.10 | same |
+| Worst NMI | at most 6,600 | 5,349 | 28.10 | same |
+| Generic PPU entries at an NMI while a column or row scrolls | at most 40 units | 16 | 28.10 | same, `test_the_scrolling_walks_queue_generic_entries_while_the_stream_is_pending` |
+| Generic PPU entries at any NMI (a Desk menu redraw, no scroll beside it) | at most 80 units (the flush limit) | 45 | 28.10 | `test_the_desk_menu_save_and_teleport_run...` |
+| The whole `mana_bar` redraw in `hud_update` | no lag on the frame it lands on; the 800 cycle HUD row is a planning figure | 870 to 912 cycles; the smallest spare of the frames it lands on is 8,320 | 28.10 | `test_the_routes_cast_change_mana_and_redraw_the_whole_mana_bar` |
+| `physics_step` while levitating | no limit of its own | 1,797 worst while hovering (2,934 worst without) | 28.10 | the same runs (table in the plan) |
+Other `hud_update` calls reach 923 (Horizontal) and 946 (Vertical) cycles. They are not the whole bar and land on frames with at least 9,880 spare, so the spare budget covers them and no row of their own is set.

@@ -178,7 +178,7 @@ void boss_defeat(void)
         boss_state = 0;                                 /* despawned (R31.14) */
         flag_set(boss_flag_idx);
 #ifdef FLOW
-        sv_req = 1;                                     /* task 13A.5 part B: flow_frame writes a Save_Record (the flag is in it) */
+        sv_req = SV_BOSS;                               /* task 13A.5 part B: flow_frame writes a Save_Record (the flag is in it); task 15F.4: save_request drops it for a Boss without `save_on_defeat` */
 #endif
 #ifndef SOUND_EVENTS
         ++boss_victory_seq;                             /* the victory sound */

@@ -90,12 +90,12 @@ def test_the_mana_entry_is_checked_at_each_boundary(project, tmp_path, entry, ok
 
 
 @pytest.mark.parametrize("entry, line", [
-    ("mana: {max: 0}", "config/game.yaml:6: mana.max: expected an integer from 1 to 255, found 0"),
-    ("mana: {max: 256}", "config/game.yaml:6: mana.max: expected an integer from 1 to 255, found 256"),
-    ("mana: {start: 3}", "config/game.yaml:6: mana.max: expected an integer from 1 to 255, found missing"),
-    ("mana: {max: 50, start: 51}", "config/game.yaml:6: mana.start: expected an integer from 0 to 50 (max), found 51"),
-    ("mana: {max: 50, regen_frames: 256}", "config/game.yaml:6: mana.regen_frames: expected an integer from 0 to 255, found 256"),
-    ("mana: {max: 50, color: 3}", 'config/game.yaml:6: mana.color: expected a field that this record declares (max, start, regen_frames), found the key "color"'),
+    ("mana: {max: 0}", "config/game.yaml:7: mana.max: expected an integer from 1 to 255, found 0"),
+    ("mana: {max: 256}", "config/game.yaml:7: mana.max: expected an integer from 1 to 255, found 256"),
+    ("mana: {start: 3}", "config/game.yaml:7: mana.max: expected an integer from 1 to 255, found missing"),
+    ("mana: {max: 50, start: 51}", "config/game.yaml:7: mana.start: expected an integer from 0 to 50 (max), found 51"),
+    ("mana: {max: 50, regen_frames: 256}", "config/game.yaml:7: mana.regen_frames: expected an integer from 0 to 255, found 256"),
+    ("mana: {max: 50, color: 3}", 'config/game.yaml:7: mana.color: expected a field that this record declares (max, start, regen_frames), found the key "color"'),
 ])
 def test_the_exact_config_errors_of_the_mana_entry(project, tmp_path, entry, line):
     edit(project, "game.yaml", MANA, entry)
@@ -173,7 +173,7 @@ def test_the_amount_of_a_mana_item_is_1_to_255(project, tmp_path, amount, ok):
 def test_the_maximum_plus_every_raise_is_at_most_255(project, tmp_path):
     edit(project, "game.yaml", MANA, "mana: {max: 246, start: 30}")
     edit(project, "hud.yaml", "segment_size: 6", "segment_size: 255")
-    assert errors(project, tmp_path) == ["config/game.yaml:6: mana.max: expected a Mana maximum that, with every raise_max_mana amount, is at most 255 (R39.9), found 246 + 10 = 256"]
+    assert errors(project, tmp_path) == ["config/game.yaml:7: mana.max: expected a Mana maximum that, with every raise_max_mana amount, is at most 255 (R39.9), found 246 + 10 = 256"]
     edit(project, "game.yaml", "mana: {max: 246, start: 30}", "mana: {max: 245, start: 30}")
     assert run(project, tmp_path / "out2")[0] == 0
 

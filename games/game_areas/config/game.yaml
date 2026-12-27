@@ -3,3 +3,4 @@ id: game_areas
 config_version: 1
 title: Game Areas
 player_sprite: hero
+saves: true

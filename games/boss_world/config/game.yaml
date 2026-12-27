@@ -3,3 +3,4 @@ id: boss_world
 config_version: 1
 title: Boss World
 player_sprite: hero
+saves: true

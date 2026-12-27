@@ -57,7 +57,11 @@ T_MAX        = 20
 KIND_MELEE   = 1
 KIND_UTILITY = 2
 NONE         = $FF
+.ifdef MANA
+SPECIAL_MAX  = 8                                    ; task 28.7 (D5): up to 8 spells with a Mana pool; every other ROM keeps 6 and its bytes
+.else
 SPECIAL_MAX  = 6
+.endif
 WARN_FRAMES  = 30
 PAD_RIGHT    = $01                                  ; physics.h
 PAD_LEFT     = $02

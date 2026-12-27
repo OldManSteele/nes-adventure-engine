@@ -96,6 +96,7 @@ root:
           params: {type: params, by: archetype, table: boss_archetypes}
           health: {type: int, required: true, min: 1, max: 255}
           contact_damage: {type: int, required: true, min: 0, max: 255}
+          save_on_defeat: {type: bool, default: false}      # R52.12: a Save_Record is written when this Boss is defeated (game.yaml saves: true)
           sprite: {type: str, required: true, nonempty: true, ref: sprite}
           music: {type: str, nonempty: true, ref: track}
           title_card: {type: str, required: true, nonempty: true, ref: text_key}

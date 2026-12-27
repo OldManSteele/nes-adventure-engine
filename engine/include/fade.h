@@ -81,6 +81,7 @@ extern unsigned char mu_seq;
  * Fade_Transition into another Area replaces it. Nothing here is saved (R13.8: no SRAM write). */
 extern unsigned char rs_room;
 #ifdef FLOW
+#include "save_points.h"       /* task 15F.4: SV_STAND, SV_BOSS */
 extern unsigned char sv_req;        /* task 13A.5 part B: a Save_Record is wanted; flow_frame writes it (fade.c) */
 #endif
 extern unsigned int  rs_x, rs_y;

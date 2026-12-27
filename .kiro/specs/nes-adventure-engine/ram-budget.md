@@ -233,3 +233,13 @@ Against the harness build: RAM is 20 bytes more (492 against 472: the demo's sta
 1. The cc65 software stack depth depends on call depth in Game_Hook and Archetype code.
 2. The FamiStudio engine size depends on the enabled features (sound-effect streams, volume tracks, DPCM). Task 3.1 measured it: 1972 bytes of ROM and 174 of RAM in the spike configuration, up to about 2700 and 196 with the features that ordinary music uses (see the Sound_Engine section).
 3. The Boss_Slot grows to 32 bytes of Boss_State for a Custom_Boss_Archetype that uses the whole allowance. Segmented Bosses with many Boss_Parts may need all of it.
+
+## The mage game budgets (task 28.10)
+Measured on the `--game` ROM of `games/mage_budget` (all task-28 features in one ROM). These replace the starting values of D18 for the mage game (task 29.5). The slice (`dust_and_iron`) is not held to them: it has 4 bytes of RAM free and banks 2 and 15 at 99.2 percent, and it is not changed.
+| Item | Limit | Measured | Test |
+|---|---|---|---|
+| Linker free RAM ($0300-$077F) | at least 16 bytes | 56 | `build_tool/tests/test_mage_budget_build.py::test_the_ram_leaves_16_bytes_and_zero_page_leaves_2` |
+| Linker free zero page | at least 2 bytes | 2 | same |
+| Every PRG bank | at most 98 percent full | fullest: bank 2 at 97.3 percent (222 free), bank 0 at 96.8 percent (265 free) | `test_no_prg_bank_is_more_than_98_percent_full` |
+| Free bytes, banks 7 and 8 (the banks that grew in task 28) | no limit of their own | 837 and 1,541 | the bank report of the build |
+Bank 2 does not grow with any task-28 feature (222 free in every task-28 ROM). The planning figure "Unallocated reserve" of the Limit_Report is 204 in this ROM (target 205); the linker figure above is the real free space.

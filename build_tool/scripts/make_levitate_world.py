@@ -31,6 +31,7 @@ areas:
       - [26, 42, 48]
       - [18, 33, 48]
     music: theme
+    save_on_enter: true
     rooms: [field]
 """
 STARTING_STATE = "room: field\nentry_x: 24\nentry_y: 152\nmax_health: 50\nmain_weapon: short_blade\nabilities: [Levitate]\n"

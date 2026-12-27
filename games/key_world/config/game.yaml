@@ -3,3 +3,4 @@ id: key_world
 config_version: 1
 title: Key World
 player_sprite: hero
+saves: true

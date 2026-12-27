@@ -28,7 +28,7 @@ METATILE_PIXELS = 16
 # (the blob has no placement-kind byte), so no other kind moved. The kind "Save_Point" (between Item and Checkpoint) is reserved too: Save_Points were removed
 # (the Room_Header "save points" byte stays, always 0).
 PLACEMENT_KINDS = ("Enemy", "Boss", "Item", "Checkpoint", "Ability_Gate",
-                   "Hazard_Marker", "Grapple_Point", "Reward_Marker")
+                   "Hazard_Marker", "Grapple_Point", "Reward_Marker", "Desk")      # task 28.9: "Desk" is last, so no earlier kind moves
 DOORWAY_KIND = "Doorway"
 DOOR_KIND = "Door"
 OBJECT_KINDS = PLACEMENT_KINDS + (DOORWAY_KIND, DOOR_KIND)

@@ -88,7 +88,7 @@ case("game-version", [("game.yaml", "config_version: 1", "config_version: 2")], 
 case("game-player-sprite-unknown", [("game.yaml", "player_sprite: hero", "player_sprite: heroo")],
      ("game.yaml", "player_sprite", "player_sprite", SPRITE, '"heroo"'))
 case("game-unknown-key", [("game.yaml", None, "colour: red\n")],
-     ("game.yaml", "colour", "colour", "a field that this record declares (id, config_version, title, player_sprite, win, mana)", 'the key "colour"'))
+     ("game.yaml", "colour", "colour", "a field that this record declares (id, config_version, title, player_sprite, saves, studies, win, mana)", 'the key "colour"'))
 
 # ---- starting_state.yaml
 case("start-lives-high", [("starting_state.yaml", "lives: 3", "lives: 10")], ("starting_state.yaml", "lives", "lives", "an integer from 1 to 9", "10"))
@@ -284,10 +284,10 @@ case("weapon-utility-with-weapon-fields", [("weapons.yaml", "    utility: {arche
      ("weapons.yaml", "weapon: {kind: melee}", "special_items[lasso].weapon", "no field 'weapon' (it applies only when action is weapon)", "a mapping"))
 case("weapon-utility-missing", [("weapons.yaml", "    utility: {archetype: grapple, range: 64, pull_speed: 4.0}\n", "")],
      ("weapons.yaml", "- name: lasso", "special_items[lasso].utility", "a mapping", "missing"))
-_seven = "".join(f"  - name: extra{i}\n    ability: Extra{i}\n    weapon: {{kind: melee, damage: 1, melee_hitbox: {{width: 1, height: 1, offset_x: 0, offset_y: 0}}}}\n" for i in range(4))
-_abilities = "".join(f"  - name: Extra{i}\n    id: {5 + i}\n    effect: weapon_unlock\n    message: msg.lasso\n" for i in range(4))
-case("weapon-seven-special-items", [("weapons.yaml", None, _seven), ("abilities.yaml", None, _abilities)],
-     ("weapons.yaml", "special_items:", "special_items", "a list of at most 6 entries", "7 entries"))
+_seven = "".join(f"  - name: extra{i}\n    ability: Extra{i}\n    weapon: {{kind: melee, damage: 1, melee_hitbox: {{width: 1, height: 1, offset_x: 0, offset_y: 0}}}}\n" for i in range(6))
+_abilities = "".join(f"  - name: Extra{i}\n    id: {5 + i}\n    effect: weapon_unlock\n    message: msg.lasso\n" for i in range(6))
+case("weapon-nine-special-items", [("weapons.yaml", None, _seven), ("abilities.yaml", None, _abilities)],
+     ("weapons.yaml", "special_items:", "special_items", "a list of at most 8 entries", "9 entries"))   # task 28.7: 8 (D5); 7 and 8 without a `mana` entry are mana.py's Config_Error (test_spell_select_build.py)
 
 # ---- items.yaml
 case("item-effect-unknown", [("items.yaml", "effect: restore_health", "effect: heal")],

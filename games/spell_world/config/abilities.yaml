@@ -1,0 +1,12 @@
+# The key item of the template, the hover of task 28.8 and the eight spells of task 28.7 (weapon_unlock Abilities of the Special_Items; ids 3 to 12 of the 16 the Ability_Mask holds).
+abilities:
+  - {name: Canteen, id: 10, effect: key, message: msg.canteen}
+  - {name: Levitate, id: 5, effect: levitate, params: {frames: 30}, message: msg.levitate}
+  - {name: Firebolt, id: 3, effect: weapon_unlock, message: msg.firebolt}
+  - {name: Frost, id: 4, effect: weapon_unlock, message: msg.frost_nova}
+  - {name: Thunder, id: 6, effect: weapon_unlock, message: msg.thunder}
+  - {name: Gale, id: 7, effect: weapon_unlock, message: msg.gale}
+  - {name: Stone, id: 8, effect: weapon_unlock, message: msg.stone_spike}
+  - {name: Shadow, id: 9, effect: weapon_unlock, message: msg.shadow_bolt}
+  - {name: Holy, id: 11, effect: weapon_unlock, message: msg.holy_light}
+  - {name: Meteor, id: 12, effect: weapon_unlock, message: msg.meteor}

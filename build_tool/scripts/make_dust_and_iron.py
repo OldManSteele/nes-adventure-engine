@@ -170,7 +170,10 @@ STAND = 32
 FLOOR = 176
 FULL_JUMP = 60                  # pixels (5.5 squared over 2 x 0.25): every ledge below is at most 48 above the surface it is reached from
 def thing(oid: int, kind: str, name: str, x: int, y: int) -> dict:
-    return {"id": oid, "class": kind, "name": name, "x": x, "y": y, "width": 0, "height": 0, "visible": True}
+    obj = {"id": oid, "class": kind, "name": name, "x": x, "y": y, "width": 0, "height": 0, "visible": True}
+    if kind == "Checkpoint":
+        obj["properties"] = [{"name": "save", "type": "bool", "value": True}]       # task 15F.4 (R52.12): the Checkpoint is a Save_Point, as every Checkpoint was before the key existed
+    return obj
 def doorway(name: str, side: str, entry: tuple[int, int]) -> dict:
     return {"name": name, "x": 0, "y": 144, "w": 8, "h": 32, "direction": side, "entry": entry}       # rows 9 and 10 of a 13-row Room; tiled_map puts it flush with the edge
 def room_street(width: int = 64) -> dict:

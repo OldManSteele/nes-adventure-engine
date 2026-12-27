@@ -1,0 +1,18 @@
+# One Area Meadow with the eight Rooms (task 28.10 part B1). Palette 2 is the Dim_Palette of the unlit Room `cellar`; palette 3 belongs to the HUD. No save_on_enter: the Desks are the Save_Points.
+environments:
+  - {name: cellar, kind: unlit}
+areas:
+  - name: Meadow
+    tileset: graphics/tiles.png
+    backdrop: 17                  # blue sky
+    background_palettes:
+      - [26, 23, 7]
+      - [22, 55, 6]
+      - [1, 12, 15]
+    sprite_palettes:
+      - [22, 39, 48]
+      - [39, 55, 48]
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: theme
+    rooms: [study_a, study_b, study_c, study_d, field, cellar, hub, climb]

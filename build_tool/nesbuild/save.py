@@ -38,7 +38,7 @@ def _bytes(bits: int) -> int:
 class SaveLayout:
     """Sizes of the variable fields; offsets and the record size follow."""
     flag_bits: int          # Collected_Flags (Placed_Items plus Boss rewards)
-    defeated_bits: int      # Defeated_Flags (Bosses)
+    defeated_bits: int      # Defeated_Flags (Bosses), then the Saved flags of the Studies (task 28.9, D13)
     ability_count: int      # the Ability_Mask bits to keep: the highest Ability_ID + 1 (task 13A.10: the bit of an Ability is its id, not its position)
     special_count: int      # Special_Items
     mana: bool = False      # task 28.6: the game has a `mana` entry (the record holds the Mana and its maximum)
@@ -84,7 +84,8 @@ def layout_of(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], mana: b
         raise ConfigErrors("codegen", [ConfigError("abilities.yaml", 1, "abilities", f"at most {MAX_ABILITIES} Abilities (the Ability_Mask of the Engine holds 2 bytes)", str(abilities))])
     ids = [a.get("id") for a in records if isinstance(a.get("id"), int)]
     bits = max(ids) + 1 if ids else 0     # task 13A.10 (a bug of 13A.4): an Ability is bit `id` of the mask, so the record keeps every byte up to the highest id (Ability_ID 10 of 7 Abilities is in byte 1)
-    return SaveLayout(items + bosses, bosses, bits, len(_sections(models)[1]), mana)
+    from .studies import studies_of
+    return SaveLayout(items + bosses, bosses + len(studies_of(models)), bits, len(_sections(models)[1]), mana)      # task 28.9: the Saved flags (one bit a Study) follow the Defeated_Flags
 
 def special_ammo_maxima(models: Mapping[str, Any]) -> list[int]:
     """item_ammo_max of each Special_Item in weapons.yaml order (0 for infinite)."""

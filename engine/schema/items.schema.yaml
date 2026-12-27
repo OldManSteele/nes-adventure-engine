@@ -30,5 +30,6 @@ root:
           special_item: {type: str, required: true, nonempty: true, ref: special_item, when: {effect: [add_item_ammo]}}
           main_weapon: {type: str, required: true, nonempty: true, ref: main_weapon, when: {effect: [upgrade_main_weapon]}}
           requires_ability: {type: str, nonempty: true, ref: ability}
+          save_on_collect: {type: bool, default: false}      # R52.12: a Save_Record is written when this Item is collected (game.yaml saves: true)
           sprite: {type: str, required: true, nonempty: true, ref: sprite}
           jingle: {type: str, nonempty: true, ref: track}

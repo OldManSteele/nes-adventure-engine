@@ -1,0 +1,6 @@
+# The key item of the template (the Item `canteen` grants it), the hover of task 28.8 (30 frames) and the three spells of task 28.6 (weapon_unlock Abilities of the Special_Items).
+abilities:
+  - {name: Canteen, id: 10, effect: key, message: msg.canteen}
+  - {name: Firebolt, id: 3, effect: weapon_unlock, message: msg.firebolt}
+  - {name: Frost, id: 4, effect: weapon_unlock, message: msg.frost}
+  - {name: Thunder, id: 6, effect: weapon_unlock, message: msg.thunder}

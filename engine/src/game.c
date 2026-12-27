@@ -198,6 +198,143 @@ void popup_frame(unsigned char pressed);        /* popup.c (task 15A.1, the --po
 #pragma wrapped-call(pop)
 extern unsigned char popup_busy;
 #endif
+#ifdef STUDIES
+/* Task 28.9 (R59.1 to R59.6, D12 to D16): the Desk and the Teleport_Menu of a game with Studies (-D STUDIES, the --game ROM of a project with `studies`; build_tool/nesbuild/studies.py writes studies_generated.h and the menu
+ * texts, which are pop_text entries of the Message_Popup). game_play calls desk_use on an Up press while the Player stands (a frame without an Up press pays one bit test). The menu logic is here, in code bank 8; popup.c (code
+ * bank 7) draws the band: desk_open (the Message_Popup opened once), desk_text (a change of text: the two text rows drawn again in place, about 10 frames) and desk_close (the Room restored).
+ * The Desk: the Room is study_room[i] and the Player_Position is within DESK_DX pixels of study_x[i] and DESK_DY of study_y[i] (a Desk is half a Metatile wide; the Player's hitbox stands on it). The check runs before the
+ * Physics_Step and the Doorway and Door test of the frame, so a Door on the same spot would lose the Up press to the Desk: a Desk is placed away from Doors (the fixture's are). The menu state is in locals (the soft
+ * stack): no RAM of its own. Nothing lags: one wait_frame a pass in the loops; the Player, the Enemies and the Camera wait (PH_ST_FROZEN), the Sprites and the music go on. */
+#define DESK_DX       8              /* the Player_Position may be this far from the Desk's, either way, in pixels */
+#define DESK_DY       8
+#define PAD_MENU      (PH_PAD_UP | PH_PAD_DOWN | PH_PAD_A | PH_PAD_B)
+#pragma wrapped-call(push, call_bank, 7)
+unsigned char desk_open(void);          /* popup.c */
+unsigned char desk_text(unsigned char id, unsigned char last);
+void desk_close(void);
+#pragma wrapped-call(pop)
+#include "save.h"
+#include "studies_generated.h"
+static unsigned char study_saved(unsigned char k)
+{
+    unsigned char b = study_flag[k];
+    return (unsigned char)((defeated_flags[b >> 3] >> (b & 7)) & 1);
+}
+/* The next Study whose Saved flag is set after `from` (step 1) or before it (step STUDY_COUNT - 1), wrapping; `from` itself when it is the only one. */
+static unsigned char study_next(unsigned char from, unsigned char step)
+{
+    unsigned char k = from, n;
+    for (n = 0; n < STUDY_COUNT; ++n) {
+        k = (unsigned char)(k + step);
+        if (k >= STUDY_COUNT) {
+            k = (unsigned char)(k - STUDY_COUNT);
+        }
+        if (study_saved(k)) {
+            return k;
+        }
+    }
+    return from;
+}
+/* R59.3: the Saved flag of Study i, Health and Mana full, the Respawn_Location the Desk, and the Save_Record written directly (not through save_request: the Save_Point keys do not apply to a Desk). */
+static void desk_save(unsigned char i)
+{
+    unsigned char b = study_flag[i];
+    defeated_flags[b >> 3] |= (unsigned char)(1 << (b & 7));
+    ph_health = player_health_max;
+#ifdef MANA
+    wpn_mana = wpn_mana_max;
+#endif
+    rs_room = study_room[i];
+    rs_x = study_x[i];
+    rs_y = study_y[i];
+    save_write();
+    SOUND_EVENT(AEV_ITEM_COLLECT);
+}
+/* Returns 0 when the Player is not at a Desk (or the menu could not open): nothing happened, game_play goes on. Returns 1 when the menu was used: game_play ends its pass. Returns 2 when a teleport has begun (ph_state is PH_ST_IN_TRANSITION). */
+unsigned char desk_use(void)           /* not static: the harness measures it (test_harness/lua/study_world.lua) */
+{
+    unsigned char i, show, pad, last, pressed, pending = 0, mode = 0, cur = 0, sel = 0, go = 0;
+    unsigned int px, py;
+    for (i = 0; i < STUDY_COUNT; ++i) {
+        if (study_room[i] == rl_index) {                /* a byte compare for each Study; the 16-bit test only in the Room of a Desk */
+            px = (unsigned int)ph_x[1] | ((unsigned int)ph_x[2] << 8);
+            py = (unsigned int)ph_y[1] | ((unsigned int)ph_y[2] << 8);
+            if ((unsigned int)(px - study_x[i] + DESK_DX) <= 2 * DESK_DX && (unsigned int)(py - study_y[i] + DESK_DY) <= 2 * DESK_DY) {
+                break;
+            }
+        }
+    }
+    if (i == STUDY_COUNT || !request_state(PH_ST_FROZEN)) {
+        return 0;
+    }
+    if (desk_open()) {
+        last = pad_read_stable();
+        for (;;) {
+            wait_frame();
+            pad = pad_read_stable();
+            pressed = (unsigned char)((pad & ~last) | pending);
+            last = pad;
+            pending = 0;
+            show = 0xFF;                                /* the text to draw after this pass, 0xFF none */
+            if (!mode) {
+                if (pressed & (PH_PAD_UP | PH_PAD_DOWN)) {
+                    cur ^= 1;
+                    show = cur ? STUDY_TEXT_TELEPORT : STUDY_TEXT_SAVE;
+                } else if (pressed & PH_PAD_B) {
+                    break;
+                } else if (pressed & PH_PAD_A) {
+                    if (!cur) {
+                        desk_save(i);
+                        break;
+                    }
+                    sel = study_next(STUDY_COUNT - 1, 1);   /* the first Study with its flag set (from the last one, one step wraps to 0) */
+                    if (study_saved(sel)) {
+                        mode = 1;
+                        show = STUDY_TEXT_FIRST + sel;
+                    }
+                }
+            } else if (pressed & (PH_PAD_UP | PH_PAD_DOWN | PH_PAD_LEFT | PH_PAD_RIGHT)) {
+                sel = study_next(sel, (pressed & (PH_PAD_DOWN | PH_PAD_RIGHT)) ? 1 : STUDY_COUNT - 1);
+                show = STUDY_TEXT_FIRST + sel;
+            } else if (pressed & PH_PAD_B) {
+                mode = 0;
+                show = STUDY_TEXT_TELEPORT;
+            } else if (pressed & PH_PAD_A) {
+                go = 1;
+                break;
+            }
+            if (show != 0xFF) {
+                pending = desk_text(show, last);
+                last = pad_read_stable();
+            }
+        }
+        desk_close();
+    }
+    (void)request_state(ph_resume);                     /* R22.10 */
+    while (pad_read_stable() & PAD_MENU) {
+        wait_frame();                                   /* the press that closed the menu is not a jump or a shot of the next pass */
+    }
+    ph_prev = pad_read_stable();
+    if (go) {
+        /* R59.4, D15: the Direct_Load fade of a Door (fade.c; transition_frame runs it, rules.c arrive ends it standing), no Area_Intro and no Respawn_Location change (no FD_CHECK); the music only when the Area changes.
+         * Health, Mana, Item_Ammo and the Temporary_Weapon are not touched. */
+        fd_dest = study_room[sel];
+        fd_ex = study_x[sel];
+        fd_ey = study_y[sel];
+        fd_area = room_peek_area(fd_dest);
+        fd_flags = (unsigned char)(fd_area != rl_area ? FD_MUSIC : 0);
+        if (request_state(PH_ST_IN_TRANSITION)) {
+            tf_flags = 0;
+            tf_mode = TF_M_FADE;
+            fd_phase = FP_OUT;
+            fd_t = 0;
+        } else {
+            go = 0;
+        }
+    }
+    return (unsigned char)(1 + go);
+}
+#endif
 /* One gameplay frame (no transition running, the flow in FL_PLAY). */
 static void game_play(unsigned char pad, unsigned char pressed)
 {
@@ -205,6 +342,17 @@ static void game_play(unsigned char pad, unsigned char pressed)
     if (popup_busy || (pressed & PH_PAD_SELECT)) {      /* the Message_Popup probe: SELECT opens it and closes it; the Player, the Enemies and the Camera wait while it shows */
         popup_frame(pressed);
         return;
+    }
+#endif
+#ifdef STUDIES
+    if ((pressed & PH_PAD_UP) && ph_state == PH_ST_GROUNDED && !ph_paused) {      /* task 28.9 (R59.2): Up at a Desk opens the Teleport_Menu; a frame without an Up press pays this one test */
+        unsigned char d = desk_use();
+        if (d) {
+            if (d == 2) {
+                hook_fire(HK_ROOM_EXIT, rl_index);      /* the exit hook of the Room that the teleport leaves (rules.c begin does the same for a Door) */
+            }
+            return;
+        }
     }
 #endif
     if (boss_seen & BS_CARD) {

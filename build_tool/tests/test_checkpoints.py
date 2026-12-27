@@ -20,8 +20,8 @@ def cells(room_type="Horizontal_Scrolling", **at):
         r, c = key[1:].split("c")
         out[int(r) * cols + int(c)] = value
     return out
-def checkpoint(name="cp", x=64, y=160, line=9):
-    return Placement("Checkpoint", name, x, y, 0, 0, {}, "things", line)
+def checkpoint(name="cp", x=64, y=160, line=9, props=None):
+    return Placement("Checkpoint", name, x, y, 0, 0, {"save": True} if props is None else props, "things", line)        # task 15F.4: a Checkpoint is a Save_Point (save: true) unless the test says otherwise; header byte 20 is 0 then, as before
 def world(placements=(), room_type="Horizontal_Scrolling", cell_map=None, doorways=()):
     w, h = SIZES[room_type]
     r = room("r", room_type, w, h, cells=cell_map if cell_map is not None else cells(room_type), placements=tuple(placements), doorways=tuple(doorways))

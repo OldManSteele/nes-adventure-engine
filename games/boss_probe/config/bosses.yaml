@@ -2,6 +2,7 @@
 # a patrolling one with the gunner's parameters and a standing one with the parameters of the Enemy `zealot`, its equivalence test): one Boss in Room `start` (the only Boss Room, Defeated_Flag index 0).
 bosses:
   - name: warden
+    save_on_defeat: true
     archetype: Phase_Runner
     params:
       phases:

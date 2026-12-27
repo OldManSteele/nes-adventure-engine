@@ -3,3 +3,4 @@ id: message_demo
 config_version: 1
 title: Message Demo
 player_sprite: hero
+saves: true

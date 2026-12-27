@@ -135,7 +135,7 @@ def test_the_boss_site_sets_the_request_only_with_flow():
     from test_world import REPO
     src = (REPO / "engine" / "src" / "boss.c").read_text()
     i = src.index("flag_set(boss_flag_idx);")
-    assert "#ifdef FLOW\n        sv_req = 1;" in src[i:i + 120]                                          # a ROM without -D FLOW (no save.c) is byte-identical
+    assert "#ifdef FLOW\n        sv_req = SV_BOSS;" in src[i:i + 120]                                    # a ROM without -D FLOW (no save.c) is byte-identical; task 15F.4: SV_BOSS is 1 unless a Boss has no save_on_defeat (save_points.h)
 @emulator
 def test_reset_then_continue_returns_to_the_saved_respawn_location_with_the_saved_state_and_a_new_game_yes_gives_the_start_state(built):
     """Task 13A.5 part D: play (state through the RAM paths of the tests above), an Area-change entry writes a record, RESET (a new run keeping the PRG-RAM read at the end of the first run), CONTINUE restores it."""

@@ -3,6 +3,7 @@
 # The Boss is placed in the Boss Room (task 14.2 part B2).
 bosses:
   - name: bandit_chief
+    save_on_defeat: true
     archetype: Phase_Runner
     params:
       phases:

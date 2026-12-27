@@ -4,3 +4,4 @@ id: drift_demo
 config_version: 1
 title: Drift Demo
 player_sprite: hero
+saves: true

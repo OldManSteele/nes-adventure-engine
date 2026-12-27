@@ -17,4 +17,5 @@ areas:
       - [26, 42, 48]
       - [18, 33, 48]
     music: theme
+    save_on_enter: true
     rooms: [start, climb, hub]

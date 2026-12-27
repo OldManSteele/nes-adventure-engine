@@ -326,7 +326,14 @@
      "y": 144,
      "width": 0,
      "height": 0,
-     "visible": true
+     "visible": true,
+     "properties": [
+      {
+       "name": "save",
+       "type": "bool",
+       "value": true
+      }
+     ]
     },
     {
      "id": 20,

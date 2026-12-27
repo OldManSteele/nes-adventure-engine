@@ -3,4 +3,5 @@ id: mana_world
 config_version: 1
 title: Template Game
 player_sprite: hero
+saves: true
 mana: {max: 50, start: 30}

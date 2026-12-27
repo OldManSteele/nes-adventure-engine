@@ -3,3 +3,4 @@ id: combat_probe
 config_version: 1
 title: Combat Probe
 player_sprite: hero
+saves: true

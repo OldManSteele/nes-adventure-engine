@@ -44,17 +44,17 @@ def errors_of(err: str) -> list[str]:
 @pytest.mark.parametrize("env, ok", [
     ("{name: desert, kind: drain, key: Canteen, amount: 1, interval: 1}", True),
     ("{name: desert, kind: drain, key: Canteen, amount: 255, interval: 255}", True),
-    ("{name: desert, kind: drain, key: Canteen, amount: 0, interval: 60}", "config/areas.yaml:37: environments[desert].amount: expected an integer from 1 to 255, found 0"),
-    ("{name: desert, kind: drain, key: Canteen, amount: 256, interval: 60}", "config/areas.yaml:37: environments[desert].amount: expected an integer from 1 to 255, found 256"),
-    ("{name: desert, kind: drain, key: Canteen, amount: 2, interval: 0}", "config/areas.yaml:37: environments[desert].interval: expected an integer from 1 to 255, found 0"),
-    ("{name: desert, kind: drain, key: Canteen, amount: 2, interval: 256}", "config/areas.yaml:37: environments[desert].interval: expected an integer from 1 to 255, found 256"),
-    ("{name: desert, kind: drain, key: Canteen, interval: 60}", "config/areas.yaml:37: environments[desert].amount: expected an integer from 1 to 255, found missing"),
-    ("{name: desert, kind: drain, key: Canteen, amount: 2}", "config/areas.yaml:37: environments[desert].interval: expected an integer from 1 to 255, found missing"),
-    ("{name: desert, kind: cold, key: Canteen, amount: 2, interval: 60}", 'config/areas.yaml:37: environments[desert].kind: expected one of drain, dark, unlit, found "cold"'),
-    ("{name: desert, kind: drain, key: Water, amount: 2, interval: 60}", 'config/areas.yaml:37: environments[desert].key: expected the name of an Ability defined in abilities.yaml, found "Water"'),
+    ("{name: desert, kind: drain, key: Canteen, amount: 0, interval: 60}", "config/areas.yaml:39: environments[desert].amount: expected an integer from 1 to 255, found 0"),
+    ("{name: desert, kind: drain, key: Canteen, amount: 256, interval: 60}", "config/areas.yaml:39: environments[desert].amount: expected an integer from 1 to 255, found 256"),
+    ("{name: desert, kind: drain, key: Canteen, amount: 2, interval: 0}", "config/areas.yaml:39: environments[desert].interval: expected an integer from 1 to 255, found 0"),
+    ("{name: desert, kind: drain, key: Canteen, amount: 2, interval: 256}", "config/areas.yaml:39: environments[desert].interval: expected an integer from 1 to 255, found 256"),
+    ("{name: desert, kind: drain, key: Canteen, interval: 60}", "config/areas.yaml:39: environments[desert].amount: expected an integer from 1 to 255, found missing"),
+    ("{name: desert, kind: drain, key: Canteen, amount: 2}", "config/areas.yaml:39: environments[desert].interval: expected an integer from 1 to 255, found missing"),
+    ("{name: desert, kind: cold, key: Canteen, amount: 2, interval: 60}", 'config/areas.yaml:39: environments[desert].kind: expected one of drain, dark, unlit, found "cold"'),
+    ("{name: desert, kind: drain, key: Water, amount: 2, interval: 60}", 'config/areas.yaml:39: environments[desert].key: expected the name of an Ability defined in abilities.yaml, found "Water"'),
     ("{name: desert, kind: drain, key: Canteen, amount: 2, interval: 60, dark_palette: dim_cave}",
-     "config/areas.yaml:37: environments[desert].dark_palette: expected no field 'dark_palette' (it applies only when kind is dark), found \"dim_cave\""),
-    ("{name: desert, kind: drain, amount: 2, interval: 60}", "config/areas.yaml:37: environments[desert].key: expected a non-empty string, found missing"),
+     "config/areas.yaml:39: environments[desert].dark_palette: expected no field 'dark_palette' (it applies only when kind is dark), found \"dim_cave\""),
+    ("{name: desert, kind: drain, amount: 2, interval: 60}", "config/areas.yaml:39: environments[desert].key: expected a non-empty string, found missing"),
 ])
 def test_a_drain_environment_is_checked_at_each_boundary(project, tmp_path, env, ok):
     edit(project, "config/areas.yaml", DESERT, env)
@@ -64,9 +64,9 @@ def test_a_drain_environment_is_checked_at_each_boundary(project, tmp_path, env,
     else:
         assert code != 0 and ok in errors_of(err), err
 @pytest.mark.parametrize("env, ok", [
-    ("{name: mine, kind: dark, key: Lantern, dark_palette: dim_mine}", 'config/areas.yaml:38: environments[mine].dark_palette: expected the name of a Dark_Palette defined in areas.yaml, found "dim_mine"'),
-    ("{name: mine, kind: dark, key: Lantern}", "config/areas.yaml:38: environments[mine].dark_palette: expected a non-empty string, found missing"),
-    ("{name: mine, kind: dark, key: Lantern, dark_palette: dim_cave, amount: 1}", "config/areas.yaml:38: environments[mine].amount: expected no field 'amount' (it applies only when kind is drain), found 1"),
+    ("{name: mine, kind: dark, key: Lantern, dark_palette: dim_mine}", 'config/areas.yaml:40: environments[mine].dark_palette: expected the name of a Dark_Palette defined in areas.yaml, found "dim_mine"'),
+    ("{name: mine, kind: dark, key: Lantern}", "config/areas.yaml:40: environments[mine].dark_palette: expected a non-empty string, found missing"),
+    ("{name: mine, kind: dark, key: Lantern, dark_palette: dim_cave, amount: 1}", "config/areas.yaml:40: environments[mine].amount: expected no field 'amount' (it applies only when kind is drain), found 1"),
 ])
 def test_a_dark_environment_is_checked(project, tmp_path, env, ok):
     edit(project, "config/areas.yaml", MINE, env)
@@ -79,7 +79,7 @@ def test_a_dark_palette_colour_is_a_nes_colour(project, tmp_path, value, ok):
     if ok:
         assert code == 0, err
     else:
-        assert code != 0 and f"config/areas.yaml:43: dark_palettes[dim_cave].background_palettes[0][0]: expected an integer from 0 to 63, found {value}" in errors_of(err), err
+        assert code != 0 and f"config/areas.yaml:45: dark_palettes[dim_cave].background_palettes[0][0]: expected an integer from 0 to 63, found {value}" in errors_of(err), err
 def test_a_dark_palette_set_needs_three_background_and_four_sprite_palettes(project, tmp_path):
     edit(project, "config/areas.yaml", "      - [16, 12, 1]\n", "")
     code, err = run(project, tmp_path / "out", flow=True)
@@ -88,11 +88,11 @@ def test_a_dark_palette_set_needs_three_background_and_four_sprite_palettes(proj
 def test_an_environment_key_that_is_not_a_key_item_is_a_config_error(project, tmp_path):
     edit(project, "config/areas.yaml", "key: Canteen", "key: Dynamite")
     code, err = run(project, tmp_path / "out", flow=True)
-    assert code != 0 and 'config/areas.yaml:37: environments[desert].key: expected an Ability with the effect key (a key item, R39.15), found Ability "Dynamite" has the effect weapon_unlock' in errors_of(err), err
+    assert code != 0 and 'config/areas.yaml:39: environments[desert].key: expected an Ability with the effect key (a key item, R39.15), found Ability "Dynamite" has the effect weapon_unlock' in errors_of(err), err
 def test_an_area_environment_must_be_defined(project, tmp_path):
     edit(project, "config/areas.yaml", "environment: mine", "environment: swamp")
     code, err = run(project, tmp_path / "out", flow=True)
-    assert code != 0 and 'config/areas.yaml:32: areas[Cave].environment: expected the name of an Environment defined in areas.yaml, found "swamp"' in errors_of(err), err
+    assert code != 0 and 'config/areas.yaml:34: areas[Cave].environment: expected the name of an Environment defined in areas.yaml, found "swamp"' in errors_of(err), err
 def test_a_room_environment_must_be_none_or_defined(project, tmp_path):
     set_room_env(project, "start", "swamp")
     code, err = run(project, tmp_path / "out", flow=True)
@@ -101,7 +101,7 @@ def test_an_environment_named_none_is_a_config_error(project, tmp_path):
     edit(project, "config/areas.yaml", "{name: desert,", "{name: none,")
     set_room_env(project, "start", None)
     code, err = run(project, tmp_path / "out", flow=True)
-    assert code != 0 and 'config/areas.yaml:37: environments[none].name: expected a name other than "none" (it is the Room property that removes the Environment), found "none"' in errors_of(err), err
+    assert code != 0 and 'config/areas.yaml:39: environments[none].name: expected a name other than "none" (it is the Room property that removes the Environment), found "none"' in errors_of(err), err
 def test_the_key_effect_has_no_parameters(project, tmp_path):
     edit(project, "config/abilities.yaml", "{name: Canteen, id: 10, effect: key, message: msg.canteen}", "{name: Canteen, id: 10, effect: key, params: {count: 1}, message: msg.canteen}")
     code, err = run(project, tmp_path / "out", flow=True)

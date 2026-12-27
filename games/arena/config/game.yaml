@@ -3,3 +3,4 @@ id: arena
 config_version: 1
 title: Arena
 player_sprite: hero
+saves: true

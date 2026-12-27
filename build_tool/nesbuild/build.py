@@ -41,7 +41,7 @@ def popup_in_use(ctx: "BuildContext") -> bool:
     if not ctx.game:
         return False
     from .message_text import used_texts
-    return ctx.popup or bool(used_texts(ctx.models))
+    return ctx.popup or bool(used_texts(ctx.models)) or studies_in_use(ctx)       # task 28.9: the Teleport_Menu is a Message_Popup
 @dataclass
 class BuildContext:
     """What every stage can see. `out_dir` is the only place a stage may write."""
@@ -111,10 +111,21 @@ def slide_in_use(ctx: "BuildContext") -> bool:
     """Task 13A.9: -D SLIDE (the SLIDING state of physics.s and its users) only for a project with an Ability whose effect is `slide`; every other ROM keeps its bytes."""
     from .slide import slide_ability
     return slide_ability(ctx.models) is not None
+def saves_in_use(ctx: "BuildContext") -> bool:
+    """Task 15F.4: -D SAVES (save.c, save_a.s, the Save_Record writes and the title CONTINUE) and the battery bit of the iNES header: a project with `saves: true` in game.yaml. A ROM that is not a
+    flow ROM ignores it (the view-only and test ROMs keep their header)."""
+    from .saves import saves_on
+    return saves_on(ctx.models)
+
+
 def mana_in_use(ctx: "BuildContext") -> bool:
     """Task 28.6: -D MANA (the Mana pool of weapon.s, item.c, save.c and hud_a.s) only in the --game ROM of a project with a `mana` entry in game.yaml; every other ROM keeps its bytes."""
     from .mana import mana_of
     return bool(ctx.game and mana_of(ctx.models) is not None)
+def studies_in_use(ctx: "BuildContext") -> bool:
+    """Task 28.9: -D STUDIES (the Desk, the Teleport_Menu and the Study texts of the Message_Popup) only in the --game ROM of a project with `studies` in game.yaml or a `Desk` placement; every other ROM keeps its bytes."""
+    from .studies import in_use
+    return bool(ctx.game and in_use(ctx.models, getattr(ctx, "rooms", None) or {}))
 def levitate_in_use(ctx: "BuildContext") -> bool:
     """Task 28.8: -D LEVITATE (the hover of physics.s and its users) only for a project with an Ability whose effect is `levitate`; every other ROM keeps its bytes."""
     from .levitate import levitate_ability
@@ -341,6 +352,9 @@ def stage_pipeline(ctx: BuildContext) -> None:
     hud_chr = romlib.hud_chr_bytes(ctx.project, ctx.models, errors)
     if ctx.flow:
         hud_chr = romlib.with_flow_cursor(hud_chr)      # task 12.4 part B: the cursor ">" at Tile 30 in the --flow ROM only
+    if studies_in_use(ctx):
+        from .studies import with_study_cursors
+        hud_chr = with_study_cursors(hud_chr)           # task 28.9: the arrows "<" and ">" of the Teleport_Menu (Tiles 28 and 30), when the game's font leaves them blank
     if popup_in_use(ctx):
         from .popup_frame import with_popup_frame
         hud_chr = with_popup_frame(hud_chr)             # task 15A.2: the border Tiles 120 to 125 of the Message_Popup, in the ROMs that link the popup only
@@ -385,7 +399,7 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
         (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
         (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup)
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup, saves=saves_in_use(ctx), studies=studies_in_use(ctx))
 
 
 def stage_link(ctx: BuildContext) -> None:

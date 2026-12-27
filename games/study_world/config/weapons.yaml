@@ -1,0 +1,22 @@
+# The weapons of the Mana fixture (task 28.6). arcane_blast is the Main_Weapon (it spends no Mana); each spell spends its `cost` from the shared Mana pool (`pool: mana`).
+main_weapons:
+  - {name: arcane_blast, kind: melee, damage: 3, melee_hitbox: {width: 20, height: 16, offset_x: 8, offset_y: 4}, startup_frames: 2, active_frames: 6, recovery_frames: 8}
+special_items:
+  - name: firebolt
+    ability: Firebolt
+    action: weapon
+    weapon: {kind: ranged, damage: 4, projectile: bullet, max_projectiles: 2, fire_interval: 20}
+    pool: mana
+    cost: 5
+  - name: frost_nova
+    ability: Frost
+    action: weapon
+    weapon: {kind: ranged, damage: 6, projectile: bullet, max_projectiles: 2, fire_interval: 20}
+    pool: mana
+    cost: 12
+  - name: thunder
+    ability: Thunder
+    action: weapon
+    weapon: {kind: ranged, damage: 9, projectile: bullet, max_projectiles: 1, fire_interval: 20}
+    pool: mana
+    cost: 20

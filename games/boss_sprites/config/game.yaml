@@ -3,3 +3,4 @@ id: boss_sprites
 config_version: 1
 title: Boss Sprites
 player_sprite: hero
+saves: true

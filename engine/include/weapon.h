@@ -36,7 +36,11 @@
 #define SW_ACTIVE       2       /* the Melee_Hitbox is active in these frames (part D) */
 #define SW_RECOVERY     3
 #define WARN_FRAMES     30      /* length of the Weapon_Meter flash (R45.15 sets the HUD's own; this is the Engine's timer) */
+#ifdef MANA
+#define SPECIAL_MAX     8       /* R23.1, task 28.7 (D5): a game with a `mana` entry holds up to 8 spells; every other ROM keeps 6 and its bytes */
+#else
 #define SPECIAL_MAX     6       /* R23.1 */
+#endif
 extern const unsigned char weapon_table[];          /* fixed bank (weapons.py): u8 count, then 20 bytes a row */
 extern const unsigned char temp_weapon_table[];     /* fixed bank: u8 count, then 21 bytes a row */
 extern unsigned char ability_mask[2];       /* the stand-in Ability_Mask: bit (id & 7) of byte (id >> 3), ids 0 to 15 (design 5.5, 11.4) */

@@ -35,6 +35,7 @@ areas:
       - [26, 42, 48]
       - [18, 33, 48]
     music: theme
+    save_on_enter: true
     rooms: [lit, unlit]
 """
 CONNECTIONS = """# Which Doorway leads to which, both ways (R11.12). lit and unlit are both Horizontal_Scrolling and the Doorways are on the horizontal axis: a Transition_Scroll (the same Area).
