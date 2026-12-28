@@ -9,3 +9,5 @@ strings:
   msg.canteen: CANTEEN
   msg.frost_bolt: FROST BOLT
   msg.fireball: FIREBALL
+  msg.levitate: HOVER
+  msg.lightning: BOLT

@@ -3,3 +3,5 @@ entry_x: 24
 entry_y: 168
 max_health: 20
 main_weapon: arcane_missile
+# Play-testing (2026-12): every spell and the hover from the start. The tomes in Room start still work.
+abilities: [Frost, Fire, Lightning, Levitate]

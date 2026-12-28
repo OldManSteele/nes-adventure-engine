@@ -42,6 +42,9 @@
 .import _ph_x, _ph_y, _ph_flags, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .import cache_alloc, cache_free, hit_slot, detonate_slot, any_target, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx
 .import _sprite_table, _oam_buf, _cam_x, _vcam_y, mmc3_set_r7
+.ifdef STUN
+.import stun_side
+.endif
 .ifndef ARENA
 .include "config_generated.inc"                    ; SPRITE_BUDGET_ENEMY_PROJECTILES (R27.2, task 13.3 part E1)
 .endif
@@ -307,11 +310,16 @@ spawn_common:
     ADDW ptr1                                       ; the horizontal center; the top edge is the y already in ptr3
     jmp @start_done
 @side:
+.ifdef STUN
+    jsr stun_side                                   ; task 29.2 spell 4 (R64.2): the front edge, or the horizontal center for a burst projectile (combat.s, code area $C000)
+    ADDW ptr1
+.else
     lda _ph_flags
     and #FACING_LEFT
     bne @sy
     lda _ph_hbw
     ADDW ptr1
+.endif
 @sy:
     lda _ph_hbh
     lsr a

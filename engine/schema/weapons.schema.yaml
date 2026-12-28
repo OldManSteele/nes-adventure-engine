@@ -19,13 +19,15 @@ defs:
     type: mapping
     fields:
       kind: {type: str, required: true, choices: [ranged, melee]}
-      damage: {type: int, required: true, min: 1, max: 255}
+      damage: {type: int, required: true, min: 0, max: 255, expect: "an integer from 1 to 255"}   # 0 only for a Weapon with `stuns` (R64.1; the check weapon_damage of schema.py refuses 0 otherwise, with the same text)
       armor_piercing: {type: int, min: 0, max: 3, default: 0}
       projectile: {type: str, required: true, nonempty: true, ref: projectile, when: {kind: [ranged]}}
       max_projectiles: {type: int, required: true, min: 1, max: 8, when: {kind: [ranged]}}
       fire_interval: {type: int, min: 1, max: 255, default: 15, when: {kind: [ranged]}}
       shot_pattern: {use: shot_pattern, when: {kind: [ranged]}}
       freezes: {type: bool, default: false, when: {kind: [ranged]}}
+      stuns: {type: int, min: 1, max: 255, when: {kind: [ranged]}}                       # R64.1: the frames an Enemy that the Weapon hits is stunned (row byte 9)
+      stuns_bosses: {type: bool, default: false, when: {kind: [ranged]}}                 # R64.1: the stun also reaches a Boss (bit 0 of row byte 10)
       melee_hitbox:
         type: mapping
         required: true
@@ -54,6 +56,7 @@ root:
       label: name
       items:
         use: weapon_fields
+        checks: [weapon_damage]
         fields:
           name: {type: str, required: true, nonempty: true, define: [weapon, main_weapon]}
     temporary_weapons:
@@ -63,7 +66,7 @@ root:
       items:
         use: weapon_fields
         exactly_one: [[uses, seconds]]
-        checks: [temporary_weapon]
+        checks: [temporary_weapon, weapon_damage]
         fields:
           name: {type: str, required: true, nonempty: true, define: [weapon, temporary_weapon]}
           uses: {type: int, min: 1, max: 255}
@@ -84,6 +87,7 @@ root:
           action: {type: str, choices: [weapon, utility], default: weapon}
           weapon:
             use: weapon_fields
+            checks: [weapon_damage]
             required: true
             when: {action: [weapon]}
           utility:

@@ -205,7 +205,8 @@ case("area-has-no-text-name", [], ("areas.more.yaml", "name: Mine", "areas[Mine]
 case("projectile-speed-zero", [("projectiles.yaml", "speed: 48", "speed: 0")], ("projectiles.yaml", "speed: 0", "projectiles[bullet].speed", "an integer from 1 to 127", "0"))
 case("projectile-speed-high", [("projectiles.yaml", "speed: 48", "speed: 128")], ("projectiles.yaml", "speed: 128", "projectiles[bullet].speed", "an integer from 1 to 127", "128"))
 case("projectile-motion-unknown", [("projectiles.yaml", "motion: straight", "motion: spin")],
-     ("projectiles.yaml", "motion: spin", "projectiles[bullet].motion", "one of straight, arc, or a custom motion registered in hooks.yaml", '"spin"'))
+     ("projectiles.yaml", "motion: spin", "projectiles[bullet].motion", "one of straight, arc, burst, or a custom motion registered in hooks.yaml", '"spin"'))
+case("projectile-burst-without-detonation", [("projectiles.yaml", "motion: straight", "motion: burst")], ("projectiles.yaml", "- name: bullet", "projectiles[bullet].detonation", "a detonation (a burst projectile only explodes, R64.2)", "none"))
 case("projectile-gravity-on-straight", [("projectiles.yaml", "    speed: 48\n", "    speed: 48\n    gravity: 4\n")],
      ("projectiles.yaml", "gravity: 4", "projectiles[bullet].gravity", "no field 'gravity' (it applies only when motion is arc)", "4"))
 case("projectile-radius-high", [("projectiles.yaml", "radius: 2", "radius: 5")], ("projectiles.yaml", "radius: 5", "projectiles[grenade].detonation.radius", "an integer from 1 to 4 or screen", "5"))
@@ -221,6 +222,12 @@ case("projectile-sprite-missing", [("projectiles.yaml", "    sprite: spark\n", "
 # ---- weapons.yaml
 case("weapon-damage-zero", [("weapons.yaml", "damage: 2", "damage: 0")], ("weapons.yaml", "damage: 0", "main_weapons[pistol].damage", "an integer from 1 to 255", "0"))
 case("weapon-damage-high", [("weapons.yaml", "damage: 2", "damage: 256")], ("weapons.yaml", "damage: 256", "main_weapons[pistol].damage", "an integer from 1 to 255", "256"))
+case("weapon-stuns-zero", [("weapons.yaml", "    projectile: bullet\n    max_projectiles: 3\n", "    projectile: bullet\n    max_projectiles: 3\n    stuns: 0\n")],
+     ("weapons.yaml", "stuns: 0", "main_weapons[pistol].stuns", "an integer from 1 to 255", "0"))
+case("weapon-stuns-high", [("weapons.yaml", "    projectile: bullet\n    max_projectiles: 3\n", "    projectile: bullet\n    max_projectiles: 3\n    stuns: 256\n")],
+     ("weapons.yaml", "stuns: 256", "main_weapons[pistol].stuns", "an integer from 1 to 255", "256"))
+case("weapon-stuns-bosses-without-stuns", [("weapons.yaml", "    projectile: bullet\n    max_projectiles: 3\n", "    projectile: bullet\n    max_projectiles: 3\n    stuns_bosses: true\n")],
+     ("weapons.yaml", "stuns_bosses: true", "main_weapons[pistol].stuns_bosses", "no value unless the Weapon has `stuns` (R64.1)", "true"))
 case("weapon-armor-piercing-high", [("weapons.yaml", "armor_piercing: 1\n    projectile: bullet", "armor_piercing: 4\n    projectile: bullet")],
      ("weapons.yaml", "armor_piercing: 4", "temporary_weapons[buckshot].armor_piercing", "an integer from 0 to 3", "4"))
 case("weapon-kind-unknown", [("weapons.yaml", "kind: ranged\n    damage: 2", "kind: thrown\n    damage: 2")],

@@ -28,7 +28,8 @@
 #include "env.h"           /* env_frame (code bank 7) */
 #endif
 #include "explode.h"       /* blast_t */
-#include "arena_blast.h"   /* generated: BLAST_KIND (0 when no projectile detonates) */
+#include "arena_blast.h"   /* generated: BLAST_KIND (0 when no projectile detonates); STRIKE_WEAPON and STRIKE_HALF for a stun Weapon of a burst projectile */
+#define STRIKE_FLASH 4             /* spell 4: the passes of the screen flash at the start of the strike's ring */
 #include "proj.h"          /* proj_kind */
 #include "message.h"       /* message_card (bank 4; the Ability message is called by item.c) */
 #include "audio.h"
@@ -49,6 +50,9 @@ const unsigned char ob_player_sprite = PLAYER_SPRITE;   /* the builder reads the
 unsigned char ob_eanim[3 * ENEMY_COUNT];
 unsigned char ob_panim[3 * 8];
 typedef char game_enemy_pool_fits_ob_act[11 - ENEMY_COUNT];     /* a pool of more than 10 does not compile */
+#ifdef STUN                             /* -D STUN without a burst projectile: the byte exists (explode_a.s, oam_build.s read it) and stays 0 */
+unsigned char strike_fx;                /* spell 4 (R64): 1 while game_blast is the strike's ring (around the mage, radius STRIKE_HALF; oam_build reads ex_r2) and the screen flash runs; a thrown detonating projectile ends it (game_play) */
+#endif
 blast_t game_blast;                     /* task 15 part B2: the arena's blast_t (explode.h): explode_frame follows a detonating projectile in it and oam_build draws the explosion from it (8 bytes of RAM; game_run sets slot EX_NONE) */
 extern unsigned char ob_swing[6];       /* oam_build.s: the Swing's box of this frame (swing_draw); byte 4 is its width, 0 = nothing to draw */
 extern const unsigned char sprite_budget_table[];
@@ -397,14 +401,47 @@ static void game_play(unsigned char pad, unsigned char pressed)
         if (pressed & PH_PAD_SELECT) {
             (void)wpn_select();         /* the SELECT cycle (R23.9, R23.16) */
         }
+#ifdef STRIKE_WEAPON
+        if (combat_frame(pad, pressed & PH_PAD_B) != WF_SHOT) {
+        } else if (wpn_fire_id == STRIKE_WEAPON) {
+            game_blast.x = (int)(ph_x[1] | (ph_x[2] << 8)) + ph_hbx + (ph_hbw >> 1);     /* spell 4 (R64): the ring is centered on the mage, where the strike is */
+            game_blast.y = (int)(ph_y[1] | (ph_y[2] << 8)) + ph_hby + (ph_hbh >> 1);
+            game_blast.t = BLAST_FRAMES;
+            game_blast.slot = EX_NONE;      /* an explosion that was running gives way to the strike */
+            strike_fx = 1;
+        } else if (BLAST_KIND
+            && (proj_kind[0] == BLAST_KIND || proj_kind[1] == BLAST_KIND || proj_kind[2] == BLAST_KIND || proj_kind[3] == BLAST_KIND)) {
+            game_blast.shot = 1;
+        }
+#else
         if (combat_frame(pad, pressed & PH_PAD_B) == WF_SHOT && BLAST_KIND
             && (proj_kind[0] == BLAST_KIND || proj_kind[1] == BLAST_KIND || proj_kind[2] == BLAST_KIND || proj_kind[3] == BLAST_KIND)) {
             game_blast.shot = 1;        /* task 15 part B2: a detonating projectile was just thrown (a shot of another weapon costs nothing here: explode_frame is not called; BLAST_KIND 0 would match a free slot) */
         }
+#endif
     }
+#ifdef STRIKE_WEAPON
+    if (game_blast.shot || game_blast.t || game_blast.slot != EX_NONE) {
+        game_blast_frame();             /* explode_frame (code bank 7): the explosion as below, and the strike's ring counts down in it */
+    }
+    if (strike_fx) {                    /* spell 4 (R64): the screen flash: the greyscale bit of PPUMASK in the first STRIKE_FLASH passes of the ring */
+        if (game_blast.slot != EX_NONE) {
+            game_blast.t = 0;           /* a detonating projectile was thrown: the record follows it now (its explosion, radius ex_r); the strike's ring ends */
+        }
+        if (game_blast.t > BLAST_FRAMES - STRIKE_FLASH) {
+            ppu_mask |= 0x01;
+        } else {
+            ppu_mask &= 0xFE;
+            if (game_blast.t == 0) {
+                strike_fx = 0;
+            }
+        }
+    }
+#else
     if (BLAST_KIND && (game_blast.shot || game_blast.t || game_blast.slot != EX_NONE)) {
         game_blast_frame();             /* explode_frame (code bank 7) only on a shot of the kind, while it is followed or during an explosion; it clears game_blast.shot */
     }
+#endif
     boss_frame();
     item_frame();
 #ifdef ENV

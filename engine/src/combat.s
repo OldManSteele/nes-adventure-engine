@@ -406,6 +406,119 @@ build_y:
     bcs miss
 :
 .endmacro
+.ifdef STUN
+.segment "CODE"                                     ; task 29.2 spell 4 (R64): in the $C000 code area, because code bank 0 is 98 percent full; the callers are in code bank 0 (apply_core, proj_spawn)
+; stun_side: the amount that proj_spawn adds to the start x of a forward shot, which starts at the Player_Hitbox x + offset (its left edge): the width when the Player faces right and 0 facing left, the front
+; edge. A burst projectile (motion 2, R64.2) starts at the horizontal center instead, half the width, whichever way the Player faces, so that the Player is at the center of the area. pj_ptr = the
+; projectile_table entry. Clobbers A, Y.
+.export stun_side
+stun_side:
+    ldy #0                                          ; E_MOTION
+    lda (pj_ptr),y
+    cmp #2                                          ; MOTION_BURST
+    bne @front
+    lda _ph_hbw
+    lsr a
+    rts
+@front:
+    lda _ph_flags
+    and #2                                          ; FACING_LEFT
+    bne @left
+    lda _ph_hbw
+    rts
+@left:
+    lda #0
+    rts
+; stun_try: apply_core's seam for a live pool Enemy (R64.3), X = the target, ptr1 = the Weapon's row, tmp3 = the damage. With -D FREEZE the freezing hit goes first (frz_try). A ranged Weapon with `stuns`
+; (row byte 9, the frames; a melee row holds its height there, so the kind is read first) stuns an Enemy whose Hit_Reaction is not none (enemy row ER_REACT) and that is not frozen: active or stunned becomes
+; stunned for exactly that many frames (restarting a stun that runs). A knocked_back Enemy is left alone. A Weapon with damage 0 ends the hit here (C set, A = HIT_DEFLECT, no sound);
+; otherwise C clear and the damage goes on as usual (the Enemy is stunned already, so apply_hit_reaction starts nothing). Keeps X, ptr1. Clobbers A, Y, tmp1, ptr2.
+.export stun_try                                    ; a symbol of the .lbl file: the build tests look for it
+stun_try:
+.ifdef FREEZE
+    jsr frz_try
+    bcc :+
+    rts
+:
+.endif
+    ldy #0
+    lda (ptr1),y
+    bne @no
+    ldy #9
+    lda (ptr1),y
+    beq @no
+    sta tmp1                                        ; the stun frames
+    ROW_PTR
+    ldy #ER_INVULN
+    lda (ptr2),y
+    bne @none                                       ; an invulnerable Enemy (the lava fireball, R61.4) is part of the Room: not stunned
+    ldy #ER_REACT
+    lda (ptr2),y
+    beq @none                                       ; Hit_Reaction none: not stunned
+    lda _enemy_flags,x
+    and #EF_FROZEN
+    bne @none
+    lda _enemy_state,x
+    and #$E0
+    cmp #LC_ACTIVE_S
+    beq @set
+    cmp #LC_STUN_S
+    bne @none                                       ; knocked_back: unchanged
+@set:
+    lda tmp1
+    sta _enemy_hit,x
+    lda #$FF                                        ; the spell-stun mark: enemy_timer is unused while stunned (spawning and dying only); enemy_a.s knock gives such a stun no Knockback motion, so the Enemy stays in place
+    sta _enemy_timer,x
+    lda _enemy_state,x
+    and #$1F
+    ora #LC_STUN_S
+    sta _enemy_state,x
+@none:
+    lda tmp3
+    bne @no                                         ; damage above 0: it goes on as usual
+    lda #HIT_DEFLECT
+    sec
+    rts
+@no:
+    clc
+    rts
+.ifdef BOSS
+; stun_boss: apply_core's seam for the Boss_Slot (R64.4), ptr1 = the Weapon's row, tmp3 = the damage, tmp4 = the piercing level, X = the target. A ranged Weapon with `stuns` and `stuns_bosses` (bit 0 of
+; row byte 10) stuns an active Boss for the stun frames (boss_hit, state stunned). A Weapon with `stuns` and damage 0 ends the hit here (A = HIT_NONE: a Boss takes no stun and no damage from it
+; otherwise); every other hit goes on to apply_boss_t as before. Keeps X.
+.export stun_boss
+stun_boss:
+    ldy #0
+    lda (ptr1),y
+    bne @go
+    ldy #9
+    lda (ptr1),y
+    beq @go
+    sta tmp1
+    ldy #10
+    lda (ptr1),y
+    and #1
+    beq @damage                                     ; stuns Enemies only
+    lda _boss_state
+    and #$E0
+    cmp #LC_ACTIVE_S
+    bne @damage
+    lda tmp1
+    sta _boss_hit
+    lda _boss_state
+    and #$1F
+    ora #LC_STUN_S
+    sta _boss_state
+@damage:
+    lda tmp3
+    bne @go
+    lda #HIT_NONE
+    rts
+@go:
+    jmp apply_boss_t
+.endif
+.segment "BANK0"
+.endif
 .ifdef WEAK
 .segment "CODE"                                     ; task 29 part C4: the game ROM with weak walls: code bank 0 is 98 percent full, so cov_x, cov_y and the weak_hit call go to the $C000 code area
 .endif                                              ; (their only callers are in code bank 0, so its build_x, build_y and cbase tables are mapped when they run)
@@ -499,13 +612,21 @@ apply_core:
 .ifdef BOSS
     cpx _enemy_pool_size                            ; target TGT_BOSS: the Boss_Slot
     bcc :+
+.ifdef STUN
+    jmp stun_boss                                   ; task 29.2 spell 4 (R64.4): the stun of a Boss, then apply_boss_t
+.else
     jmp apply_boss_t
+.endif
 :
 .endif
     TGT_LIVE
     bcs @none                                       ; R31.12: spawning, dying and free entries take no damage
-.ifdef FREEZE
+.if .defined(FREEZE) .or .defined(STUN)
+.ifdef STUN
+    jsr stun_try                                    ; task 29.2 spell 4 (R64.3): frz_try first (with -D FREEZE), then the stun of a Weapon with `stuns`; C set = the hit ends here (A = HIT_DEFLECT)
+.else
     jsr frz_try                                     ; task 29.2 part B (R60.2, R60.6): C set = a freezing hit: no damage, A = HIT_DEFLECT (hit_slot destroys the projectile in every case)
+.endif
     bcc :+
     rts
 :
@@ -1422,6 +1543,9 @@ apply_boss:
     iny
     lda (ptr1),y
     sta tmp4
+.ifdef STUN
+    jmp stun_boss                                   ; task 29.2 spell 4 (R64.4): the stun of a Boss (a hit by a projectile, a detonation or a Swing), then apply_boss_t
+.endif
 apply_boss_t:
     BOSS_LIVE
     bcs @none

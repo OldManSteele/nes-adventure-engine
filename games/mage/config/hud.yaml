@@ -13,6 +13,7 @@ weapon_icons:
   - {weapon: arcane_missile, tile: 82}      # placeholder spell icon (the pistol Tile of the template) until the HUD design
   - {weapon: frost_bolt, tile: 80}          # placeholder spell icon (the blade Tile of the template) until the HUD design
   - {weapon: fireball, tile: 84}           # placeholder spell icon until the HUD design
+  - {weapon: lightning_strike, tile: 72}   # spell 4: its own icon, a white lightning bolt with a red edge (Tiles 72, 73, 88, 89 of graphics/hud.png; placeholder art until the HUD design)
 # The key item icon (R45.22): drawn while the Ability_Mask holds the Canteen. Row 2 (HUD_Safe_Area), 1 x 1 Tile (Tile 116 of the HUD bank).
 icons:
   - {ability: Canteen, x: 23, y: 2, width: 1, height: 1, tile: 116}

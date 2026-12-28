@@ -68,7 +68,7 @@ ENEMY_PROJECTILE_SLOTS = 4              # R27.2: at most 4 Enemy projectiles are
 
 # Animation ids: the names the Engine itself selects (R3.11, R3.12, design 6.6), then every other name in sorted order.
 BUILT_IN_ANIMATIONS = ("idle", "walk", "jump", "fall", "land", "climb", "hurt", "death", "swing", "attack", "telegraph", "slide")     # task 13A.9: slide is id 11 (oam_build.s pstate_anim)
-MOTIONS = {"straight": 0, "arc": 1}      # motion id 2 is reserved (the homing motion was removed: Minibosses and homing removed); 3 is custom
+MOTIONS = {"straight": 0, "arc": 1, "burst": 2}      # motion id 2 is burst (task 29.2 spell 4, R64; it was reserved for the homing motion, which was removed); 3 is custom
 CUSTOM_MOTION = 3
 RADIUS_SCREEN = 255
 # The two Aim_Directions as a heading in half steps of the 64-step circle (128 half steps = a full turn, 0 = forward, positive = up). Task 13A.2: no diagonal, no downward (R4.8, R4.21).

@@ -630,9 +630,17 @@ def check_temporary_weapon(v: Validator, args: dict, raw: LDict, out: LDict, pat
         val = out.get(key)
         if isinstance(val, int) and isinstance(mx, int) and val > mx:
             v.err(raw.key_lines.get(key, out.line), f"{path}.{key}", f"an integer from 1 to {mx} (max)", val)
+def check_weapon_damage(v: Validator, args: dict, raw: LDict, out: LDict, path: str) -> None:
+    """R64.1: the damage of a Weapon is 1 to 255, except 0 for a ranged Weapon with `stuns` (a stun spell that deals no damage)."""
+    if out.get("damage") == 0 and "stuns" not in out:
+        v.err(raw.key_lines.get("damage", out.line), f"{path}.damage", "an integer from 1 to 255", 0)
+    if out.get("stuns_bosses") and "stuns" not in out:
+        v.err_text(raw.key_lines.get("stuns_bosses", out.line), f"{path}.stuns_bosses", "no value unless the Weapon has `stuns` (R64.1)", "true")
 def check_projectile(v: Validator, args: dict, raw: LDict, out: LDict, path: str) -> None:
     """A detonation fuse is at most the projectile's lifetime (R23.40): a longer fuse never detonates."""
     det, lifetime = out.get("detonation"), out.get("lifetime")
+    if out.get("motion") == "burst" and "detonation" not in out:
+        v.err_text(out.line, f"{path}.detonation", "a detonation (a burst projectile only explodes, R64.2)", "none")
     if isinstance(det, dict) and isinstance(lifetime, int) and isinstance(det.get("fuse"), int) and det["fuse"] > lifetime:
         shown = raw.get("detonation")
         line = shown.key_lines.get("fuse", shown.line) if isinstance(shown, LDict) and "fuse" in shown.key_lines else out.line
@@ -645,4 +653,5 @@ CHECKS: dict[str, Callable[[Validator, dict, LDict, LDict, str], None]] = {
     "mana": check_mana,
     "temporary_weapon": check_temporary_weapon,
     "projectile": check_projectile,
+    "weapon_damage": check_weapon_damage,
 }

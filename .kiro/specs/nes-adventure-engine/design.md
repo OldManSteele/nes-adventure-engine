@@ -47,7 +47,7 @@ Decided in docs/spec-proposals/engine-features-for-every-game.md. Three kinds of
 | [design/01-architecture-and-build.md](design/01-architecture-and-build.md) | 2, 6, 7 | Repository, build flow, Build_Tool, Limit_Report, ROM tables, Room blob, error handling |
 | [design/02-runtime-and-video.md](design/02-runtime-and-video.md) | 3, 4 | Bank layout, RAM, frame loop, CPU budget, game modes, nametable layout, HUD split, Streaming, transitions |
 | [design/03-player-and-world.md](design/03-player-and-world.md) | 5.1 to 5.4, 5.15, 5.19, 5.23, 5.24 | Fixed-point, collision, dynamic Metatiles, Player state machine and movement, Camera, Doorways |
-| [design/04-combat-enemies-bosses.md](design/04-combat-enemies-bosses.md) | 5.5 to 5.7, 5.16 to 5.18, 5.26 | Combat, Enemy pool and spawning, Boss framework, built-in Archetypes, hit reactions and Items, freezing and the Fireball |
+| [design/04-combat-enemies-bosses.md](design/04-combat-enemies-bosses.md) | 5.5 to 5.7, 5.16 to 5.18, 5.26, 5.27 | Combat, Enemy pool and spawning, Boss framework, built-in Archetypes, hit reactions and Items, freezing and the Fireball |
 | [design/05-progression-saves-presentation.md](design/05-progression-saves-presentation.md) | 5.8 to 5.14, 5.21, 5.22, 5.25 | Flags and drops, Checkpoints and title flow, HUD, sprites and OAM, audio, text, hooks, cross-component flows |
 | [design/06-verification.md](design/06-verification.md) | 5.20, 8, 9, 10, 14 | Reference_Game and Build_Tool checks, correctness properties, test strategy, milestones, documentation deliverables |
 
@@ -159,3 +159,4 @@ Every requirement appears in at least one design section. Section numbers refer 
 | 59 | Study rooms and teleport | 5.25 |
 | 60 | Freezing | 5.26 |
 | 61 | The Fireball Archetype | 5.26 |
+| 64 | Stun spells | 5.27 |

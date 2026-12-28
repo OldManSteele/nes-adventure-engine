@@ -135,6 +135,14 @@ def splash_in_use(ctx: "BuildContext") -> bool:
     """Task 30 part B1 (R62): -D SPLASH only in the --game ROM of a project in which some projectile detonation sets `splash_damage` or `hurts_player`; every other ROM keeps its bytes."""
     from .sprites import splash_in_use as used
     return bool(ctx.game and used(ctx.models))
+def stun_in_use(ctx: "BuildContext") -> bool:
+    """Task 29.2 spell 4 (R64.7): -D STUN (the stun of combat.s, the burst start of proj.s) only in the --game ROM of a project in which some Weapon has `stuns`; every other ROM keeps its bytes."""
+    from .weapons import _sections
+    if not ctx.game:
+        return False
+    mains, specials, temps = _sections(ctx.models)
+    weapons = [w for _f, w in mains + temps] + [s.get("weapon") or {} for _f, s in specials]
+    return any(w.get("stuns") for w in weapons)
 def weak_in_use(ctx: "BuildContext") -> bool:
     """Task 29 part C2 (R63.6): -D WEAK only in the --game ROM of a project with at least one weak region in its Room maps; every other ROM keeps its bytes."""
     from .weak import weak_count
@@ -325,7 +333,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
             tables.append(Table("ability_table", b"\0", "data", "config/abilities.yaml"))
     result = plan = None
     for banks in romlib.VIEWER_PRG_BANKS:
-        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.boss_sprites, ctx.message, ctx.hooks, ctx.game), ErrorList()
+        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.boss_sprites, ctx.message, ctx.hooks, ctx.game, stun_in_use(ctx)), ErrorList()
         result = pack(tables, plan, pack_errors)
         if result is not None:
             break
@@ -420,7 +428,7 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
         (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
         (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup, saves=saves_in_use(ctx), studies=studies_in_use(ctx), fireball=fireball_in_use(ctx), freeze=freeze_in_use(ctx), splash=splash_in_use(ctx), weak=weak_in_use(ctx))
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup, saves=saves_in_use(ctx), studies=studies_in_use(ctx), fireball=fireball_in_use(ctx), freeze=freeze_in_use(ctx), splash=splash_in_use(ctx), weak=weak_in_use(ctx), stun=stun_in_use(ctx))
 
 
 def stage_link(ctx: BuildContext) -> None:

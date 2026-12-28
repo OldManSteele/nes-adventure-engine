@@ -7,3 +7,5 @@ initial_jump_velocity: 4.5
 # Invincibility after a hit, in frames (R19.2, R19.4). 60 is the largest Knockback duration the Schema accepts (knockback_frames 0 to 60), so it is at least
 # the Knockback duration for any knockback_frames; the template keeps the default knockback_frames of 12, which this value covers five times over.
 invincibility_frames: 60
+# Spell 4 (2026-12): the strike's ring and the fireball's explosion are 8 Sprites; the default effects budget of 4 drew half of them each frame (flicker). The mage game has no Boss yet, so 4 of the 12 Boss Sprites go to the effects (the total stays 64, R30.2).
+sprite_budget: {bosses: 8, effects: 8}

@@ -15,3 +15,7 @@ items:
     effect: grant_ability
     ability: Fire
     sprite: spark
+  - name: lightning_tome        # spell 4: gives the lightning strike (placed in Room start, x 160, for play-testing)
+    effect: grant_ability
+    ability: Lightning
+    sprite: spark

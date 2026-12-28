@@ -730,15 +730,26 @@ ef_react:
     beq :+
     dec _enemy_hit,x
     bne :++
+.ifdef STUN
+:   lda #0
+    sta _enemy_timer,x          ; spell 4: the spell-stun mark goes with the reaction (a later Hit_Reaction of a hit has its Knockback again)
+    lda #LC_ACTIVE              ; R31.9: the Hit_Reaction is over
+.else
 :   lda #LC_ACTIVE              ; R31.9: the Hit_Reaction is over
+.endif
     pha
     txa
     jsr pusha
     pla
     jsr _enemy_set_state
 :   lda _ph_inv
+.ifdef STUN
+    beq ef_contact              ; ef_next is out of a branch's reach with the spell-stun lines
+    jmp ef_next
+.else
     bne ef_next
     beq ef_contact
+.endif
 ; ---- grace_tick (R29.32; X = i, kept; clobbers A, Y, tmp1, tmp2): while enemy_grace[i] is above 0 and the Enemy's origin has been inside the Camera_View (EF_GRACE latches the first such frame), the
 ; counter goes down by 1. enemy_frame runs only on gameplay frames, so no Room_Transition frame counts. The view is the one of spawn.s: along the scroll axis cam_x .. cam_x + 255 (rl_type 1) or
 ; vcam_y .. vcam_y + 207 (rl_type 2); a Non_Scrolling Room: x 0 to 255, y 0 to 207.
@@ -1269,6 +1280,13 @@ suboy:                          ; tmp4:tmp3 -= oy (signed)
 ;   Hit_Source (EF_KB_RIGHT: to the right) and is clamped to 0..4095 (fraction 0); with the Solid_Collision_Flag the leading column of the box is tested over its rows and the box
 ;   stops on the boundary of a solid Metatile (moving left, a box past pixel 0 stops at 0); last, a negative x becomes 0.
 knock:
+.ifdef STUN
+    lda _enemy_timer,x          ; spell 4 (R64.3): a stun of a stun Weapon (combat.s stun_try marks enemy_timer $FF) holds the Enemy in place: no Knockback motion, whatever its Hit_Reaction
+    cmp #$FF
+    bne :+
+    rts
+:
+.endif
     ldy #ER_REACT
     lda (ptr4),y
     cmp #3

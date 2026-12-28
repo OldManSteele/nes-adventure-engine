@@ -37,7 +37,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Solid_Collision_Flag**: The Enemy parameter that, when true, makes the Collision_System stop the Enemy at solid Metatiles.
 - **Hit_Reaction**: The Enemy parameter that selects what happens to a surviving Enemy that takes damage: none, knockback, stun, or both.
 - **Knockback**: A Hit_Reaction effect that moves the Enemy away from the hit source by the configured knockback distance at the configured knockback speed.
-- **Stun**: A Hit_Reaction effect that suspends the Enemy's Enemy_Archetype update for the configured number of frames.
+- **Stun**: A Hit_Reaction effect that suspends the Enemy's Enemy_Archetype update for the configured number of frames. A ranged Weapon with `stuns` (Requirement 64) applies it for its own number of frames to every Enemy in its area.
 - **Invulnerable_Flag**: The Enemy parameter that, when true, makes the Enemy take no damage from any weapon.
 - **Weapon**: The Main_Weapon, a Temporary_Weapon, or the attack of a Special_Item, defined in Game_Config with a Weapon_Kind, a damage value, an Armor_Piercing_Level, and the fields of its kind.
 - **Main_Weapon**: The one Weapon that the Player always has and that never runs out (for example a knife, or the arcane missile of the mage game); it is a melee or a ranged Weapon.

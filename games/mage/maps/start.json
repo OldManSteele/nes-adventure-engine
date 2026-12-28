@@ -728,6 +728,16 @@
      "visible": true
     },
     {
+     "id": 24,
+     "class": "Item",
+     "name": "lightning_tome",
+     "x": 160,
+     "y": 160,
+     "width": 0,
+     "height": 0,
+     "visible": true
+    },
+    {
      "id": 22,
      "class": "Enemy",
      "name": "fireball",

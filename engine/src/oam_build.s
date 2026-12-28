@@ -80,6 +80,9 @@ NOTEST = 1                      ; task 13.3 part E2: the boss sprite ROM draws t
 .ifndef GAME
 .import _pk_mask, pk_bits
 .endif
+.ifdef STUN
+.import _ex_r2, _strike_fx              ; spell 4: explode.c (fixed bank), game.c
+.endif
 .import _ex_r                          ; explode.c (fixed bank; the game ROM links it since task 15 part B2)
 .import _ph_gp_index, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .endif
@@ -2849,7 +2852,17 @@ cat_effects:
     bne @run                            ; rings and rope only
 @blast:
     tax                                 ; t
+.ifdef STUN
+    lda _strike_fx                      ; spell 4 (R64): the strike's ring (ex_r2, around the mage) or the explosion's
+    beq :+
+    lda _ex_r2,x
+    bne @ring                           ; ex_r2[t] is above 0 for t = 1 to 11
+:
+.endif
     lda _ex_r,x
+.ifdef STUN
+@ring:
+.endif
     sta V + 2                           ; r
     lsr a
     sta el_k

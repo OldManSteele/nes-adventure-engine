@@ -31,6 +31,15 @@ extern unsigned int cam_x, vcam_y;
 const unsigned char ex_r[BLAST_FRAMES] = {          /* the ring radius at t (index t, after the decrement): the edge of the damage square at t = 1 */
     0, EX_R(12), EX_R(11), EX_R(10), EX_R(9), EX_R(8), EX_R(7), EX_R(6), EX_R(5), EX_R(4), EX_R(3), EX_R(2)
 };
+#ifdef STUN
+#ifndef STRIKE_HALF
+#define STRIKE_HALF 0                           /* a stun Weapon without a burst projectile: no strike ring (strike_fx stays 0) */
+#endif
+#define EX_R2(n)    ((STRIKE_HALF * (n) + BLAST_FRAMES / 2) / BLAST_FRAMES)
+const unsigned char ex_r2[BLAST_FRAMES] = {         /* spell 4 (R64): the strike's ring, to the edge of its square (STRIKE_HALF) */
+    0, EX_R2(12), EX_R2(11), EX_R2(10), EX_R2(9), EX_R2(8), EX_R2(7), EX_R2(6), EX_R2(5), EX_R2(4), EX_R2(3), EX_R2(2)
+};
+#endif
 #ifdef GAME
 #pragma rodata-name(push, "BANK7")
 #else
@@ -43,7 +52,11 @@ extern blast_t game_blast;                     /* game.c */
 void __fastcall__ explode_frame(blast_t *b);
 void game_blast_frame(void)     /* task 15 part B2: once in a gameplay pass (game_play, code bank 8, one banked call): explode_frame (game_blast.shot is set by the caller) only on a shot, while a projectile is followed or during an explosion; */
 {                                                          /* a project without a detonation (BLAST_KIND 0) never calls it: kind 0 would match a free projectile slot */
+#ifdef STRIKE_WEAPON
+    if (game_blast.shot || game_blast.t || game_blast.slot != EX_NONE) {        /* spell 4: also the strike's ring when no other projectile detonates (BLAST_KIND 0: shot stays 0, slot EX_NONE) */
+#else
     if (BLAST_KIND && (game_blast.shot || game_blast.t || game_blast.slot != EX_NONE)) {
+#endif
         explode_frame(&game_blast);
     }
 }

@@ -1,13 +1,13 @@
 schema: projectiles
 split: true
 description: >
-  The projectile definitions (R23.24, R23.35, R7.3). Motions straight and arc; a detonation is optional.
-  The fields gravity and lift apply to arc only. The motion id 2 of the projectile_table is reserved.
+  The projectile definitions (R23.24, R23.35, R7.3, R64). Motions straight, arc and burst; a detonation is optional, but a burst needs one.
+  The fields gravity and lift apply to arc only. The motion id 2 of the projectile_table is burst (R64: a projectile that starts at the center of the Player_Hitbox and does not move).
 kinds:
   projectile: projectile
 builtins:
   projectile_motion:
-    names: [straight, arc]
+    names: [straight, arc, burst]
     custom: a custom motion registered in hooks.yaml
 defs:
   shot_pattern:

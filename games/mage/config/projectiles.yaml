@@ -3,12 +3,20 @@ projectiles:
   - {name: arcane_missile, motion: straight, speed: 64, lifetime: 18, sprite: spark}
   # The frost bolt flies 4 pixels a frame and is on screen for 64 frames (lifetime 66): 256 pixels, the whole screen. A wall, an Enemy or the Room edge ends it sooner.
   - {name: frost_bolt, motion: straight, speed: 64, lifetime: 66, sprite: frost}
-  # The fireball: an arc. 60/16 = 3.75 pixels a frame forward, lift 35/16 = 2.19 pixels a frame up (atan(35/60) = 30.3 degrees), gravity 2/16 pixel a frame squared: it lands level with the mage after 35 frames, 131 pixels away. The fuse equals the lifetime (the schema allows no more): an impact detonates it, and a shot that finds nothing in 2 seconds detonates in the air. Radius 1 Metatile. Splash (part B): the Enemy it hits takes the Weapon's 3, every other Enemy in the radius takes 2, and the mage takes 2 if he is in the radius.
+  # The fireball: an arc. 48/16 = 3 pixels a frame forward, lift 28/16 = 1.75 pixels a frame up (atan(28/48) = 30.3 degrees), gravity 2/16 pixel a frame squared: it lands level with the mage after 28 frames, 84 pixels away on the flat (about 93 measured: the hitbox starts at mid-height), so a shot from a mage standing in the middle of the screen lands on screen in both directions (tuned from 131 pixels at the user's request). The fuse equals the lifetime (the schema allows no more): an impact detonates it, and a shot that finds nothing in 2 seconds detonates in the air. Radius 1 Metatile. Splash (part B): the Enemy it hits takes the Weapon's 3, every other Enemy in the radius takes 2, and the mage takes 2 if he is in the radius.
   - name: fireball
     motion: arc
-    speed: 60
-    lift: 35
+    speed: 48
+    lift: 28
     gravity: 2
     lifetime: 120
     sprite: fireball_shot
     detonation: {fuse: 120, radius: 1, splash_damage: 2, hurts_player: true}
+# The lightning strike (spell 4, docs/spec-proposals/mage-spell-4-lightning.md): a burst. It starts at the center of the mage, does not move, and detonates one frame later (fuse 1) in a square of
+# radius 3 Metatiles (96 pixels across, 48 each way). The Weapon deals no damage and stuns every Enemy in the square. Placeholder sprite until the user gives the look.
+  - name: lightning
+    motion: burst
+    speed: 1
+    lifetime: 2
+    sprite: spark
+    detonation: {fuse: 1, radius: 3}

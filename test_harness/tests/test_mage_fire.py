@@ -37,12 +37,12 @@ def test_the_launch_angle_is_about_30_degrees_up(info):
     """Over the first 6 frames the shot climbs about 2.2 px a frame less the gravity (0.125 a frame squared) and moves 3.75 px sideways: tan(30) = 0.577 at launch, a little less after 6 frames. 25 to 32 degrees at launch, so about 0.47 over the first 6 frames; the positions are whole pixels (a floor of 12.4), which moves the ratio by 0.05 either way: 0.35 to 0.58."""
     dx, dy = abs(info["r_six_dx"]), info["r_six_dy"]
     assert dx > 0 and 0.35 <= dy / dx <= 0.58, info
-    assert info["r_frames_alive"] >= 28, info
+    assert info["r_frames_alive"] >= 26, info
 
-def test_the_range_is_about_half_the_screen(info):
-    """131 pixels on level ground, a little more because the hitbox starts at mid-height and lands on the floor: 110 to 170 pixels."""
-    assert 110 <= info["r_last_x"] - info["r_first_x"] <= 170, info
+def test_the_range_keeps_the_shot_on_screen_for_a_mage_in_the_middle_of_the_screen(info):
+    """84 pixels on level ground, a little more because the hitbox starts at mid-height and lands on the floor: 70 to 110 pixels. The mage stands about 128 pixels from either screen edge (sprite 8 wide), so under 110 lands on screen both ways (2026-12, the user's order; before: 131 pixels)."""
+    assert 70 <= info["r_last_x"] - info["r_first_x"] <= 110, info
 def test_a_left_cast_flies_to_the_left_in_the_same_arc(info):
     assert info["l_kind"] == FIREBALL_KIND, info
-    assert 110 <= info["l_first_x"] - info["l_last_x"] <= 170, info
+    assert 70 <= info["l_first_x"] - info["l_last_x"] <= 110, info
     assert info["l_top_y"] < info["l_first_y"] - 8, info

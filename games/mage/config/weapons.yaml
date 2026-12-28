@@ -17,3 +17,11 @@ special_items:
     weapon: {kind: ranged, damage: 3, projectile: fireball, max_projectiles: 1}
     pool: mana
     cost: 4
+# Spell 4: the lightning strike (Ability Lightning, id 6), got from the Item lightning_tome. An area of effect centered on the mage: it deals no damage and stuns every Enemy in a square of radius 3 Metatiles for 90 frames
+# (1.5 seconds); a Boss is not stunned (`stuns_bosses: true` would stun one). 5 Mana a cast. 1 at a time. R64.
+  - name: lightning_strike
+    ability: Lightning
+    action: weapon
+    weapon: {kind: ranged, damage: 0, projectile: lightning, max_projectiles: 1, stuns: 90, stuns_bosses: false}
+    pool: mana
+    cost: 5
