@@ -57,6 +57,13 @@ tables:
           type: str
           choices: [left, right, up, down, up-left, up-right, down-left, down-right]
           default: left
+    Fireball:
+      movement: {default: flying, allowed: [flying]}
+      weapon: not_ranged
+      fields:
+        rise_height: {type: int, min: 8, max: 128, default: 64}
+        wait: {type: int, min: 1, max: 30, default: 3}
+        gravity: {type: int, min: 1, max: 16, default: 4}
 defs:
   enemy_weapon:
     type: mapping
@@ -108,6 +115,11 @@ root:
           contact_damage: {type: int, required: true, min: 0, max: 255}
           speed: {type: int, min: 0, max: 64, default: 16}
           spawn_grace: {type: int, min: 0, max: 255}
+          freeze:
+            type: mapping
+            fields:
+              seconds: {type: int, min: 1, max: 60, default: 10}
+              frozen_palette: {type: int, min: 0, max: 3}
           sprite: {type: str, required: true, nonempty: true, ref: sprite}
           drop:
             type: mapping

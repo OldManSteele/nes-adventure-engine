@@ -42,9 +42,11 @@ class SaveLayout:
     ability_count: int      # the Ability_Mask bits to keep: the highest Ability_ID + 1 (task 13A.10: the bit of an Ability is its id, not its position)
     special_count: int      # Special_Items
     mana: bool = False      # task 28.6: the game has a `mana` entry (the record holds the Mana and its maximum)
+    weak_count: int = 0     # task 29 part C2 (R63.4): the weak regions of the game; their flags are the Ability_Mask bits 16 and up
+    ov_entries: int = 0     # task 29 part C4 (R63): the entries of the override list under -D WEAK = the most override regions (gates, Hazard_Markers, weak regions) in one Room; only with weak_count
     @property
     def sizes(self) -> dict[str, int]:
-        return {"seq": SEQ_BYTES, "flags": _bytes(self.flag_bits) + _bytes(self.defeated_bits), "abilities": max(1, _bytes(self.ability_count)),
+        return {"seq": SEQ_BYTES, "flags": _bytes(self.flag_bits) + _bytes(self.defeated_bits), "abilities": max(1, _bytes(self.ability_count), _bytes(16 + self.weak_count) if self.weak_count else 0),
                 "ammo": self.special_count, "max_health": 1, "max_ammo": self.special_count, "mana": 1, "mana_max": 1, "wpn_main": 1, "rs_room": 1, "rs_x": 2, "rs_y": 2,
                 "checksum": CHECKSUM_BYTES}
     @property
@@ -85,7 +87,11 @@ def layout_of(models: Mapping[str, Any], rooms: Mapping[str, TiledRoom], mana: b
     ids = [a.get("id") for a in records if isinstance(a.get("id"), int)]
     bits = max(ids) + 1 if ids else 0     # task 13A.10 (a bug of 13A.4): an Ability is bit `id` of the mask, so the record keeps every byte up to the highest id (Ability_ID 10 of 7 Abilities is in byte 1)
     from .studies import studies_of
-    return SaveLayout(items + bosses, bosses + len(studies_of(models)), bits, len(_sections(models)[1]), mana)      # task 28.9: the Saved flags (one bit a Study) follow the Defeated_Flags
+    from .weak import weak_count, weak_regions
+    from .limits import OVERRIDE_KINDS
+    weak = weak_regions(models, rooms)
+    ov_entries = max(1, max(sum(p.kind in OVERRIDE_KINDS for p in r.placements) + len(weak.get(n, ())) for n, r in rooms.items())) if weak else 0
+    return SaveLayout(items + bosses, bosses + len(studies_of(models)), bits, len(_sections(models)[1]), mana, weak_count(models, rooms), ov_entries)      # task 28.9: the Saved flags (one bit a Study) follow the Defeated_Flags
 
 def special_ammo_maxima(models: Mapping[str, Any]) -> list[int]:
     """item_ammo_max of each Special_Item in weapons.yaml order (0 for infinite)."""
@@ -187,6 +193,9 @@ def constants(layout: SaveLayout) -> list[tuple[str, int, str]]:
            ("SAVE_SLOT_A", layout.slot_offset(0), "offset of the first Save_Record in the Save_Slot"), ("SAVE_SLOT_B", layout.slot_offset(1), "offset of the second Save_Record"),
            ("SAVE_COLLECTED_BYTES", layout.collected_bytes, "bytes of Collected_Flags at the start of the flags field"),
            ("SAVE_SPECIAL_COUNT", layout.special_count, "Special_Items (bytes of the ammo and max_ammo fields)")]
+    if layout.weak_count:
+        out.append(("WEAK_COUNT", layout.weak_count, "weak wall regions (task 29 part C2): the Ability_Mask bits 16 to 16 + WEAK_COUNT - 1"))
+        out.append(("OV_ENTRIES", layout.ov_entries, "entries of the override list ov_list (-D WEAK only): the most override regions in one Room (task 29 part C4)"))
     if layout.mana:
         out.append(("SAVE_MANA", 1, "the record holds the Mana and its maximum (task 28.6)"))
     for name, off, size in layout.table():

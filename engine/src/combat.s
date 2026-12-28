@@ -29,6 +29,16 @@
 .export deflect_done, apply_hit_reaction            ; test hooks: the harness counts the deflected hits at deflect_done (pj_b = the target) and reads the Hit_Source (cb_srcx) at apply_hit_reaction
 .export cache_alloc, cache_free
 .export hit_slot, detonate_slot, any_target, cb_x0, cb_xs, cb_y0, cb_ys, cb_srcx
+.ifdef SPLASH
+.import sp_hit
+.export sp_dmg, sp_dir                              ; task 30 part B2 (R62): test hooks
+.endif
+.ifdef WEAK
+.import weak_hit                                    ; task 29 part C3 (R63): weak_a.s, code bank 8
+.endif
+.ifdef FREEZE
+.export frz_try                                     ; task 29.2 part B: a symbol of the .lbl file: the build tests look for it (it exists only with -D FREEZE)
+.endif
 .export _enemy_row_lo, _enemy_row_hi                ; the row address table (enemy_a.s reads it too, task 10.2 part F1b)
 .import _wpn_row, _wpn_swing_phase, _wpn_swing_timer, _wpn_fire_id, _proj_spawn_swing, _proj_spawn, _proj_update, _wpn_frame, _wpn_try_fire, popa, pusha
 .import _proj_kind, _proj_age, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _proj_vx, _proj_vy, _proj_owner, set_row, box_x, box_y
@@ -36,6 +46,9 @@
 .import _ph_x, _ph_y, _ph_flags, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .import _enemy_astate, _enemy_table, _enemy_def, _enemy_state, _enemy_timer, _enemy_xl, _enemy_xyhi, _enemy_yl, _enemy_health, _enemy_flags, _enemy_hit
 .import _enemy_pool_size, _enemy_pool_last
+.ifdef FREEZE
+.import _enemy_freeze_table, _enemy_frz_lo, _enemy_frz_hi
+.endif
 .import _enemy_on_hit, _call_bank, _audio_sfx_req, _audio_sfx_stream
 .import _tgt_boss_vuln
 .include "hook_asm.inc"                             ; HOOK_ASM (task 13.6): empty without -D HOOKS
@@ -60,6 +73,9 @@ BRS_KBDIR    = 14
 .export _cp_map                                     ; test alias (task 10.2 part B): the probe's 16 x 6 Room map shares the 256 bytes of mt_pal_ram, which only a loaded Room uses (the combat ROM loads none)
 _cp_map = _mt_pal_ram
 .endif
+.ifdef SPLASH
+.import ph_damage, _ph_inv
+.endif
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4, pj_i, pj_a, pj_b, pj_f, pj_g, pj_ptr, pj_n, sp
 ; TGT_COUNT is the runtime pool size _enemy_pool_size (Max_Active_Enemies; enemy.c, fixed bank): a constant 5 here ran the loops past a smaller pool into the next array (task 10.8)
 PLAYER_SLOTS = 4
@@ -67,6 +83,8 @@ EF_LEFT      = $01                                  ; enemy.h: enemy_flags
 EF_KB_RIGHT  = $02
 EF_SWUNG     = $04
 EF_BOSS      = $10
+EF_HIDDEN    = $40                                  ; task 29.2 (-D FIREBALL): a waiting Fireball
+EF_FROZEN    = $80                                  ; task 29.2 part B (-D FREEZE): a frozen Enemy
 ER_W         = 4                                    ; enemy.h: the enemy_table row
 ER_H         = 5
 ER_OX        = 6
@@ -97,6 +115,7 @@ ST_GRAPPLING = 9                                    ; physics.s
 R_SPEED      = 9                                    ; projectile_box_table row (proj.s)
 R_TURN       = 13
 R_RADIUS     = 15
+R_MOTION     = 8
 RADIUS_SCREEN = 255
 .segment "BSS"
 cb_x0:   .res 2                                     ; the box of the attacker (a projectile hitbox or the Melee_Hitbox): its first pixel, x and y (16 bit, inclusive)
@@ -104,6 +123,10 @@ cb_y0:   .res 2
 cb_xs:   .res 1                                     ; its extent minus 1 (last pixel minus first), at most 255
 cb_ys:   .res 1
 cb_srcx: .res 2                                     ; the Hit_Source x: the center pixel of the projectile (also a scratch of build_melee_box)
+.ifdef SPLASH
+sp_dmg:  .res 1                                     ; task 30 part B2 (R62): the damage that apply_core and apply_boss use instead of the Weapon's (0: the Weapon's); set per target by sp_set, 0 outside a detonation
+sp_dir:  .res 1                                     ; the target that the detonating projectile hit directly, as the target index + 1 (0: none, a wall, the floor or the fuse); detonate_slot clears it
+.endif
 .segment "BANK0"
 .macro LSR4
     lsr a
@@ -188,6 +211,12 @@ cb_srcx: .res 2                                     ; the Hit_Source x: the cent
     sec
     sbc #LC_ACTIVE_S
     cmp #$60
+.ifdef FIREBALL
+    bcs *+9                                         ; task 29.2: a waiting Fireball (EF_HIDDEN) is no target either: C set (no label here: it would end the @ scope of the caller)
+    lda _enemy_flags,x                              ; (3 bytes)
+    and #EF_HIDDEN                                  ; (2)
+    cmp #EF_HIDDEN                                  ; (2)
+.endif
 .endmacro
 ; ROW_PTR: X = the target; ptr2 = its enemy_table row, from the row address table below. Clobbers A, Y.
 .macro ROW_PTR
@@ -377,6 +406,9 @@ build_y:
     bcs miss
 :
 .endmacro
+.ifdef WEAK
+.segment "CODE"                                     ; task 29 part C4: the game ROM with weak walls: code bank 0 is 98 percent full, so cov_x, cov_y and the weak_hit call go to the $C000 code area
+.endif                                              ; (their only callers are in code bank 0, so its build_x, build_y and cbase tables are mapped when they run)
 ; cov_x, cov_y: X = the target; C set when it is in play and its extent on the axis overlaps the box (cb_x0, cb_xs or cb_y0, cb_ys). cov_y needs the target's x extent built (state 1 or 2).
 ; Clobbers A, Y, ptr2, tmp1 to tmp4. Keep X.
 cov_x:
@@ -401,6 +433,21 @@ cov_y:
 cov_no:
     clc
     rts
+.ifdef WEAK
+; weak_call: weak_hit of weak_a.s (code bank 8) for the Weapon of projectile pj_i (task 29 part C3, R63); called from detonate_slot. Clobbers A, X, Y and the scratch of weak_hit and _call_bank.
+weak_call:
+    ldx pj_i
+    lda _proj_owner,x
+    ldx #8
+    stx tmp4
+    ldx #<weak_hit
+    stx ptr4
+    ldx #>weak_hit
+    stx ptr4+1
+    ldx #0
+    jmp _call_bank
+.segment "BANK0"
+.endif
 .ifdef HOOKS
 ; hk_enemy_defeated (task 13.6): enemy_defeated(slot, Archetype index) of the Enemy pj_b that was just killed (slot < the pool size, bit 7 of the Archetype index clear; the Boss gives the Boss_Slot and bit 7 set, boss.c). Before the drop's
 ; item_collected, which comes when the Player takes the drop. Clobbers A, X, Y, tmp1, the C scratch of the hook call; apply_core's caller keeps pj_i and pj_a, which the hook does not touch.
@@ -439,6 +486,12 @@ apply_core:
     ldy #1
     lda (ptr1),y
     sta tmp3                                        ; damage
+.ifdef SPLASH
+    lda sp_dmg
+    beq :+
+    sta tmp3                                        ; R62: the splash damage of a detonation for a target that was not hit directly
+:
+.endif
     iny
     lda (ptr1),y
     sta tmp4                                        ; Armor_Piercing_Level
@@ -451,6 +504,12 @@ apply_core:
 .endif
     TGT_LIVE
     bcs @none                                       ; R31.12: spawning, dying and free entries take no damage
+.ifdef FREEZE
+    jsr frz_try                                     ; task 29.2 part B (R60.2, R60.6): C set = a freezing hit: no damage, A = HIT_DEFLECT (hit_slot destroys the projectile in every case)
+    bcc :+
+    rts
+:
+.endif
     ROW_PTR                                         ; ptr2 = the Enemy's row (kept to the end)
     ldy #ER_INVULN
     lda (ptr2),y
@@ -524,6 +583,36 @@ apply_core:
 deflect_done:
     lda #HIT_DEFLECT
     rts
+.ifdef FREEZE
+; ---- frz_try (task 29.2 part B; R60.2, R60.6): X = the live target (a pool Enemy), ptr1 = the Weapon's row. A ranged Weapon with `freezes` (row byte 8; a melee row holds its width there, so the kind is read first) that
+; hits an Enemy with a `freeze` entry (bit 7 of byte 1 of its enemy_freeze_table entry) sets EF_FROZEN and the time (the entry's low byte and bits 0 to 3 of byte 1: seconds x 60 frames), starting it again when
+; the Enemy is frozen already, deals no damage and answers C set with A = HIT_DEFLECT without the deflect sound. C clear: nothing happened (the damage goes on as usual). Keeps X, ptr1. Clobbers A, Y, tmp1.
+frz_try:
+    ldy #0
+    lda (ptr1),y
+    bne @no                                         ; not ranged
+    ldy #8
+    lda (ptr1),y
+    beq @no
+    lda _enemy_def,x
+    asl a
+    tay
+    lda _enemy_freeze_table+1,y
+    bpl @no                                         ; no `freeze` entry: the damage as usual
+    and #$0F
+    sta _enemy_frz_hi,x
+    lda _enemy_freeze_table,y
+    sta _enemy_frz_lo,x
+    lda _enemy_flags,x
+    ora #EF_FROZEN
+    sta _enemy_flags,x
+    lda #HIT_DEFLECT
+    sec
+    rts
+@no:
+    clc
+    rts
+.endif
 ; ---- apply_hit_reaction: X = the target (it survived a damaging hit), ptr2 = its row, cb_srcx = the Hit_Source x. Applies the Hit_Reaction (R26.3, R26.5, R26.7, R26.8), then calls the Archetype's
 ; on-hit function once (R31.8). Only an active Enemy starts a reaction: a stunned or knocked_back one keeps its running Stun or Knockback (R26.9, R31.10) but still takes the hook. The Lifecycle_State and
 ; enemy_hit (the frames of the reaction left) are set; the Behavior_State is kept. A Hit_Reaction of both is the lifecycle state stunned for the whole stun duration (lifecycle.md): the
@@ -690,6 +779,10 @@ hit_slot:
 :   jsr cov_y
     bcc @next
     stx pj_a                                        ; the lowest-indexed target that overlaps on both axes is hit
+.ifdef SPLASH
+    inx
+    stx sp_dir                                      ; R62: the direct target of a detonation
+.endif
     ldy #R_RADIUS
     lda (pj_ptr),y
     bne @detonate
@@ -749,6 +842,14 @@ detonate_slot:
     lda pj_n
     and #1
     bne :+
+.ifdef SPLASH
+    ldy #R_MOTION                                   ; R62: no target in play, but a projectile that hurts the Player goes on
+    lda (pj_ptr),y
+    bmi :+
+.endif
+.ifdef WEAK
+    jmp :+                                          ; R63: a wall or floor impact breaks a weak wall even with no Enemy in play: the box is built, the scan of the targets is skipped
+.endif
     ldx pj_i                                        ; no target in play (and no cache): the projectile just goes
     lda #0
     sta _proj_kind,x
@@ -814,6 +915,11 @@ detonate_slot:
     lda #207
     sta cb_ys
 @scan:
+.if .defined(SPLASH) || .defined(WEAK)
+    lda pj_n
+    and #1
+    beq @player                                     ; no target in play: no cache to scan
+.endif
     lda #0
     sta pj_a
 @target:
@@ -822,6 +928,10 @@ detonate_slot:
     bcc @next
     jsr cov_y
     bcc @next
+.ifdef SPLASH
+    ldx pj_a
+    jsr sp_set
+.endif
     ldx pj_i
     lda _proj_owner,x
     ldx pj_a
@@ -835,10 +945,59 @@ detonate_slot:
 .ifdef BOSS
     jsr boss_detonate
 .endif
+.if .defined(SPLASH) || .defined(WEAK)
+@player:
+.endif
+.ifdef WEAK
+    jsr weak_call                                   ; R63: weak_hit of weak_a.s (code bank 8): the weak walls that this Weapon's box reaches break
+.endif
+.ifdef SPLASH
+    jsr sp_player
+    lda #0
+    sta sp_dir
+    sta sp_dmg
+.endif
     ldx pj_i
     lda #0
     sta _proj_kind,x
     rts
+.ifdef SPLASH
+; sp_set: X = the target (TGT_COUNT = the Boss_Slot): sp_dmg = 0 (the Weapon's damage) for the direct target, else the splash_damage of the row (0: the Weapon's). Clobbers A, X.
+sp_set:
+    inx
+    cpx sp_dir
+    beq @w
+    ldy #R_TURN
+    lda (pj_ptr),y
+    sta sp_dmg
+    rts
+@w: lda #0
+    sta sp_dmg
+    rts
+; sp_player: R62.b, the Player against the box of the detonation (cb_x0 to cb_ys), when the projectile hurts the Player: sp_hit of splash_a.s (code bank 7: the tests and the damage, splash_damage or the Weapon's), then damage_player (ph_damage, same bank), DMG_HIT,
+; the center of the projectile as the source.
+sp_player:
+    ldx #0                                          ; the overlap test is sp_hit of splash_a.s (code bank 7), through the bank trampoline
+    ldy #7
+    sty tmp4
+    ldy #<sp_hit
+    sty ptr4
+    ldy #>sp_hit
+    sty ptr4+1
+    jsr _call_bank
+    lsr
+    bcc @rts
+    stx tmp2                                        ; the damage
+    lda cb_srcx
+    sta ptr1
+    lda cb_srcx+1
+    sta ptr1+1
+    lda #0                                          ; DMG_HIT
+    sta tmp3
+    jmp ph_damage
+@rts:
+    rts
+.endif
 bit_t: .byte 1, 2, 4, 8, 16, 32, 64, 128
 ; ---- unsigned int combat_frame(unsigned char pad, unsigned char press): the whole combat frame of the main loop, in one call (design 3.1: one trampoline call per frame), once in each frame in which
 ; a Physics_Step ran (R23.30). The fixed order: wpn_frame (the timers and the Swing phases); when press is not 0 the attack press: wpn_try_fire(pad) and, for a shot, proj_spawn(wpn_fire_id, the
@@ -1109,6 +1268,12 @@ _swing_step:
     sec
     sbc #LC_ACTIVE_S
     cmp #$60
+.ifdef FIREBALL
+    bcs *+9                                         ; task 29.2: a waiting Fireball (EF_HIDDEN) is no target either: C set (no label here: it would end the @ scope of the caller)
+    lda _enemy_flags,x                              ; (3 bytes)
+    and #EF_HIDDEN                                  ; (2)
+    cmp #EF_HIDDEN                                  ; (2)
+.endif
 .endmacro
 ; boss_kb_dir: the Knockback direction of the Boss (BRS_KBDIR). Clobbers A, Y, tmp1, tmp2.
 boss_kb_dir:
@@ -1191,6 +1356,12 @@ boss_hit_slot:
     sec
     rts
 @det:
+.ifdef SPLASH
+    lda _enemy_pool_size
+    clc
+    adc #1
+    sta sp_dir                                      ; R62: the Boss is the direct target
+.endif
     jsr detonate_slot
     sec
     rts
@@ -1205,6 +1376,10 @@ boss_detonate:
     bcc @no
     jsr bov_y
     bcc @no
+.ifdef SPLASH
+    ldx _enemy_pool_size
+    jsr sp_set
+.endif
     ldx pj_i
     lda _proj_owner,x
     jmp apply_boss
@@ -1238,6 +1413,12 @@ apply_boss:
     ldy #1
     lda (ptr1),y
     sta tmp3
+.ifdef SPLASH
+    lda sp_dmg
+    beq :+
+    sta tmp3
+:
+.endif
     iny
     lda (ptr1),y
     sta tmp4

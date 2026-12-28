@@ -8,7 +8,7 @@ The Engine supports classic Metroid-style play: the Player acquires Abilities th
 
 The repository also includes **Dust & Iron**, a western-themed Game_Project (desert canyons, frontier towns, abandoned mines, saloons). Dust & Iron is kept as a vertical slice (one Area, 12 Rooms) and is the project that the slice tests and ROM pins use. The mage game of Milestone 5 is the game that is built to completion. It is an example Game_Project and not part of the Engine.
 
-This version of the Engine supports only the Metatile collision types empty, solid, platform, hazard, and ladder. Sloped collision, moving platforms, elevators and dash are out of scope. Ladder climbing is always available to the Player and are not gated by an Ability.
+This version of the Engine supports only the Metatile collision types empty, solid, platform, hazard, and ladder. Sloped collision, moving platforms, elevators and dash are out of scope (a frozen Enemy is a still platform, Requirement 60, not a moving one). Ladder climbing is always available to the Player and are not gated by an Ability.
 
 ---
 
@@ -27,7 +27,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Limit_Report**: The Build_Tool output listing each Engine_Limit with the used amount and the maximum amount for a Game_Project.
 - **Archetype**: An Engine-provided, documented behavior that Game_Config references by name and parameterizes. Archetype kinds are Enemy_Archetype, Projectile_Archetype, Boss_Archetype, and Ability_Effect_Archetype.
 - **Enemy_Archetype**: An Archetype that defines Enemy movement and attack logic (for example patrol, shooter, sine-wave flyer).
-- **Built_In_Enemy_Archetype**: One of the six Enemy_Archetypes that the Engine provides: Patrol, Shooter, Sine_Flyer, Hopper, Dropper, and Turret.
+- **Built_In_Enemy_Archetype**: One of the seven Enemy_Archetypes that the Engine provides: Patrol, Shooter, Sine_Flyer, Hopper, Dropper, Turret, and Fireball (Requirement 61).
 - **Custom_Enemy_Archetype**: An Enemy_Archetype that a Game_Project implements in C in its hooks directory and registers in the Archetypes_File.
 - **Archetypes_File**: The Game_Config file that registers each Custom_Enemy_Archetype with its unique name, declared parameters, state size, and C function names. The Archetypes_File also registers each Custom_Boss_Archetype in a separate boss section, as specified in Requirement 37.
 - **Archetype_Interface**: The documented C interface that a Custom_Enemy_Archetype implements, consisting of an init function, an update function, an on-hit function, and a state size declaration.
@@ -40,7 +40,7 @@ This version of the Engine supports only the Metatile collision types empty, sol
 - **Stun**: A Hit_Reaction effect that suspends the Enemy's Enemy_Archetype update for the configured number of frames.
 - **Invulnerable_Flag**: The Enemy parameter that, when true, makes the Enemy take no damage from any weapon.
 - **Weapon**: The Main_Weapon, a Temporary_Weapon, or the attack of a Special_Item, defined in Game_Config with a Weapon_Kind, a damage value, an Armor_Piercing_Level, and the fields of its kind.
-- **Main_Weapon**: The one Weapon that the Player always has and that never runs out (for example a knife); it is melee.
+- **Main_Weapon**: The one Weapon that the Player always has and that never runs out (for example a knife, or the arcane missile of the mage game); it is a melee or a ranged Weapon.
 - **Temporary_Weapon**: A ranged Weapon (a gun) that a pickup gives for a limited number of uses (rounds) and that replaces the Main_Weapon until the rounds run out; the Player holds at most one, and a death removes it.
 - **Special_Item**: An Ability, usually a Boss reward, that gives a selectable Weapon or utility action with an icon on the HUD; it may have Item_Ammo.
 - **Passive_Item**: An Ability with no Weapon or action, shown on the HUD as an icon when held.

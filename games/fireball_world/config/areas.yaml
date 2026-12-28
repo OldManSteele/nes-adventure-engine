@@ -1,0 +1,17 @@
+# One Area with the one Room `pit` (task 29.2). No Environment (the template's drain would hurt the Player).
+areas:
+  - name: Meadow
+    tileset: graphics/tiles.png
+    backdrop: 17                  # blue sky
+    background_palettes:
+      - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground)
+      - [22, 39, 6]               # palette 1: brick red, orange, dark red (bricks and the lava)
+      - [55, 23, 7]               # palette 2
+    sprite_palettes:
+      - [22, 39, 48]              # palette 0: the Player
+      - [39, 55, 48]              # palette 1: shots and sparks
+      - [26, 42, 48]
+      - [18, 33, 48]
+    music: theme
+    save_on_enter: true
+    rooms: [pit]

@@ -1,0 +1,8 @@
+# The game's identity. `id` names the ROM file (build/mage/mage.nes).
+id: mage
+config_version: 1
+title: Mage
+player_sprite: hero
+saves: true
+# Task 29.2: the shared Mana pool. Play-testing: 255 at most and at the start, 1 Mana back every frame (practically unlimited); the spell tests use a copy with 30 and no regeneration.
+mana: {max: 255, regen_frames: 1}     # play-testing (2026-12): practically unlimited, 1 Mana back every frame (a cast costs 2 to 4). The tests build a copy with {max: 30} (test_harness/tests/mage_copy.py)

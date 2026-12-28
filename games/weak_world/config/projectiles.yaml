@@ -1,0 +1,4 @@
+projectiles:
+  - {name: boom, motion: straight, speed: 48, sprite: spark, detonation: {radius: 1}}
+  - {name: zap, motion: straight, speed: 48, sprite: spark, detonation: {radius: 1}}
+  - {name: stone, motion: straight, speed: 48, sprite: spark}

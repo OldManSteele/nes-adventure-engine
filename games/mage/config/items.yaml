@@ -1,0 +1,17 @@
+# The Items of the template (task 14.1): the game ROM (`build --game`) links the Items code and the game flow, which need at least the extra life Item.
+items:
+  - name: heart
+    effect: extra_life
+    sprite: spark
+  - name: canteen
+    effect: grant_ability
+    ability: Canteen
+    sprite: spark
+  - name: frost_tome            # task 29.2: gives the frost bolt (placed in Room start, x 96, for play-testing)
+    effect: grant_ability
+    ability: Frost
+    sprite: spark
+  - name: fire_tome             # spell 3: gives the fireball (placed in Room start, x 128, for play-testing)
+    effect: grant_ability
+    ability: Fire
+    sprite: spark

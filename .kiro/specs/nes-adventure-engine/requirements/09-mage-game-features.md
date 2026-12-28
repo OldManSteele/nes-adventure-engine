@@ -66,3 +66,47 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 4. THE Teleport_Menu SHALL list under TELEPORT the Studies whose Saved flag is set, in the order of `studies`; WHEN one is chosen, THE Engine SHALL move the Player to that Study's Desk by a Fade_Transition, with no Area_Intro.
 5. A Desk SHALL be the only place that writes a Save_Record in a game that sets its Save_Points through Desks alone (a game may still set the other Save_Points of Requirement 52, criterion 12).
 6. FOR ALL sequences of Desk uses, a Study SHALL appear in the TELEPORT list exactly when its Saved flag is set, and the Saved flags SHALL equal their values after a Save_Record is written and read (round trip, as Requirement 52, criterion 9).
+
+### Requirement 60: Freezing
+**User Story:** As a game designer, I want a spell that freezes some Enemies into still blocks the Player can stand on, so that freezing opens new paths.
+Approved by the user until play-testing (2026-12; docs/spec-proposals/mage-spell-2-freeze.md).
+#### Acceptance Criteria
+1. THE Game_Config SHALL accept on a ranged Weapon the optional boolean `freezes` (default false), and on an Enemy definition the optional entry `freeze` with `seconds` (1 to 60, default 10); an Enemy without a `freeze` entry SHALL not be freezable.
+2. WHEN a projectile of a Weapon whose `freezes` is true hits a freezable Enemy that is active or frozen, THE Engine SHALL deal it no damage, SHALL destroy the projectile, and SHALL set the Enemy frozen for `seconds` times 60 frames (restarting the time of an Enemy already frozen).
+3. WHILE an Enemy is frozen, THE Engine SHALL run no Archetype update, no gravity and no movement for it, SHALL apply no contact damage, and SHALL draw it with the sprite palette `frozen_palette` of the Enemy's `freeze` entry (0 to 3, default the Enemy's own).
+4. WHILE an Enemy is frozen, THE Engine SHALL treat its hitbox as solid on every side for the Player's collision, in the same way as a solid Metatile (Requirement 17), so that the Player stands on it, is stopped by its sides and bumps his head under it; the Player's walk off its edge SHALL start a fall as from a Metatile edge.
+5. WHEN the frozen time of an Enemy ends, THE Engine SHALL set the Enemy active again with its Behavior_State unchanged.
+6. A projectile of a Weapon whose `freezes` is true SHALL deal its damage as usual to an Enemy without a `freeze` entry.
+7. IF `freezes` is set on a melee Weapon, or `seconds` or `frozen_palette` lies outside its range, THEN THE Build_Tool SHALL emit a Config_Error naming the Game_Config file, the field path and the permitted range.
+8. WHERE no Weapon has `freezes` true and no Enemy has a `freeze` entry, THE Build_Tool SHALL build the ROM without the freeze code (`-D FREEZE` off), so that every other ROM keeps its bytes.
+### Requirement 61: The Fireball Archetype
+**User Story:** As a game designer, I want fireballs that shoot up out of lava and drop back, so that lava pits are a hazard that a freezing spell can turn into a path.
+Approved by the user until play-testing (2026-12; docs/spec-proposals/mage-spell-2-freeze.md).
+#### Acceptance Criteria
+1. THE Fireball archetype SHALL have the Movement_Class flying (it ignores every Metatile) and the parameters rise height (8 to 128 pixels, default 64), wait (1 to 30 seconds, default 3) and its own gravity (1 to 16 in 1/16 px/frame squared, default 4), since a flying Enemy has no gravity of the physics file (Requirement 24, criterion 6).
+2. A Fireball Enemy SHALL start hidden at its Enemy_Placement (the lava surface) and SHALL wait the wait time; it SHALL then rise from an initial velocity that the Build_Tool computes from the rise height and that gravity (as for the Hopper, Requirement 25, criterion 36), slow to an apex of the rise height within 1 pixel, fall back to its Enemy_Placement y, and wait again.
+3. WHILE a Fireball Enemy waits, THE Engine SHALL not draw it and SHALL apply no contact damage and no hit to it.
+4. A Fireball Enemy SHALL take no damage from any Weapon (it can be frozen, not destroyed).
+
+### Requirement 62: Splash damage and the Player
+**User Story:** As a game designer, I want an explosion that hurts the player's own character and does less damage than a direct hit, so that a spell like the fireball has a risk at close range.
+Approved by the user 2026-12 (docs/spec-proposals/mage-spell-3-fireball.md).
+
+#### Acceptance Criteria
+1. THE Game_Config SHALL accept on a projectile `detonation` the optional integer `splash_damage` (1 to 255; default the Weapon's damage) and the optional boolean `hurts_player` (default false).
+2. WHEN a detonating projectile of a Weapon with `splash_damage` explodes, THE Engine SHALL deal the Weapon's damage to the Enemy or Boss it hit, if any, and `splash_damage` to every other target in the radius.
+3. WHERE `hurts_player` is true and the Player_Hitbox overlaps the radius, THE Engine SHALL deal `splash_damage` to the Player through the same path as contact damage.
+4. WHERE neither entry is set, THE Engine SHALL behave as Requirement 23, criterion 6; a `-D SPLASH` switch SHALL guard the code so that every ROM without them keeps its bytes.
+
+### Requirement 63: Weak walls
+**User Story:** As a game designer, I want cracked walls that one spell destroys, so that the player finds new areas by trying that spell on suspicious walls.
+Approved by the user 2026-12 (docs/spec-proposals/mage-spell-3-fireball.md).
+
+#### Acceptance Criteria
+1. THE Game_Config SHALL accept on a Metatile the optional `weak` entry with `broken_to` (a Metatile name) and `by` (the name of a Weapon whose explosion breaks it).
+2. WHEN a detonation of the Weapon named in `by` has a radius that overlaps a weak Metatile of the current Room, THE Engine SHALL replace it with `broken_to`, update the Nametable, and set its Saved_Flag.
+3. WHILE a weak wall's Saved_Flag is set, THE Engine SHALL load the Room with `broken_to` in its place.
+4. THE Save_Record SHALL hold the Saved_Flag of every weak wall, and a Continue SHALL restore them, if the Save_Record size makes it cost effective (part C measures it first and reports to the user).
+5. IF `broken_to` or `by` names something that does not exist, or a Room has more weak walls than the flag bits allow, THEN THE Build_Tool SHALL emit a Config_Error naming the file, the field path and the limit.
+6. WHERE no Metatile has `weak`, THE Build_Tool SHALL build the ROM without the weak wall code (`-D WEAK` off).
+

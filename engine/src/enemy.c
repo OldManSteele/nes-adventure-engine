@@ -38,6 +38,10 @@ unsigned char enemy_aphase[ENEMY_SLOTS];
 unsigned char enemy_atimer[ENEMY_SLOTS];
 unsigned char enemy_grace[ENEMY_SLOTS];            /* Spawn_Grace frames left (task 10.8a item 15, R29.32): loaded at the spawn from enemy_grace_table, counted down from the first frame inside the Camera_View (enemy_a.s grace_tick) */
 unsigned char enemy_astate[ENEMY_SLOTS * ASTATE_SIZE];
+#ifdef FREEZE
+unsigned char enemy_frz_lo[ENEMY_SLOTS];            /* task 29.2 part B (R60): the frames of freeze left (u16) of an Enemy with EF_FROZEN set in enemy_flags; the Lifecycle_State and the Behavior_State are not touched */
+unsigned char enemy_frz_hi[ENEMY_SLOTS];
+#endif
 /* The Lifecycle_State State_Transition_Table (lifecycle.md): row = from, bit = to. */
 const unsigned char enemy_trans[LC_COUNT] = {
     0x02,   /* despawned:    spawning */
@@ -57,6 +61,7 @@ unsigned char __fastcall__ eproj_spawn(unsigned char i, unsigned char aim);
 #define ARX_PATROL 1
 #define ARX_SHOOTER 2
 #define ARX_SINE_FLYER 3
+#define ARX_FIREBALL 9
 unsigned char __fastcall__ enemy_arch(unsigned char i);          /* enemy_a.s: ROW(i)[ER_ARCH] through the row address table (the C multiply of ROW costs more than the update) */
 /* The Archetype init of a spawn (R25.2, R25.8, R25.10) is in enemy_spawn (enemy_a.s, task 10.8). */
 /* Patrol, Shooter and Sine_Flyer (R25.2 to R25.12, R27.2) and the Archetype dispatch (`enemy_arch_update`, called by enemy_frame) are in enemy_a.s since task 10.8 part 3b (they were C functions with int
@@ -78,6 +83,9 @@ void __fastcall__ enemy_on_hit(unsigned char i)
     case ARX_PATROL:                               /* no reaction of its own: it keeps patrolling when the Hit_Reaction ends */
     case ARX_SHOOTER:                              /* nor does the Shooter */
     case ARX_SINE_FLYER:                           /* nor does the Sine_Flyer: its Archetype_State is not a counter */
+#ifdef FIREBALL
+    case ARX_FIREBALL:                             /* nor does the Fireball (invulnerable, so this is never reached); its Archetype_State holds the placement y */
+#endif
         break;
     default:                                        /* ARCH_NONE (and the stubs) count the calls */
         ++enemy_astate[i * ASTATE_SIZE];

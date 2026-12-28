@@ -203,6 +203,9 @@ _eproj_update:
 @gravity:
     ldy #R_MOTION
     lda (pj_ptr),y
+.ifdef SPLASH
+    and #$7F                                        ; task 30 part B2: bit 7 is hurts_player
+.endif
     cmp #MOTION_ARC
     bne @age
     ldy #R_GRAVITY

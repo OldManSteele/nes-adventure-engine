@@ -186,12 +186,12 @@ def twin_map(room: Any, gates: list[Gate], twins: Mapping[int, int]) -> bytes:
         for r, c in gate_cells(g, room):
             out[r * room.width + c] = twins[out[r * room.width + c]] if out[r * room.width + c] in twins else out[r * room.width + c]
     return bytes(out)
-def check_gate_table(table: Any, sources: list[int], errors: ErrorList) -> None:
+def check_gate_table(table: Any, sources: list[int], errors: ErrorList, needs_empty_zero: bool = True) -> None:
     """The replacement of an opened gate is Metatile 0 (the Engine's override entry names it), so Metatile 0 must be empty; the twins must fit the 256 entries (R1.34)."""
     from .limits import MAX_METATILES
     if not sources:
         return
-    if table.entries[0].collision != "empty":
+    if needs_empty_zero and table.entries[0].collision != "empty":
         errors.add_text(table.file, 1, "metatiles[0].collision", "an empty Metatile 0 (it replaces the Metatiles of an opened Ability_Gate, R39.5)", table.entries[0].collision)
     if len(table.entries) + len(sources) > MAX_METATILES:
         errors.add_text(table.file, 1, "metatiles", f"at most {MAX_METATILES} Metatile_Table entries including the {len(sources)} dynamic twins of the Ability_Gates (R1.34, R9.13)", f"{len(table.entries) + len(sources)}")

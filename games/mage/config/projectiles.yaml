@@ -1,0 +1,14 @@
+projectiles:
+  # The arcane missile flies 4 pixels a frame and is on screen for 16 frames (the lifetime 18 counts its spawn frame and its last frame): 64 pixels, a quarter of the 256 pixel screen.
+  - {name: arcane_missile, motion: straight, speed: 64, lifetime: 18, sprite: spark}
+  # The frost bolt flies 4 pixels a frame and is on screen for 64 frames (lifetime 66): 256 pixels, the whole screen. A wall, an Enemy or the Room edge ends it sooner.
+  - {name: frost_bolt, motion: straight, speed: 64, lifetime: 66, sprite: frost}
+  # The fireball: an arc. 60/16 = 3.75 pixels a frame forward, lift 35/16 = 2.19 pixels a frame up (atan(35/60) = 30.3 degrees), gravity 2/16 pixel a frame squared: it lands level with the mage after 35 frames, 131 pixels away. The fuse equals the lifetime (the schema allows no more): an impact detonates it, and a shot that finds nothing in 2 seconds detonates in the air. Radius 1 Metatile. Splash (part B): the Enemy it hits takes the Weapon's 3, every other Enemy in the radius takes 2, and the mage takes 2 if he is in the radius.
+  - name: fireball
+    motion: arc
+    speed: 60
+    lift: 35
+    gravity: 2
+    lifetime: 120
+    sprite: fireball_shot
+    detonation: {fuse: 120, radius: 1, splash_damage: 2, hurts_player: true}

@@ -587,12 +587,15 @@ def check_projectiles(models: Mapping[str, Any], errors: ErrorList) -> None:
                 break
 
 
+HURTS_PLAYER_BIT = 0x80   # task 30 part B1 (R62): bit 7 of the box row's motion byte (the motions are 0 to 3); byte 13 (was reserved 0) is splash_damage (0: the Weapon's damage)
+def splash_in_use(models: Mapping[str, Any]) -> bool:
+    return any(d.get("splash_damage") is not None or d.get("hurts_player") for _n, p in _by_name(models, "projectiles", "projectiles").items() for d in [p.get("detonation") or {}])
 def emit_projectile_box_table(models: Mapping[str, Any], defs: Sequence[SpriteDef]) -> bytes:
     """Task 10.1 parts C and E: one fixed 16 byte row per projectile, in the order of `projectile_table` (sorted names), after a u8 count N. The combat code reads a row with one shift of the
     kind and no directory walk. Bytes: 0 to 3 the hitbox of the projectile's Sprite_Definition (R23.25) in pixels: x before the center (w >> 1), x after it (w - 1 - (w >> 1)), y before
     (h >> 1), y after; the hitbox is centered on the projectile's position, its first pixel is center - before and its last center + after. 4 to 7 the low bytes of the same four numbers in
     1/16 pixel (x16 mod 256: the solid Metatile test finds out from the low byte of an edge whether the edge entered another Metatile). 8 to 15 the fields of the projectile_table entry that
-    the update reads: motion (0 straight, 1 arc, 2 reserved, 3 custom), speed (1/16 px/frame), sprite index, lifetime, gravity, reserved 0 (was the homing turn rate), fuse (0 none), radius (0 none, 255 screen). The
+    the update reads: motion (0 straight, 1 arc, 2 reserved, 3 custom), speed (1/16 px/frame), sprite index, lifetime, gravity, splash_damage (R62; 0 = the Weapon's damage; was reserved 0), fuse (0 none), radius (0 none, 255 screen); bit 7 of the motion byte is hurts_player (R62). The
     sprite_table is in a switched data bank and the projectile_table layout is pinned by the existing ROMs, so the combat build carries this table in the fixed bank."""
     by = {d.name: d for d in defs}
     index = {d.name: i for i, d in enumerate(defs)}
@@ -603,8 +606,8 @@ def emit_projectile_box_table(models: Mapping[str, Any], defs: Sequence[SpriteDe
         radius = 0 if not det else (RADIUS_SCREEN if det.get("radius") == "screen" else int(det.get("radius", 2)))
         box = (h.width >> 1, h.width - 1 - (h.width >> 1), h.height >> 1, h.height - 1 - (h.height >> 1))
         rows.append(bytes(box) + bytes((v * 16) & 255 for v in box)
-                    + bytes([MOTIONS.get(p["motion"], CUSTOM_MOTION), p.get("speed", 32), index[p["sprite"]], p.get("lifetime", 120), p.get("gravity", 0),
-                             0, det.get("fuse", 60) if det else 0, radius]))
+                    + bytes([MOTIONS.get(p["motion"], CUSTOM_MOTION) | (HURTS_PLAYER_BIT if det.get("hurts_player") else 0), p.get("speed", 32), index[p["sprite"]], p.get("lifetime", 120), p.get("gravity", 0),
+                             det.get("splash_damage", 0), det.get("fuse", 60) if det else 0, radius]))
     return bytes([len(rows)]) + b"".join(rows)
 def emit_projectile_table(models: Mapping[str, Any], sprite_index: Mapping[str, int]) -> bytes:
     patterns = projectile_patterns(models)

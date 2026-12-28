@@ -74,6 +74,11 @@
 .endif
 .import _phys_cfg, _phys_cfg_drop, _phys_cfg_coyote, _phys_cfg_buffer, _phys_cfg_land
 .import _phys_cfg_kbx, _phys_cfg_kby, _phys_cfg_kbframes, _phys_cfg_inv
+.ifdef FREEZE
+.export ph_ec, ph_hbr1, ph_hbb1                      ; task 29.2 part C: freeze_a.s (code bank 7) reads them; ph_hbr1 and ph_hbb1 (and _ph_hbx, _ph_hby) must stay in this order
+.import _call_bank, _enemy_pool_size, _enemy_flags
+.import frz_phys                                    ; freeze_a.s: the frozen Enemies as solid boxes of the Player's collision (R60.4)
+.endif
 .import incsp2
 .include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
 .include "hook_asm.inc"                             ; HOOK_ASM (task 13.6; moved unchanged from here): empty without -D HOOKS
@@ -139,6 +144,9 @@ CFG_GDEC = 12
 CFG_AACC = 14
 
 .segment "BSS"
+.ifdef FREEZE
+ph_frz:     .res 1                                  ; task 29.2 part C: $80 when some Enemy is frozen in this step (frz_any), else 0: the quick test of every frozen-box check
+.endif
 _ph_x:      .res 3                                  ; fraction, pixel low, pixel high
 _ph_y:      .res 3                                  ; (must follow ph_x)
 _ph_vx:     .res 2                                  ; Fixed_Point_8_8, low byte first
@@ -291,6 +299,10 @@ _physics_step:
     sec
     sbc #1
     sta ph_hbb1
+.ifdef FREEZE
+    jsr frz_any                                     ; task 29.2 part C: is any Enemy frozen (a frozen Enemy is solid for the Player, R60.4)
+    sta ph_frz
+.endif
     jsr ph_horizontal                               ; 2. horizontal move and resolve
     jsr ph_vertical                                 ; 3. vertical move and resolve
 .ifdef DRIFT
@@ -727,6 +739,10 @@ ph_horizontal:
 ph_move_x:
     ldx #0
     jsr ph_clamp16                                  ; at most 16 pixels a step (R17.6)
+.ifdef FREEZE
+    lda _ph_x+1                                     ; the x pixel before the move, for the frozen boxes (tmp4 is not touched by the scan)
+    sta tmp4
+.endif
     ldx #0
     ldy #0
     jsr ph_addv
@@ -744,7 +760,11 @@ ph_move_x:
     jsr ph_scan_col
     lda tmp3
     and #1
+.ifdef FREEZE
+    beq @frz
+.else
     beq @done
+.endif
     lda ph_hbr1                                     ; solid: the last pixel column goes to the pixel before the Metatile
     sta sreg
     lda ph_ec
@@ -761,7 +781,11 @@ ph_move_x:
     jsr ph_scan_col
     lda tmp3
     and #1
+.ifdef FREEZE
+    beq @frz
+.else
     beq @done
+.endif
     lda _ph_hbx
     sta sreg
     lda ph_ec
@@ -774,6 +798,16 @@ ph_move_x:
     sta _ph_vx+1
 @done:
     rts
+.ifdef FREEZE
+@frz:
+    lda ph_frz                                      ; no solid Metatile: a frozen Enemy may stop the move (the position is then flush: stop)
+    beq @done
+    ldx tmp4
+    lda #0
+    jsr ph_frz_call
+    bne @stop
+    rts
+.endif
 
 .ifdef DRIFT
 ; ---- Drifting Metatiles (task 13B.6; R54.2 to R54.4). After the Player's own horizontal and vertical moves, a Player that stands on a Metatile with a drift is moved by the drift
@@ -930,6 +964,20 @@ ph_vertical:
     sta ph_ec
     sty ph_ec+1
     jsr ph_scan_row
+.ifdef FREEZE
+    lda ph_frz                                      ; a frozen Enemy whose top is the row below supports like a solid Metatile (bit 0 of tmp3)
+    beq @no_frz_s
+    lda tmp3
+    and #1
+    bne @no_frz_s
+    lda #2
+    jsr ph_frz_call
+    beq @no_frz_s
+    lda tmp3
+    ora #1
+    sta tmp3
+@no_frz_s:
+.endif
     lda tmp3
     and #1
     bne @supported                                  ; solid below
@@ -1039,6 +1087,15 @@ ph_vertical:
     lda tmp3
     and #1
     bne @land
+.ifdef FREEZE
+    lda ph_frz                                      ; a frozen Enemy below: the bottom is flush on its top (a landing)
+    beq @no_frz_d
+    ldx tmp4
+    lda #1
+    jsr ph_frz_call
+    bne @landed
+@no_frz_d:
+.endif
     lda tmp3
     and #2
     beq @vdone
@@ -1059,6 +1116,7 @@ ph_vertical:
     ldy ph_ec+1
     ldx #3
     jsr ph_flush_lo
+@landed:
     lda #0
     sta _ph_vy
     sta _ph_vy+1
@@ -1081,17 +1139,32 @@ ph_vertical:
     jsr ph_scan_row
     lda tmp3
     and #1
+.ifdef FREEZE
+    beq @frz_up
+.else
     beq @vdone
+.endif
     lda _ph_hby                                     ; top flush under the Metatile (R17.10)
     sta sreg
     lda ph_ec
     ldy ph_ec+1
     ldx #3
     jsr ph_flush_hi
+@up_stop:
     lda #0
     sta _ph_vy
     sta _ph_vy+1
     rts
+.ifdef FREEZE
+@frz_up:
+    lda ph_frz                                      ; no solid Metatile: a frozen Enemy above may stop the rise (the top is then flush under it)
+    beq @vdone
+    ldx tmp4
+    lda #1
+    jsr ph_frz_call
+    bne @up_stop
+    rts
+.endif
 
 ; ---- Helpers.
 
@@ -1412,6 +1485,44 @@ ph_room_clamp:
 @inside:
     rts
 
+
+.ifdef FREEZE
+; ---- Frozen Enemies are solid for the Player (task 29.2 part C; R60.4; design 5.26). The work is frz_phys of freeze_a.s (code bank 7), through the bank trampoline; the checks below call it
+; only when ph_frz says that some Enemy is frozen, so a step with none pays frz_any (about 60 cycles) and one test a check. docs/engineering-notes/task-29/29.2-freeze-platform.md.
+; frz_any: A = $80 when some pool entry has EF_FROZEN, else 0. Clobbers X.
+frz_any:
+    ldx _enemy_pool_size
+    lda #0
+:   dex
+    bmi :+
+    ora _enemy_flags,x
+    bpl :-                                          ; (bit 7 of enemy_flags is EF_FROZEN only: a set bit ends the loop)
+:   and #$80
+    rts
+; ph_frz_call: A = mode (0 a move on x, 1 a move on y, 2 the row below the hitbox is ph_ec), X = the pixel low of that axis before the move. Out: A = 0 nothing, 1 a frozen box stopped the move and
+; the position is flush against it (Z is set for 0). tmp3 and tmp4 are kept (the trampoline uses tmp1 to tmp4 and ptr4).
+ph_frz_call:
+    tay
+    lda tmp3
+    pha
+    lda tmp4
+    pha
+    tya
+    ldy #7
+    sty tmp4
+    ldy #<frz_phys
+    sty ptr4
+    ldy #>frz_phys
+    sty ptr4+1
+    jsr _call_bank
+    tay
+    pla
+    sta tmp4
+    pla
+    sta tmp3
+    tya
+    rts
+.endif
 ; Scan a column of cells at x = ph_ec over the rows of the hitbox (the y pixels hby .. hby + hbh - 1).
 ph_scan_col:
     ldx #3

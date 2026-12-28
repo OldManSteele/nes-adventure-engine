@@ -1,0 +1,6 @@
+# Paste into an Area of a game's areas.yaml. NES colours are numbers 0 to 63; index 0 of every palette is the backdrop.
+backdrop: 15                  # black
+background_palettes:
+  - [0, 16, 32]    # palette 0 stone: gray, light gray, near white (every wall except the two below)
+  - [26, 16, 32]    # palette 1 moss: green, light gray, near white (mossy_brick; green is used only for the moss)
+  - [22, 16, 40]    # palette 2 banner: red, light gray, gold (banner)

@@ -17,6 +17,7 @@ Core, the first 18 bytes of every row:
     5 pattern index (ranged), 6 maximum simultaneous projectiles (ranged, else 0), 7 fire interval (ranged, else 0),
     8 melee width, 9 melee height, 10 s8 melee x offset, 11 s8 melee y offset, 12 startup frames, 13 active frames, 14 recovery frames,
     15 swing projectile index, 16 swing pattern index, 17 swing sprite index.
+A ranged row uses byte 8 (the melee width, 0 for it) as the `freezes` flag (R60.1, task 29.2 part B): 1 when the Weapon's projectiles freeze a freezable Enemy, else 0.
 A utility row (grapple, task 10.6 part A; combat-10-6 decisions 1 and 6) keeps the 18 core bytes with these four set from the `utility` block:
     1 range / 2 (the range is 16 to 128 pixels, rounded down to an even number of pixels: 8 to 64), 7 pull speed in 1/16 pixel per frame (16 to 128),
     16 miss_sfx (an index into the project's sound effects, default 0; it takes the swing pattern byte, which a utility row never reads because its
@@ -70,7 +71,6 @@ def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
         errors.add_text("config/weapons.yaml", 1, "main_weapons", f"at most {MAX_ROWS} Main_Weapons, Special_Items and Temporary_Weapons together (a Weapon id is one byte: "
                         "a weapon_table row, or the weapon_table row count plus a temp_weapon_table row)", f"{len(mains) + len(specials) + len(temps)}")
     _utility_sfx_check(models, errors, specials)
-    _start_weapon_check(models, errors, mains)
     _temporary_kind_check(errors, temps)
     _temporary_range_check(models, errors, temps)
     temp_max = {w["name"]: w["max"] for _f, w in temps}
@@ -89,15 +89,6 @@ def check_weapons(models: Mapping[str, Any], errors: ErrorList) -> None:
                                 f"an integer from 1 to {ammo_max[rec['special_item']]} (item_ammo_max of the Special_Item {rec['special_item']})", str(amount))
 
 
-def _start_weapon_check(models: Mapping[str, Any], errors: ErrorList, mains) -> None:
-    """R23.22 (R4.22): the Starting_State's `main_weapon` is a melee Weapon. A name that is no Main_Weapon is the Schema's reference error, not this one."""
-    state = models.get("starting_state.yaml") or {}
-    name = state.get("main_weapon")
-    kinds = {w["name"]: w.get("kind") for _f, w in mains}
-    if kinds.get(name) == "ranged":
-        line = getattr(state, "key_lines", {}).get("main_weapon", getattr(state, "line", 1))
-        errors.add_text("config/starting_state.yaml", line, "main_weapon",
-                        "the name of a melee Main_Weapon (the Player starts with a melee Weapon, R23.22)", f"{name}, a ranged Main_Weapon")
 def _temporary_kind_check(errors: ErrorList, temps) -> None:
     """R23.1: a Temporary_Weapon is a ranged Weapon (task 13A.7: the melee Temporary_Weapon of the demos was removed)."""
     for file, w in temps:
@@ -155,6 +146,7 @@ def _core(w: Mapping[str, Any], ability: int, projectile_ids: Mapping[str, int],
         row[4] = projectile_ids[w["projectile"]]
         row[5] = _pattern_index(patterns, w["projectile"], w.get("shot_pattern"))
         row[6], row[7] = w["max_projectiles"], w.get("fire_interval", 15)
+        row[8] = int(bool(w.get("freezes", False)))     # task 29.2 part B (R60.1): a ranged row has no melee width, so byte 8 is the `freezes` flag (0 or 1; 0 in every existing ROM)
     else:
         box = w["melee_hitbox"]
         row[0] = KIND_MELEE

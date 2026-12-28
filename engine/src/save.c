@@ -20,8 +20,8 @@
 #define SAVE_AREA_ENTRY_OFF(a)  0
 #endif
 #endif
-#if SAVE_SIZE_ABILITIES > 2
-#error "the Save_Record holds more Ability_Mask bytes than the 2 bytes of RAM (the Build_Tool refuses more than 16 Abilities)"
+#if SAVE_SIZE_ABILITIES > ABILITY_BYTES
+#error "the Save_Record holds more Ability_Mask bytes than the RAM of the Ability_Mask (the Build_Tool refuses more than 16 Abilities; the weak wall flags add the bytes of -D WEAK)"
 #endif
 #if SAVE_SIZE_FLAGS - SAVE_COLLECTED_BYTES > DEFEATED_BYTES || SAVE_COLLECTED_BYTES > COLLECTED_BYTES
 #error "the Flag_Bitfield of the Save_Record is larger than the RAM flag arrays"
@@ -166,6 +166,11 @@ unsigned char save_load(void)
     ability_mask[1] = r[SAVE_OFF_ABILITIES + 1];
 #else
     ability_mask[1] = 0;
+#endif
+#if SAVE_SIZE_ABILITIES > 2
+    for (i = 2; i < SAVE_SIZE_ABILITIES; ++i) {         /* task 29 part C3 (R63): the weak wall flags */
+        ability_mask[i] = r[SAVE_OFF_ABILITIES + i];
+    }
 #endif
     wpn_new_game(r[SAVE_OFF_WPN_MAIN]);                             /* the SAVED Main_Weapon (not the Starting_State's), no Temporary_Weapon; the Item_Ammo is set next */
 #if COPY_SPECIAL > 0                       /* task 14.1: a game with none (the template) has no loop: cc65 -W error rejects the constant compare */

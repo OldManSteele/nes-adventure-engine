@@ -518,7 +518,7 @@ Measured on the Reference_Game's game ROM (`--game`; details: `docs/maintainer-n
 | Door arrival, worst pass | 29,780 | 24,543 after 15.B1 | yes |
 | `item_frame`, `gate_update`, `env_frame` | 150, 150, 4,000 | about 550 an entry, 464 to 950, 3,553 | yes |
 ## The mage game budgets (task 28.10)
-Measured on the `--game` ROM of `games/mage_budget` (Mana with 8 spells and the `mana_bar`, levitate, a dark Room, 4 Studies with Desks, a Horizontal and a Vertical scrolling Room, each with a Patrol and a Sine_Flyer, shots on screen). Runs of 7,400 loaded frames a Room kind; every input is a function of the frame count. Details: `docs/maintainer-notes/task-28/28.10-plan.md`. These limits replace the starting values of D18 (`docs/spec-proposals/mage-game-engine-features.md`); the mage game (task 29.5) is optimized against them.
+Measured on the `--game` ROM of the budget fixture Game_Project `mage_budget` (Mana with 8 spells and the `mana_bar`, levitate, a dark Room, 4 Studies with Desks, a Horizontal and a Vertical scrolling Room, each with a Patrol and a Sine_Flyer, shots on screen). Runs of 7,400 loaded frames a Room kind; every input is a function of the frame count. Details: `docs/maintainer-notes/task-28/28.10-plan.md`. These limits replace the starting values of D18 (`docs/spec-proposals/mage-game-engine-features.md`); the mage game (task 29.5) is optimized against them.
 | Item | Limit | Measured worst | Task | Measured by |
 |---|---|---|---|---|
 | Lag frames in the worst-case runs | 0 (the first frame of a boot excepted) | 0 | 28.10 | `test_mage_budget.py::test_the_worst_case_walks_have_no_lag_frame_and_stay_in_the_budgets` (field, climb, cellar), `test_the_desk_menu_save_and_teleport_run_has_no_lag_frame_and_stays_in_the_budgets` |

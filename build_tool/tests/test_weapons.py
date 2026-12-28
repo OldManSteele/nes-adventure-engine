@@ -411,10 +411,10 @@ def test_the_other_rows_do_not_change_with_the_utility_values(project):
     edit(project, "weapons.yaml", UTIL, "    utility: {archetype: grapple, range: 128, pull_speed: 8.0, miss_sfx: 1}")
     sb1, _e, _ = build(project)
     assert sb0.weapon_table[:1 + 4 * WEAPON_ROW] == sb1.weapon_table[:1 + 4 * WEAPON_ROW] and sb0.temp_weapon_table == sb1.temp_weapon_table
-# ------------------------------------------------------------------------------------------------ task 13A.7: the start Main_Weapon is melee; removed Items and Abilities
-def test_a_ranged_starting_main_weapon_is_refused_naming_the_file_and_the_field(project):
-    edit(project, "starting_state.yaml", "main_weapon: short_blade", "main_weapon: pistol")
-    assert load_errors(project) == ["config/starting_state.yaml:7: main_weapon: expected the name of a melee Main_Weapon (the Player starts with a melee Weapon, R23.22), found pistol, a ranged Main_Weapon"]
+# ------------------------------------------------------------------------------------------------ task 13A.7 (R23.22 changed in task 29: the start Main_Weapon may be ranged); removed Items and Abilities
+def test_a_ranged_starting_main_weapon_is_accepted(project):
+    edit(project, "starting_state.yaml", "main_weapon: short_blade", "main_weapon: pistol")       # task 29 (R23.22 changed at the user's order): the mage game starts with the arcane missile
+    load(project)
 def test_a_melee_starting_main_weapon_is_accepted(project):
     load(project)                                               # the fixture starts with the melee short_blade
 def test_a_ranged_main_weapon_that_no_starting_state_names_is_accepted(project):

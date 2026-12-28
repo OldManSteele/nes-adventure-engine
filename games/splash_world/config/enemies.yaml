@@ -1,0 +1,8 @@
+# The target of the splash fixture (task 30 part B2): a Patrol that does not move and does not hurt, with the sprite `post` (hitbox 8 x 24) so that the bullet of a Player on the floor meets it.
+enemies:
+  - name: dummy
+    archetype: Patrol
+    speed: 0
+    health: 9
+    contact_damage: 0
+    sprite: post

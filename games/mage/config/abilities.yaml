@@ -1,0 +1,5 @@
+# The template's key Ability (the Item `canteen` in the hub Room), and the spell Abilities of the mage game (task 29.2).
+abilities:
+  - {name: Canteen, id: 10, effect: key, message: msg.canteen}
+  - {name: Frost, id: 3, effect: weapon_unlock, message: msg.frost_bolt}     # spell 2, the frost bolt
+  - {name: Fire, id: 4, effect: weapon_unlock, message: msg.fireball}      # spell 3, the fireball

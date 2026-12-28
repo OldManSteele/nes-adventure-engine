@@ -1,0 +1,8 @@
+# The Fireball of the lava pit (task 29.2, R61): it rises 48 pixels out of the lava, waits 2 seconds hidden, with the gravity 4/16 px/frame squared.
+enemies:
+  - name: fireball
+    archetype: Fireball
+    params: {rise_height: 48, wait: 2, gravity: 4}
+    health: 1
+    contact_damage: 2
+    sprite: spark

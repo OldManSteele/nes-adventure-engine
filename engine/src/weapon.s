@@ -86,7 +86,15 @@ SW_ACTIVE    = 2
 SW_RECOVERY  = 3
 
 .segment "BSS"
-_ability_mask:    .res 2                            ; the stand-in Ability_Mask: bit (id & 7) of byte (id >> 3) (design 5.5; task 11.4 replaces it)
+.ifdef WEAK
+.include "save_record.inc"                          ; WEAK_COUNT (task 29 part C3, R63): the weak wall flags ride the Ability_Mask as the ids 16 to 16 + WEAK_COUNT - 1
+ABILITY_IDS = 16 + WEAK_COUNT
+ABILITY_BYTES = (ABILITY_IDS + 7) / 8
+.else
+ABILITY_IDS = 16
+ABILITY_BYTES = 2
+.endif
+_ability_mask:    .res ABILITY_BYTES                            ; the stand-in Ability_Mask: bit (id & 7) of byte (id >> 3) (design 5.5; task 11.4 replaces it)
 _wpn_sel:         .res 1                            ; the SELECT cycle position: 0 the Main_Weapon (or the Temporary_Weapon), k the k-th Special_Item
 _wpn_tmp_type:    .res 1                            ; temp_weapon_table row of the Temporary_Weapon, NONE for none
 _wpn_tmp_val:     .res 2                            ; its remaining uses, or frames for a time limit (R23.27); bit 15 set marks a time limit (at most 99 x 60 = 5,940 frames,
@@ -108,7 +116,7 @@ bit_of: .byte $01, $02, $04, $08, $10, $20, $40, $80
 
 ; ---- unsigned char ability_has(unsigned char id): A = 1 when the bit of Ability id is set, 0 for a clear bit or an id above 15. X = 0.
 _ability_has:
-    cmp #16
+    cmp #ABILITY_IDS                                ; 16 without WEAK; the weak wall flags of the --game ROM with weak walls are the ids 16 and up
     bcs @no
     tay
     and #7

@@ -43,7 +43,17 @@
 #endif
 extern const unsigned char weapon_table[];          /* fixed bank (weapons.py): u8 count, then 20 bytes a row */
 extern const unsigned char temp_weapon_table[];     /* fixed bank: u8 count, then 21 bytes a row */
+#ifdef WEAK
+#include "save_record.h"
+#define WEAK_ID_BASE    16                              /* the Ability id of weak region 0 */
+extern const unsigned char weak_by[];           /* fixed bank (weak.py): the weapon_table id that breaks region k */
+extern const unsigned char weak_to[];           /* fixed bank: the Metatile_Table index that region k shows once broken */
+#define ABILITY_BYTES   ((16 + WEAK_COUNT + 7) / 8)     /* task 29 part C3 (R63): the weak wall flags are the bits 16 and up of the Ability_Mask */
+extern unsigned char ability_mask[ABILITY_BYTES];
+#else
+#define ABILITY_BYTES   2
 extern unsigned char ability_mask[2];       /* the stand-in Ability_Mask: bit (id & 7) of byte (id >> 3), ids 0 to 15 (design 5.5, 11.4) */
+#endif
 extern unsigned char wpn_main;              /* weapon_table row of the Main_Weapon (test RAM of the probe, see above) */
 extern unsigned char wpn_sel;               /* the SELECT cycle position: 0 = the Main_Weapon (or the Temporary_Weapon), k = the k-th Special_Item of weapon_table (1 to 6) */
 extern unsigned char wpn_tmp_type;          /* temp_weapon_table row of the Temporary_Weapon, WPN_NONE for none */
@@ -64,7 +74,7 @@ unsigned char __fastcall__ proj_active(unsigned char id);
 #ifndef IN_BANK0
 #pragma wrapped-call(push, call_bank, 0)
 #endif
-unsigned char __fastcall__ ability_has(unsigned char id);       /* 1 when the Ability_Mask has the bit of Ability id (0 for an id above 15) */
+unsigned char __fastcall__ ability_has(unsigned char id);       /* 1 when the Ability_Mask has the bit of Ability id (0 for an id above 15, or above the weak wall ids with -D WEAK) */
 void __fastcall__ ability_grant(unsigned char id);              /* sets the bit (the stand-in for the Ability pickup of task 11.4) */
 void __fastcall__ wpn_new_game(unsigned char main_row);         /* New Game or Continue (R23.31): main_row equipped, no Temporary_Weapon, every Item_Ammo at its start value, no Swing, no warning */
 void __fastcall__ wpn_death(void);                              /* the Player died (R23.31): the Temporary_Weapon is removed, the Special_Items and their Item_Ammo stay, a Swing ends */

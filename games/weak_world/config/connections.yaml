@@ -1,0 +1,3 @@
+connections:
+  - {room: pit, doorway: east, to_room: yard, to_doorway: west}
+  - {room: yard, doorway: west, to_room: pit, to_doorway: east}

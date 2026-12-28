@@ -70,6 +70,9 @@ NOTEST = 1                      ; task 13.3 part E2: the boss sprite ROM draws t
 .ifdef ARENA
 .import _proj_kind, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _projectile_box_table
 .import _enemy_state, _enemy_def, _enemy_xl, _enemy_xyhi, _enemy_yl, _enemy_flags, _enemy_pool_size, _enemy_sprite_table
+.ifdef FREEZE
+.import _enemy_freeze_table
+.endif
 .import _ob_eanim, _ob_panim
 .endif
 .ifdef ARENA
@@ -184,6 +187,9 @@ F_HCY = 18
 F_UND = 19                      ; ARENA: the last wanted Animation id found undefined ($FF none)
 
 .segment "BSS"
+.ifdef FREEZE
+e_frz:          .res 1          ; task 29.2 part B (R60.3): 0, or the frozen palette + 1 of the Enemy being drawn (cat_enemies sets and clears it; frz_attr applies it)
+.endif
 _oam_flicker:   .res 1          ; the flicker counter (R30.11)
 _pan:           .res 3          ; the Player's Animation state
 ob_r7:          .res 1
@@ -891,6 +897,9 @@ draw_ent:
     lda sl + F_PAL,x
     ora e_flip
     sta w_attr
+.ifdef FREEZE
+    jsr frz_attr
+.endif
 .ifdef BOSS_SPRITES
     lda e_anim
     cmp #ANIM_FRAME0                    ; an Item: frame 0, no Animation (item_frame drew frame 0 only)
@@ -2246,6 +2255,11 @@ cat_enemies:
     ldx #0
 :   lda _enemy_state,y
     beq :+
+.ifdef FIREBALL
+    lda _enemy_flags,y                  ; task 29.2: a waiting Fireball (EF_HIDDEN) is not drawn
+    and #$40
+    bne :+
+.endif
     sty ob_act,x
     inx
 :   iny
@@ -2270,6 +2284,26 @@ cat_enemies:
 @e: ldy ob_cur
     ldx ob_act,y
     stx w_slot
+.ifdef FREEZE
+    lda _enemy_flags,x                  ; task 29.2 part B (R60.3): a frozen Enemy with a frozen_palette (freeze table byte 1 bit 6, palette in bits 5 and 4) is drawn with it
+    bpl @nofz
+    lda _enemy_def,x
+    asl a
+    tay
+    lda _enemy_freeze_table + 1,y
+    asl a                               ; N = the override bit (bit 6), the palette is now in bits 6 and 5
+    bpl @nofz
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a                               ; the palette in bits 1 and 0
+    and #3
+    clc
+    adc #1
+    sta e_frz
+@nofz:
+.endif
     lda _enemy_def,x
     tay
     lda _enemy_sprite_table,y
@@ -2360,6 +2394,9 @@ cat_enemies:
     tya
     ora sl + F_PAL,x
     sta w_attr
+.ifdef FREEZE
+    jsr frz_attr
+.endif
     lda e_yl
     clc
     adc #PLAYFIELD_TOP - 1
@@ -2430,6 +2467,10 @@ cat_enemies:
     bne @m
     stx ob_off
 @next:
+.ifdef FREEZE
+    lda #0
+    sta e_frz
+.endif
     lda ob_rem
     beq @ret
     inc ob_cur
@@ -2444,6 +2485,22 @@ cat_enemies:
 @ret:
     rts
 
+.ifdef FREEZE
+; frz_attr: the palette of the frozen Enemy being drawn replaces the Sprite's (bits 1 and 0 of w_attr). Keeps X and Y. Clobbers A.
+frz_attr:
+    lda e_frz
+    beq @r
+    sec
+    sbc #1
+    pha
+    lda w_attr
+    and #$FC
+    sta w_attr
+    pla
+    ora w_attr
+    sta w_attr
+@r: rts
+.endif
 ; The general way of an Enemy (w_slot = its pool entry): ptr4 = its Animation state (ob_eanim + 3 * entry), e_idx = $FF and e_anim by Lifecycle_State (state byte >> 5: a hit plays hurt, the defeat
 ; death) and, while ACTIVE, by Behavior_State (idle, walk, attack; an undefined one plays idle); C clear (draw_ent draws it).
 enemy_anim:

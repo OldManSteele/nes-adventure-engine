@@ -511,6 +511,25 @@ gt_v = sb_pl
 gt_k = sb_mask
 .segment "BSS"
 _gate_room: .res 1          ; the Room index that ov_list was filled for ($FF: none)
+.ifdef WEAK
+; Task 29 part C4 (RAM of the game ROM with weak walls): the 12 scratch bytes below are the cc65 runtime's zero page scratch instead of BSS. They are live only inside gate_patch_b and _gate_redraw,
+; which run in the main loop, call no C code (their only calls are the routines of this section and _wait_frame) and are entered through _call_bank, which writes tmp1 to tmp4 and ptr4 only before
+; and after the callee. Their callers (world.s queue_column and queue_row, rload.c, popup.c, message.c, fade.c, item.c gate_update) keep nothing in these bytes across the call. No NMI or IRQ
+; handler uses them. tmp4 and ptr4 (the trampoline's) are not used.
+.importzp ptr1, ptr2, ptr3, tmp1, tmp2, tmp3, sreg, regsave
+gt_c        = ptr1
+gt_r        = ptr1+1
+gt_rt       = ptr2
+gt_rb       = ptr2+1
+gt_c0       = ptr3
+gt_c1       = ptr3+1
+gt_r0       = tmp1
+gt_r1       = tmp2
+gt_d0       = tmp3
+gt_d1       = sreg
+gt_alo      = sreg+1
+gt_ahi      = regsave
+.else
 gt_c:       .res 1          ; the cell (Room column, Room row)
 gt_r:       .res 1
 gt_rt:      .res 1          ; the two rows of an Attribute_Table byte (upper, lower; $FF or a row past the Room: palettes 0)
@@ -523,6 +542,7 @@ gt_d0:      .res 1          ; gq: the data, the PPU address
 gt_d1:      .res 1
 gt_alo:     .res 1
 gt_ahi:     .res 1
+.endif
 .segment "LOWCODE"
 .ifdef GAME
 ; Task 15 part B1: only the cells inside the rectangle of an open gate are patched (the builders have already put the map's twin Metatiles into _stream_buf). The first entry that holds a cell decides
@@ -743,7 +763,11 @@ gp_row_entry:
     cmp gt_c1
     bcc @rattr
     rts
+.ifdef WEAK
+.segment "CODE"                                 ; task 29 part C4: the game ROM with weak walls: the helpers below (shared by banks 7 and 8) go to the $C000 code area, which has room; the $E000 bank is 98 percent full
+.else
 .segment "LOWCODE"
+.endif
 .else
 ; The other ROMs (no code bank 7 for it; the fixed $E000 half of the --flow-sound ROM has no room for the code above) keep the patch of task 11.4 part D: when an open gate covers the unit, every
 ; Tile and Attribute byte of the entry is built again through cell_mt.
@@ -913,7 +937,11 @@ any_open:
     rts
 .endif
 OV_SIZE = 7
+.ifdef WEAK
+.include "save_record.inc"                      ; task 29 part C4: OV_ENTRIES of the game (collide.s)
+.else
 OV_ENTRIES = 4
+.endif
 ; A = the Metatile that cell (gt_c, gt_r) shows (inside the Room). Clobbers X, Y, gt_t, sb_ptr.
 cell_mt:
     ldx #0

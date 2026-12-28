@@ -72,6 +72,8 @@ A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that c
 | 57 | Levitate | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
 | 58 | Lights and unlit rooms | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
 | 59 | Study rooms and teleport | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
+| 60 | Freezing | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
+| 61 | The Fireball Archetype | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
 
 ## Related documents
 

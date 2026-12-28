@@ -317,7 +317,7 @@ case("item-name-duplicate-two-files", [],
      add={"items.more.yaml": "items:\n  - name: heart\n    effect: extra_life\n    sprite: coin\n"})
 
 # ---- enemies.yaml
-_ARCHETYPES = "Patrol, Shooter, Sine_Flyer, Hopper, Dropper, Turret"
+_ARCHETYPES = "Patrol, Shooter, Sine_Flyer, Hopper, Dropper, Turret, Fireball"
 case("enemy-archetype-unknown", [("enemies.yaml", "archetype: Patrol", "archetype: Walker")],
      ("enemies.yaml", "archetype: Walker", "enemies[rattlesnake].archetype", f"one of {_ARCHETYPES}, or a Custom_Enemy_Archetype registered in archetypes.yaml", '"Walker"'))
 case("enemy-health-zero", [("enemies.yaml", "health: 3", "health: 0")], ("enemies.yaml", "health: 0", "enemies[rattlesnake].health", "an integer from 1 to 255", "0"))
@@ -755,7 +755,7 @@ def test_weapon_defaults(tmp_path):
 def test_detonation_defaults(tmp_path):
     text = "projectiles:\n  - {name: d, motion: straight, sprite: spark, detonation: {}}\n"
     d = models_of(tmp_path, add={"projectiles.more.yaml": text})["projectiles.more.yaml"]["projectiles"][0]["detonation"]
-    assert d == {"fuse": 60, "radius": 2}
+    assert d == {"fuse": 60, "radius": 2, "hurts_player": False}            # spell 3 part B (R62): hurts_player defaults to false; splash_damage has no default (the Weapon's damage)
 
 
 def test_physics_text_start_and_item_defaults(tmp_path):

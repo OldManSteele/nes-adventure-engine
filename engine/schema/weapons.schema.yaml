@@ -25,6 +25,7 @@ defs:
       max_projectiles: {type: int, required: true, min: 1, max: 8, when: {kind: [ranged]}}
       fire_interval: {type: int, min: 1, max: 255, default: 15, when: {kind: [ranged]}}
       shot_pattern: {use: shot_pattern, when: {kind: [ranged]}}
+      freezes: {type: bool, default: false, when: {kind: [ranged]}}
       melee_hitbox:
         type: mapping
         required: true

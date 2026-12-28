@@ -11,7 +11,7 @@ GAMES = HARNESS_DIR.parent / "games"
 pytestmark = pytest.mark.emulator
 BEFORE, TITLE, STARTING, PLAY = 0, 1, 2, 3
 # Every project of games/ that builds a game ROM (`--game`): the template (the start of every new game), the slice and the game ROM test projects. A new game ROM project belongs in this list.
-GAME_PROJECTS = ["dust_and_iron", "template", "flow_sound", "game_areas", "game_env", "game_hooks", "gate_vworld", "popup_world", "unlit_world", "levitate_world", "mana_world", "spell_world", "study_world", "mage_budget"]     # mage_budget: task 28.10 part B1; study_world: task 28.9; spell_world: task 28.7; mana_world: task 28.6; levitate_world: task 28.8; gate_vworld: task 15 part B1; unlit_world: task 28.4 part B; popup_world: task 15A.1 (it builds a game ROM too; added in part B6)
+GAME_PROJECTS = ["dust_and_iron", "template", "flow_sound", "game_areas", "game_env", "game_hooks", "gate_vworld", "popup_world", "unlit_world", "levitate_world", "mana_world", "spell_world", "study_world", "fireball_world", "freeze_world", "splash_world", "weak_world", "mage_budget", "mage"]     # splash_world, weak_world: spell 3 parts B and C of task 29.2; freeze_world: task 29.2 part B; fireball_world: task 29.2; mage: task 29.1; mage_budget: task 28.10 part B1; study_world: task 28.9; spell_world: task 28.7; mana_world: task 28.6; levitate_world: task 28.8; gate_vworld: task 15 part B1; unlit_world: task 28.4 part B; popup_world: task 15A.1 (it builds a game ROM too; added in part B6)
 @pytest.fixture(scope="module", params=GAME_PROJECTS)
 def records(request, tmp_path_factory):
     name = request.param

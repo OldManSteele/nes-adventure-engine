@@ -49,8 +49,12 @@ extern const unsigned char item_jingle[];       /* sound.inc (audio_events.inc):
 #define W_AMMO_MAX      18
 extern const unsigned char room_dir[];
 #ifdef GATES
-extern unsigned char ov_list[28];       /* the override list (collide.s): 4 entries of x, y, w, h (Metatiles), replacement Metatile, Ability id (0xFF unused), state */
+#ifdef WEAK
+#include "save_record.h"        /* task 29 part C4: OV_ENTRIES = the most override regions in one Room of the game (Build_Tool), so ov_list is OV_ENTRIES * 7 bytes */
+#else
 #define OV_ENTRIES 4
+#endif
+extern unsigned char ov_list[OV_ENTRIES * 7];       /* the override list (collide.s): 4 entries (OV_ENTRIES under -D WEAK) of x, y, w, h (Metatiles), replacement Metatile, Ability id (0xFF unused), state */
 #define OV_SIZE 7
 #ifdef WORLD
 extern unsigned char tr_gates;         /* world.s */
@@ -193,7 +197,13 @@ void item_new_game(void)
     player_health_max = START_MAX_HEALTH;
     lives = START_LIVES;
 #ifdef GATES
+#ifdef WEAK
+    for (i = 0; i < ABILITY_BYTES; ++i) {       /* task 29 part C3 (R63): the weak wall flags (the bits 16 and up) close again with the Abilities */
+        ability_mask[i] = 0;
+    }
+#else
     ability_mask[0] = ability_mask[1] = 0;      /* Q7: a new game starts with no Ability (the Starting_State set is task 12's); the gates lock again at the next Room load. Under GATES so a ROM without gates keeps its bytes */
+#endif
     tr_gates = 0;
 #endif
 }
@@ -347,8 +357,18 @@ static void ammo_add(unsigned char row, unsigned char amount)
  * frame an Ability is granted. The lookup of collide.s reads ability_mask itself, so collision follows the mask at once. */
 #ifdef GAME
 /* Task 14.2: the game ROM's copy of the loop with its index and state in static bytes (no pointer on the C stack): a Room load runs gate_update twice. Same behaviour; the other ROMs keep the loop below. */
+#ifdef WEAK
+/* task 29 part C4 (RAM): gate_update's index, offset and state share the bytes of ov_clear and gate_fill (below): gate_fill calls gate_update only after its loop, and gate_redraw runs no Room load, so the
+ * two are never live together (3 bytes; gate_fill also drops gf_x and gf_y, 4 more). The other ROMs keep their statics and bytes. */
+static unsigned char ov_i, gf_n;
+static const unsigned char *gf_b;
+#define gu_g gf_n
+#define gu_o ov_i
+#define gu_open (((unsigned char *)&gf_b)[0])
+#else
 static unsigned char gu_g, gu_o, gu_open;
-static const unsigned char gu_bit[OV_ENTRIES] = { 1, 2, 4, 8 };
+#endif
+static const unsigned char gu_bit[4] = { 1, 2, 4, 8 };
 void gate_update(void)
 {
     for (gu_g = 0, gu_o = 0; gu_g != OV_ENTRIES; ++gu_g, gu_o += OV_SIZE) {
@@ -485,13 +505,21 @@ void __fastcall__ item_collect(unsigned char slot)
 #ifdef GAME
 /* Task 14.2: the game ROM clears the list with an index in a static byte (absolute,y stores, about 600 cycles) instead of the pointer on the C stack below (about 2,000 cycles a call; a Room load
  * calls it three times, which put the New Game Room load during the fade over one NMI interval). The other ROMs keep the loop below, so their bytes stay. */
+#ifndef WEAK
 static unsigned char ov_i;
+#endif
 static void ov_clear(void)
 {
     for (ov_i = 0; ov_i != OV_ENTRIES * OV_SIZE; ++ov_i) {
         ov_list[ov_i] = 0;
     }
+#ifdef WEAK
+    for (ov_i = 5; ov_i < OV_ENTRIES * OV_SIZE; ov_i += OV_SIZE) {
+        ov_list[ov_i] = 0xFF;           /* unused entries */
+    }
+#else
     ov_list[5] = ov_list[5 + OV_SIZE] = ov_list[5 + 2 * OV_SIZE] = ov_list[5 + 3 * OV_SIZE] = 0xFF;     /* unused entries */
+#endif
 }
 #else
 static void ov_clear(void)
@@ -510,9 +538,11 @@ static void ov_clear(void)
  * and no redraw is queued at a Room load. */
 #ifdef GAME
 /* Task 14.2: the game ROM's copy with its pointer, coordinates and counters in static variables (a Room load fills the list twice: gate_room_open and item_room_load). Same entries. */
+#ifndef WEAK
 static const unsigned char *gf_b;
 static unsigned int gf_x, gf_y;
 static unsigned char gf_n;
+#endif
 static void gate_fill(const unsigned char *blob)
 {
     gf_b = blob + ((unsigned int)blob[30] | ((unsigned int)blob[31] << 8));
@@ -522,13 +552,25 @@ static void gate_fill(const unsigned char *blob)
     }
     ov_clear();
     for (ov_i = 0; gf_n != 0; --gf_n, ov_i += OV_SIZE) {
+#ifdef WEAK
+        /* task 29 part C4 (RAM): the same entry without the 16-bit gf_x and gf_y: x >> 4 is (low >> 4) | (high << 4) in a byte, and ((x + w - 1) >> 4) - (x >> 4) is ((x & 15) + w - 1) >> 4 */
+        ov_list[ov_i] = (unsigned char)((gf_b[1] >> 4) | (gf_b[2] << 4));
+        ov_list[ov_i + 1] = (unsigned char)((gf_b[3] >> 4) | (gf_b[4] << 4));
+        ov_list[ov_i + 2] = (unsigned char)((((unsigned int)(gf_b[1] & 15) + ((unsigned int)gf_b[5] | ((unsigned int)gf_b[6] << 8)) - 1) >> 4) + 1);
+        ov_list[ov_i + 3] = (unsigned char)((((unsigned int)(gf_b[3] & 15) + ((unsigned int)gf_b[7] | ((unsigned int)gf_b[8] << 8)) - 1) >> 4) + 1);
+#else
         gf_x = (unsigned int)gf_b[1] | ((unsigned int)gf_b[2] << 8);
         gf_y = (unsigned int)gf_b[3] | ((unsigned int)gf_b[4] << 8);
         ov_list[ov_i] = (unsigned char)(gf_x >> 4);
         ov_list[ov_i + 1] = (unsigned char)(gf_y >> 4);
         ov_list[ov_i + 2] = (unsigned char)(((gf_x + ((unsigned int)gf_b[5] | ((unsigned int)gf_b[6] << 8)) - 1) >> 4) - (gf_x >> 4) + 1);
         ov_list[ov_i + 3] = (unsigned char)(((gf_y + ((unsigned int)gf_b[7] | ((unsigned int)gf_b[8] << 8)) - 1) >> 4) - (gf_y >> 4) + 1);
+#endif
+#ifdef WEAK
+        ov_list[ov_i + 4] = gf_b[0] >= WEAK_ID_BASE ? weak_to[gf_b[0] - WEAK_ID_BASE] : 0;      /* task 29 part C3 (R63): a weak region shows its `broken_to` Metatile once broken */
+#else
         ov_list[ov_i + 4] = 0;          /* the replacement is Metatile 0, empty (the Build_Tool checks it) */
+#endif
         ov_list[ov_i + 5] = gf_b[0];
         ov_list[ov_i + 6] = ability_has(gf_b[0]);
         gf_b += 10 + 2 * gf_b[9];

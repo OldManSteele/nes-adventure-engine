@@ -39,3 +39,5 @@ root:
             fields:
               fuse: {type: int, min: 1, max: 255, default: 60}
               radius: {type: int, min: 1, max: 4, allow: [screen], default: 2}
+              splash_damage: {type: int, min: 1, max: 255}   # R62.1: the damage to every target in the radius but the one hit (default: the Weapon's damage); row byte 13
+              hurts_player: {type: bool, default: false}     # R62.1: the explosion also hurts the Player (bit 7 of the row's motion byte)

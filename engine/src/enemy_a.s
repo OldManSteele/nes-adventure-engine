@@ -27,6 +27,9 @@
 .import _enemy_state, _enemy_timer, _enemy_count, _enemy_contact, _enemy_set_state, pusha, popa
 .import _enemy_def, _enemy_xf, _enemy_xl, _enemy_yl, _enemy_yf, _enemy_vyl, _enemy_vyh, _enemy_xyhi, _enemy_flags, _enemy_hit, _enemy_row_lo, _enemy_row_hi
 .import _enemy_atimer, _enemy_astate, _enemy_param_table, _sine_table, _eproj_update
+.ifdef FREEZE
+.import _enemy_frz_lo, _enemy_frz_hi
+.endif
 .import _enemy_grace, _enemy_grace_table, _rl_type, _cam_x, _vcam_y
 .import _proj_kind, _proj_age, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _proj_vx, _proj_vy, _projectile_table
 .ifndef ARENA
@@ -59,6 +62,8 @@ ER_STUN      = 20
 ER_ARCH      = 23
 EF_LEFT      = $01
 EF_KB_RIGHT  = $02
+EF_FROZEN    = $80                ; task 29.2 part B (-D FREEZE): a frozen Enemy: enemy_frame only counts its time down (enemy_frz_lo/hi); oam_build.s draws it with the frozen palette, combat.s sets and restarts it
+EF_HIDDEN    = $40                ; task 29.2 (-D FIREBALL): a waiting Fireball: not drawn, no contact, no target (combat.s, oam_build.s)
 EF_GRACE     = $20                ; Spawn_Grace (R29.32): the grace counter has started (the Enemy has been inside the Camera_View)
 .ifdef DRIFT
 DRIFT_SPEED  = $FF              ; task 13B.6: the ptr3 value that tells mvx to take the speed from ptr2 (a row offset is never $FF)
@@ -98,11 +103,23 @@ _enemy_arch:
 _enemy_step:
     ROWPTR
     jsr x0calc                  ; ptr2 = x0: the physics does not move on x, and keeps ptr2
+.ifdef FIREBALL
+    ldy #ER_ARCH                ; a Fireball has no physics step (it moves in fireball_update); a hidden one has no contact either
+    lda (ptr4),y
+    cmp #ARX_FIREBALL
+    bne @phys
+    lda _enemy_flags,x
+    and #EF_HIDDEN
+    bne no
+    beq @inv                    ; always
+@phys:
+.endif
     jsr phys
 .ifdef DRIFT
     jsr enemy_drift             ; task 13B.6: a Metatile with a drift under the feet carries the Enemy (R54.2)
     jsr x0calc                  ; ptr2 = x0 of the (possibly moved) Enemy for the overlap test
 .endif
+@inv:
     lda _ph_inv
     bne no                      ; the Player is invincible: damage_player would do nothing
     ldy #ER_CONTACT
@@ -220,6 +237,7 @@ _enemy_knock:
 ARX_PATROL     = 1
 ARX_SHOOTER    = 2
 ARX_SINE_FLYER = 3
+ARX_FIREBALL   = 9
 ; PRPTR: ptr3 = enemy_param_table + 1 + def * 8 (the 8 byte row of the Enemy's definition: 0 range in Tiles, 1 fire interval, 2 flags (bit 0 patrol); 16 bit, def may be any byte). In: X = i. Clobbers A, Y.
 .macro PRPTR
     ldy _enemy_def,x
@@ -251,6 +269,12 @@ _enemy_arch_update:
     beq patrol_update
     cmp #ARX_SHOOTER
     beq shooter_update
+.ifdef FIREBALL
+    cmp #ARX_FIREBALL
+    bne :+
+    jmp fireball_update
+:
+.endif
     cmp #ARX_SINE_FLYER
     bne :+
     txa
@@ -618,6 +642,29 @@ ef_loop:
     jmp _eproj_update           ; task 10.3 part E: the Enemy projectiles, once a frame (eproj.s, the same bank)
 :   txa
     pha
+.ifdef FREEZE
+    lda _enemy_flags,x          ; task 29.2 part B (R60.3, R60.5): a frozen active, stunned or knocked_back Enemy has no update, no physics and no contact: only its time counts down; at 0 the flag
+    bpl @nofz                   ; goes and the Enemy runs on as before (its Lifecycle_State, Behavior_State, velocity and Archetype_State were not touched). Frozen for the N frames after the hit.
+    lda _enemy_state,x
+    and #$E0
+    cmp #LC_ACTIVE_B
+    bcc @nofz
+    cmp #LC_DYING_B
+    bcs @nofz
+    lda _enemy_frz_lo,x
+    ora _enemy_frz_hi,x
+    beq @thaw
+    lda _enemy_frz_lo,x
+    bne :+
+    dec _enemy_frz_hi,x
+:   dec _enemy_frz_lo,x
+    jmp ef_next
+@thaw:
+    lda _enemy_flags,x
+    and #<~EF_FROZEN
+    sta _enemy_flags,x
+@nofz:
+.endif
     lda _enemy_state,x
     and #$E0
     cmp #LC_ACTIVE_B
@@ -2031,6 +2078,7 @@ _enemy_random_next:
 ARCH_PATROL    = 1
 ARCH_SHOOTER   = 2
 ARCH_SINE      = 3
+ARCH_FIREBALL  = 9
 ARCH_NONE_MARK = $5A
 _enemy_spawn:
     sta tmp1                    ; y low
@@ -2129,6 +2177,10 @@ _enemy_spawn:
     sta _enemy_astate+1,y
     bne @done                   ; always (the mark is not 0)
 @high:
+.ifdef FIREBALL
+    cmp #ARCH_FIREBALL
+    beq @fireball
+.endif
     cmp #ARCH_SINE
     bne @none_mark
     txa
@@ -2191,3 +2243,163 @@ _enemy_spawn:
     inc sp+1
 @dr:
     rts
+.ifdef FIREBALL
+@fireball:                      ; task 29.2: the placement y and the wait of the Archetype_State, hidden; the phase 0 is waiting
+    txa
+    asl a
+    asl a
+    asl a
+    sta tmp3                    ; the def is not needed any more: tmp3 = i * 8
+    tay
+    lda tmp1
+    sta _enemy_astate,y
+    lda tmp2
+    and #$0F
+    sta _enemy_astate+1,y
+    PRPTR
+    ldy #5
+    lda (ptr3),y
+    pha
+    iny
+    lda (ptr3),y
+    ldy tmp3
+    sta _enemy_astate+3,y
+    pla
+    sta _enemy_astate+2,y
+    lda _enemy_flags,x
+    ora #EF_HIDDEN
+    sta _enemy_flags,x
+    jmp @done
+.endif
+.ifdef FIREBALL
+; ---- fireball_update (task 29.2; R61; design 5.26). X = tmp2 = i. Archetype_State (enemy_astate + i * 8): 0-1 the placement y (low, high & 15), 2-3 the frames of the wait left (u16), 4 the phase
+;   (0 waiting, 1 flying; a later part adds 2 frozen here, with its timer in 5-6). The param row (enemy_param_table): 0-1 the initial upward velocity (8.8), 2 the gravity in 1/16 px/frame squared,
+;   5-6 the wait in frames. The velocity is enemy_vyl/vyh (8.8, signed, negative up) and the position y the usual yl, yf and the high nibble of enemy_xyhi. Waiting: EF_HIDDEN is set; each frame the
+;   counter goes down by 1 and at 0 the Fireball starts: it is shown, v = -velocity, and the first step below runs on that frame. Flying: v += gravity, then y += v (the model of
+;   physics.hopper_apex); once v >= 0 and y reaches the placement y, y is put back on it, v = 0, the wait starts again and the Fireball is hidden. Clobbers A, Y, tmp1, ptr3.
+.macro ASTY
+    txa
+    asl a
+    asl a
+    asl a
+    tay
+.endmacro
+.export fireball_update           ; a symbol of the .lbl file: the build tests look for it (it exists only with -D FIREBALL)
+fireball_update:
+    ASTY
+    lda _enemy_astate+4,y
+    bne fb_fly
+    lda _enemy_astate+2,y       ; waiting: the counter down by 1 (it is never 0 here: a launch needs 1 -> 0)
+    sec
+    sbc #1
+    sta _enemy_astate+2,y
+    lda _enemy_astate+3,y
+    sbc #0
+    sta _enemy_astate+3,y
+    ora _enemy_astate+2,y
+    beq :+
+    rts
+:   lda _enemy_flags,x          ; launch
+    and #<~EF_HIDDEN
+    sta _enemy_flags,x
+    lda #1
+    sta _enemy_astate+4,y
+    PRPTR                       ; ptr3 = the param row (X kept, Y clobbered)
+    ldy #0
+    sec
+    lda #0
+    sbc (ptr3),y
+    sta _enemy_vyl,x
+    iny
+    lda #0
+    sbc (ptr3),y
+    sta _enemy_vyh,x
+fb_fly:
+    PRPTR
+    ldy #2
+    lda (ptr3),y                ; the gravity g (1 to 16): g * 16 in 8.8 = high nibble to the high byte, low nibble << 4 to the low byte
+    pha
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta tmp1                    ; the high byte of g * 16
+    pla
+    asl a
+    asl a
+    asl a
+    asl a                       ; the low byte
+    clc
+    adc _enemy_vyl,x
+    sta _enemy_vyl,x
+    lda _enemy_vyh,x
+    adc tmp1
+    sta _enemy_vyh,x
+    lda _enemy_yf,x             ; y += v (24 bit: the high nibble of enemy_xyhi, yl, yf)
+    clc
+    adc _enemy_vyl,x
+    sta _enemy_yf,x
+    lda _enemy_yl,x
+    adc _enemy_vyh,x
+    sta _enemy_yl,x
+    lda #0
+    ldy _enemy_vyh,x
+    bpl :+
+    lda #$0F
+:   adc #0
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc _enemy_xyhi,x
+    sta _enemy_xyhi,x
+    lda _enemy_vyh,x
+    bmi fb_ret                  ; still rising
+    ASTY
+    lda _enemy_xyhi,x
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta tmp1                    ; y high
+    lda _enemy_yl,x
+    cmp _enemy_astate,y
+    lda tmp1
+    sbc _enemy_astate+1,y
+    bcc fb_ret                  ; above the placement y
+    lda _enemy_astate,y         ; landed: y = the placement y, hidden, waiting
+    sta _enemy_yl,x
+    lda _enemy_xyhi,x
+    and #$0F
+    sta tmp1
+    lda _enemy_astate+1,y
+    asl a
+    asl a
+    asl a
+    asl a
+    ora tmp1
+    sta _enemy_xyhi,x
+    lda #0
+    sta _enemy_yf,x
+    sta _enemy_vyl,x
+    sta _enemy_vyh,x
+    sta _enemy_astate+4,y
+    lda _enemy_flags,x
+    ora #EF_HIDDEN
+    sta _enemy_flags,x
+    PRPTR
+    ldy #5
+    lda (ptr3),y
+    pha
+    iny
+    lda (ptr3),y
+    sta tmp1
+    ASTY
+    lda tmp1
+    sta _enemy_astate+3,y
+    pla
+    sta _enemy_astate+2,y
+fb_ret:
+    rts
+.endif

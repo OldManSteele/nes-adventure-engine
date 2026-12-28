@@ -1,0 +1,12 @@
+# The template's Enemy (task 14.1): a Patrol placed in Room start (a Tiled object of class Enemy; moved to x 640 in task 29.2).
+enemies:
+  - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: spark}
+# Task 29.2: the fireball of the lava pit in Room start (R61): it waits 3 seconds in the lava, shoots up 64 pixels and drops back. The frost bolt freezes it for 10 seconds (R60) into a block
+# the mage can stand on, drawn in sprite palette 3 while frozen. No spell can destroy it. Placeholder art (graphics/fireball.png) until the user gives the look of the game.
+  - name: fireball
+    archetype: Fireball
+    params: {rise_height: 64, wait: 3, gravity: 4}
+    freeze: {seconds: 10, frozen_palette: 3}
+    health: 1
+    contact_damage: 2
+    sprite: fireball

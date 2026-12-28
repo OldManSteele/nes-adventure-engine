@@ -73,7 +73,7 @@ def emit_enemy_table(models: Mapping[str, Any]) -> bytes:
         row += _fixed_bytes(e.get("speed", 16) * 16)
         row += bytes([box.width, box.height, _s8(box.offset_x), _s8(box.offset_y)])
         row += _fixed_bytes(gravity) + _fixed_bytes(terminal)
-        row += bytes([MOVEMENT[movement], int(e.get("solid_collision", not flying)), e.get("armor", 0), int(e.get("invulnerable", False)), REACTION[reaction],
+        row += bytes([MOVEMENT[movement], int(e.get("solid_collision", not flying)), e.get("armor", 0), int(e.get("invulnerable", False) or e["archetype"] == "Fireball"), REACTION[reaction],
                       knockback_frames(distance, kspeed) if reaction in ("knockback", "both") and distance else 0])
         row += _fixed_bytes(kspeed * 16)
         row += bytes([e.get("stun_frames", 30) if reaction in ("stun", "both") else 0,
@@ -132,6 +132,7 @@ PARAM_ROW = 8
 SINE_LEN = 64
 SINE_TOLERANCE = 1.0
 FLAG_PATROL = 1
+ARCH_FIREBALL = 9        # the Archetype index byte of the Fireball (the slot after the 8 of the removed and the earlier ones, plus 1)
 PARAM_SPRITES = 7        # byte offset of the Sprite count in a parameter row
 """`enemy_param_table`: u8 count N, then N rows of 8 bytes in the order of `enemy_table` (the same Enemy index). The row is a union by Archetype:
     0 Shooter range in Tiles | Sine_Flyer amplitude in pixels, 1 Shooter fire interval in frames | Sine_Flyer period in frames,
@@ -179,17 +180,43 @@ def emit_enemy_param_table(models: Mapping[str, Any]) -> bytes:
             period = _param(e, arch, "period")
             row[0], row[1] = _param(e, arch, "amplitude"), period
             row[5], row[6] = phase_step(period) & 0xFF, phase_step(period) >> 8
+        elif e["archetype"] == "Fireball":
+            velocity = fireball_velocity(e, arch)[0]
+            row[0], row[1], row[2] = velocity & 0xFF, velocity >> 8, _param(e, arch, "gravity")
+            row[5], row[6] = (_param(e, arch, "wait") * FRAMES_PER_SECOND) & 0xFF, (_param(e, arch, "wait") * FRAMES_PER_SECOND) >> 8
         weapon = e.get("weapon")
         row[3] = NONE
         if weapon and weapon.get("kind") == "ranged":
             row[3], row[4] = projectiles[weapon["projectile"]], weapon["damage"]
         rows.append(bytes(row))
     return bytes([len(rows)]) + b"".join(rows)
+# ------------------------------------------------------------------------------------------------ Fireball (task 29.2; R61; design 5.26)
+FRAMES_PER_SECOND = 60
+FIREBALL_GRAVITY_UNIT = 16      # the gravity parameter is in 1/16 px/frame squared: 16 raw Fixed_Point_8_8 units
+"""Fireball row of `enemy_param_table`: 0-1 the initial upward velocity (u16 little endian, Fixed_Point_8_8, positive = up), 2 the gravity (1 to 16, 1/16 px/frame squared), 5-6 the wait in frames (u16 little
+endian, seconds * 60); bytes 3, 4 are the Enemy_Weapon bytes (none) and 7 the Sprite count as for every Archetype. The step per frame (enemy_a.s `fireball_update`): v += gravity, y += v, from v = -velocity."""
+def fireball_in_use(models: Mapping[str, Any]) -> bool:
+    return any(e.get("archetype") == "Fireball" for _f, data in _files(models, "enemies") for e in data.get("enemies", ()))
+def fireball_velocity(e: Mapping[str, Any], arch: dict) -> tuple[int, int]:
+    """(the smallest raw velocity whose simulated apex is at least the rise height, that apex in 1/256 pixel) of a Fireball Enemy (R61.2), as the Hopper (R25.36)."""
+    from .physics import hopper_velocity
+    return hopper_velocity(_param(e, arch, "rise_height"), _param(e, arch, "gravity") * FIREBALL_GRAVITY_UNIT)
 def check_enemy_archetypes(models: Mapping[str, Any], errors: ErrorList) -> None:
-    """Config_Error for a Sine_Flyer whose precomputed sine table would be more than 1 pixel from the ideal sine (Q6), naming the Enemy and the field."""
+    """Config_Error for a Sine_Flyer whose precomputed sine table would be more than 1 pixel from the ideal sine (Q6), and for a Fireball whose gravity cannot reach its rise height within 1 pixel
+    (R61.2), naming the Enemy and the field."""
     archetypes = load_schemas().table("enemy_archetypes", "enemies")
     for file, data in _files(models, "enemies"):
         for e in data.get("enemies", ()):
+            if e.get("archetype") == "Fireball":
+                arch = archetypes["Fireball"]
+                height = _param(e, arch, "rise_height")
+                velocity, apex = fireball_velocity(e, arch)
+                if apex - height * 256 > 256 or velocity > 0x7FFF or apex < height * 256:
+                    line = getattr(e, "key_lines", {}).get("params", getattr(e, "line", 1))
+                    errors.add_text(f"config/{file}", line, f"enemies[{e['name']}].params.rise_height",
+                                    f"a rise height that gravity {_param(e, arch, 'gravity')} can reach within 1 pixel (R61.2)",
+                                    f"{height} (the simulated apex is {apex / 256:.2f} pixels)")
+                continue
             if e.get("archetype") != "Sine_Flyer":
                 continue
             arch = archetypes["Sine_Flyer"]
@@ -211,6 +238,9 @@ class DecodedParams:
     period: int = 0
     phase_step: int = 0
     sprites: int = 0
+    velocity: int = 0           # Fireball: the raw upward velocity
+    gravity: int = 0            # Fireball: 1/16 px/frame squared
+    wait: int = 0               # Fireball: frames
 def decode_enemy_param_table(blob: bytes, archetypes: list[int]) -> list[DecodedParams]:
     """`archetypes` are the Archetype index bytes of the enemy_table rows (row byte 23): 2 Shooter and 3 Sine_Flyer, the Schema table order plus 1."""
     if len(blob) != 1 + blob[0] * PARAM_ROW or blob[0] != len(archetypes):
@@ -218,6 +248,9 @@ def decode_enemy_param_table(blob: bytes, archetypes: list[int]) -> list[Decoded
     out = []
     for i, arch in enumerate(archetypes):
         r = blob[1 + i * PARAM_ROW: 1 + (i + 1) * PARAM_ROW]
+        if arch == ARCH_FIREBALL:
+            out.append(DecodedParams(velocity=r[0] | r[1] << 8, gravity=r[2], wait=r[5] | r[6] << 8, weapon=r[3], weapon_damage=r[4], sprites=r[PARAM_SPRITES]))
+            continue
         common = dict(patrol=r[2] & FLAG_PATROL, weapon=r[3], weapon_damage=r[4], sprites=r[PARAM_SPRITES])
         if arch == 2:
             out.append(DecodedParams(range_tiles=r[0], fire_interval=r[1], **common))
@@ -254,3 +287,28 @@ def decode_enemy_placements(blob: bytes) -> list[tuple[int, int, int]]:
     if len(blob) % PLACEMENT_SIZE:
         raise ValueError(f"an Enemy placement section of {len(blob)} bytes is not a multiple of {PLACEMENT_SIZE}")
     return [struct.unpack_from("<BHH", blob, at) for at in range(0, len(blob), PLACEMENT_SIZE)]
+# ------------------------------------------------------------------------------------------------ Freezing (task 29.2 part B; R60; design 5.26)
+FREEZE_DEFAULT_SECONDS = 10
+def freeze_in_use(models: Mapping[str, Any]) -> bool:
+    """R60.8: -D FREEZE only when some Weapon has `freezes: true` or some Enemy has a `freeze` entry."""
+    from .weapons import _sections
+    mains, specials, temps = _sections(models)
+    weapons = [w for _f, w in mains + temps] + [s.get("weapon") or {} for _f, s in specials]
+    return any(w.get("freezes") is True for w in weapons) or any("freeze" in e for _f, data in _files(models, "enemies") for e in data.get("enemies", ()))
+def emit_enemy_freeze_table(models: Mapping[str, Any]) -> bytes:
+    """`enemy_freeze_table` (R60.1, R60.3; the --game ROM with -D FREEZE only): 2 bytes an Enemy definition, in the order of `enemy_table`. Byte 0 is the low byte and byte 1 the high byte of the frozen
+    time in frames (seconds x 60, at most 3600 = $0E10, so the high byte uses bits 0 to 3). Byte 1 bit 7 = the Enemy is freezable (it has a `freeze` entry; the time is then at least 60 frames),
+    bit 6 = the `frozen_palette` replaces the Sprite's palette, bits 5 and 4 = that palette (0 to 3). An Enemy without a `freeze` entry has 0, 0."""
+    enemies = _by_name(models, "enemies", "enemies")
+    out = bytearray()
+    for name in sorted(enemies):
+        f = enemies[name].get("freeze")
+        if f is None:
+            out += b"\0\0"
+            continue
+        frames = f.get("seconds", FREEZE_DEFAULT_SECONDS) * FRAMES_PER_SECOND
+        hi = 0x80 | (frames >> 8)
+        if f.get("frozen_palette") is not None:
+            hi |= 0x40 | (f["frozen_palette"] << 4)
+        out += bytes([frames & 0xFF, hi])
+    return bytes(out)

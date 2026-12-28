@@ -270,7 +270,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False, code_
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, levitate: bool = False, mana: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False, saves: bool = True, studies: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, levitate: bool = False, mana: bool = False, env: bool = False, drift: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False, saves: bool = True, studies: bool = False, fireball: bool = False, freeze: bool = False, splash: bool = False, weak: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -311,6 +311,9 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     asm_late = [*asm_late, "explode_a"] if game else asm_late           # task 15 part B2: explode_frame (the detonation of a Player projectile; code bank 7, with explode.c)
     asm_late = [*asm_late, "popup_a"] if popup else asm_late            # task 15A.1: pp_seg (one PPU ring entry in assembler for the popup draw frames; code bank 7, with popup.c)
     asm_late = [*asm_late, "hazard_a"] if game else asm_late            # task 18.2: hazard_frame (hazard contact and the Bottomless_Pit; code bank 7, with hazard.c)
+    asm_late = [*asm_late, "freeze_a"] if freeze else asm_late          # task 29.2 part C: frz_phys (the frozen Enemies as solid boxes of the Player's collision; code bank 7), only with -D FREEZE
+    asm_late = [*asm_late, "splash_a"] if splash and game else asm_late  # task 30 part B2: sp_hit (the Player's overlap test of a splash detonation; code bank 7), only with -D SPLASH
+    asm_late = [*asm_late, "weak_a"] if weak and game else asm_late     # task 29 part C3 (R63): weak_hit (the weak walls that a detonation breaks; code bank 8), only with -D WEAK
     asm_late = [*asm_late, "boss_a"] if boss else asm_late              # task 11.2 part B: the Phase_Runner's phase change and patrol (code bank 4, with boss.c)
     asm_late = [*asm_late, "item_a"] if boss and items else asm_late    # task 11.3 part C: item_frame (code bank 6, with item.c; the Items pool is zero page)
     asm_late = [*asm_late, "save_a"] if flow and saves else asm_late              # task 13A.4 part B: the Save_Record checksum (code bank 7, with save.c)
@@ -365,6 +368,14 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "MANA"]      # task 28.6: the Mana pool (item.c, save.c, game.c); only the --game ROM of a project with a `mana` entry in game.yaml
     if studies:
         cc_flags += ["-D", "STUDIES"]   # task 28.9: the Desk and the Teleport_Menu (studies_generated.h, the Study texts of the Message_Popup); only the --game ROM of a project with `studies` in game.yaml
+    if fireball:
+        cc_flags += ["-D", "FIREBALL"]  # task 29.2: the Fireball archetype (enemy.c, enemy_a.s, combat.s, oam_build.s); only a ROM with a world and an Enemy of the Fireball archetype
+    if splash:
+        cc_flags += ["-D", "SPLASH"]    # task 30 part B1 (R62): splash damage; only the --game ROM of a project whose detonation sets splash_damage or hurts_player
+    if weak:
+        cc_flags += ["-D", "WEAK"]      # task 29 part C2 (R63): weak walls; only the --game ROM of a project with at least one weak region (item.c, weapon.s, save.c, combat.s, weak_a.s)
+    if freeze:
+        cc_flags += ["-D", "FREEZE"]    # task 29.2 part B: freezing (enemy.c); only the --game ROM of a project with a freezing Weapon or an Enemy with a `freeze` entry
     if levitate:
         cc_flags += ["-D", "LEVITATE"]  # task 28.8: the hover constants and the Ability wiring (physics.h, phys_cfg.c, playtest.c, tour.c, game.c); only a project with an Ability whose effect is `levitate`
     if env:
@@ -427,6 +438,14 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "MANA"]               # task 28.6: weapon.s (the pool, the spend, the regeneration) and hud_a.s (the mana_bar)
     if flow and not saves:
         defines += ["-D", "NOSAVES"]            # task 15F.4: header.s: no battery bit and no PRG-RAM in the iNES header of a flow or game ROM whose project has no `saves: true`
+    if fireball:
+        defines += ["-D", "FIREBALL"]           # task 29.2: enemy_a.s (the Fireball update, the hidden flag), combat.s (a hidden Enemy is no target), oam_build.s (it is not drawn)
+    if splash:
+        defines += ["-D", "SPLASH"]             # task 30 part B1 (R62): the Engine does nothing with it yet
+    if weak:
+        defines += ["-D", "WEAK"]               # task 29 part C2/C3 (R63): weapon.s (the Ability_Mask bytes), combat.s (the detonation calls weak_hit), weak_a.s
+    if freeze:
+        defines += ["-D", "FREEZE"]             # task 29.2 part B: enemy_a.s (the frozen tick), combat.s (the freezing hit), oam_build.s (the frozen palette)
     if levitate:
         defines += ["-D", "LEVITATE"]           # task 28.8: physics.s (the hover)
     if drift:

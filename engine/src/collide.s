@@ -27,7 +27,11 @@
 .export _ov_list, col_ov_props, col_dyn_mask        ; task 11.4 part B: the override list of the Room (design 5.3) and its lookup
 .export ov_bits                                     ; task 11.4 part D: stream.s gate_patch tests the Ability with the same bit table
 .import _ability_mask
+.ifdef WEAK
+.include "save_record.inc"                          ; task 29 part C4: OV_ENTRIES = the most override regions in one Room of the game (Build_Tool, save.py), so a game with one wall keeps 7 bytes, not 28
+.else
 OV_ENTRIES = 4                                      ; Max_Overrides_Per_Room (R1.33)
+.endif
 OV_SIZE = 7                                         ; x, y, w, h (Metatiles), replacement Metatile index, condition (Ability id, $FF = unused entry), state (part C)
 .endif
 

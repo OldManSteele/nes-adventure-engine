@@ -784,6 +784,7 @@ class RoomData:
     room_index: dict[str, int]
     modes: dict[tuple[str, str], DoorwayMode]
     drift_tables: tuple[bytes, bytes] | None = None     # task 13B.6: drift_lo and drift_hi, only for a project with a drifting Metatile (-D DRIFT)
+    weak_tables: tuple[bytes, bytes] | None = None      # task 29 part C2: weak_by and weak_to, only for a project with a weak region (-D WEAK)
 
     def fade_doorways(self) -> list[DoorwayMode]:
         """The Doorways and Doors that use a Fade_Transition, in Room-index order, for the Limit_Report (R11.20)."""
@@ -802,6 +803,8 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
     checks = check_world(world, errors)
     from .drift import check_drift_table, emit_drift_tables, in_use as drift_in_use, warn_solid_above
     check_drift_table(models, errors)               # task 13B.6: a drift only on a solid or platform Metatile (R54.1)
+    from .weak import check_weak_table, weak_regions, check_weak_regions, weak_gates, emit_weak_tables
+    check_weak_table(models, errors)                # task 29 part C2: a `weak` entry only on a solid Metatile, its `broken_to` and `by` (R63.1, R63.5)
     if not errors.errors:
         warn_solid_above(world, errors)             # R54.5 (a warning)
     from .environment import check_environments, unlit_rooms
@@ -855,11 +858,19 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
                 at = [i for i, p in enumerate(rooms[n].placements) if p.kind == "Boss"][:1]
                 if at:
                     rewards[n] = emit_reward_extension(models, rooms[n], rooms[n].placements[at[0]].name, table.flag_of(n, at[0], reward=True))
+    weak: dict[str, list] = {}
+    if enemy_placements and not errors.errors:      # task 29 part C2: the weak regions are gate entries (ability 16 + k) after the Room's own Ability_Gates
+        weak = weak_regions(models, rooms, world.room_order())
+        check_weak_regions(models, rooms, weak, errors)
+        if errors.errors:
+            return None
+        for n, rs in weak.items():
+            room_gates[n] = room_gates.get(n, []) + weak_gates(rs)
     table, twins = world.table, {}
     if any(room_gates.values()):        # task 11.4 part B (R1.34): a twin Metatile_Table entry for every Metatile inside a gate rectangle
         from .abilities import check_gate_table, twin_sources, with_twins
         sources = twin_sources(rooms, room_gates)
-        check_gate_table(table, sources, errors)
+        check_gate_table(table, sources, errors, needs_empty_zero=any(g.ability < 16 for gs in room_gates.values() for g in gs))
         if errors.errors:
             return None
         table, twins = with_twins(table, sources)
@@ -878,7 +889,7 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
         from .bosses import boss_box_offsets
         shift = boss_box_offsets(models)
     blobs = {name: emit_room_blob(world, name, checks, enemy_index, boss_index, rewards.get(name, b""), placed_items.get(name, b""), room_gates.get(name), twins, shift, unlit_twins if name in unlit else None) for name in world.room_order()}
-    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes, emit_drift_tables(table) if drift_in_use(models) else None)
+    return RoomData(emit_metatile_table(table), blobs, {n: i for i, n in enumerate(world.room_order())}, checks.modes, emit_drift_tables(table) if drift_in_use(models) else None, emit_weak_tables(models, weak, world.room_order()))
 
 
 def decode_room_blob(data: bytes) -> dict:

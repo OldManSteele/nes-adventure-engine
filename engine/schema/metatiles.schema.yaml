@@ -20,7 +20,7 @@ root:
       items:
         type: mapping
         fields:
-          name: {type: str, required: true, nonempty: true, pattern: "[A-Za-z0-9_]+"}
+          name: {type: str, required: true, nonempty: true, pattern: "[A-Za-z0-9_]+", define: [metatile]}
           tiles:
             type: list
             required: true
@@ -36,3 +36,11 @@ root:
             fields:
               direction: {type: str, required: true, choices: [left, right]}
               speed: {type: number, required: true, min: 0.00390625, max: 2.0, multiple_of: 256}
+          weak:
+            type: mapping
+            description: >
+              A weak wall (R63.1, task 29 part C2): only on a Metatile whose collision is solid (checked by the Build_Tool). A Weapon named in `by` breaks the wall when its detonation overlaps it; the
+              wall then shows the Metatile `broken_to`. The cells of one Metatile that touch form one rectangle that breaks as a whole. `broken_to` must not itself be weak.
+            fields:
+              broken_to: {type: str, required: true, nonempty: true, ref: metatile}
+              by: {type: str, required: true, nonempty: true, ref: weapon}
