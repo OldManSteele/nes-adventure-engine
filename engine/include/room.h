@@ -5,10 +5,10 @@
  * and the NMI side). Data of the spike Room: engine/src/room_spike.c. */
 #include "pool.h"
 
-#define ROOM_HEIGHT_MT      13      /* Metatile rows of a Horizontal_Scrolling Room (R10.10) */
+#define ROOM_HEIGHT_MT      12      /* Metatile rows of a Horizontal_Scrolling Room (R10.10; 13 before task 30) */
 #define ROOM_RING_COLUMNS   32      /* Metatile columns of the nametable ring: 16 in NT0, 16 in NT1 */
 #define SCREEN_PIXELS       256
-#define CAMERA_Y            32      /* Playfield Y scroll: nametable row 4, below the HUD_Band */
+#define CAMERA_Y            48      /* Playfield Y scroll: nametable row 6, below the HUD_Band (task 30: 48 pixels) */
 #define CAMERA_LEFT_EDGE    128     /* the Camera keeps the Player's screen X on 128 (R2.13, task 13A.1) */
 #define CAMERA_RIGHT_EDGE   128
 #define CAMERA_MAX_STEP     16      /* Camera speed limit in pixels per frame: at most one column per frame (design 4.4) */
@@ -27,17 +27,17 @@ extern const unsigned char mt_br[];
 extern const unsigned char mt_pal[];        /* 2-bit palette, 0 to 2 (palette 3 is the HUD's) */
 extern const unsigned char room_map[];
 
-/* Streaming state (stream.s). One entry is a Metatile column: 2 tile columns of 26 Tiles and 7 Attribute_Table
- * bytes, 61 bytes, in stream_buf. It is a slot of depth one, not part of the generic ppu_buf: the NMI writes it
+/* Streaming state (stream.s). One entry is a Metatile column: 2 tile columns of 24 Tiles and 7 Attribute_Table
+ * bytes, 57 bytes, in stream_buf. It is a slot of depth one, not part of the generic ppu_buf: the NMI writes it
  * first and the main loop cannot publish a second one before the NMI has taken the first, because wait_frame()
  * returns only after a non-lag NMI. */
-#define STREAM_BUF_SIZE     74      /* the larger of a column (61 bytes) and a row (74), design 4.4 item 8 (task 2.5) */
-#define STREAM_COLUMN_BYTES 61
+#define STREAM_BUF_SIZE     74      /* the larger of a column (57 bytes) and a row (74), design 4.4 item 8 (task 2.5) */
+#define STREAM_COLUMN_BYTES 57
 #define STREAM_ROW_BYTES    74
 STATIC_ASSERT_LE(STREAM_COLUMN_BYTES, STREAM_BUF_SIZE, stream_buf_holds_a_column);
 STATIC_ASSERT_LE(STREAM_ROW_BYTES, STREAM_BUF_SIZE, stream_buf_holds_a_row);
 extern unsigned char stream_buf[STREAM_BUF_SIZE];   /* column (stream_kind 0): [0] [1] PPU address of the first Tile,
-                                                       [2..27] left tile column, [28..53] right tile column, [54..60] attribute
+                                                       [2..25] left tile column, [26..49] right tile column, [50..56] attribute
                                                        bytes. Row (stream_kind 1): [0] [1] address, [2..65] two tile rows of
                                                        32 Tiles, [66..73] eight attribute bytes. */
 extern volatile unsigned char stream_pending;       /* 1: stream_buf holds an entry for the next NMI */
@@ -82,26 +82,26 @@ void room_frame(signed char dx);
 /* ---- Vertical_Scrolling Room (task 2.5; R10.11, R10.14, R10.18, R10.19, R45.17, R45.20; design 4.1, 4.3, 4.4) ----
  * Code: engine/src/vroom.c (load, Camera follow, row trigger), the row builder and flusher in stream.s, the second
  * split in split.s. Data: engine/src/room_vspike.c.
- * The Room is 16 Metatiles wide (one screen) and 26 to 240 tall. Its rows live in a ring of 28 slots that skips the
- * HUD rows: slots 0 to 12 are page A tile rows 4 to 29, slots 13 to 27 are page B tile rows 0 to 29. Room row r is in
- * slot (r + vring_origin) mod 28. */
-#define RING_SLOTS          28
-#define PAGE_A_SLOTS        13
-#define PLAYFIELD_LINES     208     /* the Camera view: 13 Metatile rows */
-#define RING_PIXELS         448     /* 28 slots of 16 pixels */
-#define PAGE_B_PIXELS       208     /* ring pixel where page B starts */
-#define VCAMERA_TOP_EDGE    104     /* the Camera keeps the Player's screen Y on 104 of the 208 lines (R2.14, task 13A.1) */
-#define VCAMERA_BOTTOM_EDGE 104
-#define VROOM_ROWS_AHEAD    13      /* moving down, the row that becomes visible is new_row + 13 (the 14th, partly visible) */
+ * The Room is 16 Metatiles wide (one screen) and 24 to 240 tall. Its rows live in a ring of 27 slots that skips the
+ * HUD rows: slots 0 to 11 are page A tile rows 6 to 29, slots 12 to 26 are page B tile rows 0 to 29. Room row r is in
+ * slot (r + vring_origin) mod 27. */
+#define RING_SLOTS          27
+#define PAGE_A_SLOTS        12
+#define PLAYFIELD_LINES     192     /* the Camera view: 12 Metatile rows */
+#define RING_PIXELS         432     /* 27 slots of 16 pixels */
+#define PAGE_B_PIXELS       192     /* ring pixel where page B starts */
+#define VCAMERA_TOP_EDGE    96      /* the Camera keeps the Player's screen Y on 96 of the 192 lines (R2.14, task 13A.1) */
+#define VCAMERA_BOTTOM_EDGE 96
+#define VROOM_ROWS_AHEAD    12      /* moving down, the row that becomes visible is new_row + 12 (the 13th, partly visible) */
 extern const unsigned char vroom_type;
 extern const unsigned char vroom_width;     /* 16 */
-extern const unsigned char vroom_height;    /* Metatile rows, 26 to 240 */
+extern const unsigned char vroom_height;    /* Metatile rows, 24 to 240 */
 extern const unsigned char ring_partner[RING_SLOTS];    /* partner slot of each slot, 255 if none (R45.20) */
 extern const unsigned char vroom_map[];
 extern const unsigned char room_palette[16];
 extern unsigned int vplayer_y;              /* Room pixel row of the Player (a point) */
 extern unsigned int vcam_y;                 /* Room pixel row of the first Playfield scanline */
-extern unsigned int vring_c;                /* the same position in the ring, 0 to 447 */
+extern unsigned int vring_c;                /* the same position in the ring, 0 to 431 */
 extern unsigned char vring_origin;          /* slot of Room row 0 */
 extern const unsigned char *srow_ptr;       /* row builder inputs, see stream.s */
 extern const unsigned char *srow_ptr2;
@@ -114,7 +114,7 @@ extern unsigned char srow_bottom;
 /* Build the entry for the Room row whose ring slot is slot into stream_buf (about 1400 cycles). The caller has set
  * the srow_* inputs. */
 void __fastcall__ stream_build_row(unsigned char slot);
-/* Load the spike Vertical_Scrolling Room with rendering off. start_y is the Player's pixel row, ring_origin (0 to 27)
+/* Load the spike Vertical_Scrolling Room with rendering off. start_y is the Player's pixel row, ring_origin (0 to 26)
  * the slot of Room row 0. Call from the main loop only. */
 void vroom_setup(unsigned int start_y, unsigned char ring_origin);
 /* One frame of Room logic: move the Player by dy pixels (limited to 16), move the Camera, queue the new row. */

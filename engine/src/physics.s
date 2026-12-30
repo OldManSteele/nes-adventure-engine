@@ -64,6 +64,9 @@
 .ifdef LEVITATE
 .export _ph_lev_ok, _ph_lev_t, _ph_lev_used, ph_lev_hover      ; ph_lev_hover is a harness hook: the first instruction of a hovering step
 .import _phys_cfg_lev_frames
+.ifdef GAME_SOUNDS
+.import gs_levitate                                 ; task 29.2 sounds: sound.inc (fixed bank)
+.endif
 .endif
 .ifdef DRIFT
 .export _ph_drift, _ph_adv, _ph_adv_on, ph_drift_step, ph_drift_rts              ; the last two are harness timing hooks: the entry of the drift step and its `rts`
@@ -74,10 +77,17 @@
 .endif
 .import _phys_cfg, _phys_cfg_drop, _phys_cfg_coyote, _phys_cfg_buffer, _phys_cfg_land
 .import _phys_cfg_kbx, _phys_cfg_kby, _phys_cfg_kbframes, _phys_cfg_inv
+.if .defined(FREEZE) .or .defined(LADDER)
+.export ph_ec, ph_hbr1, ph_hbb1                      ; task 29.2 part C: freeze_a.s (code bank 7) reads them; ph_hbr1 and ph_hbb1 (and _ph_hbx, _ph_hby) must stay in this order; ladder_a.s too
+.import _call_bank
+.endif
 .ifdef FREEZE
-.export ph_ec, ph_hbr1, ph_hbb1                      ; task 29.2 part C: freeze_a.s (code bank 7) reads them; ph_hbr1 and ph_hbb1 (and _ph_hbx, _ph_hby) must stay in this order
-.import _call_bank, _enemy_pool_size, _enemy_flags
+.import _enemy_pool_size, _enemy_flags
 .import frz_phys                                    ; freeze_a.s: the frozen Enemies as solid boxes of the Player's collision (R60.4)
+.endif
+.ifdef LADDER
+.export ph_pad                                      ; task 18.3: ladder_a.s (code bank 6) reads the buttons of the step
+.import ld_step                                     ; ladder_a.s: the grab and the climb (R20.2 to R20.8)
 .endif
 .import incsp2
 .include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
@@ -133,6 +143,7 @@ DAMAGE_HIT    = 1                                   ; Health was reduced and is 
 DAMAGE_KILLED = 2                                   ; Health reached zero: the state is DEAD, no Knockback
 COL_SOLID    = 1
 COL_PLATFORM = 2
+COL_LADDER   = 4
 COL_TYPE_MASK = 7
 CFG_WALK = 0                                        ; byte offsets in phys_cfg (phys_cfg.c)
 CFG_TERM = 2
@@ -299,6 +310,12 @@ _physics_step:
     sec
     sbc #1
     sta ph_hbb1
+.ifdef LADDER
+    jsr ph_ladder                                   ; task 18.3: the grab and the climb (ladder_a.s); carry set: the ladder did the step
+    bcc @no_ladder
+    jmp @drop
+@no_ladder:
+.endif
 .ifdef FREEZE
     jsr frz_any                                     ; task 29.2 part C: is any Enemy frozen (a frozen Enemy is solid for the Player, R60.4)
     sta ph_frz
@@ -868,9 +885,6 @@ ph_drift_step:
     bne :+
     jmp @out
 :
-    lda _ph_adv
-@dir:
-    pha
     lda tmp3
     bmi @left
     lda #1
@@ -883,19 +897,15 @@ ph_drift_step:
     pha
     lda _ph_vx
     pha
-    lda tmp3
+    lda tmp3                                        ; the drift is the velocity of the move (2026-12, task 30.7: stored directly, no copy through the stack)
     sta _ph_vx+1
-    lda #0
-    sta _ph_vx
-    tsx
-    lda $0103,x                                     ; the low byte pushed first
+    lda _ph_adv
     sta _ph_vx
     jsr ph_move_x
     pla
     sta _ph_vx
     pla
     sta _ph_vx+1
-    pla
 @out:
 ph_drift_rts:                                       ; harness timing hook: the rts below
     rts
@@ -987,6 +997,11 @@ ph_vertical:
     lda ph_ec                                       ; a platform supports only by its top row, and not during Drop_Through
     and #$0F
     bne @lost
+.ifdef LADDER
+    lda tmp3                                        ; task 18.3: a Ladder_Top supports during Drop_Through too (R20.1)
+    and #4
+    bne @supported
+.endif
     lda _ph_drop
     bne @unsupported                                ; Drop_Through is running: the fall is not a lost support (no Coyote_Time)
 @supported:
@@ -1003,6 +1018,11 @@ ph_vertical:
     lda ph_pad
     and #PAD_DOWN
     beq @jump                                       ; no down: jump
+.ifdef LADDER
+    lda tmp3                                        ; task 18.3: down plus jump on a Ladder_Top is a jump, never a Drop_Through (R20.1)
+    and #4
+    bne @jump
+.endif
     lda tmp3
     and #3
     cmp #2
@@ -1099,8 +1119,16 @@ ph_vertical:
     lda tmp3
     and #2
     beq @vdone
+.ifdef LADDER
+    lda tmp3                                        ; task 18.3: a Ladder_Top is not passed by a Drop_Through (R20.1)
+    and #4
+    bne @ladder_top
+.endif
     lda _ph_drop
     bne @vdone                                      ; Drop_Through: platforms are passed (R17.15)
+.ifdef LADDER
+@ladder_top:
+.endif
     lda _ph_y+1                                     ; pixels moved down this step
     sec
     sbc tmp4
@@ -1232,6 +1260,9 @@ ph_lev_step:
     inc _ph_lev_used
     lda _phys_cfg_lev_frames
     sta _ph_lev_t
+.ifdef GAME_SOUNDS
+    jsr gs_levitate                                 ; task 29.2 sounds (R46.13): the event levitate at the start of a hover (ph_lev_step is followed by loads only: no register is needed)
+.endif
 ph_lev_run:
     lda _ph_state
     cmp #(ST_AIRBORNE + 1)
@@ -1315,16 +1346,15 @@ ph_approach_x:
     rts
 
 
-; pixel part of an axis plus an 8 bit offset. In: X = 0 (x) or 3 (y), A = offset. Out: A = low, Y = high. Keeps X.
+; pixel part of an axis plus an 8 bit offset. In: X = 0 (x) or 3 (y), A = offset. Out: A = low, Y = high. Keeps X. The flags are not a result (no caller reads them;
+; 2026-12: the carry goes into Y without pha/pla, 8 cycles a call less, for the landing on a belt of task 30.7)
 ph_pixadd:
     clc
     adc _ph_x+1,x
-    pha
-    lda _ph_x+2,x
-    adc #0
-    tay
-    pla
-    rts
+    ldy _ph_x+2,x
+    bcc :+
+    iny
+:   rts
 
 ; The y pixel just under the last row of the hitbox. Out: A = low, Y = high.
 ph_below:
@@ -1338,16 +1368,9 @@ ph_below:
 @n:
     rts
 
-; position (X = 0 or 3) += velocity (Y = 0 or 2), a 24 bit add with the velocity sign extended.
+; position (X = 0 or 3) += velocity (Y = 0 or 2), a 24 bit add with the velocity sign extended. Keeps X and Y. 2026-12 (task 30.7): the high byte moves by the carry
+; and the sign alone (+1 for a positive velocity with a carry, -1 for a negative one without), about 17 cycles a call less; tmp2 is no longer used.
 ph_addv:
-    lda _ph_vx+1,y
-    bmi @neg
-    lda #0
-    beq @ext
-@neg:
-    lda #$FF
-@ext:
-    sta tmp2
     clc
     lda _ph_x,x
     adc _ph_vx,y
@@ -1355,9 +1378,15 @@ ph_addv:
     lda _ph_x+1,x
     adc _ph_vx+1,y
     sta _ph_x+1,x
-    lda _ph_x+2,x
-    adc tmp2
-    sta _ph_x+2,x
+    lda _ph_vx+1,y                                  ; the sign (lda keeps the carry)
+    bmi @neg
+    bcc @done
+    inc _ph_x+2,x
+@done:
+    rts
+@neg:
+    bcs @done
+    dec _ph_x+2,x
     rts
 
 ; limit a velocity (X = 0 for vx, 2 for vy) to -16.0 .. 16.0 pixels a frame (R17.6)
@@ -1415,28 +1444,6 @@ ph_flush_hi:
     sta _ph_x,x
     rts
 
-; The width of the Room in pixels (stream_w * 16). Out: A = low, Y = high. Clobbers sreg.
-ph_room_limit:
-    lda _stream_w
-    lsr a
-    lsr a
-    lsr a
-    lsr a
-    sta sreg
-    lda _stream_w+1
-    asl a
-    asl a
-    asl a
-    asl a
-    ora sreg
-    tay
-    lda _stream_w
-    asl a
-    asl a
-    asl a
-    asl a
-    rts
-
 ; Keep the hitbox inside the Room sideways. A clamp zeroes vx.
 ph_room_clamp:
     ldx #0
@@ -1462,13 +1469,28 @@ ph_room_clamp:
     jsr ph_pixadd                                   ; the last pixel column
     sta tmp2
     sty tmp3
-    jsr ph_room_limit
+    lda _stream_w                                   ; the width of the Room in pixels (stream_w * 16) into ph_ec, inline (2026-12, task 30.7: the landing on a belt)
+    asl a
+    asl a
+    asl a
+    asl a
     sta ph_ec
-    sty ph_ec+1
-    lda tmp3
-    cmp ph_ec+1
-    bcc @inside
-    bne @clamp
+    lda _stream_w
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    sta sreg
+    lda _stream_w+1
+    asl a
+    asl a
+    asl a
+    asl a
+    ora sreg
+    sta ph_ec+1
+    cmp tmp3                                        ; the width's high byte against the column's
+    bcc @clamp                                      ; below: past the edge
+    bne @inside
     lda tmp2
     cmp ph_ec
     bcc @inside
@@ -1487,6 +1509,8 @@ ph_room_clamp:
 
 
 .ifdef FREEZE
+.pushseg
+.segment "LOWCODE"                                  ; task 18.3: moved to the fixed $E000 bank (code bank 0 is full); they only use _call_bank and the pool bytes
 ; ---- Frozen Enemies are solid for the Player (task 29.2 part C; R60.4; design 5.26). The work is frz_phys of freeze_a.s (code bank 7), through the bank trampoline; the checks below call it
 ; only when ph_frz says that some Enemy is frozen, so a step with none pays frz_any (about 60 cycles) and one test a check. docs/engineering-notes/task-29/29.2-freeze-platform.md.
 ; frz_any: A = $80 when some pool entry has EF_FROZEN, else 0. Clobbers X.
@@ -1522,6 +1546,73 @@ ph_frz_call:
     sta tmp3
     tya
     rts
+.popseg
+.endif
+.ifdef LADDER
+.pushseg
+.segment "CODE"                                 ; the fixed $C000 code area: code bank 0 is full (98 percent), and the $E000 bank of a game ROM with Bosses and belts overflowed by 64 bytes with them
+                                                ; (2026-12); bank 0 stays mapped while the step runs, so these call ph_request
+; ---- Ladders (task 18.3; R20; design 5.15). ladder_a.s (code bank 6) does the grab and the climb; it is called only while the Player climbs, or is grounded or airborne with up or
+; down held, so another step pays two compares. Out: carry set when the ladder did the step (the caller skips the moves); a state change is requested here (at most one, R22.6).
+ph_ladder:
+    lda _ph_state
+    cmp #ST_CLIMBING
+    beq @call
+    cmp #(ST_AIRBORNE + 1)                          ; GROUNDED or AIRBORNE only
+    bcs @no
+    lda ph_pad
+    and #(PAD_UP | PAD_DOWN)
+    beq @no
+@call:
+    lda #6
+    sta tmp4
+    lda #<ld_step
+    sta ptr4
+    lda #>ld_step
+    sta ptr4+1
+    jsr _call_bank
+    cmp #2
+    bcs @state
+    cmp #1                                          ; 0: the usual step (carry clear); 1: done, no state change (carry set)
+    rts
+@state:
+    tax
+    lda ph_ld_state-2,x
+    jsr ph_request
+    sec
+    rts
+@no:
+    clc
+    rts
+ph_ld_state: .byte ST_CLIMBING, ST_GROUNDED, ST_AIRBORNE
+; The cell of a row scan is a ladder (A = COL_LADDER): a Ladder_Top (the cell above is not a ladder) of a row scan (tmp2 = 0) while the Player does not climb sets bits 1 and 2 of tmp3
+; (a platform, and a Ladder_Top: no Drop_Through, R20.1). Above the Room the ladder goes on (no top). Keeps ptr2 (the x of the probe), ptr4, sreg, tmp2.
+ph_ladder_top:
+    lda tmp2
+    bne @r
+    lda _ph_state
+    cmp #ST_CLIMBING
+    beq @r
+    lda ph_ec
+    sec
+    sbc #16
+    sta ptr1
+    lda ph_ec+1
+    sbc #0
+    sta ptr1+1
+    jsr col_find
+    bcs @r
+    tay
+    lda _mt_props,y
+    and #COL_TYPE_MASK
+    cmp #COL_LADDER
+    beq @r
+    lda tmp3
+    ora #6
+    sta tmp3
+@r:
+    rts
+.popseg
 .endif
 ; Scan a column of cells at x = ph_ec over the rows of the hitbox (the y pixels hby .. hby + hbh - 1).
 ph_scan_col:
@@ -1599,6 +1690,13 @@ ph_scan:
     sta tmp3
     jmp @advance
 @not_solid:
+.ifdef LADDER
+    cmp #COL_LADDER
+    bne @not_ladder
+    jsr ph_ladder_top                               ; task 18.3: a Ladder_Top is a platform while the Player does not climb (bits 1 and 2)
+    jmp @advance
+@not_ladder:
+.endif
     cmp #COL_PLATFORM
     bne @advance
     lda tmp3

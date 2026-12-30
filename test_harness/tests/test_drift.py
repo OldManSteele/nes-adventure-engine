@@ -104,13 +104,13 @@ def stand(built, x, y, frames, pads=None, boot_pads=None):
 @emulator
 def test_the_player_is_carried_at_the_speed_of_each_belt_and_the_displacement_follows_the_model(built):
     """R54.2, R54.6: standing still on belt_right the Player moves 0.5 pixel a frame to the right, on belt_left 1.0 to the left; x after k frames is the model's (no input, from fraction 0)."""
-    frames, lag = stand(built, 40, 152, 60)                                         # belt_right, columns 2 to 5 (x 32 to 95)
+    frames, lag = stand(built, 40, 136, 60)                                         # belt_right, columns 2 to 5 (x 32 to 95)
     assert frames[BOOT - 1].state == G
     f0 = frames[BOOT]
     for k in range(1, 40):
         f = frames[BOOT + k]
         assert f.state == G and f.x == model(40, BELT_RIGHT, k + 1) and f.drift == 1, (k, f)           # the teleport frame is a standing frame: it counts as the first drift step
-    frames, lag = stand(built, 170, 152, 25)                                        # belt_left, columns 8 to 11, a wall at column 7: the box is 10 wide at x + 3
+    frames, lag = stand(built, 170, 136, 25)                                        # belt_left, columns 8 to 11, a wall at column 7: the box is 10 wide at x + 3
     for k in range(1, 20):
         f = frames[BOOT + k]
         assert f.state == G and f.x == model(170, BELT_LEFT, k + 1) and f.drift == 2, (k, f)
@@ -118,7 +118,7 @@ def test_the_player_is_carried_at_the_speed_of_each_belt_and_the_displacement_fo
 @emulator
 def test_the_smallest_speed_moves_the_player_one_pixel_in_256_frames(built):
     """R54.1, R54.6: the stream (1/256 pixel a frame left) carries the Player down by one pixel at the first step and by one more after 256 steps."""
-    frames, lag = stand(built, 24, 40, 300)                                          # falls onto the stream at row 5 (y 80); the water Metatiles above it are empty
+    frames, lag = stand(built, 24, 24, 300)                                          # falls onto the stream at row 4 (y 64); the water Metatiles above it are empty
     land = next(i for i in range(BOOT, len(frames)) if frames[i].state == G)
     x_air = frames[land - 1].x
     for k in (1, 2, 100, 255, 256, 257, 258):
@@ -127,7 +127,7 @@ def test_the_smallest_speed_moves_the_player_one_pixel_in_256_frames(built):
 @emulator
 def test_a_belt_stops_flush_at_a_wall_and_does_not_push_the_player_into_it(built):
     """R54.2: belt_left carries the Player to the brick wall at column 7 (x 128): the hitbox stops flush (x + 3 = 128), the state stays GROUNDED, and nothing moves it into the wall for 60 frames."""
-    frames, lag = stand(built, 170, 152, 90)
+    frames, lag = stand(built, 170, 136, 90)
     end = frames[BOOT + 89]
     assert end.state == G and end.x + HB_X == 128, end
     assert all(f.x == end.x and f.state == G for f in frames[BOOT + 55:]), [f.x for f in frames[BOOT + 55:]]
@@ -135,10 +135,10 @@ def test_a_belt_stops_flush_at_a_wall_and_does_not_push_the_player_into_it(built
 @emulator
 def test_the_player_keeps_control_and_walks_against_or_with_a_belt(built):
     """R54.4: on belt_left (1.0 left, below the walking speed 1.5 by R54.1) holding Right the Player still gets ahead 0.5 pixel a frame, holding Left moves it 2.5 a frame (own move plus drift)."""
-    frames, lag = stand(built, 170, 152, 12, [RIGHT] * 12)
+    frames, lag = stand(built, 170, 136, 12, [RIGHT] * 12)
     for k in range(1, 12):
         assert frames[BOOT + k].x == model(170, 128, k + 1), (k, frames[BOOT + k].x)
-    frames, lag = stand(built, 170, 152, 8, [LEFT] * 8)
+    frames, lag = stand(built, 170, 136, 8, [LEFT] * 8)
     for k in range(1, 8):
         assert frames[BOOT + k].x == model(170, -640, k + 1), (k, frames[BOOT + k].x)
 @emulator
@@ -146,7 +146,7 @@ def test_a_jump_from_a_belt_keeps_the_belt_speed_in_the_air_until_the_landing(bu
     """R54.3 as decided after 13B.6 (the user asked for it): a jump from belt_left with no input keeps the belt's 1.0 pixel a frame to the left in the air (the target velocity is the Player's own plus the belt's),
     from the frame after the jump until it lands; the landing frame is carried again. A walk-off with no jump, a Player that stands on plain ground and a Player that lands on plain ground carry nothing."""
     pads = [0, 0, 0, A] + [0] * 40
-    frames, lag = stand(built, 170, 152, len(pads), pads)
+    frames, lag = stand(built, 170, 136, len(pads), pads)
     jump = next(i for i in range(BOOT, len(frames)) if frames[i].state == AIR)
     land = next(i for i in range(jump, len(frames)) if frames[i].state == G)
     assert land - jump > 10, (jump, land)
@@ -155,29 +155,29 @@ def test_a_jump_from_a_belt_keeps_the_belt_speed_in_the_air_until_the_landing(bu
     assert -1.0 * (n + 1) - 1 <= d <= -1.0 * n + 1, (n, frames[jump].x, frames[land].x)               # n or n + 1 steps of 1.0 (the first air frame may still carry)
     assert all(frames[i].x < frames[i - 1].x for i in range(jump + 1, land + 1)), [f.x for f in frames[jump:land + 1]]
     pads = [0, 0, 0, A, 0, 0] + [RIGHT] * 30                                                        # jump from belt_left and walk right (1.5): the air speed is 0.5 forward, not 0
-    frames, lag = stand(built, 170, 152, len(pads), pads)
+    frames, lag = stand(built, 170, 136, len(pads), pads)
     jump = next(i for i in range(BOOT, len(frames)) if frames[i].state == AIR)
     assert 3 <= frames[jump + 12].x - frames[jump + 4].x <= 5, [f.x for f in frames[jump:jump + 14]]
 @emulator
 def test_a_jump_from_plain_ground_carries_nothing_and_a_player_who_walks_off_a_belt_does_not_keep_its_speed(built):
-    frames, lag = stand(built, 8, 152, 43, [0, 0, 0, A] + [0] * 39)                              # plain ground, columns 0 and 1
+    frames, lag = stand(built, 8, 136, 43, [0, 0, 0, A] + [0] * 39)                              # plain ground, columns 0 and 1
     assert all(f.x == 8 and f.drift == 0 for f in frames[BOOT:]), [(f.x, f.drift, f.state) for f in frames[BOOT:] if f.x != 8 or f.drift]
-    frames, lag = stand(built, 60, 152, 60, [RIGHT] * 4 + [0] * 56)                       # on belt_right (0.5), walk right off its end at x 96 then stop: nothing keeps moving
+    frames, lag = stand(built, 60, 136, 60, [RIGHT] * 4 + [0] * 56)                       # on belt_right (0.5), walk right off its end at x 96 then stop: nothing keeps moving
     assert frames[-1].x == frames[-10].x and frames[-1].drift == 0, [f.x for f in frames[-12:]]
 @emulator
 def test_a_drifting_platform_carries_the_player_who_stands_on_it(built):
-    """R54.1 (platform), R54.2: the Player lands on belt_plank (row 7, y 112, columns 8 to 10) and is carried 0.75 pixel a frame to the right; in the air before that x is unchanged."""
-    frames, lag = stand(built, 132, 60, 40)
+    """R54.1 (platform), R54.2: the Player lands on belt_plank (row 6, y 96, columns 8 to 10) and is carried 0.75 pixel a frame to the right; in the air before that x is unchanged."""
+    frames, lag = stand(built, 132, 44, 40)
     land = next(i for i in range(BOOT, len(frames)) if frames[i].state == G)
     x_air = frames[land - 1].x
-    assert frames[land].y + 24 == 112, frames[land]                                  # the feet are on the top of the platform
+    assert frames[land].y + 24 == 96, frames[land]                                  # the feet are on the top of the platform
     assert x_air == 132
     for k in range(1, 25):
         assert frames[land + k - 1].x == model(132, BELT_PLANK, k), (k, frames[land + k - 1].x)
 @emulator
 def test_a_belt_at_the_room_edge_pushes_the_player_into_the_east_doorway(built):
     """R54.4: belt_right on columns 12 to 15 carries a standing Player (no input) to the east Doorway (x 248; the Player starts at x 200): the Room_Transition starts and the Room changes, as when walking into it."""
-    frames, lag = stand(built, 200, 152, 200)
+    frames, lag = stand(built, 200, 136, 200)
     start = frames[BOOT].room
     go = next(i for i, f in enumerate(frames) if f.state == TRANSITION)
     assert frames[go].drift == 1 and frames[go].x + HB_X + HB_W > 248, frames[go]
@@ -189,6 +189,7 @@ def test_a_grounded_enemy_is_carried_a_flying_one_is_not(built):
     the left belt_right) does not move at all."""
     frames, lag = play(built, [0] * (BOOT + 60))
     z0 = next(i for i in range(len(frames)) if any(e.active and e.definition == ZAPPER for e in frames[i].enemies))
+    z0 += 1                                                                                            # the frame the zapper appears in is a standing frame (no drift step yet, task 30): count from the next one
     zs = [enemy(frames[i], ZAPPER) for i in range(z0, z0 + 40)]
     assert all(b.x - a.x in (0, 1) for a, b in zip(zs, zs[1:])), [e.x for e in zs]
     assert (zs[-1].x * 256 + zs[-1].xf) - (zs[0].x * 256 + zs[0].xf) == 39 * BELT_RIGHT, (zs[0], zs[-1])           # R54.6 for an Enemy: exactly 39 steps of 0.5 pixel
@@ -271,7 +272,7 @@ def test_the_drift_over_n_frames_is_n_times_the_speed_or_less_at_a_wall_for_many
     for _x, _v, n in plan:                                               # a segment lasts n frames and the next teleport follows at once: the Player never reaches the Doorway or leaves the belt
         starts.append(at)
         at += n
-    teleport = {starts[i]: (x, 152) for i, (x, _v, _n) in enumerate(plan)}
+    teleport = {starts[i]: (x, 136) for i, (x, _v, _n) in enumerate(plan)}
     pads = [0] * (at + 1)
     runs = [play(built, pads, teleport) for _ in range(2)]
     assert [(f.state, f.x, f.y, f.drift, f.room) for f in runs[0][0]] == [(f.state, f.x, f.y, f.drift, f.room) for f in runs[1][0]]
@@ -291,9 +292,10 @@ local worst, total, count, worst_drift, lagged = 0, 0, 0, 0, 0
 local lag = {}
 on_exec("nmi", function() intr = true end)
 on_exec("irq", function() intr = true end)
-on_exec("_physics_step", function() intr = false; t0 = cycles() end)
+local l0 = 0
+on_exec("_physics_step", function() intr = false; t0 = cycles(); l0 = rd8("rl_loads") end)
 on_exec("ph_step_rts", function()
-  if intr then return end
+  if intr or rd8("rl_loads") ~= l0 then return end      -- 2026-12: a step that holds a Room load (the NMI is off for it, so no interrupt marks it) is a load, not a Physics_Step
   local c = cycles() - t0 + 6
   total = total + c; count = count + 1
   if c > worst then worst = c end
@@ -313,7 +315,7 @@ end)
 local h = 0
 on_frame(function(f)
   local w = TELEPORT[f]
-  if w then wr8(sym("ph_x"), 0); wr16(sym("ph_x") + 1, w[1]); wr8(sym("ph_y"), 0); wr16(sym("ph_y") + 1, 152) end
+  if w then wr8(sym("ph_x"), 0); wr16(sym("ph_x") + 1, w[1]); wr8(sym("ph_y"), 0); wr16(sym("ph_y") + 1, 136) end
   h = (h * 31 + rd8("ph_state") + 3 * rd16(sym("ph_x") + 1) + 7 * rd16(sym("ph_y") + 1) + 11 * rd8("rl_index")) % 4294967291
   if f == RUN_FRAMES then
     info("worst", worst); info("worst_drift", worst_drift); info("mean", total // count); info("count", count); info("lagged", lagged); info("hash", h)

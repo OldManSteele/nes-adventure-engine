@@ -1,6 +1,6 @@
 """Task 29.2 part D: the lava fireball of games/mage (R60, R61). `nesbuild build games/mage --game`; lua/mage_fireball.lua.
-With the frost bolt the mage freezes the fireball of the lava pit in Room start (no damage, 2 Mana a cast); it stays in place for 10 seconds (600 frames) and he can stand on it; when it thaws he falls.
-The behavior itself is tested in detail on games/freeze_world (test_freeze.py, test_freeze_platform.py); this test checks the mage game's content. Long tests: none (about 40 seconds)."""
+With the frost bolt the mage freezes the fireball of the pit in Room cave (the fire area; a copy that starts there, 2026-12) (no damage, 2 Mana a cast); it stays in place for 10 seconds (600 frames) and he can stand on it; when it thaws he falls.
+Long tests: none (about 40 seconds)."""
 from __future__ import annotations
 from pathlib import Path
 import pytest
@@ -13,7 +13,7 @@ pytestmark = pytest.mark.emulator
 @pytest.fixture(scope="module")
 def info(tmp_path_factory):
     root = tmp_path_factory.mktemp("mage_fireball")
-    assert build_project(mage_with_30_mana(root), root / "build", game=True) == 0
+    assert build_project(mage_with_30_mana(root, "cave"), root / "build", game=True) == 0
     built = root / "build" / "mage-game"
     script = (HARNESS_DIR / "lua" / "mage_fireball.lua").read_text()
     result = run_rom(built / "mage-game.nes", load_symbols(built / "mage-game.lbl"), script, save_ram=bytes(8192), timeout_s=250, allow_lag=True)

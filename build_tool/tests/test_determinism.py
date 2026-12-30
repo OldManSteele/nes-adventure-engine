@@ -36,13 +36,13 @@ OVERLAY = ("maps/start.json", "maps/hall.json", "config/connections.yaml", "conf
 
 # ------------------------------------------------------------------------------------------------ the logical project
 
-def tiled_json(room_type, width, cells, unordered, placements, entry=(16, 160)):
+def tiled_json(room_type, width, cells, unordered, placements, entry=(16, 144)):
     """A Tiled map as a dict. `unordered` are the Doorway and Door objects, `placements` the objects whose order is meaningful."""
     props = [{"name": "room_type", "type": "string", "value": room_type},
              {"name": "entry_x", "type": "int", "value": entry[0]}, {"name": "entry_y", "type": "int", "value": entry[1]}]
-    return {"type": "map", "orientation": "orthogonal", "infinite": False, "width": width, "height": 13, "tilewidth": 16, "tileheight": 16,
+    return {"type": "map", "orientation": "orthogonal", "infinite": False, "width": width, "height": 12, "tilewidth": 16, "tileheight": 16,
             "properties": props, "tilesets": [{"firstgid": 1, "source": "metatiles.tsx"}],
-            "layers": [{"type": "tilelayer", "name": "metatiles", "width": width, "height": 13, "data": cells},
+            "layers": [{"type": "tilelayer", "name": "metatiles", "width": width, "height": 12, "data": cells},
                        {"type": "objectgroup", "name": "doors", "objects": unordered},
                        {"type": "objectgroup", "name": "placements", "objects": placements}]}
 
@@ -75,15 +75,15 @@ def logical_project(draw):
 
 
 def floor(cells, width):
-    """Rows 0 to 2 sky, rows 3 to 8 as drawn, rows 9 to 11 sky, row 12 brick."""
-    return [1] * (width * 3) + cells + [1] * (width * 3) + [2] * width
+    """Rows 0 to 1 sky, rows 2 to 7 as drawn, rows 8 to 10 sky, row 11 brick."""
+    return [1] * (width * 2) + cells + [1] * (width * 3) + [2] * width
 
 
 def project_files(spec) -> dict[str, object]:
     """relative path -> a dict (YAML or JSON document to be written in some key order) or bytes (written as they are)."""
     w = spec["width"]
-    doors_start = [tiled_object("Doorway", "east", 16 * w - 16, 160, 16, 32, (16, 160), "right", 1), tiled_object("Door", "in", 96, 160, 16, 32, (128, 160), None, 2)]
-    doors_hall = [tiled_object("Doorway", "west", 0, 160, 16, 32, (16 * w - 48, 160), "left", 1), tiled_object("Door", "out", 96, 160, 16, 32, (128, 160), None, 2)]
+    doors_start = [tiled_object("Doorway", "east", 16 * w - 16, 144, 16, 32, (16, 144), "right", 1), tiled_object("Door", "in", 96, 144, 16, 32, (128, 144), None, 2)]
+    doors_hall = [tiled_object("Doorway", "west", 0, 144, 16, 32, (16 * w - 48, 144), "left", 1), tiled_object("Door", "out", 96, 144, 16, 32, (128, 144), None, 2)]
     start_place = [tiled_object("Item", n, 32 + 32 * i, 16, 16, 16, ident=10 + i) for i, n in enumerate(spec["start_items"])]
     start_place += [tiled_object("Enemy", "bat", 200 + 32 * i, 16, 16, 16, ident=20 + i) for i in range(spec["enemies"])]
     hall_place = [tiled_object("Item", n, 32 + 32 * i, 16, 16, 16, ident=30 + i) for i, n in enumerate(() if spec["boss"] else spec["hall_items"])]     # R32.9

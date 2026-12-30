@@ -116,16 +116,16 @@ def scenario(b, kind):
         s.frames(8)
         s.trigger(116, 0, UP, vy=0xFF00)
     elif kind == "respawn":
-        s, old, dest = Seq(b, START, 756, 152), START, HUB
+        s, old, dest = Seq(b, START, 756, 136), START, HUB
         s.frames(8)
-        s.respawn(HUB, 96, 152)
+        s.respawn(HUB, 96, 136)
     else:
-        s, old, dest = Seq(b, START, 756, 152), START, HUB
+        s, old, dest = Seq(b, START, 756, 136), START, HUB
         s.frames(8)
         if kind == "scroll":
-            s.trigger(756, 152, RIGHT)
+            s.trigger(756, 136, RIGHT)
         else:
-            s.load(HUB, 96, 152)
+            s.load(HUB, 96, 136)
             s.frames(14)
             return s.play(), None, dest, old
     first = len(s.steps)
@@ -192,9 +192,9 @@ def test_the_pool_is_frozen_until_the_room_load_and_has_the_whole_entry_wave_on_
 @emulator
 def test_a_refused_transition_scroll_that_falls_back_to_a_fade_keeps_the_old_enemies_until_the_fade_completes(built):
     """tf_speed 3 is not a Transition_Speed: transition_begin refuses and the frame loop runs a Fade_Transition (TF_FALLBACK). The old Room's pool is frozen to the last fade frame, then cleared and reseeded."""
-    s = Seq(built, START, 756, 152, speed=3)
+    s = Seq(built, START, 756, 136, speed=3)
     s.frames(8)
-    s.trigger(756, 152, RIGHT)
+    s.trigger(756, 136, RIGHT)
     first = len(s.steps)
     s.frames(220)
     s.play()
@@ -211,24 +211,24 @@ def test_a_refused_transition_scroll_that_falls_back_to_a_fade_keeps_the_old_ene
 def test_defeat_in_start_scroll_to_hub_and_back_gives_one_enemy_at_the_original_position(built):
     """R29.30, P19 through two Transition_Scrolls. The Player enters start at its east end: grunt, plated, gunner and ghost spawn. The gunner is defeated (its entry freed); in range it does not
     respawn; hub and back; the gunner's placement has exactly one Enemy, at its original position on the frame it spawns."""
-    s = Seq(built, START, 756, 152)
+    s = Seq(built, START, 756, 136)
     pl = s.placements(START)
-    gunner = next(k for k, p in enumerate(pl) if (p[1], p[2]) == (600, 160))
+    gunner = next(k for k, p in enumerate(pl) if (p[1], p[2]) == (600, 144))
     spawn = s.frames(8)
     s.play()
     last = s.recs[spawn[-1]]
     assert len(live(last)) == 4
     entry = next(j for j in live(last) if last["enemy_place"].to_bytes(POOL, "little")[j] == gunner)
     # the second run: the same steps (the emulation is deterministic, so the same entry holds the gunner), then the defeat
-    s = Seq(built, START, 756, 152)
+    s = Seq(built, START, 756, 136)
     s.frames(8)
     s.add(Step(0, [("enemy_state", entry, 0, 1)]))
     stay = s.frames(6)
-    s.trigger(756, 152, RIGHT)
+    s.trigger(756, 136, RIGHT)
     first = len(s.steps)
     s.frames(220)
     there = s.frames(6)
-    s.trigger(0, 152, LEFT)
+    s.trigger(0, 136, LEFT)
     back_first = len(s.steps)
     s.frames(220)
     s.play()
@@ -250,15 +250,15 @@ def test_defeat_in_start_scroll_to_hub_and_back_gives_one_enemy_at_the_original_
 def test_the_same_room_entered_twice_starts_with_the_same_enemy_random_state_and_replays_it(built):
     """P18 through transitions: hub is entered by a Transition_Scroll from start twice (start, hub, start, hub). Both arrivals have the state of R27.9 for hub, and the same gameplay frames
     after them give the same states, equal to the model's xorshift."""
-    s = Seq(built, START, 756, 152)
+    s = Seq(built, START, 756, 136)
     s.frames(6)
-    s.trigger(756, 152, RIGHT)
+    s.trigger(756, 136, RIGHT)
     f1 = len(s.steps)
     s.frames(220)
-    s.trigger(0, 152, LEFT)
+    s.trigger(0, 136, LEFT)
     f2 = len(s.steps)
     s.frames(220)
-    s.trigger(756, 152, RIGHT)
+    s.trigger(756, 136, RIGHT)
     f3 = len(s.steps)
     s.frames(220)
     s.play()

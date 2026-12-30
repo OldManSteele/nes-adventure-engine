@@ -28,6 +28,8 @@ defs:
       freezes: {type: bool, default: false, when: {kind: [ranged]}}
       stuns: {type: int, min: 1, max: 255, when: {kind: [ranged]}}                       # R64.1: the frames an Enemy that the Weapon hits is stunned (row byte 9)
       stuns_bosses: {type: bool, default: false, when: {kind: [ranged]}}                 # R64.1: the stun also reaches a Boss (bit 0 of row byte 10)
+      fire_sound: {type: str, nonempty: true, ref: sound}                                # R46.13: the sound of a shot of this Weapon (instead of the event weapon_fire)
+      hit_sound: {type: str, nonempty: true, ref: sound}                                 # R46.13: the sound of a hit or a detonation of this Weapon (instead of the event enemy_hit)
       melee_hitbox:
         type: mapping
         required: true

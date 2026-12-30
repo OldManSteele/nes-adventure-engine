@@ -107,7 +107,7 @@ def timing(request, built):
 def test_the_converted_song_costs_what_it_costs_and_the_split_still_lands_on_every_frame(timing):
     """DR9 (task 3.2): the sound update runs after the PPU work with IRQs enabled, so its cost is limited by the frame, not by the
     split. The converted song's update (3437 cycles at the loop tick) is reported; the PPU work still ends inside vblank, and the
-    split IRQ lands on scanline 30 with its write window legal on every frame (the scroll check of task 2.6)."""
+    split IRQ lands on scanline 46 with its write window legal on every frame (the scroll check of task 2.6)."""
     room, effects, result = timing
     assert result.ok, (result.failed, result.output[-1500:])
     info = result.info
@@ -116,7 +116,7 @@ def test_the_converted_song_costs_what_it_costs_and_the_split_still_lands_on_eve
     assert int(info["frame_left_min"]) >= NMI_FRAME_LEFT_MIN
     assert int(info["update_cycles_max"]) <= DR9_UPDATE_LIMIT, f"famistudio_update takes {info['update_cycles_max']} cycles"
     assert 248 <= int(info["window_first_dot_min"]) and int(info["window_first_dot_max"]) <= 284
-    assert (int(info["split_latch"]), int(info["split_delay"])) == (31, 5)
+    assert (int(info["split_latch"]), int(info["split_delay"])) == (47, 5)
     if room == "vertical":
         assert 257 - 9 <= int(info["second_dot_min"]) and int(info["second_dot_max"]) + 12 < 321
     print(f"converted song, {info['case']}:",

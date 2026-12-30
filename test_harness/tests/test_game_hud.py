@@ -46,7 +46,7 @@ def png_rgb(data):
     return rows
 def pixels(rows, x0, y0, w, h):
     return [tuple(rows[y][3 * x:3 * x + 3]) for y in range(y0, y0 + h) for x in range(x0, x0 + w)]
-@pytest.fixture(scope="module", params=["template", "dust_and_iron"])
+@pytest.fixture(scope="module", params=["template"])          # dust_and_iron was retired in the trim of 2026-12
 def hud_run(request, tmp_path_factory):
     root = tmp_path_factory.mktemp("game_hud")
     assert build_project(REPO / "games" / request.param, root / "build", game=True) == 0
@@ -75,8 +75,8 @@ def test_the_screenshot_shows_white_label_pixels_and_a_bar(hud_run, when):
     bar = pixels(rows, 8 * BAR_AT, 16, 24, 8)
     assert len({p for p in bar}) >= 2 and sum(1 for p in bar if min(p) > 200) >= 8, "the Health bar segments are drawn"
 
-ICONS = {"template": [(10, 23, 116)], "dust_and_iron": [(10, 23, 116), (11, 25, 117), (12, 27, 118)]}     # (Ability id, column, Tile) of hud.yaml `icons`
-@pytest.fixture(scope="module", params=["template", "dust_and_iron"])
+ICONS = {"template": [(10, 23, 116)]}     # (Ability id, column, Tile) of hud.yaml `icons`
+@pytest.fixture(scope="module", params=["template"])          # dust_and_iron was retired in the trim of 2026-12
 def icon_run(request, tmp_path_factory):
     root = tmp_path_factory.mktemp("game_hud_icons")
     assert build_project(REPO / "games" / request.param, root / "build", game=True) == 0

@@ -25,10 +25,10 @@ def built(tmp_path_factory):
     text = p.read_text().replace("lifetime: 24", "lifetime: 255")
     assert "lifetime: 255" in text
     p.write_text("free_outside_view: true\n" + text)
-    m = dst / "maps" / "start.json"         # the brick step at columns 19 and 20 (rows 9 and 10) becomes sky, so the Player walks to the middle of the Room
+    m = dst / "maps" / "start.json"         # the brick step at columns 19 and 20 (rows 8 and 9) becomes sky, so the Player walks to the middle of the Room
     room = json.loads(m.read_text())
     layer = next(x for x in room["layers"] if x.get("type") == "tilelayer")
-    for c, r in ((19, 9), (19, 10), (20, 10)):
+    for c, r in ((19, 8), (19, 9), (20, 9)):
         assert layer["data"][r * room["width"] + c] == 3
         layer["data"][r * room["width"] + c] = 1
     m.write_text(json.dumps(room))
@@ -36,7 +36,7 @@ def built(tmp_path_factory):
     text = st.read_text()
     text = re.sub(r"^room: .*$", "room: start", text, flags=re.M)
     text = re.sub(r"^entry_x: .*$", "entry_x: 24", text, flags=re.M)
-    text = re.sub(r"^entry_y: .*$", "entry_y: 152", text, flags=re.M)
+    text = re.sub(r"^entry_y: .*$", "entry_y: 136", text, flags=re.M)
     st.write_text(text)
     assert build_project(dst, root / "build", game=True) == 0
     return root / "build" / "mana_world-game"

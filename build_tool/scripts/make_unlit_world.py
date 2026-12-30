@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "games" / "game_env"
@@ -103,6 +104,11 @@ def write_unlit_world(out: Path, base: Path = BASE) -> None:
     unlit = map_doc(UNLIT_W, unlit_room(), room + [prop("environment", "string", "cellar")], [doorway(1, "west", 0, "left", 16 * LIT_W - 24)])
     for name, doc in (("lit", lit), ("unlit", unlit)):
         (m / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import trim_room_row                                                       # task 30: the Rooms above are drawn 13 rows tall, 12 are legal
+    problems = trim_room_row.trim_project(out)
+    if problems:
+        raise SystemExit("trim_room_row: " + "; ".join(problems))
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=None, help="the Game_Project directory (default games/unlit_world)")

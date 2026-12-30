@@ -1,12 +1,18 @@
-# The template's Enemy (task 14.1): a Patrol placed in Room start (a Tiled object of class Enemy; moved to x 640 in task 29.2).
+# The Enemies of the mage game (2026-12). The castle (Area Castle) has the gnome warrior and the flying book; the fire area (Area Fire) has the goblin and the lava fireball.
 enemies:
-  - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: spark}
-# Task 29.2: the fireball of the lava pit in Room start (R61): it waits 3 seconds in the lava, shoots up 64 pixels and drops back. The frost bolt freezes it for 10 seconds (R60) into a block
-# the mage can stand on, drawn in sprite palette 3 while frozen. No spell can destroy it. Placeholder art (graphics/fireball.png) until the user gives the look of the game.
+# The castle's gnome warrior: a Patrol (it only walks; the sword is part of its drawing, not a weapon). Named `walker` (the template's Enemy that it replaces in Room start), so the tests that move
+# the walker still find it. The frost bolt's first hit freezes it for 10 seconds (no damage, drawn in the ice palette 3, holding its frame); a hit while it is frozen deals the damage.
+  - {name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: warrior_gnome, freeze: {seconds: 10, frozen_palette: 3}}
+# The castle's flying book, carried by magic: a Sine_Flyer that drifts along and bobs 16 pixels up and down every 96 frames.
+  - {name: book, archetype: Sine_Flyer, health: 1, contact_damage: 1, speed: 10, sprite: magic_book, params: {amplitude: 16, period: 96}, freeze: {seconds: 10, frozen_palette: 3}}
+# The fire area's goblin: a Patrol, frozen by the frost bolt like the gnome.
+  - {name: goblin, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: goblin, freeze: {seconds: 10, frozen_palette: 3}}
+# Task 29.2: the fireball of the lava pit in Room cave (R61): it waits 3 seconds below the screen in the pit, shoots up 176 pixels to just under the top of the playfield and drops back off the screen, upside down while it falls (2026-12). The frost bolt freezes it for
+# 10 seconds (R60) into a block the mage can stand on, drawn in sprite palette 3 while frozen. No spell can destroy it.
   - name: fireball
     archetype: Fireball
-    params: {rise_height: 64, wait: 3, gravity: 4}
+    params: {rise_height: 176, wait: 3, gravity: 2}
     freeze: {seconds: 10, frozen_palette: 3}
     health: 1
     contact_damage: 2
-    sprite: fireball
+    sprite: fire_spirit

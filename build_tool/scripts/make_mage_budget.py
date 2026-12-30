@@ -18,6 +18,7 @@ import make_mana_world as mana_world        # noqa: E402
 import make_spell_world as spell_world      # noqa: E402
 import make_study_world as study_world      # noqa: E402
 import make_unlit_world as unlit_world      # noqa: E402
+import trim_room_row                        # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / "games" / "game_env"
 GAME_ID = "mage_budget"
@@ -96,6 +97,9 @@ def write_mage_budget(out: Path, base: Path = BASE) -> None:
                                                               enemy(3, "walker", 400, FLOOR_Y), enemy(4, "wave", 640, 100)])
     cellar = unlit_world.map_doc(CELLAR_W, cellar_cells(), room + [prop("environment", "string", "cellar")],
                                  [unlit_world.doorway(1, "west", 0, "left", 16 * FIELD_W - 24), unlit_world.doorway(2, "east", 16 * CELLAR_W - 8, "right", 16)])
+    for pr in objects_of(cellar)[-1]["properties"]:          # task 30: the cellar's east Doorway leads into the hub of games/game_env, which is 12 rows already (trim_project below leaves it)
+        if pr["name"] == "entry_y":
+            pr["value"] = 136
     for name, d in (("field", field), ("cellar", cellar)):
         (m / f"{name}.json").write_text(json.dumps(d, indent=1) + "\n")
     p = m / "hub.json"                                       # the template's hub: its west Doorway now leads to the east end of the cellar
@@ -105,6 +109,8 @@ def write_mage_budget(out: Path, base: Path = BASE) -> None:
             for pr in o["properties"]:
                 if pr["name"] == "entry_x":
                     pr["value"] = 16 * CELLAR_W - 24
+                if pr["name"] == "entry_y":
+                    pr["value"] = 152                        # task 30: in the 13-row cellar's pixels; trim_project below moves it up 16
     p.write_text(json.dumps(doc, indent=1) + "\n")
     p = m / "climb.json"
     doc = json.loads(p.read_text())
@@ -127,6 +133,8 @@ def write_mage_budget(out: Path, base: Path = BASE) -> None:
         f.write("# The back wall of the unlit Room (cell value 9): the lower ground Tiles, palette 1, no collision.\n  - {name: rock, tiles: [9, 9, 9, 9], palette: 1}\n")
     with (c / "text.yaml").open("a") as f:
         f.write("  msg.levitate: LEVITATE\n" + "\n".join(spell_world.TEXT) + "\n")
+    problems = trim_room_row.trim_project(out)               # task 30: the generators above write 13-row Rooms; the 48-pixel HUD_Band needs 12 (the top row goes, everything moves up 16)
+    assert not problems, problems
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=None, help="the Game_Project directory (default games/mage_budget)")

@@ -1,7 +1,7 @@
 """Spell 4: the lightning strike of games/mage (R64). `nesbuild build games/mage --game`; lua/mage_lightning.lua.
 The mage starts with it (Ability Lightning, id 6). A cast spends 5 Mana, deals no damage, and stuns every Enemy whose hitbox overlaps the square of radius 3 Metatiles centered on the mage, for exactly the 90 frames
 of the Weapon, whichever way he faces; an Enemy outside the square is not stunned. The Hit_Reaction rules, the restart of a stun, Bosses and the build checks are in test_stun_world.py and test_mage_build.py.
-The test builds a copy with the walker of Room start moved to x 200 (mage_copy.py), so that it is in play.
+The test builds a copy that starts in Room cave (the fire area, with the lava fireball) with its goblin placement as the walker at x 200 (mage_copy.py), so that it is in play.
 Long tests: none (about 40 seconds: one build, one run)."""
 from __future__ import annotations
 from pathlib import Path
@@ -12,9 +12,10 @@ from mage_copy import mage_with_walker_at
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 PROJECT = HARNESS_DIR.parent / "games" / "mage"
 pytestmark = pytest.mark.emulator
+HIT_STOP_FRAMES = 3                 # combat.s: the hit-stop of a damaging hit on an Enemy (2026-12)
 def run_copy(tmp_path_factory, name, edits=()):
     root = tmp_path_factory.mktemp(name)
-    project = mage_with_walker_at(root, 200)
+    project = mage_with_walker_at(root, 200, "cave")         # 2026-12: the lava fireball is in Room cave (the fire area)
     for file, old, new in edits:
         path = project / "config" / file
         text = path.read_text()
@@ -55,7 +56,8 @@ def test_an_enemy_with_the_hit_reaction_none_is_not_stunned(no_reaction):
     assert no_reaction["near_mana_spent"] == 5, no_reaction
 def test_a_stun_weapon_with_damage_deals_it_and_still_stuns(with_damage):
     assert with_damage["far_health_change"] == 0 and with_damage["far_stunned_frames"] == 0, with_damage
-    assert with_damage["near_health_change"] == 1 and with_damage["near_stunned_frames"] == 89, with_damage
+    # 2026-12: a damaging hit holds the game for HIT_STOP_FRAMES (combat.s): the stun still lasts 89 gameplay frames, and the script counts the frames of the hit-stop as well
+    assert with_damage["near_health_change"] == 1 and with_damage["near_stunned_frames"] == 89 + HIT_STOP_FRAMES, with_damage
 def test_a_stunned_enemy_stays_in_place(info):
     """The user's report (2026-12): the walker slid left during the stun (its Hit_Reaction is knockback, and the stun ran the Knockback motion). A spell stun now has no motion: the x is the same in every stunned frame."""
     for tag in ("near_", "behind_", "restart2_"):

@@ -1,6 +1,6 @@
 """Spell 3, part C (R63): the cracked wall of Room start in games/mage. `nesbuild build games/mage --game`; lua/mage_wall.lua.
 The arcane missile and the frost bolt leave the wall standing and the mage cannot walk past it; one fireball breaks it (its explosion square touches the wall) and the mage walks through.
-The Engine rules (save, Continue, Room change, death, New Game) are tested on games/weak_world (test_weak.py). Long tests: none (about 30 seconds)."""
+Long tests: none (about 30 seconds)."""
 from __future__ import annotations
 from pathlib import Path
 import pytest

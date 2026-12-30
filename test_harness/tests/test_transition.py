@@ -10,7 +10,7 @@ that does not read the ROM:
   - no gap (R12.8, R12.11): every Metatile column or row that is at least partly inside the window holds the outgoing Room's unit or the destination's unit
     that belongs there, Tiles and Attribute_Table quadrants, on every frame;
   - the outgoing Room's Sprites move with the outgoing screen and vanish when they leave the Playfield (R12.7);
-  - the end: N = 256 / speed (208 / speed) frames exactly (R12.5, R12.6), the Camera at the destination bound that adjoins the Doorway (R12.16), the Player
+  - the end: N = 256 / speed (192 / speed) frames exactly (R12.5, R12.6), the Camera at the destination bound that adjoins the Doorway (R12.16), the Player
     standing at the Entry_Position with zero velocity (R14.11), and the Camera then follows the Player and streams from the destination's ring origin.
 Two chains of four Transition_Scrolls each cover both axes, both directions, all three Room_Types and both mirroring switches, for each Transition_Speed 1, 2, 4 and 8."""
 import random
@@ -50,7 +50,7 @@ class Room:
         r = b.rooms[index]
         h = r["header"]
         self.index, self.type, self.w, self.h, self.map = index, h["type"], h["width"], h["height"], r["map"]
-        self.cam_max = (self.w * 16 - 256) if self.type == HORIZONTAL else (self.h * 16 - 208) if self.type == VERTICAL else 0
+        self.cam_max = (self.w * 16 - 256) if self.type == HORIZONTAL else (self.h * 16 - 192) if self.type == VERTICAL else 0
         self.doorways = r["doorways"]
 
     def cell(self, col, row):
@@ -58,7 +58,7 @@ class Room:
 
 
 class Ring:
-    """Where a Room sits in the nametables: the mirroring (0 vertical: horizontal ring of 32 columns; 1 horizontal: vertical ring of 28 slots) and the origin."""
+    """Where a Room sits in the nametables: the mirroring (0 vertical: horizontal ring of 32 columns; 1 horizontal: vertical ring of 27 slots) and the origin."""
 
     def __init__(self, mirror, origin):
         self.mirror, self.origin = mirror, origin
@@ -67,7 +67,7 @@ class Ring:
 def visible_units(win, axis_v):
     """Ring units (columns or slots) that are at least partly inside the Playfield window that starts at ring pixel `win`."""
     if axis_v:
-        return [(u % ring.RING_SLOTS) for u in range(win // 16, (win + 207) // 16 + 1)]
+        return [(u % ring.RING_SLOTS) for u in range(win // 16, (win + 191) // 16 + 1)]
     return [(u % 32) for u in range(win // 16, (win + 255) // 16 + 1)]
 
 
@@ -77,14 +77,14 @@ def unit_errors(b, nt, axis_v, u, room, unit):
     if not axis_v:
         base = (u >> 4) * 0x400
         q = u & 15
-        for r in range(13):
+        for r in range(12):
             idx = room.cell(unit, r)
             for sy, sx, arr in ((0, 0, b.tl), (0, 1, b.tr), (1, 0, b.bl), (1, 1, b.br)):
-                at = base + (4 + 2 * r + sy) * 32 + 2 * q + sx
+                at = base + (6 + 2 * r + sy) * 32 + 2 * q + sx
                 if nt[at] != arr[idx]:
                     errors.append(f"ring column {u} row {r}: tile {nt[at]}, want {arr[idx]} (Room {room.index} column {unit})")
-            att = nt[base + 0x3C0 + (r // 2 + 1) * 8 + q // 2]
-            got = (att >> (2 * ((q & 1) + 2 * (r & 1)))) & 3
+            att = nt[base + 0x3C0 + ((6 + 2 * r) // 4) * 8 + q // 2]
+            got = (att >> (2 * ((q & 1) + 2 * (((6 + 2 * r) // 2) % 2)))) & 3
             if got != b.palette(idx):
                 errors.append(f"ring column {u} row {r}: palette {got}, want {b.palette(idx)} (Room {room.index} column {unit})")
         return errors
@@ -107,7 +107,7 @@ def scroll_of(win, axis_v):
     if axis_v:
         y, nt = ring.scroll_for(win)
         return 0, nt, y
-    return win & 255, (win >> 8) & 1, 32
+    return win & 255, (win >> 8) & 1, 48
 
 
 def outgoing_w0u(out, cam, orig, mirror, axis_v):
@@ -154,7 +154,7 @@ def move_sprites(oam, axis_v, fwd, sp):
             continue
         if axis_v:
             v = out[i] - sp if fwd else out[i] + sp
-            if v < 31 or v > 238:
+            if v < 47 or v > 238:
                 out[i] = 0xFF
             else:
                 out[i] = v
@@ -202,7 +202,7 @@ def chain_steps(b, rooms, start_room, start_pos, legs, speed, rng):
         steps.append(Step(8))                   # start at the top of a frame, as the frame loop does (the room_load of the probe returns in the middle of one)
         mark["begin"] = len(steps)
         steps.append(Step(6, sw + [("wp_speed", 0, speed, 1), ("tx_oam_first", 0, OAM_FIRST, 1), ("tx_oam_count", 0, OAM_COUNT, 1)]))
-        n = (208 if direction >= UP else 256) // speed
+        n = (192 if direction >= UP else 256) // speed
         mark["frames"] = []
         for _ in range(n):
             mark["frames"].append(len(steps))
@@ -256,7 +256,7 @@ def check_chain(b, rooms, start_room, start_pos, plan, speed, recs, result):
     for leg, mark in enumerate(plan):
         direction, dest, entry = mark["direction"], mark["dest"], mark["entry"]
         axis_v, fwd = direction >= UP, direction in (RIGHT, DOWN)
-        L, M, ring_px = (13, ring.RING_SLOTS, ring.RING_PIXELS) if axis_v else (16, 32, 512)
+        L, M, ring_px = (12, ring.RING_SLOTS, ring.RING_PIXELS) if axis_v else (16, 32, 512)
         out, dst = here, rooms[dest]
         if mark["trigger_leg"]:
             t = recs[mark["trigger"]]
@@ -282,7 +282,7 @@ def check_chain(b, rooms, start_room, start_pos, plan, speed, recs, result):
             ey = kept(sy0, ry, rh, oy, hh)
         frames = mark["frames"]
         N = len(frames)
-        assert N == (208 if axis_v else 256) // speed                               # R12.6
+        assert N == (192 if axis_v else 256) // speed                               # R12.6
         oam = mark["oam"]
         for n, at in enumerate(frames, start=1):
             step, after = recs[at], recs[at + 1]
@@ -406,13 +406,16 @@ def sized_project(tmp_path_factory, name, width, height):
     root = tmp_path_factory.mktemp(name)
     game = root / (name + "_game")
     shutil.copytree(TEMPLATE, game)
-    make_template.write_maps(game, width, height)
+    make_template.write_maps(game, width, height)         # the generator still writes 13-row Rooms: trim them as the project was (task 30.7), then put back the config the trim moved
+    import trim_room_row
+    assert trim_room_row.trim_project(game) == []
+    shutil.copy(TEMPLATE / "config" / "starting_state.yaml", game / "config" / "starting_state.yaml")
     return Built(game, root)
 
 
 @pytest.fixture(scope="module")
 def second(tmp_path_factory):
-    """The template with a Horizontal_Scrolling Room 100 Metatiles wide and a Vertical_Scrolling Room 120 tall (the ring of 28 slots wraps several times)."""
+    """The template with a Horizontal_Scrolling Room 100 Metatiles wide and a Vertical_Scrolling Room 120 tall (the ring of 27 slots wraps several times)."""
     return sized_project(tmp_path_factory, "transition_second", 100, 120)
 
 
@@ -420,14 +423,14 @@ def second(tmp_path_factory):
 @pytest.mark.parametrize("speed", SPEEDS)
 def test_rooms_of_other_widths_and_heights_scroll_in_and_out_with_no_gap(second, speed):
     """R12.5 to R12.17 with Rooms whose sizes differ from the Non_Scrolling hub: a 100 wide Room (its right end is at ring column 20, so the hub lands at origin 4 and the
-    way back must find the 100 wide Room's origin again) and a 120 tall Room (destination Camera 1,712, the bottom bound, and an origin of 20), then from the hub's
+    way back must find the 100 wide Room's origin again) and a 120 tall Room (destination Camera 1,728, the bottom bound, and an origin of 15), then from the hub's
     vertical ring origin back into the horizontal ring."""
     rooms = [Room(second, i) for i in range(len(second.rooms))]
-    assert [(r.type, r.w, r.h) for r in rooms] == [(HORIZONTAL, 100, 13), (VERTICAL, 16, 120), (NON, 16, 13)]
+    assert [(r.type, r.w, r.h) for r in rooms] == [(HORIZONTAL, 100, 12), (VERTICAL, 16, 120), (NON, 16, 12)]
     worst1, s1 = run_chain(second, rooms, 0, (1540, 168), [(RIGHT, None, None), (LEFT, None, None)], speed)
     worst2, s2 = run_chain(second, rooms, 2, (100, 168), [(UP, None, None), (DOWN, None, None), (RIGHT, 0, (40, 168)), (LEFT, 2, (200, 168))], speed)
     print("speed", speed, s1, s2, "worst transition_step cycles", max(worst1, worst2))
-    assert [x[5] for x in s1] == [4, 0] and [x[5] for x in s2] == [20, 0, 16, 0]
+    assert [x[5] for x in s1] == [4, 0] and [x[5] for x in s2] == [15, 0, 16, 0]
 
 
 @emulator

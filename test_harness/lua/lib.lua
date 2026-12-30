@@ -221,6 +221,9 @@ local function update_unfinished()
   local other = pend.hi and SP or SP + 1
   local st = emu.getState()
   local pc, ps, flags_known = st["cpu.pc"], st["cpu.ps"], true
+  -- A stop inside an instruction (2026-12): Mesen reports the program counter one byte past an opcode it has fetched, so the byte at pc is the
+  -- operand of that write (the stop in pusha between `dec sp+1` and `dec sp` of the spike ROM). That write is about to happen.
+  if SP_WRITES[emu.read(pc - 1, CPU)] and emu.read(pc, CPU) == other then return true end
   for _ = 1, 4 do
     local op = emu.read(pc, CPU)
     if SP_WRITES[op] then return emu.read(pc + 1, CPU) == other end

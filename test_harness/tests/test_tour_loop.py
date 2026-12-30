@@ -80,8 +80,8 @@ def arrived(s, room, x, y, kept=None):
 @emulator
 def test_boot_in_room_0_with_the_starting_state_as_the_respawn_location(run):
     s = step(run, "boot")
-    assert (s["room"], s["area"], s["x"], s["y"], s["cam"]) == (0, 0, 24, 152, 0)
-    assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (0, 24, 152)
+    assert (s["room"], s["area"], s["x"], s["y"], s["cam"]) == (0, 0, 24, 136, 0)
+    assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (0, 24, 136)
     assert s["hp"] > 0 and s["len"] == 0
     expect_row3(s)
     expect_row2(s)
@@ -90,9 +90,9 @@ def test_boot_in_room_0_with_the_starting_state_as_the_respawn_location(run):
 @emulator
 def test_walking_right_scrolls_start_into_the_hub_and_left_scrolls_back_64_frames_each(run):
     a, b = step(run, "start_to_hub"), step(run, "hub_to_start")
-    arrived(a, 2, 16, 152, (GROUNDED, 384, 0))
+    arrived(a, 2, 16, 136, (GROUNDED, 384, 0))
     assert a["maxcam"] == 768 - 256 and a["len"] == 64 and a["mode"] == 1 and a["intro"] == 0      # the Camera reached its bound in the 768 pixel Room
-    arrived(b, 0, 736, 152, (GROUNDED, -384, 0))
+    arrived(b, 0, 736, 136, (GROUNDED, -384, 0))
     assert b["len"] == 64 and b["mode"] == 1 and b["cam"] == 512                                   # hub.west enters Room 0 at its last screen
     assert (a["music"], b["music"]) == (0, 0) and (a["rs_room"], b["rs_room"]) == (0, 0)           # a Transition_Scroll asks for no music and records no Respawn_Location
 
@@ -101,66 +101,66 @@ def test_walking_right_scrolls_start_into_the_hub_and_left_scrolls_back_64_frame
 def test_the_spikes_kill_and_select_respawns_at_the_starting_state_with_full_health_and_no_area_intro(run):
     boot, dead, s = step(run, "boot"), step(run, "spikes_kill"), step(run, "respawn_start")
     assert dead["state"] == DEAD and dead["hp"] == 0 and dead["later"]["state"] == DEAD and dead["tf"] == 0     # nothing moves a dead Player to another Room by itself
-    arrived(s, 0, 24, 152)
+    arrived(s, 0, 24, 136)
     assert s["hp"] == boot["hp"] and s["intro"] == 0 and s["mode"] == 2
     assert s["len"] == 2 * FADE + 17 + RESPAWN_EXTRA                  # fade out, 17 load frames (a 48 Metatile Room), fade in
-    assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (0, 24, 152) and s["area"] == 0
+    assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (0, 24, 136) and s["area"] == 0
 
 
 @emulator
-def test_the_hub_and_the_climb_scroll_vertically_52_frames_and_a_drop_through_enters_the_hub_standing_not_climbing(run):
+def test_the_hub_and_the_climb_scroll_vertically_48_frames_and_a_drop_through_enters_the_hub_standing_not_climbing(run):
     up, down, again = step(run, "hub_up"), step(run, "climb_down"), step(run, "hub_up_again")
     arrived(up, 1, 112, 440, (AIRBORNE, 0, -384))      # the jump through the up Doorway goes on in the climb
-    assert up["len"] == 52 and up["mode"] == 1 and up["cam"] == 496 - 208 and up["intro"] == 0 and up["music"] == 0
-    arrived(down, 2, 112, 24, (AIRBORNE, 0, 896))           # the hub's ladder column: R14.23 keeps CLIMBING only for a Player that left in CLIMBING, and no state requests it before task 18.3
-    assert down["state"] != CLIMBING and down["len"] == 52 and down["mode"] == 1
+    assert up["len"] == 48 and up["mode"] == 1 and up["cam"] == 496 - 192 and up["intro"] == 0 and up["music"] == 0
+    arrived(down, 2, 112, 8, (AIRBORNE, 0, 896))           # the hub's ladder column: R14.23 keeps CLIMBING only for a Player that left in CLIMBING, and no state requests it before task 18.3
+    assert down["state"] != CLIMBING and down["len"] == 48 and down["mode"] == 1
     arrived(again, 1, 112, 440, (AIRBORNE, 0, -384))
 
 
 @emulator
 def test_the_climb_top_is_a_fade_into_the_canyon_with_the_area_intro_and_records_the_respawn_location(run):
     s = step(run, "area_up")
-    arrived(s, 3, 112, 152)
+    arrived(s, 3, 112, 136)
     assert s["area"] == 1 and s["mode"] == 2 and s["intro"] == 1 and s["text"] == "CANYON"           # the name on the black Playfield, from the generated Area name table
     assert s["len"] == 2 * FADE + 16 + INTRO                            # fade out, Area_Intro, 16 load frames (one screen), fade in
     assert s["music"] == 3                                              # stop, jingle, Area music
-    assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (3, 112, 152)        # the entry of the last Fade_Transition into another Area (R13.8)
+    assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (3, 112, 136)        # the entry of the last Fade_Transition into another Area (R13.8)
 
 
 @emulator
 def test_death_in_the_canyon_respawns_at_the_arrival_entry_with_no_area_intro(run):
     s = step(run, "death_canyon")
-    arrived(s, 3, 112, 152)
+    arrived(s, 3, 112, 136)
     assert s["area"] == 1 and s["intro"] == 0 and s["mode"] == 2 and s["len"] == 2 * FADE + 16 + RESPAWN_EXTRA
-    assert s["hp"] == step(run, "boot")["hp"] and (s["rs_room"], s["rs_x"], s["rs_y"]) == (3, 112, 152)
+    assert s["hp"] == step(run, "boot")["hp"] and (s["rs_room"], s["rs_x"], s["rs_y"]) == (3, 112, 136)
 
 
 @emulator
 def test_the_door_opens_with_up_in_both_directions_with_no_area_intro_and_no_music_change_and_records_nothing(run):
     walk, door_in, door_out = step(run, "arrival_to_corridor"), step(run, "door_in"), step(run, "door_out")
-    arrived(walk, 4, 16, 152, (GROUNDED, 384, 0))
+    arrived(walk, 4, 16, 136, (GROUNDED, 384, 0))
     assert walk["len"] == 64 and walk["mode"] == 1 and walk["cam"] == 0
-    arrived(door_in, 5, 112, 152)
+    arrived(door_in, 5, 112, 136)
     assert door_in["mode"] == 2 and door_in["intro"] == 0 and door_in["len"] == 2 * FADE + 16 and door_in["area"] == 1 and door_in["music"] == 0
-    arrived(door_out, 4, 928, 152)
+    arrived(door_out, 4, 928, 136)
     assert door_out["mode"] == 2 and door_out["intro"] == 0 and door_out["len"] == 2 * FADE + 16 and door_out["music"] == 0
     assert door_in["maxcam"] == 768                                     # the Camera follows the hitbox centre (936) on the screen centre (R2.13): 936 - 128 = 808, clamped to the bound 768 (it was 766 with the right edge of the central third)
     assert door_out["cam"] == 768                                       # the Direct_Load centres the Player and clamps to the bound (R14.17)
     for s in (walk, door_in, door_out):
-        assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (3, 112, 152)    # a Door and a Transition_Scroll record no Respawn_Location
+        assert (s["rs_room"], s["rs_x"], s["rs_y"]) == (3, 112, 136)    # a Door and a Transition_Scroll record no Respawn_Location
 
 
 @emulator
 def test_walking_back_down_is_an_area_intro_into_the_meadow_and_a_death_there_respawns_in_the_climb(run):
     back, down, dead = step(run, "corridor_to_arrival"), step(run, "area_down"), step(run, "death_meadow")
-    arrived(back, 3, 224, 152, (GROUNDED, -384, 0))
+    arrived(back, 3, 224, 136, (GROUNDED, -384, 0))
     assert back["len"] == 64 and back["mode"] == 1 and back["intro"] == 0
     arrived(down, 1, 112, 24)
     assert down["area"] == 0 and down["intro"] == 1 and down["text"] == "MEADOW" and down["mode"] == 2 and down["music"] == 3
-    assert down["len"] == 2 * FADE + 14 + INTRO                         # 14 load rows of a Vertical_Scrolling Room
+    assert down["len"] == 2 * FADE + 13 + INTRO                         # 13 load rows of a Vertical_Scrolling Room
     assert (down["rs_room"], down["rs_x"], down["rs_y"]) == (1, 112, 24)
     arrived(dead, 1, 112, 24)
-    assert dead["area"] == 0 and dead["intro"] == 0 and dead["len"] == 2 * FADE + 14 + RESPAWN_EXTRA and dead["hp"] == step(run, "boot")["hp"]
+    assert dead["area"] == 0 and dead["intro"] == 0 and dead["len"] == 2 * FADE + 13 + RESPAWN_EXTRA and dead["hp"] == step(run, "boot")["hp"]
 
 
 @emulator

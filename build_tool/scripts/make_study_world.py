@@ -117,6 +117,11 @@ def write_study_world(out: Path, base: Path = BASE) -> None:
     (c / "hud.yaml").write_text(hud + "\n  mana_bar: {x: 12, y: 3, width: 10, height: 1, segment_size: 6, tile: 60}\n")
     for i, name in enumerate(ROOMS):
         (m / f"{name}.json").write_text(json.dumps(map_doc(i), indent=1) + "\n")
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import trim_room_row                                                       # task 30: the Rooms above are drawn 13 rows tall, 12 are legal
+    problems = trim_room_row.trim_project(out)
+    if problems:
+        raise SystemExit("trim_room_row: " + "; ".join(problems))
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=None, help="the Game_Project directory (default games/study_world)")

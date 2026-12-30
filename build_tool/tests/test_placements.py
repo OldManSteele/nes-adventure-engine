@@ -42,12 +42,12 @@ def test_scrolling_room_is_sorted_by_x_and_hub_keeps_tiled_order(ctx, built):
     assert [x for _d, x, _y in start] == [72, 120, 200, 320, 400, 520, 600, 700]
     assert [d for d, _x, _y in start] == [idx[n] for n in ("sentry", "bat", "walker", "wave", "grunt", "plated", "gunner", "ghost")]
     hub = decode_room_blob(built.blobs["hub"])["placements"]
-    assert hub == [(idx["grunt"], 64, 160), (idx["bat"], 128, 80), (idx["zapper"], 200, 160), (idx["dazed"], 160, 160), (idx["bruiser"], 32, 160)]
+    assert hub == [(idx["grunt"], 64, 144), (idx["bat"], 128, 64), (idx["zapper"], 200, 144), (idx["dazed"], 160, 144), (idx["bruiser"], 32, 144)]
 def test_section_offsets_and_map_follow_the_placements(built):
     d = decode_room_blob(built.blobs["start"])
     o = d["offsets"]
     assert o["items"] - o["placements"] == 8 * PLACEMENT_SIZE and o["map"] == o["items"]
-    assert len(d["map"]) == 48 * 13
+    assert len(d["map"]) == 48 * 12
 def test_vertical_room_sorts_by_y(ctx):
     room = ctx.rooms["climb"]
     ps = tuple(Placement("Enemy", n, 8, y, 0, 0, {}, "things", i + 1) for i, (n, y) in enumerate((("grunt", 300), ("bat", 20), ("wave", 20))))

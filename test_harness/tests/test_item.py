@@ -357,7 +357,7 @@ def test_collected_flag_set_on_the_frame_of_collection(pool):
 def test_oam_entry_of_a_live_item(pool):
     r, rec = pool
     d = rec[r["o_draw"]]["oam"]
-    assert d[0] == 50 + 31 and d[2] == 1 and d[3] == 72                      # y, palette 1 of spark, x
+    assert d[0] == 50 + 47 and d[2] == 1 and d[3] == 72                      # y, palette 1 of spark, x
     assert d[4] == 0xFF and all(d[4 * i] == 0xFF for i in range(2, 6))
     c = rec[r["o_cam"]]["oam"]
     assert c[3] == 64 and c[1] == d[1]
@@ -492,7 +492,7 @@ def test_a_room_unload_removes_the_drops_and_placed_items_and_keeps_the_flags(dr
     assert after["collected_flags"][0] == 0x80
     assert rec[r["reload_frame"]]["item_id"] == [NONE] * 6
 # ---------------------------------------------------------------------------------------------------- part F: Placed_Items and the Boss reward
-# Room 1 (climb) of games/boss_probe has two Placed_Items: heart at (96, 400), Collected_Flag 1, and one_up at (144, 400), Collected_Flag 2. The Boss warden of Room 0 (start, at 400, 160,
+# Room 1 (climb) of games/boss_probe has two Placed_Items: heart at (96, 400), Collected_Flag 1, and one_up at (144, 400), Collected_Flag 2. The Boss warden of Room 0 (start, at 400, 144,
 # Defeated_Flag 0) has the reward heart, Collected_Flag 0, no Reward_Position and no Reward_Marker: the defeat position, or after a new game with the flag set the Boss position of the blob.
 # Ops: 38 room_load (cp_b = 1), 41 boss_spawn, 44 flag_set, 45 boss_defeat, 53 item_frame. The Player collects an Item at (x, y) with player(x - 5, py=y) (the spark hitbox is 4 by 4 at +2, +2).
 import random
@@ -619,7 +619,7 @@ def test_the_reward_collect_sets_the_flag_on_the_frame_and_it_never_comes_back(r
 def test_the_reward_falls_back_to_the_boss_position_of_the_blob(rewards):
     r, rec, _ = rewards
     row = rec[r["blob"]]
-    assert row["boss_state"] == [0] and live(row) == [(HEART, 400, 160, 0, FLAGGED)]
+    assert row["boss_state"] == [0] and live(row) == [(HEART, 400, 144, 0, FLAGGED)]
 def test_a_reward_refused_by_a_full_pool_and_pending_list_is_retried_not_lost(rewards):
     r, rec, _ = rewards
     row = rec[r["f_defeat"]]
@@ -627,7 +627,7 @@ def test_a_reward_refused_by_a_full_pool_and_pending_list_is_retried_not_lost(re
     row = rec[r["f_frame1"]]
     assert row["item_id"][0] == NONE and row["item_retry"] == [1]
     row = rec[r["f_frame2"]]
-    assert rewards_of(row) == [(HEART, 400, 160, 0, FLAGGED)] and row["item_retry"] == [0] and row["pend_id"] == [HEART] * 4      # the Boss of the load, defeated where it spawned
+    assert rewards_of(row) == [(HEART, 400, 144, 0, FLAGGED)] and row["item_retry"] == [0] and row["pend_id"] == [HEART] * 4      # the Boss of the load, defeated where it spawned
 def test_p29_p30_at_most_one_reward_and_collected_at_most_once(rewards):
     r, rec, model = rewards
     acts = {a for _, a, *_ in model}

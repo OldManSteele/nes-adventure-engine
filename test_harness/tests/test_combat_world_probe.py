@@ -43,19 +43,19 @@ GP_READS = [("ph_x", 0, 3), ("ph_y", 0, 3), ("ph_vx", 0, 2), ("ph_vy", 0, 2), ("
             ("wp_result", 0, 1), ("audio_sfx_req", 0, 1), ("wpn_sel", 0, 1)]
 # Grapple_Points of the Room `grapple` (maps/grapple.json), in blob order (by x). Engine fix list item 7: each is the top corner of a ledge end, the Lasso reaches it when the hitbox centre
 # is within 16 px of it in x (GP_REACH_X) and within the range (64) in y, and the landing is computed: the hitbox (10 by 22 at offset 3, 2) centred on the point, its bottom on the point's y,
-# so the landing is (x - 8, y - 24). The Player stands at y 152 on the floor (top y 176), the hitbox centre is (x + 8, y + 13).
-#   doorway       (16, 160)   right end of the plank at row 10, column 0 (in the west Doorway's opening; the wall ends at row 7)
-#   in_range      (128, 128)  left end of the brick ledge, row 8, columns 8 to 10
-#   behind        (304, 160)  left end of the plank at row 10, columns 19 and 20: level with the hitbox, so it counts only on the side the Player faces
-#   out_of_range  (480, 96)   left end of the plank at row 6, columns 30 and 31: 69 px above the hitbox centre of a Player on the floor
-#   dynamite_point (672, 128) left end of the plank at row 8, columns 42 and 43 (the Dynamite Ability: a point of another Ability)
-#   tie_a, tie_b  (704, 160), (720, 160): both ends of the one plank at row 10, column 44
+# so the landing is (x - 8, y - 24). The Player stands at y 136 on the floor (top y 160), the hitbox centre is (x + 8, y + 13).
+#   doorway       (16, 144)   right end of the plank at row 9, column 0 (in the west Doorway's opening; the wall ends at row 7)
+#   in_range      (128, 112)  left end of the brick ledge, row 7, columns 8 to 10
+#   behind        (304, 144)  left end of the plank at row 9, columns 19 and 20: level with the hitbox, so it counts only on the side the Player faces
+#   out_of_range  (480, 80)   left end of the plank at row 5, columns 30 and 31: 69 px above the hitbox centre of a Player on the floor
+#   dynamite_point (672, 112) left end of the plank at row 7, columns 42 and 43 (the Dynamite Ability: a point of another Ability)
+#   tie_a, tie_b  (704, 144), (720, 144): both ends of the one plank at row 9, column 44
 def _gp(index, x, y, ability):
     return dict(index=index, x=x, y=y, landing=(x - 8, y - 24), ability=ability)
-GP = {"doorway": _gp(0, 16, 160, LASSO), "in_range": _gp(1, 128, 128, LASSO), "behind": _gp(2, 304, 160, LASSO), "out_of_range": _gp(3, 480, 96, LASSO),
-      "dynamite_point": _gp(4, 672, 128, OTHER_SKILL), "tie_a": _gp(5, 704, 160, LASSO), "tie_b": _gp(6, 720, 160, LASSO)}
+GP = {"doorway": _gp(0, 16, 144, LASSO), "in_range": _gp(1, 128, 112, LASSO), "behind": _gp(2, 304, 144, LASSO), "out_of_range": _gp(3, 480, 80, LASSO),
+      "dynamite_point": _gp(4, 672, 112, OTHER_SKILL), "tie_a": _gp(5, 704, 144, LASSO), "tie_b": _gp(6, 720, 144, LASSO)}
 REACH_X = 16                    # engine fix list item 7 (grapple.s GP_REACH_X)
-FLOOR_Y = 152                   # the Player's y when standing on the floor of the Room; an airborne start 40 pixels above it is y 112
+FLOOR_Y = 136                   # the Player's y when standing on the floor of the Room; an airborne start 40 pixels above it is y 96
 def px(r, axis="ph_x"):
     """The pixel part of a position read as ("ph_x", 0, 3) or ("ph_y", 0, 3): fraction, then the 16 bit pixel."""
     return r[axis] >> 8
@@ -91,12 +91,12 @@ def test_the_room_load_spawns_the_entry_wave_before_the_first_gameplay_frame_nea
     ox, oy, w, h = hitbox()
     cfg = [("ph_hbx", 0, ox, 1), ("ph_hby", 0, oy, 1), ("ph_hbw", 0, w, 1), ("ph_hbh", 0, h, 1), ("tf_speed", 0, 0, 1), ("tf_mode", 0, 0, 1), ("ph_paused", 0, 0, 1),
            ("ph_state", 0, 0, 1), ("wp_margin", 0, 8, 1), ("wp_max", 0, 1, 1), ("wp_gameplay", 0, 0, 1)]
-    st = [Step(0, cfg), Step(3, [("ph_x", 1, 24, 2), ("ph_y", 1, 152, 2)], room=START), Step(8)]
+    st = [Step(0, cfg), Step(3, [("ph_x", 1, 24, 2), ("ph_y", 1, 136, 2)], room=START), Step(8)]
     gameplay = []
     for _ in range(4):
         gameplay.append(len(st))
         st += [Step(12), Step(8)]
-    st += [Step(3, [("ph_x", 1, 756, 2), ("ph_y", 1, 152, 2)], room=START), Step(8), Step(4), Step(2, [("tr_prev", 0, 0, 1), ("ph_state", 0, 0, 1)], pad=RIGHT)]      # the Player at the east Doorway: triggers_test starts the transition
+    st += [Step(3, [("ph_x", 1, 756, 2), ("ph_y", 1, 136, 2)], room=START), Step(8), Step(4), Step(2, [("tr_prev", 0, 0, 1), ("ph_state", 0, 0, 1)], pad=RIGHT)]      # the Player at the east Doorway: triggers_test starts the transition
     first = len(st)
     for _ in range(80):
         st += [Step(12), Step(8)]
@@ -117,8 +117,8 @@ def test_the_room_load_spawns_the_entry_wave_before_the_first_gameplay_frame_nea
     assert after["rl_index"] == HUB and after["wp_gameplay"] == recs[first + 2 * done]["wp_gameplay"] + 1
 @emulator
 def test_a_press_in_range_pulls_the_player_to_the_landing(built):
-    """Smoke test of operation 21 (task 10.6 part E, engine fix list item 7): the Player stands at (112, 152) facing right with the Lasso, the hitbox centre (120, 165) 8 px from the
-    Grapple_Point `in_range` (128, 128) in x and 37 in y; the B press starts the pull, the Player is GRAPPLING with its index and then stands on the ledge end at the landing (120, 104),
+    """Smoke test of operation 21 (task 10.6 part E, engine fix list item 7): the Player stands at (112, 136) facing right with the Lasso, the hitbox centre (120, 149) 8 px from the
+    Grapple_Point `in_range` (128, 112) in x and 37 in y; the B press starts the pull, the Player is GRAPPLING with its index and then stands on the ledge end at the landing (120, 88),
     the hitbox (123 to 132) half over the drop, GROUNDED and standing, and stays there."""
     assert grapple_points(built) == [(g["x"], g["y"], *g["landing"], g["ability"]) for g in GP.values()]
     steps, first = grapple_steps(112, FLOOR_Y, 40)

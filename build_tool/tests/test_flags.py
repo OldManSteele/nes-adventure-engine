@@ -91,11 +91,11 @@ def obj(kind: str, name: str, x: int):
 
 
 def tiled_file(objects_by_layer: list[list[dict]]) -> str:
-    doc = {"type": "map", "orientation": "orthogonal", "infinite": False, "width": 16, "height": 13, "tilewidth": 16, "tileheight": 16,
+    doc = {"type": "map", "orientation": "orthogonal", "infinite": False, "width": 16, "height": 12, "tilewidth": 16, "tileheight": 16,
            "properties": [{"name": "room_type", "type": "string", "value": "Non_Scrolling"},
                           {"name": "entry_x", "type": "int", "value": 8}, {"name": "entry_y", "type": "int", "value": 8}],
            "tilesets": [{"firstgid": 1, "source": "m.tsx"}],
-           "layers": [{"type": "tilelayer", "name": "metatiles", "width": 16, "height": 13, "data": [1] * 208}]
+           "layers": [{"type": "tilelayer", "name": "metatiles", "width": 16, "height": 12, "data": [1] * 192}]
            + [{"type": "objectgroup", "name": f"layer{i}", "objects": objs} for i, objs in enumerate(objects_by_layer)]}
     return json.dumps(doc, indent=1)
 

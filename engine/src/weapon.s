@@ -27,6 +27,9 @@
 .endif
 .import _weapon_table, _temp_weapon_table, _ph_flags, _ph_state, _proj_active, _proj_full
 .include "sound_hook.inc"                           ; SOUND_EVENT (task 13.4 part D1): empty without -D SOUND_EVENTS
+.ifdef GAME_SOUNDS
+.import gs_wfire                                    ; task 29.2 sounds: sound.inc (fixed bank)
+.endif
 .ifdef ARENA
 .include "config_generated.inc"                     ; START_MAIN_WEAPON: the Starting_State's Main_Weapon row, a constant of the Build_Tool (task 10.7 part B2, decision 8); no RAM byte
 .else
@@ -754,7 +757,11 @@ _wpn_try_fire:
     lda #0
     sta _wpn_since_shot
     jsr spend
+.ifdef GAME_SOUNDS
+    jsr gs_wfire                                    ; task 29.2 sounds (R46.13): the fire sound of the Weapon wpn_fire_id (the table holds the event weapon_fire for a Weapon without its own); X and Y are not needed after it
+.else
     SOUND_EVENT AEV_WEAPON_FIRE
+.endif
     pla
     jsr _wpn_aim
     tax

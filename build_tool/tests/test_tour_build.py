@@ -31,8 +31,8 @@ MAKE_TEMPLATE = REPO / "build_tool" / "scripts" / "make_template.py"
 # then by the IN_TRANSITION to AIRBORNE move allowed in ph_trans of physics.s (task 9 clean-up; was d5b3ad4d... and d86af19b...),
 # then by the 8-pixel Doorway regions of the template maps (R11.21; was e80ed1de... and ebc76500...),
 # then (PLAYTEST only) by the hazard test for Rooms of any size, col_hazard_box in collide.s (task 9.7; was 13083647...).
-TEMPLATE_SHA256 = "ce491c78fe1577ba7135aba2daf8077e789b897e46d6cc3682cbeba2d5096b5e"      # the HUD fix (hud.png and hud.yaml of the hud_demo layout: weapon icon, PLAYER label, Health bar Tile 60): was 10ccaadb; task 14.1 (the template became the game: the death Animation, the Items, the sound events, the Ability, the Enemy, the animated torch Tiles and max_health 20 in the Game_Project): was 9396b5da; task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 3e2a94ec; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was e7040332, now 3e2a94ec; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was a6d121f0, now e7040332; task 13.8 part C (set_area_banks in rload.c): was bb05fe66, now a6d121f0; part B (area_chr_table in the fixed bank, nothing else changed): was 24b655a2, now bb05fe66; saves removed: no battery, no PRG-RAM: was b679a384f77586e13ee53da2bca865d3c87fd173a89f23d5f4fd0da415947bdd, now 24b655a2; task 10.6 part C1 (GRAPPLING) changed it on purpose; was 0aa9b223...; crawl and water removed: was 08296de4333348df..., now b679a384f77586e1...
-PLAYTEST_SHA256 = "b3930d67ae5b591c1bab13cc24ac002497bfdb676f23ebd3ba8fc3d29bc3535d"      # the HUD fix (hud.png and hud.yaml of the hud_demo layout): was be4480e4; task 14.1 (the template became the game: the death Animation, the Items, the sound events, the Ability, the Enemy, the animated torch Tiles and max_health 20 in the Game_Project): was a493bbf3; task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 861ae784; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was b7d9b540, now 861ae784; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was 70d17ded, now b7d9b540; task 13.8 part C (set_area_banks in rload.c): was 89039857, now 70d17ded; part B (area_chr_table in the fixed bank, nothing else changed): was b2e174cd, now 89039857; saves removed: no battery, no PRG-RAM: was 848cd068ba4df3c67c3c9bb7323b0e41ba43c70fd4ee91f56184ded2c6b8411e, now b2e174cd; task 10.6 part C1 (GRAPPLING, its HUD name) changed it on purpose; was 6c2b5691...; crawl and water removed: was f5005ae9a23b352634..., now 848cd068ba4df3c67c...
+TEMPLATE_SHA256 = "7fc3cb0e852b48fce4f34c30c612d69f12c974a555d581accc9841adbd2d01fc"      # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: ce491c78fe1577ba7135aba2daf8077e789b897e46d6cc3682cbeba2d5096b5e; the HUD fix (hud.png and hud.yaml of the hud_demo layout: weapon icon, PLAYER label, Health bar Tile 60): was 10ccaadb; task 14.1 (the template became the game: the death Animation, the Items, the sound events, the Ability, the Enemy, the animated torch Tiles and max_health 20 in the Game_Project): was 9396b5da; task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 3e2a94ec; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was e7040332, now 3e2a94ec; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was a6d121f0, now e7040332; task 13.8 part C (set_area_banks in rload.c): was bb05fe66, now a6d121f0; part B (area_chr_table in the fixed bank, nothing else changed): was 24b655a2, now bb05fe66; saves removed: no battery, no PRG-RAM: was b679a384f77586e13ee53da2bca865d3c87fd173a89f23d5f4fd0da415947bdd, now 24b655a2; task 10.6 part C1 (GRAPPLING) changed it on purpose; was 0aa9b223...; crawl and water removed: was 08296de4333348df..., now b679a384f77586e1...
+PLAYTEST_SHA256 = "d332a8b28a23265682143204b14d2510c863713c2aba07644278ca84a59a3dd1"      # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: b3930d67ae5b591c1bab13cc24ac002497bfdb676f23ebd3ba8fc3d29bc3535d; the HUD fix (hud.png and hud.yaml of the hud_demo layout): was be4480e4; task 14.1 (the template became the game: the death Animation, the Items, the sound events, the Ability, the Enemy, the animated torch Tiles and max_health 20 in the Game_Project): was a493bbf3; task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 861ae784; task 13A.4 (iNES header: battery bit and 8 KB PRG-RAM, nothing else changed): was b7d9b540, now 861ae784; task 13A.2 (the Player aims forward or up only: weapon.s, proj.s, enemy_a.s, the projectile_table): was 70d17ded, now b7d9b540; task 13.8 part C (set_area_banks in rload.c): was 89039857, now 70d17ded; part B (area_chr_table in the fixed bank, nothing else changed): was b2e174cd, now 89039857; saves removed: no battery, no PRG-RAM: was 848cd068ba4df3c67c3c9bb7323b0e41ba43c70fd4ee91f56184ded2c6b8411e, now b2e174cd; task 10.6 part C1 (GRAPPLING, its HUD name) changed it on purpose; was 6c2b5691...; crawl and water removed: was f5005ae9a23b352634..., now 848cd068ba4df3c67c...
 ROOMS = ["start", "climb", "hub", "arrival", "corridor", "vault"]
 TYPES = {"start": "Horizontal_Scrolling", "climb": "Vertical_Scrolling", "hub": "Non_Scrolling",
          "arrival": "Non_Scrolling", "corridor": "Horizontal_Scrolling", "vault": "Non_Scrolling"}
@@ -101,11 +101,11 @@ def test_each_room_has_its_type_and_a_legal_size(tour_front):
         r = ctx.rooms[name]
         assert r.room_type == room_type
         if room_type == "Horizontal_Scrolling":
-            assert r.height == 13 and r.width % 2 == 0 and r.width > 16             # R10.25, wider than one screen
+            assert r.height == 12 and r.width % 2 == 0 and r.width > 16             # R10.25, wider than one screen
         elif room_type == "Vertical_Scrolling":
             assert r.width == 16 and 26 <= r.height <= 240
         else:
-            assert (r.width, r.height) == (16, 13)                                  # one nametable on both axes (the 9.2 TX_BAD_PHASE limit)
+            assert (r.width, r.height) == (16, 12)                                  # one nametable on both axes (the 9.2 TX_BAD_PHASE limit)
     assert (ctx.rooms["start"].width, ctx.rooms["corridor"].width, ctx.rooms["climb"].height) == (48, 64, 31)
 
 
@@ -145,7 +145,7 @@ def test_the_climb_is_a_column_of_planks_with_no_ladder_and_each_ledge_is_inside
 
 
 def test_the_hub_has_a_plank_chain_up_to_the_up_doorway_and_the_arrival_room_has_spikes_left_of_its_entry(tour_front):
-    """Part 4: with no ladder movement yet (task 18.3) the hub's up Doorway is reached on foot by plank D (row 3, columns 7 to 10, one rise of 32 above plank C), and the Canyon has a
+    """Part 4: with no ladder movement yet (task 18.3) the hub's up Doorway is reached on foot by plank D (row 2, columns 7 to 10 (row 3 before task 30), one rise of 32 above plank C), and the Canyon has a
     hazard (a death with SELECT needs one) on the floor at column 4, left of the entry (112) and out of the way of the Doorway east."""
     ctx, _data, _errors = tour_front
     table = yaml.safe_load((TOUR / "config" / "metatiles.yaml").read_text())
@@ -153,10 +153,10 @@ def test_the_hub_has_a_plank_chain_up_to_the_up_doorway_and_the_arrival_room_has
     def cell(room, r, c):
         return kinds[ctx.rooms[room].metatiles[r * ctx.rooms[room].width + c]]
     hub = ctx.rooms["hub"]
-    assert [cell("hub", 3, c) for c in range(6, 12)] == ["empty", "platform", "platform", "platform", "platform", "empty"]
-    assert [cell("hub", 5, c) for c in (10, 11)] == ["platform", "platform"] and [cell("hub", 7, c) for c in (8, 9, 10)] == ["platform"] * 3
-    assert [(r, c) for r in range(hub.height) for c in range(hub.width) if cell("hub", r, c) == "hazard"] == [(10, 9)]
-    assert [(r, c) for r in range(13) for c in range(16) if cell("arrival", r, c) == "hazard"] == [(10, 4)]
+    assert [cell("hub", 2, c) for c in range(6, 12)] == ["empty", "platform", "platform", "platform", "platform", "empty"]
+    assert [cell("hub", 4, c) for c in (10, 11)] == ["platform", "platform"] and [cell("hub", 6, c) for c in (8, 9, 10)] == ["platform"] * 3
+    assert [(r, c) for r in range(hub.height) for c in range(hub.width) if cell("hub", r, c) == "hazard"] == [(9, 9)]
+    assert [(r, c) for r in range(12) for c in range(16) if cell("arrival", r, c) == "hazard"] == [(9, 4)]
     assert not any(kinds[m] == "hazard" for room in ("start", "climb", "corridor", "vault") for m in ctx.rooms[room].metatiles)
 
 
@@ -185,18 +185,18 @@ def damaged_tour(tmp_path, edit):
 
 
 def test_the_tour_with_misaligned_reciprocal_doorways_is_a_config_error_naming_both_doorways_and_spans(tmp_path):
-    """Task 9.7 (R11.19): hub.west is made 48 pixels high while start.east stays 32 (rows y 144 to 175); the Build_Tool stops with the error."""
+    """Task 9.7 (R11.19): hub.west is made 48 pixels high while start.east stays 32 (rows y 128 to 159); the Build_Tool stops with the error."""
     def edit(name, data):
         if name == "hub":
             west = next(o for l in data["layers"] if l["type"] == "objectgroup" for o in l["objects"] if o["name"] == "west")
             west["height"] = 48
     errors, _ = damaged_tour(tmp_path, edit)
     [e] = [m for m in errors if "exactly the same rows" in m]
-    assert "Doorway east in maps/start.json covers 144 to 175 (y 144, height 32)" in e and "Doorway west in maps/hub.json covers 144 to 191 (y 144, height 48)" in e, e
+    assert "Doorway east in maps/start.json covers 128 to 159 (y 128, height 32)" in e and "Doorway west in maps/hub.json covers 128 to 175 (y 128, height 48)" in e, e
 
 
 def test_the_tour_with_a_solid_metatile_across_an_arrival_span_is_a_config_error_naming_the_room_and_the_cell(tmp_path):
-    """Task 9.7 (R11.19): a brick (Metatile 3) at row 9, column 1 of the hub. That cell lies in the arrival span of the hub's west Doorway (rows y 144 to 175, the column of
+    """Task 9.7 (R11.19): a brick (Metatile 3) at row 9, column 1 of the hub. That cell lies in the arrival span of the hub's west Doorway (rows y 128 to 159, the column of
     the Entry_Position x 16 that start.east gives), so the Build_Tool stops with the error."""
     def edit(name, data):
         if name == "hub":

@@ -31,8 +31,8 @@ OP_EFRAME, OP_NEW, OP_BFRAME, OP_CREATE, OP_IFRAME = 28, 40, 42, 51, 53
 LASSO_ITEM, LASSO_BIT = 3, 1 << 4                                 # item_table row of lasso_item (name order), Ability id 4 of the Lasso
 PHASES = BOSS["params"]["phases"]
 THRESHOLDS = [p["health_threshold"] for p in PHASES]             # 20, 12, 5
-BX, BY = 500, 154                                                # the pinned Boss origin (the floor row of `start` is y 176; the hitbox is 10 x 22)
-PLX, PLY = 560, 160                                              # the Player: standing right of the Boss, facing left
+BX, BY = 500, 138                                                # the pinned Boss origin (the floor row of `start` is y 160; the hitbox is 10 x 22)
+PLX, PLY = 560, 144                                              # the Player: standing right of the Boss, facing left
 CAM = 400
 HEART, ONE_UP = 1, 4
 HEART_FLAG, ONE_UP_FLAG, REWARD_FLAG = 1, 2, 0
@@ -366,8 +366,8 @@ from test_world import Step as WStep, play as wplay
 WSTART, WHUB, WGRAPPLE = 0, 1, 3
 LEFT, RIGHT = 0x02, 0x01
 READS_B = ttb.READS + [("ability_mask", 0, 2)]
-PLACED_B = [(88, 160, 1), (168, 160, 2)]                          # the two Placed_Items of the hub: heart, Collected_Flags 1 and 2
-REWARD_START, REWARD_MARKER = (400, 160, 0), (304, 160, 3)        # the Boss position of the blob (no Reward_Position) and the Reward_Marker of Room 3
+PLACED_B = [(88, 144, 1), (168, 144, 2)]                          # the two Placed_Items of the hub: heart, Collected_Flags 1 and 2
+REWARD_START, REWARD_MARKER = (400, 144, 0), (304, 144, 3)        # the Boss position of the blob (no Reward_Position) and the Reward_Marker of Room 3
 NEW_GAME_WRITES = [("boss_seen", 0, 0, 1), ("boss_seen_flags", 0, 0, 4), ("boss_state", 0, 0, 1), ("tr_sealed", 0, 0, 1), ("defeated_flags", 0, 0, 4), ("item_defroom", 0, 0xFF, 1),
                    ("collected_flags", 0, 0, 4), ("ability_mask", 0, 0, 2)]
 DIE = [("ph_health", 0, 0, 1)]
@@ -387,7 +387,7 @@ class SeqB(BSeq):
         self.trigger(x, y, pad)
         self.stretch(key, frames)
 
-    def respawn_in(self, key, room, x=24, y=152, frames=220):
+    def respawn_in(self, key, room, x=24, y=136, frames=220):
         self.add(WStep(0, list(DIE)))
         self.respawn(room, x, y)
         self.stretch(key, frames)
@@ -398,30 +398,30 @@ class SeqB(BSeq):
 
 
 def script_b(b):
-    s = SeqB(b, WHUB, 12, 152)
+    s = SeqB(b, WHUB, 12, 136)
     s.stretch("hub", 8)
-    s.crossing("scroll_in", 4, 152, LEFT, 220)                     # hub.west: the Transition_Scroll into the Boss Room `start`
+    s.crossing("scroll_in", 4, 136, LEFT, 220)                     # hub.west: the Transition_Scroll into the Boss Room `start`
     s.respawn_in("respawn1", WSTART)                               # the Player dies in the fight: transition_respawn reloads the Room (a fade), the flags stay
     s.write(("boss_state", 0, 0, 1), ("tr_sealed", 0, 0, 1), ("defeated_flags", 0, 1, 1))     # boss_defeat: the slot free, unsealed, Defeated_Flag 0 (the reward comes with the next load)
     s.stretch("defeated", 2)
     s.respawn_in("respawn2", WSTART)                               # the reward is created in the load at the Boss position of the blob
     s.write(("collected_flags", 0, 1, 1))                          # the collect of the reward (item_frame, run A): Collected_Flag 0
     s.respawn_in("respawn3", WSTART)                               # no Boss, no reward
-    s.crossing("scroll_out", 756, 152, RIGHT, 220)                 # the Transition_Scroll to the hub and back
-    s.crossing("scroll_back", 4, 152, LEFT, 220)
-    s.crossing("hub_again", 756, 152, RIGHT, 220)
-    s.crossing("fade_in", 240, 152, RIGHT, 600)                    # hub.east: the Fade_Transition into the Boss Room `grapple` (Defeated_Flag 1)
-    s.respawn_in("respawn_g1", WGRAPPLE, 24, 152)
+    s.crossing("scroll_out", 756, 136, RIGHT, 220)                 # the Transition_Scroll to the hub and back
+    s.crossing("scroll_back", 4, 136, LEFT, 220)
+    s.crossing("hub_again", 756, 136, RIGHT, 220)
+    s.crossing("fade_in", 240, 136, RIGHT, 600)                    # hub.east: the Fade_Transition into the Boss Room `grapple` (Defeated_Flag 1)
+    s.respawn_in("respawn_g1", WGRAPPLE, 24, 136)
     s.write(("boss_state", 0, 0, 1), ("tr_sealed", 0, 0, 1), ("defeated_flags", 0, 3, 1))
     s.stretch("defeated_g", 2)
-    s.respawn_in("respawn_g2", WGRAPPLE, 24, 152)                  # the reward at the Reward_Marker, Collected_Flag 3
+    s.respawn_in("respawn_g2", WGRAPPLE, 24, 136)                  # the reward at the Reward_Marker, Collected_Flag 3
     s.write(("collected_flags", 0, 0b1001, 1))
-    s.respawn_in("respawn_g3", WGRAPPLE, 24, 152)
-    s.crossing("fade_out", 4, 152, LEFT, 600)                      # the Fade_Transition to the hub and back
-    s.crossing("fade_back", 240, 152, RIGHT, 600)
+    s.respawn_in("respawn_g3", WGRAPPLE, 24, 136)
+    s.crossing("fade_out", 4, 136, LEFT, 600)                      # the Fade_Transition to the hub and back
+    s.crossing("fade_back", 240, 136, RIGHT, 600)
     s.write(*NEW_GAME_WRITES)                                      # a new game: boss_new_game and item_new_game cleared by the harness (no probe operation for it in this ROM)
     s.stretch("new_game", 2)
-    s.add(WStep(3, [("ph_x", 1, 24, 2), ("ph_y", 1, 152, 2)], room=WSTART))   # Direct_Load of the Boss Room
+    s.add(WStep(3, [("ph_x", 1, 24, 2), ("ph_y", 1, 136, 2)], room=WSTART))   # Direct_Load of the Boss Room
     s.add(WStep(8))
     s.stretch("enter_again", 3)
     return s

@@ -21,7 +21,7 @@ def test_no_place_but_a_desk_writes_a_save_record(built):
     zero = "00" * constants(built)["SAVE_SLOT_SIZE"]
     for key in ("slot_new", "slot_d", "slot_a", "slot_c", "slot_b"):
         assert r[key] == zero, key
-    assert r["pos_d"] == "3,124,152" and r["pos_a"].startswith("0,")                  # the walk really crossed all four Rooms and came back
+    assert r["pos_d"] == "3,124,136" and r["pos_a"].startswith("0,")                  # the walk really crossed all four Rooms and came back
     assert int(r["sv_seen"]) > 0, "the Area entries did ask for a write; the filter dropped them"
 def plan_of(seed, first):
     """The steps of one property run: j * 4 + kind * 2 + save (kind 1: teleport from the Desk the Player is at, only to a visited Study; kind 0: walk), and the model after each step."""

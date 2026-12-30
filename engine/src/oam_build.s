@@ -15,7 +15,7 @@
 ; x' = -x - 8 (decision 2, R30.26); the Player (ob_cat 0) is the exception (decision 11: it flips in place): x' = x + K - dx with K = d0x + d1x = 2 * d0x + (Tiles across - 1) * 8, the frame's own columns
 ; reversed, so the drawn span is the same facing either way and the safe zone is the unmirrored one (K is read from the frame being drawn: the x offset of its first Sprite plus that of its last; a frame is a regular grid of Tiles, as the Build_Tool writes it); Animation by id, scanned in the entry (3 + 2n bytes each); an undefined id plays `idle` (id 0); the state restarts at step 0 when the id differs (R3.11), a
 ; looping Animation wraps and a non-looping one holds its last step (R3.12). The state is 3 bytes, not the pair of decision 4: step durations reach 255 for up to 32 steps, so the step needs a byte.
-; Playfield Y: a Sprite row with Y (origin + offset) below 0 or at 208 or more is not written (R30.22: nothing above the Playfield top, nothing past the bottom); the OAM Y is Y + 32 - 1 (the
+; Playfield Y: a Sprite row with Y (origin + offset) below 0 or at 192 or more is not written (R30.22: nothing above the Playfield top, nothing past the bottom); the OAM Y is Y + 48 - 1 (the
 ; PPU draws a Sprite one scanline below its OAM Y, as pt_draw_box_at does with PLAYFIELD_TOP - 1). A Sprite with x outside 0 to 255 is not written. A category stops at its budget.
 ; Part C3 (speed): the Sprite_Definition data of an entity is cached in a 4-slot zero-page table (slot = definition index and 3, tag = the index; kept across frames: the table is constant). A slot holds the
 ; Sprite count, frames, palette bits, bytes per frame, the address of frame 0, a "safe zone" (see below), the last Animation looked up and its record. An entity whose origin is inside the safe zone of its
@@ -93,6 +93,12 @@ NOTEST = 1                      ; task 13.3 part E2: the boss sprite ROM draws t
 .import _item_id, _item_fl, _item_xlo, _item_xhi, _item_ylo, _item_yhi, _item_tlo, _item_thi, _item_blink, _item_table
 .export _bob_an = bob_an
 .endif
+.ifdef BEHIND
+.import col_find, _mt_props             ; the mage game (2026-12): behind_attr reads the props of the cells at the Player's hitbox
+.ifndef ARENA
+.import _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
+.endif
+.endif
 .import mmc3_set_r7
 .importzp _bank_r7, _sprite_table_bank
 .importzp ptr1, ptr2, ptr3, ptr4
@@ -115,8 +121,8 @@ ANIM_JUMP = 2
 ANIM_FALL = 3
 ANIM_LAND = 4
 ANIM_ATTACK = 9
-PLAYFIELD_TOP   = 32
-PLAYFIELD_ROWS  = 208           ; 240 - 32: a Sprite row at Y >= 208 is below the picture
+PLAYFIELD_TOP   = 48            ; task 30: the HUD_Band is 48 lines
+PLAYFIELD_ROWS  = 192           ; 240 - 48: a Sprite row at Y >= 192 is below the picture
 OAM_ENTRIES     = 64
 .ifdef BOSS_SPRITES
 BRS_DIR         = 2             ; boss.h: boss_reserve[BRS_DIR] the walking direction, 0 right, 1 left (the Boss's facing)
@@ -756,6 +762,66 @@ start_of:
     lda cs_s,x
     rts
 
+.ifdef BEHIND
+; ---- behind_attr (the mage game, 2026-12): the Player's Sprites get the behind-background bit ($20 of w_attr) while the hitbox overlaps a Metatile with `behind: true` (props bit 6): the cell at
+; its left edge or at its right edge, at the middle row of the hitbox (the hitbox is narrower than a Metatile, and a column is taller than the Player). Not in a Room_Transition (the Player is drawn
+; at the transition's own position then). Called by draw_ent for the Player only (ob_cat 0). Out: X = w_sx (draw_ent's slot). Clobbers A, Y, ptr1, ptr2, ptr3, tmp1.
+behind_attr:
+    lda _tf_mode
+    bne @done
+    jsr bh_y
+    lda _ph_x + 1                       ; the left edge
+    clc
+    adc _ph_hbx
+    sta ptr2
+    lda _ph_x + 2
+    adc #0
+    sta ptr2 + 1
+    jsr bh_test
+    bcs @done
+    jsr bh_y                            ; col_find clobbers ptr1 and keeps ptr2
+    lda ptr2                            ; the right edge: left + w - 1
+    clc
+    adc _ph_hbw
+    sta ptr2
+    bcc :+
+    inc ptr2 + 1
+:   lda ptr2
+    bne :+
+    dec ptr2 + 1
+:   dec ptr2
+    jsr bh_test
+@done:
+    ldx w_sx
+    rts
+bh_y:                                   ; ptr1 = ph_y + hby + hbh / 2
+    lda _ph_hbh
+    lsr a
+    clc
+    adc _ph_hby
+    clc
+    adc _ph_y + 1
+    sta ptr1
+    lda _ph_y + 2
+    adc #0
+    sta ptr1 + 1
+    rts
+bh_test:                                ; C set (and the bit in w_attr) when the cell at ptr1, ptr2 is a `behind` Metatile
+    jsr col_find
+    bcs @no                             ; outside the Room
+    tax
+    lda _mt_props,x
+    and #$40
+    beq @no
+    lda w_attr
+    ora #$20
+    sta w_attr
+    sec
+    rts
+@no:
+    clc
+    rts
+.endif
 ; The Player from the real state (R30.14); nothing in a Fade_Transition.
 player:
     lda _tf_mode
@@ -902,6 +968,12 @@ draw_ent:
     sta w_attr
 .ifdef FREEZE
     jsr frz_attr
+.endif
+.ifdef BEHIND
+    lda ob_cat
+    bne :+
+    jsr behind_attr                     ; the Player over a `behind` Metatile: behind the background (keeps X = w_sx)
+:
 .endif
 .ifdef BOSS_SPRITES
     lda e_anim
@@ -1162,6 +1234,15 @@ draw_ent:
     tay
     lda (ptr2),y
     sta w_fr                            ; the frame of this step
+.ifdef FREEZE
+    lda ob_cat                          ; a frozen Enemy (category 3, EF_FROZEN is bit 7) holds the frame it was frozen on: its Animation does not advance (the mage game, 2026-12)
+    cmp #3
+    bne :+
+    ldy w_slot
+    lda _enemy_flags,y
+    bmi @frame
+:
+.endif
     ldy #2
     lda (ptr4),y
     beq @frame                          ; holding the last step of a non-looping Animation
@@ -1335,7 +1416,7 @@ draw_gen:                               ; the checked loops of draw_ent (its @ge
     bne @sk0                            ; always (a trampoline: @skip is out of branch range of the Y tests)
 @sk:jmp @skip
 @sk0:
-    ldy #0                              ; Y = e_y + dy, must be 0 to 207
+    ldy #0                              ; Y = e_y + dy, must be 0 to 191
     lda w_dy
     bpl :+
     dey
@@ -1486,7 +1567,7 @@ load_def:
     adc #0
     sta sl + F_F0H,x
     ; the safe zone: the Tile offsets are origin-relative, the first Tile at (d0x, d0y), the offsets grow by 8 per Tile, so x is in d0x to d1x = d0x + (Tiles across - 1) * 8 and y in d0y to d1y.
-    ; A Sprite of an entity at (x, y) is inside when x + dx is 0 to 255 (mirrored: x - dx - 8) and y + dy is 0 to 207: for the whole frame when both ends are.
+    ; A Sprite of an entity at (x, y) is inside when x + dx is 0 to 255 (mirrored: x - dx - 8) and y + dy is 0 to 191: for the whole frame when both ends are.
 .ifdef ARENA
     ldy #1                              ; the arena (part F1): d0 and d1 are the smallest and largest x offset of every Sprite of every frame, so the zone holds for any frame layout
     jsr span
@@ -1537,7 +1618,7 @@ load_def:
     lda w_d0
     jsr a_of
     sta sl + F_YA,x
-    lda w_d1                            ; 207 - d1 (207 when d1 is negative)
+    lda w_d1                            ; 191 - d1 (191 when d1 is negative)
     bpl :+
     lda #0
 :   sta w_t
@@ -2081,7 +2162,7 @@ ob_camera:                              ; the projectile constants (pk_*) hold w
 ; on, wrapping, until the category's budget is used (R30.8, R30.11, R30.12). A projectile's Sprite is its projectile_box_table byte 10, drawn with the center of its hitbox on the center of the projectile (12.4
 ; fixed point in proj_xlo/xhi, proj_ylo/yhi), facing right, Animation idle. The fast path (every arena projectile: one Sprite, one frame, so no Animation state): per kind, K = Camera + hitbox center - the
 ; Sprite's offset is kept in 12.4 fixed point (pk_k*, made by shot_kind, kept until the Camera moves), so a slot costs one 16 bit subtraction per axis: the pixel is (v - K) >> 4, inside the picture when the
-; subtraction leaves 0 to 4095 (x) or 0 to 3327 (y: Playfield rows 0 to 207). Another definition takes the general way (shot_generic, then draw_ent).
+; subtraction leaves 0 to 4095 (x) or 0 to 3327 (y: Playfield rows 0 to 191). Another definition takes the general way (shot_generic, then draw_ent).
 cat_shots:
     stx ob_cat
     sta w_end
@@ -2174,7 +2255,7 @@ cat_shots:
     lsr a
     ora w_t
     clc
-    adc #PLAYFIELD_TOP - 1              ; the OAM Y (at most 207 + 31: no carry)
+    adc #PLAYFIELD_TOP - 1              ; the OAM Y (at most 191 + 47: no carry)
     sta _oam_buf,y
     lda pk_tile
     sta _oam_buf + 1,y
@@ -2306,6 +2387,13 @@ cat_enemies:
     adc #1
     sta e_frz
 @nofz:
+    lda _enemy_state,x                  ; 2026-12: the hit flash: a knocked_back Enemy (a damaging hit, for its Knockback frames) is drawn in sprite palette 0 (the frozen palette's way)
+    and #$E0
+    cmp #(4 << 5)
+    bne @noflash
+    lda #1
+    sta e_frz
+@noflash:
 .endif
     lda _enemy_def,x
     tay

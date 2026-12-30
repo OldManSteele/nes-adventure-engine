@@ -9,7 +9,7 @@ import pytest
 from nesbuild.build import build_project
 from nesbuild.rooms import decode_room_blob
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import sha
+from build_helpers import sha
 PROJECT = REPO_ROOT / "games" / "unlit_world"
 MAKE = REPO_ROOT / "build_tool" / "scripts" / "make_unlit_world.py"
 @pytest.fixture(scope="module")

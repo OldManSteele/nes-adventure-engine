@@ -15,15 +15,16 @@ from .tiledload import TiledRoom
 COLLISION_TYPES = {"empty": 0, "solid": 1, "platform": 2, "hazard": 3, "ladder": 4}   # props bits 0 to 2 (design 5.2)
 PROP_PALETTE_SHIFT = 3                  # props bits 3 and 4: the palette attribute
 PROP_DYNAMIC = 0x20                     # props bit 5: the Metatile lies in an override region (R6.34, task 8 and later)
+PROP_BEHIND = 0x40                      # props bit 6: the Player walks behind it (`behind: true`, the mage game 2026-12)
 TABLE_SIZE = 256                        # R9.13
 TABLE_BYTES = 5 * TABLE_SIZE
 MAX_INDEX_ERRORS = 10                   # a wrong map is reported with its first cells, not thousands of lines
 
 # Room dimensions in Metatiles per Room_Type: (width low, width high, height low, height high). R10.9 to R10.11.
 ROOM_SHAPES = {
-    "Non_Scrolling": (16, 16, 13, 13),
-    "Horizontal_Scrolling": (32, 256, 13, 13),
-    "Vertical_Scrolling": (16, 16, 26, 240),
+    "Non_Scrolling": (16, 16, 12, 12),
+    "Horizontal_Scrolling": (32, 256, 12, 12),
+    "Vertical_Scrolling": (16, 16, 24, 240),
 }
 SCROLL_AXIS = {"Non_Scrolling": None, "Horizontal_Scrolling": "horizontal", "Vertical_Scrolling": "vertical"}
 ROOM_TYPE_CODE = {"Non_Scrolling": 0, "Horizontal_Scrolling": 1, "Vertical_Scrolling": 2}
@@ -36,6 +37,7 @@ class Metatile:
     palette: int                        # the 2-bit background palette attribute
     collision: str                      # one of COLLISION_TYPES
     drift: int = 0                      # task 13B.6 (R54.1): the drift velocity in 1/256 pixel a frame, signed (negative: left); 0 = none
+    behind: bool = False                # props bit 6: the Player walks behind it (the mage game, 2026-12)
 
 
 @dataclass(frozen=True)
@@ -62,11 +64,15 @@ def table_from_models(models: dict[str, LDict]) -> MetatileTable | None:
     data = models.get("metatiles.yaml")
     if data is None:
         return None
-    return MetatileTable(tuple(Metatile(m["name"], tuple(m["tiles"]), m["palette"], m["collision"], drift_velocity(m.get("drift"))) for m in data["metatiles"]))
+    return MetatileTable(tuple(Metatile(m["name"], tuple(m["tiles"]), m["palette"], m["collision"], drift_velocity(m.get("drift")), bool(m.get("behind", False))) for m in data["metatiles"]))
 
 
+def behind_in_use(models) -> bool:
+    """True when a Metatile of the project has `behind: true` (the switch -D BEHIND of oam_build.s)."""
+    data = models.get("metatiles.yaml")
+    return bool(data) and any(m.get("behind") for m in data.get("metatiles", ()))
 def props_byte(entry: Metatile, dynamic: bool = False) -> int:
-    return COLLISION_TYPES[entry.collision] | (entry.palette << PROP_PALETTE_SHIFT) | (PROP_DYNAMIC if dynamic else 0)
+    return COLLISION_TYPES[entry.collision] | (entry.palette << PROP_PALETTE_SHIFT) | (PROP_DYNAMIC if dynamic else 0) | (PROP_BEHIND if entry.behind else 0)
 
 
 def emit_metatile_table(table: MetatileTable) -> bytes:
@@ -111,7 +117,7 @@ def check_dimensions(room: TiledRoom, errors: ErrorList) -> bool:
         want = f"{lo}" if lo == hi else f"{lo} to {hi}"
         errors.add_text(room.file, room.lines.get(field, 1), field,
                         f"{want} Metatiles (Room {room.name}, Room_Type {room.room_type}: {describe_shape(room.room_type)})",
-                        f"{value}")
+                        f"{value}" + (" (the HUD_Band is 48 pixels tall since task 30, so a Room has one Metatile row less: remove one row, see build_tool/scripts/trim_room_row.py)" if field == "height" and value == hl + 1 else ""))
     return ok
 
 

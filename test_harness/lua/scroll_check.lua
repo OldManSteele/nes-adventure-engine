@@ -5,14 +5,14 @@
 -- docs/engineering-notes/task-02/2.6-ppu-scroll-check.md.
 -- Prepended after lib.lua. It reads the real PPU state of Mesen (v, t, fine X, scanline, dot, mapper registers).
 --
---   local sc = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols" }
+--   local sc = scroll_check{ irq_line = 46, last_hud_line = 47, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols" }
 --       camera = "symbols": the check reads the Camera at the end of every NMI (label split_nmi_done) from the ROM symbols
 --           camera_x, camera_y, camera_nt (the Camera of the frame) and spl_d (distance to the wrap point, 0 if none).
 --           active = function() return bool end (optional): frames on which the NMI is not checked (Room not loaded yet).
 --       without camera: the test calls sc.expect itself at the end of the NMI of every frame, with an expectation of
 --           its own (an independent model of the Camera):
 --   sc.expect{ x = camera_x, y = camera_y, nt = camera_nt, second = d }
---       second = 0: no second split; second = d (1..207): the PPU must be pointed at page A row 4 after d Playfield lines
+--       second = 0: no second split; second = d (1..191): the PPU must be pointed at page A row 6 after d Playfield lines
 --   sc.errors  -- name -> { n = count, first = detail } ; sc.nerr total ; sc.stats counters
 --   sc.report(expect_true)  -- at the end of the run: turn every error into a failed expectation
 --
@@ -30,7 +30,7 @@ function scroll_check(cfg)
                                                second_dot_max = -1, second_end_max = -1 } }
   local exp = nil
   local ev = { first = 0, second = 0 }
-  local SECOND_V = cfg.second_v or 0x0080       -- page A, coarse Y 4, fine Y 0, X 0
+  local SECOND_V = cfg.second_v or 0x00C0       -- page A, coarse Y 6, fine Y 0, X 0
   local function bad(name, detail)
     SC.nerr = SC.nerr + 1
     if not SC.errors[name] then SC.errors[name] = { n = 0, first = detail } end
@@ -44,7 +44,7 @@ function scroll_check(cfg)
 
   -- every frame: close the books of the previous frame, then open this one
   local function close_frame(e)
-    if ev.first ~= 1 then bad("the first split runs once per frame", "events " .. ev.first) end
+    if ev.first ~= 1 then bad("the first split runs once per frame", "events " .. ev.first .. " frame " .. frame_number()) end
     if e.second == 0 then
       if ev.second ~= 0 then bad("no second split when the window does not reach the wrap point", "events " .. ev.second) end
       SC.stats.no_second = SC.stats.no_second + 1
@@ -142,7 +142,7 @@ function scroll_check(cfg)
   end)
 
   -- second split ------------------------------------------------------------------------------------------------
-  -- the second IRQ is requested on line 30 + d, one line before the last line that shows page B; the handler's
+  -- the second IRQ is requested on line 46 + d, one line before the last line that shows page B; the handler's
   -- first instruction (label irq, irq_phase 1) is on that line
   on_exec("irq", function()
     if exp == nil or rd8("irq_phase") ~= 1 then return end
@@ -150,7 +150,7 @@ function scroll_check(cfg)
     ev.second = ev.second + 1
     if exp.second == 0 then bad("no second IRQ without a second split", "scanline " .. st["ppu.scanline"]); return end
     if st["ppu.scanline"] ~= cfg.irq_line + exp.second then
-      bad("second IRQ fires on scanline 30 + distance", "scanline " .. st["ppu.scanline"] .. " want " .. (cfg.irq_line + exp.second))
+      bad("second IRQ fires on scanline 46 + distance", "scanline " .. st["ppu.scanline"] .. " want " .. (cfg.irq_line + exp.second))
     end
   end)
   -- the d = 1 path has no entry label of its own; its window start counts as the event
@@ -163,7 +163,7 @@ function scroll_check(cfg)
       local want_line = cfg.last_hud_line + exp.second
       if exp.second == 0 then bad("no second write without a second split", "scanline " .. line); return end
       if line ~= want_line then
-        bad("second write on the last scanline before the wrap (31 + distance)", "scanline " .. line .. " want " .. want_line)
+        bad("second write on the last scanline before the wrap (47 + distance)", "scanline " .. line .. " want " .. want_line)
       end
       SC.stats.second_dot_min = math.min(SC.stats.second_dot_min, dot)
       SC.stats.second_dot_max = math.max(SC.stats.second_dot_max, dot)
@@ -180,7 +180,7 @@ function scroll_check(cfg)
       if exp.second == 0 then return end
       if dot >= 321 then bad("second write lands before the first tile fetch of the next line (dot 321)", "dot " .. dot) end
       if st["ppu.videoRamAddr"] ~= SECOND_V then
-        bad("after the second write the PPU points at page A row 4", string.format("v=%04X want %04X", st["ppu.videoRamAddr"], SECOND_V))
+        bad("after the second write the PPU points at page A row 6", string.format("v=%04X want %04X", st["ppu.videoRamAddr"], SECOND_V))
       end
       if st["ppu.xScroll"] ~= (exp.x & 7) then bad("fine X unchanged by the second write", "x=" .. st["ppu.xScroll"]) end
     end)

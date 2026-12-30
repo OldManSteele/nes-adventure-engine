@@ -3,7 +3,7 @@ Hit_Reaction of the table row (engine/src/combat.s bov_x, bov_y, apply_boss_t; R
 The ROM is the Boss test ROM of games/boss_probe (`nesbuild build games/boss_probe --boss-probe`). Its Boss `warden` has three phases (config/bosses.yaml): thresholds 20, 12 and 5 at the speeds 16, 32
 and 0 (1/16 px per frame), and the hitbox of sprite `giant`, 10 x 22 from the origin. No new probe operation: the scripts write Health, the Lifecycle_State and the table bytes directly, and read the
 phase index, the speed and the direction from boss_reserve (boss.h BRS_*), the position from boss_x and the Hit_Reaction timer from boss_hit. Room 0 `start` (op 38 with cp_b = 1, room_load) is the
-Room of the patrol: floor row 11 (y 176), a solid brick at column 20 rows 10 (x 320 to 335, y 160 to 175) and nothing past the right side of the Room (x 768).
+Room of the patrol: floor row 10 (y 160), a solid brick at column 20 row 9 (x 320 to 335, y 144 to 159) and nothing past the right side of the Room (x 768).
 Part C (the end of the file; R33.8, R33.11): the building-block attacks of boss_a.s boss_block on the scratch pool entry Max_Active_Enemies: a Shooter block against the pool Enemy `zealot` with
 the same parameters, weapon and box (ops 26, 27, 28 and 35), a phase with no attack, the block state at a phase change. The Turret has no Engine update before task 17.1, so it has no test here.
 Expected values come from the config files and the map, not from the ROM. Long tests: none (each script is at most about 170 probe steps)."""
@@ -24,7 +24,7 @@ LC_STUNNED, LC_KNOCKED_BACK, LC_DYING = 3, 4, 5
 PISTOL, BUCKSHOT, DYNAMITE = tc.PISTOL, tc.N + tb._TEMPS.index("buckshot"), tc.DYNAMITE   # damage 2, 3 (piercing 1), 8 (piercing 1)
 BR_HIT_MODE, BR_HIT_FRAMES = 11, 12
 HB_W, HB_H = tb.HB_W, tb.HB_H
-FLOOR_Y = 176
+FLOOR_Y = 160
 STAND_Y = FLOOR_Y - HB_H                                      # the hitbox rests on the floor row
 WALL_RIGHT = 336                                              # the first pixel right of the brick at column 20: a Boss walking left stops with its origin here
 ROOM_RIGHT = 768

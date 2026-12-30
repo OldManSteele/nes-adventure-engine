@@ -1,3 +1,0 @@
-# A short life (24 frames) so that a spell's shot is gone before the next cast of the tests (max_projectiles counts the live ones).
-projectiles:
-  - {name: bullet, motion: straight, speed: 48, lifetime: 24, sprite: spark}

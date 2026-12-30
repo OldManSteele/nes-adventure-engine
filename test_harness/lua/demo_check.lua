@@ -25,8 +25,8 @@ local ROOM_W_PIXELS, ROOM_H_PIXELS = 81 * 16, 45 * 16          -- the spike Room
 local METATILE, MARKER_SIZE = 16, 8
 local H_PLAYER_MIN, H_PLAYER_MAX = METATILE, ROOM_W_PIXELS - METATILE - MARKER_SIZE       -- 16 and 1272
 local V_PLAYER_MIN, V_PLAYER_MAX = 0, ROOM_H_PIXELS - METATILE - MARKER_SIZE              -- 0 and 696
-local H_CAMERA_MAX, V_CAMERA_MAX = ROOM_W_PIXELS - 256, ROOM_H_PIXELS - 208               -- 1040 and 512
-local PLAYFIELD_LINES = 208
+local H_CAMERA_MAX, V_CAMERA_MAX = ROOM_W_PIXELS - 256, ROOM_H_PIXELS - 192               -- 1040 and 528
+local PLAYFIELD_LINES = 192
 local NMI_INTERVAL = 29780
 local SCREEN_W = 256
 -- ---- what the ROM shows -------------------------------------------------------------------------------------------------------------
@@ -54,7 +54,7 @@ local function glyphs_present()   -- every glyph Tile has pixels in the HUD patt
   end
   return true
 end
-local function screen_stats()     -- distinct colours of the whole screen, of the HUD_Band lines 0-31 and of the Playfield lines 32-239
+local function screen_stats()     -- distinct colours of the whole screen, of the HUD_Band lines 0-47 and of the Playfield lines 48-239
   local sb = emu.getScreenBuffer()
   local all, hud, play = {}, {}, {}
   local n_all, n_hud, n_play = 0, 0, 0
@@ -62,10 +62,10 @@ local function screen_stats()     -- distinct colours of the whole screen, of th
     for x = 0, SCREEN_W - 1 do
       local p = sb[y * SCREEN_W + x + 1]
       if not all[p] then all[p] = true; n_all = n_all + 1 end
-      local part = (y < 32) and hud or play
+      local part = (y < 48) and hud or play
       if not part[p] then
         part[p] = true
-        if y < 32 then n_hud = n_hud + 1 else n_play = n_play + 1 end
+        if y < 48 then n_hud = n_hud + 1 else n_play = n_play + 1 end
       end
     end
   end
@@ -108,7 +108,7 @@ on_exec("nmi_ppu_done", function()
     nmi_over_first = nmi_over_first or string.format("frame %d: the PPU work of the NMI took %d cycles", frame_number() + 1, d)
   end
 end)
-local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols",
+local SC = scroll_check{ irq_line = 46, last_hud_line = 47, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols",
                          active = function() return rd8("demo_loading") == 0 end }
 local glyph_ok, glyph_bad_tile = nil, nil
 on_exec("split_nmi_done", function()     -- the HUD bank is mapped at R0 here; at the end of a frame R0 holds the Area bank
@@ -145,11 +145,11 @@ local S = {
 }
 -- ---- the player marker (one 8x8 Sprite 0 in the OAM_Shadow_Buffer, Rooms only) -------------------------------------------------------
 -- Where the marker must be, from the Player and Camera variables of the same frame (engine/src/demo.c, marker_update):
---   horizontal Room: X = Player screen X (Player - Camera), line 128;  vertical Room: X = 124, line = 32 + Player screen Y.
--- The X and the line are clamped so that the 8x8 box stays fully on the screen (X <= 248, line <= 232) and out of the HUD_Band (line >= 32).
+--   horizontal Room: X = Player screen X (Player - Camera), line 128;  vertical Room: X = 124, line = 48 + Player screen Y.
+-- The X and the line are clamped so that the 8x8 box stays fully on the screen (X <= 248, line <= 232) and out of the HUD_Band (line >= 48).
 -- The OAM Y byte is the line minus one.
 local OAMMEM = emu.memType.nesSpriteRam
-local MARKER_HORIZ_LINE, MARKER_VERT_X, MARKER_MAX_X, MARKER_MAX_LINE, HUD_LINES = 128, 124, 248, 232, 32
+local MARKER_HORIZ_LINE, MARKER_VERT_X, MARKER_MAX_X, MARKER_MAX_LINE, HUD_LINES = 128, 124, 248, 232, 48
 local function buf_sprite(i)
   local a = sym("oam_buf") + 4 * i
   return { y = rd8(a), tile = rd8(a + 1), attr = rd8(a + 2), x = rd8(a + 3) }
@@ -342,13 +342,13 @@ on_frame(function(f)
     -- vertical Room: no HUD stripe colour in the 8 lines after the wrap point (the HUD rows must not show in the Playfield)
     if mode == 2 then
       local d = rd8("spl_d")
-      if d >= 1 and d <= 200 then
+      if d >= 1 and d <= 191 then
         local sb = emu.getScreenBuffer()
         red = sb[1]                     -- the HUD stripe colour of this frame: pixel (0, 0) is a stripe Tile of palette 3
-        for y = 32 + d, math.min(239, 32 + d + 7) do
+        for y = 48 + d, math.min(239, 48 + d + 7) do
           for x = 0, SCREEN_W - 1 do
             if sb[y * SCREEN_W + x + 1] == red then
-              note("wrap", string.format("frame %d: a HUD stripe pixel at line %d, x %d (wrap point at line %d), colour %X", f, y, x, 32 + d, red))
+              note("wrap", string.format("frame %d: a HUD stripe pixel at line %d, x %d (wrap point at line %d), colour %X", f, y, x, 48 + d, red))
               break
             end
           end
@@ -546,8 +546,8 @@ on_frame(function(f)
                   rv.pmax == V_PLAYER_MAX and rv.pmin == V_PLAYER_MIN and rv.cmin == 0 and rv.cmax == V_CAMERA_MAX,
                   string.format("Player %d to %d (limits %d to %d), Camera %d to %d (Room ends 0 and %d)", rv.pmin, rv.pmax, V_PLAYER_MIN, V_PLAYER_MAX, rv.cmin, rv.cmax, V_CAMERA_MAX))
       local missing = {}
-      for d = 1, 207 do if not dseen[d] then missing[#missing + 1] = d end end
-      expect_true("the vertical Room passes every distance to the wrap point, 1 to 207", #missing == 0,
+      for d = 1, 191 do if not dseen[d] then missing[#missing + 1] = d end end
+      expect_true("the vertical Room passes every distance to the wrap point, 1 to 191", #missing == 0,
                   #missing .. " distances never seen, first: " .. table.concat(missing, ",", 1, math.min(#missing, 8)))
     end
     -- 5. the player marker

@@ -28,7 +28,7 @@ def msgs(errors: ErrorList, severity: str = "error") -> list[str]:
     return [e.format() for e in errors.items if e.severity == severity]
 
 
-def room(name="r", room_type="Horizontal_Scrolling", width=32, height=13, cells=None, **kw) -> TiledRoom:
+def room(name="r", room_type="Horizontal_Scrolling", width=32, height=12, cells=None, **kw) -> TiledRoom:
     cells = cells if cells is not None else (0,) * (width * height)
     kw.setdefault("entry_x", 16)
     kw.setdefault("entry_y", 16)
@@ -179,7 +179,7 @@ def test_metatiles_yaml_is_checked_by_its_schema(tmp_path):
 # ------------------------------------------------------------------------------------------------ step 2: indices and sizes
 
 def test_index_inside_the_table_passes_and_outside_is_reported_with_the_offset():
-    good = room(width=32, height=13, cells=[3] * 416)
+    good = room(width=32, height=12, cells=[3] * 384)
     errors = ErrorList()
     assert check_indices(good, TABLE, errors) and not errors.items
     cells = [0] * 416
@@ -199,14 +199,14 @@ def test_index_errors_stop_at_ten_and_count_the_rest():
 
 
 @pytest.mark.parametrize("room_type,width,height,field,want", [
-    ("Non_Scrolling", 17, 13, "width", "16 Metatiles"),
-    ("Non_Scrolling", 16, 12, "height", "13 Metatiles"),
-    ("Horizontal_Scrolling", 31, 13, "width", "32 to 256 Metatiles"),
-    ("Horizontal_Scrolling", 257, 13, "width", "32 to 256 Metatiles"),
-    ("Horizontal_Scrolling", 32, 16, "height", "13 Metatiles"),
-    ("Vertical_Scrolling", 15, 26, "width", "16 Metatiles"),
-    ("Vertical_Scrolling", 16, 25, "height", "26 to 240 Metatiles"),
-    ("Vertical_Scrolling", 16, 241, "height", "26 to 240 Metatiles"),
+    ("Non_Scrolling", 17, 12, "width", "16 Metatiles"),
+    ("Non_Scrolling", 16, 11, "height", "12 Metatiles"),
+    ("Horizontal_Scrolling", 31, 12, "width", "32 to 256 Metatiles"),
+    ("Horizontal_Scrolling", 257, 12, "width", "32 to 256 Metatiles"),
+    ("Horizontal_Scrolling", 32, 11, "height", "12 Metatiles"),
+    ("Vertical_Scrolling", 15, 24, "width", "16 Metatiles"),
+    ("Vertical_Scrolling", 16, 23, "height", "24 to 240 Metatiles"),
+    ("Vertical_Scrolling", 16, 241, "height", "24 to 240 Metatiles"),
 ])
 def test_wrong_room_size_names_room_type_and_range(room_type, width, height, field, want):
     errors = ErrorList()
@@ -218,8 +218,8 @@ def test_wrong_room_size_names_room_type_and_range(room_type, width, height, fie
 
 
 @pytest.mark.parametrize("room_type,width,height", [
-    ("Non_Scrolling", 16, 13), ("Horizontal_Scrolling", 32, 13), ("Horizontal_Scrolling", 256, 13),
-    ("Vertical_Scrolling", 16, 26), ("Vertical_Scrolling", 16, 240)])
+    ("Non_Scrolling", 16, 12), ("Horizontal_Scrolling", 32, 12), ("Horizontal_Scrolling", 256, 12),
+    ("Vertical_Scrolling", 16, 24), ("Vertical_Scrolling", 16, 240)])
 def test_boundary_sizes_pass(room_type, width, height):
     errors = ErrorList()
     assert check_dimensions(room(room_type=room_type, width=width, height=height, cells=()), errors) and not errors.items
@@ -241,7 +241,7 @@ from nesbuild.rooms import (DIRECTIONS, OPPOSITE, TRANSITION_AXIS, Link, World, 
                             emit_room_blob)
 from nesbuild.tiledload import Doorway  # noqa: E402
 
-SIZES = {"Non_Scrolling": (16, 13), "Horizontal_Scrolling": (32, 13), "Vertical_Scrolling": (16, 26)}
+SIZES = {"Non_Scrolling": (16, 12), "Horizontal_Scrolling": (32, 12), "Vertical_Scrolling": (16, 24)}
 SCROLL = {"Non_Scrolling": None, "Horizontal_Scrolling": "horizontal", "Vertical_Scrolling": "vertical"}
 
 
@@ -409,7 +409,7 @@ def test_region_outside_the_room():
     a = world.rooms["a"]
     world.rooms["a"] = replace(a, doorways=(replace(a.doorways[0], y=400),))
     _, errs, _ = run(world)
-    assert any("expected a trigger region inside the Room (512 by 208 pixels)" in m for m in errs)
+    assert any("expected a trigger region inside the Room (512 by 192 pixels)" in m for m in errs)
 
 
 @pytest.mark.parametrize("entry", [(16, 400), (-8, 96), (2000, 96)])       # R11.15: below, left of and right of Room b
@@ -425,7 +425,7 @@ def test_entry_position_outside_the_destination_room(entry):
 def test_entry_position_in_a_wall_or_on_a_doorway_of_the_destination():
     world = pair()
     b = world.rooms["b"]
-    cells = [0] * (32 * 13)
+    cells = [0] * (32 * 12)
     cells[6 * 32 + 1] = 1                     # a solid Metatile at row 6, column 1: x 16 to 32, y 96 to 112 (inside the hitbox at 16, 96)
     world.rooms["b"] = replace(b, metatiles=tuple(cells))
     a = world.rooms["a"]
@@ -484,7 +484,7 @@ def test_aligned_vertical_pair_passes():
     assert errs == [] and warns == []
 def test_a_solid_cell_in_the_arrival_span_is_an_error_naming_room_doorway_and_cell():
     world = pair()
-    cells = [0] * (32 * 13)
+    cells = [0] * (32 * 12)
     cells[7 * 32 + 1] = 1                       # row 7, column 1: brick, in the arrival column of b, inside y 96 to 127
     world.rooms["b"] = replace(world.rooms["b"], metatiles=tuple(cells))
     _, errs, _ = run(world)
@@ -496,7 +496,7 @@ def test_a_one_way_doorway_is_skipped_by_the_alignment_and_arrival_checks():
     one = replace(world.links[0], one_way=True)
     world.links[0] = one
     shifted(world, "b", y=112, height=48)
-    cells = [0] * (32 * 13)
+    cells = [0] * (32 * 12)
     cells[7 * 32 + 1] = 1
     world.rooms["b"] = replace(world.rooms["b"], metatiles=tuple(cells))
     _, errs, _ = run(world)
@@ -583,7 +583,7 @@ def test_one_way_door_needs_no_partner_connection():
     (dict(h=40), "doors[d].height: expected one of 16, 32, 48, 64 pixels, found 40"),
     (dict(x=50), "doors[d]: expected a trigger region aligned to the Metatile grid (x and y multiples of 16), found x 50"),
     (dict(y=152), "doors[d]: expected a trigger region aligned to the Metatile grid"),
-    (dict(x=240, w=32), "doors[d]: expected a trigger region inside the Room (256 by 208 pixels), found x 240"),
+    (dict(x=240, w=32), "doors[d]: expected a trigger region inside the Room (256 by 192 pixels), found x 240"),
     (dict(y=-16), "doors[d]: expected a trigger region inside the Room"),
 ])
 def test_door_size_grid_and_bounds(door, fragment):
@@ -595,7 +595,7 @@ def test_door_size_grid_and_bounds(door, fragment):
 
 @pytest.mark.parametrize("cell,kind", [(1, "solid"), (3, "ladder")])
 def test_door_over_a_solid_or_ladder_metatile(cell, kind):
-    cells = [0] * (16 * 13)
+    cells = [0] * (16 * 12)
     cells[9 * 16 + 3] = cell                 # row 9, column 3: x 48 to 64, y 144 to 160, inside the Door
     _, errs, _ = run(door_world(cells_a=cells))
     [m] = [m for m in errs if kind in m]
@@ -603,13 +603,13 @@ def test_door_over_a_solid_or_ladder_metatile(cell, kind):
 
 
 def test_door_over_a_platform_metatile_is_allowed():
-    cells = [0] * (16 * 13)
+    cells = [0] * (16 * 12)
     cells[9 * 16 + 3] = 2
     assert run(door_world(cells_a=cells))[1] == []
 
 
 def test_door_entry_position_in_a_wall():
-    cells = [0] * (32 * 13)
+    cells = [0] * (32 * 12)
     cells[4 * 32 + 6] = 1                    # row 4, column 6 of Room b: x 96 to 112, y 64 to 80, inside the hitbox at (96, 64)
     _, errs, _ = run(door_world(cells_b=cells))
     [m] = [m for m in errs if "entry_position" in m]
@@ -638,16 +638,25 @@ def test_door_in_the_action_safe_margin_is_a_warning():
     checks, errs, warns = run(door_world(d))
     assert errs == [] and checks.ok
     assert warns == ["warning: maps/a.json:20: doors[d]: expected a Door outside the Action_Safe_Margin (R10.22), found a Door inside the left or right 8 pixels"]
-    low = mk_door(y=176, ex=96, ey=64)                 # bottom edge at 208: inside the bottom 16 pixels
+    low = mk_door(y=160, ex=96, ey=64)                 # bottom edge at 192: inside the bottom 16 pixels
     assert "the bottom 16 pixels" in run(door_world(low))[2][0]
     side_on_scroll = mk_door(x=0, ex=96, ey=64)        # the side margin applies to a Non_Scrolling Room only
     assert run(door_world(side_on_scroll, type_a="Horizontal_Scrolling"))[2] == []
 
 
+@pytest.mark.parametrize("room_type,width", [("Non_Scrolling", 16), ("Horizontal_Scrolling", 32)])
+def test_a_room_one_row_too_tall_says_to_remove_one_row(room_type, width):
+    lo = {"Non_Scrolling": 12, "Horizontal_Scrolling": 12}[room_type]
+    errors = ErrorList()
+    r = room(room_type=room_type, width=width, height=lo + 1, cells=(), lines={"width": 4, "height": 5})
+    assert not check_dimensions(r, errors)
+    [m] = msgs(errors)
+    assert m.startswith(f"maps/r.json:5: height: expected ") and f"found {lo + 1} (the HUD_Band is 48 pixels tall" in m
+    assert "remove one row" in m and "trim_room_row.py" in m
 # -- the Room itself
 
 def test_room_without_an_area_header_entry_and_bad_dimensions_are_reported():
-    bad = room("bad", "Horizontal_Scrolling", 31, 13, (0,) * (31 * 13), entry_x=9999, entry_y=0,
+    bad = room("bad", "Horizontal_Scrolling", 31, 12, (0,) * (31 * 12), entry_x=9999, entry_y=0,
                lines={"width": 7, "height": 8, "entry_x": 9, "entry_y": 10})
     errors = ErrorList()
     check_world(World({"bad": bad}, TABLE, {}, {}, []), errors)
@@ -671,7 +680,7 @@ from nesbuild.build import config_stem  # noqa: E402
 VALID = Path(__file__).parent / "fixtures" / "schema" / "valid_game"
 
 
-def tiled(room_type, width, height, objects, floor=True, entry=(16, 160)):
+def tiled(room_type, width, height, objects, floor=True, entry=(16, 144)):
     cells = [1] * (width * height)                      # cell 1 is Metatile 0 (sky), cell 2 is Metatile 1 (brick)
     if floor:
         for c in range(width):
@@ -692,17 +701,17 @@ def obj(kind, name, x, y, w, h, ex, ey, direction=None):
 
 
 def make_project(tmp_path, swap=False, name=None):
-    """The valid_game fixture with two real Rooms: `start` (Horizontal_Scrolling, 32 by 13) and `hall` (Non_Scrolling),
+    """The valid_game fixture with two real Rooms: `start` (Horizontal_Scrolling, 32 by 12) and `hall` (Non_Scrolling),
     joined by a Doorway pair and by a Door pair. `swap` lists the objects in the opposite order (the output must not change)."""
     project = tmp_path / (name or ("p2" if swap else "p1"))
     shutil.copytree(VALID, project)
-    start_objects = [obj("Doorway", "east", 504, 160, 8, 32, 16, 160, "right"), obj("Door", "in", 96, 160, 16, 32, 128, 160)]
-    hall_objects = [obj("Doorway", "west", 0, 160, 8, 32, 464, 160, "left"), obj("Door", "out", 96, 160, 16, 32, 128, 160)]
+    start_objects = [obj("Doorway", "east", 504, 144, 8, 32, 16, 144, "right"), obj("Door", "in", 96, 144, 16, 32, 128, 144)]
+    hall_objects = [obj("Doorway", "west", 0, 144, 8, 32, 464, 144, "left"), obj("Door", "out", 96, 144, 16, 32, 128, 144)]
     if swap:
         start_objects.reverse()
         hall_objects.reverse()
-    (project / "maps" / "start.json").write_text(json.dumps(tiled("Horizontal_Scrolling", 32, 13, start_objects), indent=1))
-    (project / "maps" / "hall.json").write_text(json.dumps(tiled("Non_Scrolling", 16, 13, hall_objects), indent=1))
+    (project / "maps" / "start.json").write_text(json.dumps(tiled("Horizontal_Scrolling", 32, 12, start_objects), indent=1))
+    (project / "maps" / "hall.json").write_text(json.dumps(tiled("Non_Scrolling", 16, 12, hall_objects), indent=1))
     (project / "config" / "connections.yaml").write_text(
         "connections:\n  - {room: start, doorway: east, to_room: hall, to_doorway: west}\n"
         "  - {room: hall, doorway: west, to_room: start, to_doorway: east}\n"
@@ -725,16 +734,16 @@ def test_a_project_builds_its_room_blobs_and_they_decode(tmp_path):
     assert len(data.metatile_table) == 1280 and decode_metatile_table(data.metatile_table)[1][1] == COLLISION_TYPES["solid"]
     start = decode_room_blob(data.blobs["start"])
     h = start["header"]
-    assert (h["type"], h["area"], h["width"], h["height"], h["doorways"], h["doors"]) == (1, 0, 32, 13, 1, 1)
-    assert (h["entry_x"], h["entry_y"]) == (16, 160)
+    assert (h["type"], h["area"], h["width"], h["height"], h["doorways"], h["doors"]) == (1, 0, 32, 12, 1, 1)
+    assert (h["entry_x"], h["entry_y"]) == (16, 144)
     assert start["offsets"]["doors"] == HEADER_SIZE
     assert start["offsets"]["doorways"] == HEADER_SIZE + DOOR_SIZE
     assert start["offsets"]["map"] == HEADER_SIZE + DOOR_SIZE + DOORWAY_SIZE
-    assert len(data.blobs["start"]) == HEADER_SIZE + DOOR_SIZE + DOORWAY_SIZE + 32 * 13
-    assert start["doorways"] == [{"index": 0, "region": (504, 160, 8, 32), "direction": "right", "dest_room": 1, "dest_doorway": 0,
-                                  "entry": (16, 160), "mode": "scroll", "flags": 0, "gate": 255}]
-    assert start["doors"] == [{"index": 0, "region": (96, 160, 16, 32), "dest_room": 1, "dest_door": 0, "entry": (128, 160), "flags": 0, "gate": 255}]
-    assert start["map"] == bytes([0] * (12 * 32) + [1] * 32)             # sky above, a brick floor in the bottom row
+    assert len(data.blobs["start"]) == HEADER_SIZE + DOOR_SIZE + DOORWAY_SIZE + 32 * 12
+    assert start["doorways"] == [{"index": 0, "region": (504, 144, 8, 32), "direction": "right", "dest_room": 1, "dest_doorway": 0,
+                                  "entry": (16, 144), "mode": "scroll", "flags": 0, "gate": 255}]
+    assert start["doors"] == [{"index": 0, "region": (96, 144, 16, 32), "dest_room": 1, "dest_door": 0, "entry": (128, 144), "flags": 0, "gate": 255}]
+    assert start["map"] == bytes([0] * (11 * 32) + [1] * 32)             # sky above, a brick floor in the bottom row
     hall = decode_room_blob(data.blobs["hall"])
     assert hall["header"]["type"] == 0
     assert hall["doorways"][0]["direction"] == "left" and hall["doorways"][0]["dest_room"] == 0

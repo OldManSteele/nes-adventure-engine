@@ -44,7 +44,7 @@ local function run()
     press(SELECT, 1); wait(3)
   end
   info('sel', rd8('wpn_sel'))
-  put_x(330)
+  put_x(500)                                              -- 2026-12: past the bottomless pit (x 416 to 479), flat floor to the right up to the brick chamber (x 640)
   settle()
   local function cast(tag)
     local m0 = rd8('wpn_mana')

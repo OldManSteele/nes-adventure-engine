@@ -1,20 +1,20 @@
 # The spells of the mage game, one at a time as the user gives them (task 29.2). SELECT cycles the Main_Weapon, then each Special_Item held, in this file's order.
 # Spell 1: the arcane missile, the Main_Weapon the mage starts with. It spends no Mana. Up to 2 on screen, 1 damage.
 main_weapons:
-  - {name: arcane_missile, kind: ranged, damage: 1, projectile: arcane_missile, max_projectiles: 2}
+  - {name: arcane_missile, kind: ranged, damage: 1, projectile: arcane_missile, max_projectiles: 2, fire_sound: player_arcane_fire, hit_sound: arcane_hit_enemy}
 # Spell 2: the frost bolt, got from the Item frost_tome (the Ability Frost). A larger projectile, 2 damage, across the whole screen, 2 Mana a cast. It freezes a fireball (no damage) and deals its 2 damage to every other Enemy.
 special_items:
   - name: frost_bolt
     ability: Frost
     action: weapon
-    weapon: {kind: ranged, damage: 2, projectile: frost_bolt, max_projectiles: 2, freezes: true}
+    weapon: {kind: ranged, damage: 2, projectile: frost_bolt, max_projectiles: 2, freezes: true, fire_sound: player_frost_fire, hit_sound: frost_hit_enemy}
     pool: mana
     cost: 2
 # Spell 3: the fireball, got from the Item fire_tome (the Ability Fire). It flies in an arc from the mage in his facing direction, about 30 degrees up, about 131 pixels on level ground (half the screen), and explodes on impact with an Enemy or a solid Metatile. 3 damage, 4 Mana a cast. 1 on screen. Splash (2 damage, hurts the mage) and weak walls come in parts B and C (docs/spec-proposals/mage-spell-3-fireball.md).
   - name: fireball
     ability: Fire
     action: weapon
-    weapon: {kind: ranged, damage: 3, projectile: fireball, max_projectiles: 1}
+    weapon: {kind: ranged, damage: 3, projectile: fireball, max_projectiles: 1, fire_sound: player_fireball_fire, hit_sound: fireball_hit_enemy}
     pool: mana
     cost: 4
 # Spell 4: the lightning strike (Ability Lightning, id 6), got from the Item lightning_tome. An area of effect centered on the mage: it deals no damage and stuns every Enemy in a square of radius 3 Metatiles for 90 frames
@@ -22,6 +22,6 @@ special_items:
   - name: lightning_strike
     ability: Lightning
     action: weapon
-    weapon: {kind: ranged, damage: 0, projectile: lightning, max_projectiles: 1, stuns: 90, stuns_bosses: false}
+    weapon: {kind: ranged, damage: 0, projectile: lightning, max_projectiles: 1, stuns: 90, stuns_bosses: false, fire_sound: player_lightning_fire}
     pool: mana
     cost: 5

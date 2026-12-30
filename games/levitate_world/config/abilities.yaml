@@ -1,4 +1,0 @@
-# The key item of the template (the Item `canteen` grants it) and the hover of task 28.8 (R57): 90 frames, the second press in the air, held.
-abilities:
-  - {name: Canteen, id: 10, effect: key, message: msg.canteen}
-  - {name: Levitate, id: 5, effect: levitate, params: {frames: 90}, message: msg.levitate}

@@ -3,13 +3,13 @@
 ; Frame timeline (NTSC, scanline numbers as Mesen reports them):
 ;   vblank   NMI: split_nmi latches the Camera, sets scroll (0, 0), loads the HUD bank in CHR R0 and the Area
 ;            bank in R1, then loads the IRQ latch, reloads the counter and enables the IRQ. Once per frame.
-;   line 30  The counter reaches zero on the A12 edge at dot 260. The IRQ is taken a few cycles later.
-;   line 31  The last HUD scanline. The handler waits until its pixels are drawn (dot 256), then in the window
-;            between dot 257 and the first tile fetch of line 32 (dot 321) writes the fine X scroll, the VRAM
+;   line 46  The counter reaches zero on the A12 edge at dot 260. The IRQ is taken a few cycles later.
+;   line 47  The last HUD scanline. The handler waits until its pixels are drawn (dot 256), then in the window
+;            between dot 257 and the first tile fetch of line 48 (dot 321) writes the fine X scroll, the VRAM
 ;            address and the Area CHR pair. Nothing that changes what line 31 shows may be written before
 ;            dot 257: fine X applies to the pixels of the line being drawn, the VRAM address to its tiles.
 ;
-; Why line 30 and not 31: the interrupt is taken about 20 dots after the edge, and the handler needs more than
+; Why line 46 and not 47: the interrupt is taken about 20 dots after the edge, and the handler needs more than
 ; the 62 dots of horizontal blank. It would be too late. So the latch makes it fire one line early and a counted
 ; loop (split_delay) waits for the blank. Two constants, both found with the harness sweep (task 2.3 guide):
 ;   split_const_latch  IRQ on line (latch - 1)
@@ -27,19 +27,19 @@
 ; HUD bank) and uses no tile from R1 ($80-$FF); R1 holds the Area bank for the whole frame and is written in the
 ; NMI. This is a change to design 4.2 (HUD bank pair of 256 tiles); see the task 2.3 guide, open items.
 ;
-; Second split (task 2.5, design 4.3, R45.17): in a Vertical_Scrolling Room the window of 13 Metatile rows can reach the
-; end of the content ring (page B, Y = 239) before it ends. The PPU would go on to page A rows 0 to 3, the HUD. At the
-; wrap point the handler must point the PPU at page A row 4 (v = $0080), in the horizontal blank of the last line before
-; the wrap, exactly like the first split. The distance d (1 to 207 Playfield scanlines before the wrap) comes from the
+; Second split (task 2.5, design 4.3, R45.17): in a Vertical_Scrolling Room the window of 12 Metatile rows can reach the
+; end of the content ring (page B, Y = 239) before it ends. The PPU would go on to page A rows 0 to 5, the HUD. At the
+; wrap point the handler must point the PPU at page A row 6 (v = $00C0), in the horizontal blank of the last line before
+; the wrap, exactly like the first split. The distance d (1 to 191 Playfield scanlines before the wrap) comes from the
 ; Camera, which the NMI turns into three values for the handler:
 ;   d = 0      no second split. The IRQ stays off after the first one.
 ;   d >= 2     second IRQ. The first handler writes the latch d - 1 while the counter is still 0 (it reloads on the
-;              next scanline) and enables the IRQ again. The second IRQ fires on line 30 + d, one line before the window
-;              (line 31 + d), like the first one. The same dispatch handles both: _irq_phase is 0 in the first IRQ.
+;              next scanline) and enables the IRQ again. The second IRQ fires on line 46 + d, one line before the window
+;              (line 47 + d), like the first one. The same dispatch handles both: _irq_phase is 0 in the first IRQ.
 ;   d = 1      the window is one scanline after the first one, too close for a second IRQ (a latch of 0 behaves
 ;              differently on the two MMC3 revisions). The first handler waits one scanline with a counted loop
 ;              (split_delay_d1) and writes. R45.17 allows "a second MMC3 scanline IRQ or a fixed delay".
-; A Vertical_Scrolling Room is 16 Metatiles (one screen) wide, so the X scroll is 0 and the second split writes v = $0080
+; A Vertical_Scrolling Room is 16 Metatiles (one screen) wide, so the X scroll is 0 and the second split writes v = $00C0
 ; without regard to X. The first $2006 write only changes t and can come early; the second must land after dot 256.
 ;
 ; Interrupt safety (design rule 2): every write to $8000 in the NMI or the IRQ is followed by a restore from the
@@ -50,6 +50,7 @@
 .exportzp _camera_x, _camera_y, _camera_nt, _split_enable, _split_latch, _split_delay
 .export irq_second, irq2_window_start, irq2_window_end, irqd1_window_start, irqd1_window_end
 .export split_const_delay2, split_const_delay_d1
+.export _hud_y
 .ifdef POPUP
 .export _pop_on, _pop_run, _pop_lat, _pop_kind, _pop_val, irqe_window_start, irqe_window_end, irqm_window_start, irqm_window_end, irqw_window_start, irqw_window_end
 .endif
@@ -76,7 +77,7 @@ AREA_R0_DEFAULT = 4
 AREA_R1_DEFAULT = 6
 
 ; Empirical constants (see the sweep in test_harness/tests/test_scroll_split.py).
-SPLIT_LATCH = 31            ; IRQ on scanline 30
+SPLIT_LATCH = 47            ; IRQ on scanline 46 (task 30: the HUD_Band is 48 lines; the delays are unchanged, they count from the IRQ)
 SPLIT_DELAY = 5             ; wait loops (the second-split dispatch in the handler took 5 of the old 10)
 SPLIT_PAD   = 1             ; extra NOPs (2 cycles each) after the loop to line the first write up
 .ifdef POPUP
@@ -96,8 +97,8 @@ SPLIT_PAD_M   = 0
 SPLIT_DELAY_W = 6           ; ... of the ring-wrap write inside the chain
 SPLIT_PAD_W   = 2
 .endif
-SECOND_V_HI = $00           ; v = $0080: page A, coarse Y 4, fine Y 0, X 0 (first Playfield row of the ring)
-SECOND_V_LO = $80
+SECOND_V_HI = $00           ; v = $00C0: page A, coarse Y 6, fine Y 0, X 0 (first Playfield row of the ring)
+SECOND_V_LO = $C0
 
 .segment "ZEROPAGE"
 _camera_x:      .res 1      ; Camera, written by the main loop
@@ -141,6 +142,11 @@ _pop_lat:       .res 4
 _pop_kind:      .res 4
 _pop_val:       .res 4
 .endif
+; Task 30: the Y scroll that the NMI gives the HUD_Band. The band is 6 tile rows, so its attribute row 1 is shared with the Playfield (the band's upper half is palette 3, the Playfield's
+; lower half is palette 0 to 2) and the band can no longer be hidden by writing its attribute row. The game ROM sets 48 here to hide the band (game.c game_hud_band): the first 48 lines then
+; show Playfield rows 6 to 11, which are black while the band is hidden. 0 shows the band.
+.segment "BSS"
+_hud_y:         .res 1
 ; Test-only variables: only the tests read them, no Engine code does. They are in TESTZP (zero page, so the cycles are the same), apart
 ; from the Engine figures of ram-budget.md (task 5, build_tool/tests/test_test_segments.py).
 .segment "TESTZP" : zeropage
@@ -187,11 +193,12 @@ split_nmi:
     sta PPUCTRL
 .ifdef POPUP
     ; Task 15A.2 part 2a-lag: the same work as the code under .else, in fewer cycles, so that the popup's check costs the NMI of a frame without a popup nothing (the other ROMs keep their bytes).
-    ; A = 0 serves the HUD bank (HUD_R0 is 0) and the four variables cleared below; A = _split_latch on the way out serves the IRQ writes; the carry of `cmp #33` / `cmp #1` is already set where `sec` stood.
+    ; A = 0 serves the HUD bank (HUD_R0 is 0) and the four variables cleared below; A = _split_latch on the way out serves the IRQ writes; the carry of `cmp #49` / `cmp #1` is already set where `sec` stood.
     .assert HUD_R0 = 0, error, "split_nmi (POPUP) writes A = 0 as the HUD bank"
     lda #0
     sta PPUSCROLL
-    sta PPUSCROLL
+    ldx _hud_y              ; task 30: 0, or 48 while the HUD_Band is hidden (the 48 lines then show Playfield rows 6 to 11, black while it is hidden)
+    stx PPUSCROLL
     ; CHR: HUD bank in R0, Area bank in R1 (the IRQ switches R0 to the Area bank)
     sta MMC3_SEL            ; A = 0
     sta MMC3_DATA           ; R0 = HUD_R0
@@ -210,9 +217,9 @@ split_nmi:
     and #2
     beq @latch
     lda _camera_y
-    cmp #33
+    cmp #49
     bcc @latch
-    lda #240                ; carry set (Y >= 33)
+    lda #240                ; carry set (Y >= 49)
     sbc _camera_y
     sta _spl_d
     cmp #1
@@ -256,7 +263,8 @@ split_nmi:
 .else
     lda #0
     sta PPUSCROLL
-    sta PPUSCROLL
+    ldx _hud_y              ; task 30: 0, or 48 while the HUD_Band is hidden (the 48 lines then show Playfield rows 6 to 11, black while it is hidden)
+    stx PPUSCROLL
     ; CHR: HUD bank in R0, Area bank in R1 (the IRQ switches R0 to the Area bank)
     sta MMC3_SEL            ; A = 0
     lda #HUD_R0
@@ -265,8 +273,8 @@ split_nmi:
     sta MMC3_SEL
     lda _area_r1
     sta MMC3_DATA
-    ; second split values for the handler (vertical Rooms): the window starts in page B and Y >= 33, so it reaches the
-    ; wrap point after d = 240 - Y scanlines (1 to 207)
+    ; second split values for the handler (vertical Rooms): the window starts in page B and Y >= 49, so it reaches the
+    ; wrap point after d = 240 - Y scanlines (1 to 191)
     lda #0
     sta _spl_en
     sta _spl_d1
@@ -280,7 +288,7 @@ split_nmi:
     and #2
     beq @no_second
     lda _camera_y
-    cmp #33
+    cmp #49
     bcc @no_second
     sec
     lda #240
@@ -373,7 +381,7 @@ irq_window_end:
     nop
 .endrepeat
 irqd1_window_start:
-    sty PPUADDR             ; v = $0080
+    sty PPUADDR             ; v = $00C0
     nop
 irqd1_window_end:
     nop                     ; keeps irqd1_window_end at an address of its own: irq_pop is shared by every path
@@ -395,8 +403,8 @@ irq_pop:
 irq_exit:
     rti
 
-; Second IRQ of a frame (line 30 + d). Registers are saved and the IRQ is acknowledged. Waits for the horizontal blank
-; of line 31 + d, the last line before the wrap, and points the PPU at the first Playfield row of the ring.
+; Second IRQ of a frame (line 46 + d). Registers are saved and the IRQ is acknowledged. Waits for the horizontal blank
+; of line 47 + d, the last line before the wrap, and points the PPU at the first Playfield row of the ring.
 irq_second:
 .ifdef POPUP
     lda _pop_run
@@ -453,7 +461,7 @@ pop_wait_w:
     nop
 .endrepeat
 irqw_window_start:
-    sty PPUADDR             ; v = $0080
+    sty PPUADDR             ; v = $00C0
 irqw_window_end:
     jmp irq_pop
 irq_second_ring:
@@ -470,7 +478,7 @@ irq_second_ring:
     nop
 .endrepeat
 irq2_window_start:
-    sty PPUADDR             ; v = $0080, after dot 256 and before dot 321
+    sty PPUADDR             ; v = $00C0, after dot 256 and before dot 321
     nop
 irq2_window_end:
     jmp irq_pop
@@ -507,7 +515,7 @@ _split_setup:
     lda #0
     sta _camera_x
     sta _camera_nt
-    lda #32
+    lda #48
     sta _camera_y
     ; falls through: the Room load (task 2.4) sets its own Camera and joins here
 _split_start:
@@ -532,14 +540,14 @@ _split_start:
     cli                     ; reset left the I flag set; the IRQ needs it clear
     rts
 
-; A = high byte of the nametable address. Rows 0 to 3 (HUD) alternate tiles $01 and $02, so an early scroll write shows on the last HUD line. Rows 4 to 29 alternate $01 and $81
+; A = high byte of the nametable address. Rows 0 to 5 (HUD) alternate tiles $01 and $02, so an early scroll write shows on the last HUD line. Rows 6 to 29 alternate $01 and $81
 ; along the row, so the harness can see which CHR half and which scroll position a pixel came from. Then 64
 ; attribute bytes of 0.
 fill_nametable:
     sta PPUADDR
     lda #0
     sta PPUADDR
-    ldy #4                  ; rows 0 to 3: tiles $01 and $02 alternate
+    ldy #6                  ; rows 0 to 5: tiles $01 and $02 alternate
 @hudrow:
     ldx #16
 @hudpair:
@@ -551,7 +559,7 @@ fill_nametable:
     bne @hudpair
     dey
     bne @hudrow
-    ldy #26                 ; rows 4 to 29
+    ldy #24                 ; rows 6 to 29
 @row:
     ldx #16                 ; 16 pairs a row
 @pair:

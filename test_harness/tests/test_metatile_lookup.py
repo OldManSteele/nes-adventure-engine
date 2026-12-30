@@ -1,7 +1,7 @@
 """Task 8.1: the assembly Metatile lookup (engine/src/collide.s) against a reference Python lookup (R9.12, R9.14, R9.23; design 5.2).
 
-The ROM is the view-only ROM of games/template, which has one Room of each Room_Type (start 48 x 13 Horizontal_Scrolling, climb 16 x 40
-Vertical_Scrolling, hub 16 x 13 Non_Scrolling). The probe (engine/src/lookup_probe.c) runs `tile_at` and `props_at` in a loop; the Lua script posts
+The ROM is the view-only ROM of games/template, which has one Room of each Room_Type (start 48 x 12 Horizontal_Scrolling, climb 16 x 40
+Vertical_Scrolling, hub 16 x 12 Non_Scrolling). The probe (engine/src/lookup_probe.c) runs `tile_at` and `props_at` in a loop; the Lua script posts
 one pixel at a time through exec hooks, loads the Room it needs by writing `lp_room`, reads both results, and measures the cycles of each routine
 from its first instruction to its `rts`. Eight synthetic Rooms cover the sizes that the template does not have (width 256, 255, 81, 33, 32; height
 240, 26): the probe takes the map from bytes of the fixed `$E000` bank (code, so the bytes vary), the width and the number of rows from the script.
@@ -37,8 +37,8 @@ BUDGET_PROPS_AT = 185
 
 # (name, kind, a, b): "real" Rooms by index (a = the Room index, b unused), "synth" Rooms by (width, rows)
 GROUPS = [("start", "real", 0, 0), ("climb", "real", 1, 0), ("hub", "real", 2, 0),
-          ("w256x13", "synth", 256, 13), ("w255x13", "synth", 255, 13), ("w81x13", "synth", 81, 13), ("w33x13", "synth", 33, 13),
-          ("w32x13", "synth", 32, 13), ("w16x240", "synth", 16, 240), ("w16x26", "synth", 16, 26), ("w16x1", "synth", 16, 1)]
+          ("w256x12", "synth", 256, 12), ("w255x12", "synth", 255, 12), ("w81x12", "synth", 81, 12), ("w33x12", "synth", 33, 12),
+          ("w32x12", "synth", 32, 12), ("w16x240", "synth", 16, 240), ("w16x26", "synth", 16, 26), ("w16x1", "synth", 16, 1)]
 SYNTH_MAP_STEP = 0x40                  # the synthetic map of group n starts n * 0x40 bytes into the $E000 bank (any address will do; the bank holds about 7,000 bytes)
 
 

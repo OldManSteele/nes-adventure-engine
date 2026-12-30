@@ -9,7 +9,7 @@ import sys
 import pytest
 from nesbuild.build import build_project
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import sha
+from build_helpers import sha
 PROJECT = REPO_ROOT / "games" / "gate_vworld"
 MAKE = REPO_ROOT / "build_tool" / "scripts" / "make_gate_vworld.py"
 @pytest.fixture(scope="module")

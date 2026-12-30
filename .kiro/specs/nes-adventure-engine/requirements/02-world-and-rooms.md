@@ -16,12 +16,12 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 6. THE Game_Config SHALL assign every Room exactly one Room_Type of Non_Scrolling, Horizontal_Scrolling, or Vertical_Scrolling, recorded in the Room_Header.
 7. THE Engine SHALL fix each Room's Scroll_Axis according to its Room_Type: none for Non_Scrolling, horizontal for Horizontal_Scrolling, and vertical for Vertical_Scrolling.
 8. THE Engine SHALL keep a Room's Room_Type unchanged for the entire time the Room is loaded.
-9. THE Engine SHALL define each Non_Scrolling Room as a single Playfield screen of 32×26 Tiles measuring 16×13 Metatiles (256×208 pixels).
-10. THE Engine SHALL define each Horizontal_Scrolling Room as 13 Metatiles tall and between 32 and 256 Metatiles wide.
-11. THE Engine SHALL define each Vertical_Scrolling Room as 16 Metatiles wide and between 26 and 240 Metatiles tall.
+9. THE Engine SHALL define each Non_Scrolling Room as a single Playfield screen of 32×24 Tiles measuring 16×12 Metatiles (256×192 pixels).
+10. THE Engine SHALL define each Horizontal_Scrolling Room as 12 Metatiles tall and between 32 and 256 Metatiles wide.
+11. THE Engine SHALL define each Vertical_Scrolling Room as 16 Metatiles wide and between 24 and 240 Metatiles tall.
 12. WHILE a Non_Scrolling Room is active, THE Camera SHALL hold a fixed position showing the entire Room.
 13. WHILE a Horizontal_Scrolling Room is active, THE Camera SHALL change only its horizontal position and keep the horizontal centre of the standing Player_Hitbox (the Player_Position, not the smaller hitbox of a slide) at the horizontal centre of the screen (pixel 128), except where the Camera is clamped by criterion 15 or 16.
-14. WHILE a Vertical_Scrolling Room is active, THE Camera SHALL change only its vertical position and keep the vertical centre of the standing Player_Hitbox (the Player_Position, not the smaller hitbox of a slide) at the vertical centre of the 208-scanline Playfield (the visible area below the HUD_Band, not the full 240-scanline screen), except where the Camera is clamped by criterion 15 or 16.
+14. WHILE a Vertical_Scrolling Room is active, THE Camera SHALL change only its vertical position and keep the vertical centre of the standing Player_Hitbox (the Player_Position, not the smaller hitbox of a slide) at the vertical centre of the 192-scanline Playfield (the visible area below the HUD_Band, not the full 240-scanline screen), except where the Camera is clamped by criterion 15 or 16.
 15. WHILE the Camera is at the left or top bound of a scrolling Room, THE Camera SHALL hold position at 0 on the Scroll_Axis even if the Player moves toward that bound.
 16. WHILE the Camera is at the right or bottom bound of a scrolling Room, THE Camera SHALL hold position at the Room's extent minus one screen on the Scroll_Axis even if the Player moves toward that bound.
 17. WHEN the Player reaches a Room bound where the Camera is clamped, THE Player SHALL continue moving until reaching the Room edge or a doorway.
@@ -94,8 +94,8 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 2. IF the Transition_Speed is not one of 1, 2, 4, or 8 pixels per frame, THEN THE Build_Tool SHALL emit a Config_Error naming the Game_Config file, the field, and the permitted values.
 3. IF the Transition_Scroll duration at the configured Transition_Speed exceeds the configured maximum Room_Transition duration, THEN THE Build_Tool SHALL emit a Config_Error naming the Game_Config file, the field, the duration required, and the configured maximum.
 4. WHEN a Room_Transition begins, THE Engine SHALL record the Player's screen position on that frame as the exit position.
-5. WHEN a Transition_Scroll begins, THE Engine SHALL scroll the screen along the Transition_Axis at the constant Transition_Speed on every frame until the screen has scrolled 256 pixels (horizontal Transition_Axis) or 208 pixels (vertical Transition_Axis).
-6. THE Transition_Scroll SHALL last exactly 256 divided by the Transition_Speed frames on the horizontal Transition_Axis and exactly 208 divided by the Transition_Speed frames on the vertical Transition_Axis.
+5. WHEN a Transition_Scroll begins, THE Engine SHALL scroll the screen along the Transition_Axis at the constant Transition_Speed on every frame until the screen has scrolled 256 pixels (horizontal Transition_Axis) or 192 pixels (vertical Transition_Axis).
+6. THE Transition_Scroll SHALL last exactly 256 divided by the Transition_Speed frames on the horizontal Transition_Axis and exactly 192 divided by the Transition_Speed frames on the vertical Transition_Axis.
 7. WHILE a Transition_Scroll is in progress, THE Engine SHALL draw the outgoing Room's Enemy and projectile Sprites at their world positions so that the Sprites scroll out with the outgoing Room.
 8. WHILE a Transition_Scroll is in progress, THE Engine SHALL display the outgoing Room's visible content scrolling out and the destination Room's content scrolling in, adjacent to each other, with no visible seam, gap, or blank frame.
 9. WHILE a Transition_Scroll is in progress, THE Engine SHALL keep PPU rendering enabled on every frame.

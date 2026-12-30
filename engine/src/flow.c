@@ -62,7 +62,7 @@ static unsigned char win_step(void)
     if (fl_t == 0) {
         request(MU_WIN);
     }
-    if (fl_t < 5 && !flow_win_draw((unsigned char)fl_t)) {
+    if (fl_t < 6 && !flow_win_draw((unsigned char)fl_t)) {
         flow_draw((unsigned char)fl_t);
     }
     if (fl_t < WIN_MIN_FRAMES) {
@@ -89,7 +89,7 @@ static unsigned char title_step(void)
         fl_sel = 1;
         flow_menu_read();                           /* task 13A.5 part A (flow_menu.c, bank 7): each time the title is shown (power on, END); CONTINUE first and selected when a valid record exists */
     }
-    if (fl_t < 5) {
+    if (fl_t < 6) {
         if (!(fl_rec && flow_menu_draw((unsigned char)fl_t))) {      /* the menu rows (flow_menu.c), or the title's */
             flow_draw((unsigned char)fl_t);
         }
@@ -156,7 +156,7 @@ unsigned char flow_ready_step(void)
     if (fl_t == 0) {
         request((fl_mode == FM_READY) ? MU_READY : MU_OVER);
     }
-    if (fl_t < 5) {
+    if (fl_t < 6) {
         flow_draw((unsigned char)fl_t);
     }
     if (fl_t >= ((fl_mode == FM_READY) ? CFG_READY_FRAMES : CFG_GAME_OVER_FRAMES)) {

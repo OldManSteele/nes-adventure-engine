@@ -11,7 +11,10 @@ from typing import Any, Mapping
 from .audio import AudioError, _split, sounds_of, tracks_of, _config_records
 from .diagnostics import ErrorList
 EVENTS = ("weapon_fire", "melee_swing", "item_collect", "extra_life", "damage", "death", "ability_acquired", "boss_defeat",
-          "insufficient_ammo", "grapple", "grapple_miss", "blocked")        # the event index is the place in this list
+          "insufficient_ammo", "grapple", "grapple_miss", "blocked",
+          "enemy_hit", "enemy_death", "boss_hit", "boss_death", "levitate", "thaw", "lava_fireball")        # the event index is the place in this list
+BASE_EVENTS = 12                      # the events of task 13.4 (R46.1): every ROM has their rows. The seven after them (task 29.2 sounds, R46.13) have a row only in a project that names one of them or gives a Weapon a sound (game_sounds_in_use), so every other ROM keeps its bytes
+GAME_SOUND_EVENTS = EVENTS[BASE_EVENTS:]
 NONE = 0xFF
 STREAM0, STREAM1 = 0, 15              # audio.h AUDIO_SFX_STREAM0 / AUDIO_SFX_STREAM1
 DEFAULT_LOOP_FRAMES = 24
@@ -20,7 +23,7 @@ def _audio(models: Mapping[str, Any]) -> Mapping[str, Any]:
     return next((d for f, d in sorted(models.items()) if f.split(".", 1)[0] == "audio" and isinstance(d, dict)), {})
 def has_events(models: Mapping[str, Any]) -> bool:
     a = _audio(models)
-    return bool(a.get("events") or a.get("low_health"))
+    return bool(a.get("events") or a.get("low_health") or game_sounds_in_use(models))
 def files_present(models: Mapping[str, Any], project: Path) -> bool:
     return all((Path(project) / str(r["file"])).is_file() for k in ("tracks", "sounds") for r in _config_records(models, "audio", k))
 def check_audio_files(models: Mapping[str, Any], project: Path, errors: ErrorList) -> None:
@@ -45,15 +48,32 @@ def song_frames(text: str, name: str = "track") -> int:
     return math.ceil(rows * sum(groove) / len(groove))
 def track_frames(project: Path, models: Mapping[str, Any]) -> list[int]:
     return [song_frames((Path(project) / t["file"]).read_text(), t["name"]) for t in tracks_of(models)]
+def weapon_sound_names(models: Mapping[str, Any]) -> list[tuple[str | None, str | None]]:
+    """(fire_sound, hit_sound) of every Weapon id of the weapon_table and then the temp_weapon_table (the order of weapons._sections: Main_Weapons by name, Special_Items in file order, Temporary_Weapons by name)."""
+    from .weapons import _sections
+    mains, specials, temps = _sections(models)
+    ws = [w for _f, w in mains] + [s.get("weapon") or {} for _f, s in specials] + [w for _f, w in temps]
+    return [(w.get("fire_sound"), w.get("hit_sound")) for w in ws]
+def game_sounds_in_use(models: Mapping[str, Any]) -> bool:
+    """R46.13: -D GAME_SOUNDS (the hooks of combat.s, weapon.s, physics.s and enemy_a.s) only when the project names one of the seven new events or gives a Weapon a `fire_sound` or `hit_sound`; every other ROM keeps its bytes."""
+    ev = _audio(models).get("events") or {}
+    return any(e in ev for e in GAME_SOUND_EVENTS) or any(f or h for f, h in weapon_sound_names(models))
 def event_tables(models: Mapping[str, Any]) -> dict:
-    """Everything the two files hold, as plain values."""
+    """Everything the two files hold, as plain values. The rows are the named events (the first 12, or all of them with game_sounds_in_use), then one row for each distinct Weapon sound (R46.13)."""
     a = _audio(models)
     sounds = {s["name"]: k for k, s in enumerate(sounds_of(models))}
     prio = {str(r["name"]): int(r["priority"]) for r in _config_records(models, "audio", "sounds")}
     names = [t["name"] for t in tracks_of(models)]
     ev = a.get("events") or {}
-    effect = [sounds[ev[e]] if e in ev else NONE for e in EVENTS]
-    priority = [prio[ev[e]] if e in ev else 0 for e in EVENTS]
+    named = len(EVENTS) if game_sounds_in_use(models) else BASE_EVENTS      # a ROM with the new hooks has a row for each event id (an unnamed one has no sound); the others keep their 12 rows
+    rows = [ev.get(e) for e in EVENTS[:named]]
+    wsn = weapon_sound_names(models)
+    for n in sorted({n for pair in wsn for n in pair if n}, key=lambda n: sounds[n]):     # one row for each Weapon sound, in the order of the sounds
+        rows.append(n)
+    row_of = {n: k for k, n in enumerate(rows) if n and k >= named}
+    weapon_rows = [(row_of[f] if f else EVENTS.index("weapon_fire"), row_of[h] if h else NONE) for f, h in wsn]
+    effect = [sounds[n] if n else NONE for n in rows]
+    priority = [prio[n] if n else 0 for n in rows]
     low = a.get("low_health")
     low_t = None
     if low:
@@ -61,8 +81,15 @@ def event_tables(models: Mapping[str, Any]) -> dict:
                  "percent": int(low["threshold_percent"]), "loop_frames": int(low.get("loop_frames", DEFAULT_LOOP_FRAMES))}
     items = [next(r for r in _config_records(models, "items", "items") if str(r["name"]) == n) for n in sorted(str(r["name"]) for r in _config_records(models, "items", "items"))]
     ijingle = [names.index(str(r["jingle"])) if r.get("jingle") else NONE for r in items]
-    return {"effect": effect, "priority": priority, "stream": [STREAM0] * len(EVENTS), "low": low_t, "item_jingle": ijingle,
+    return {"effect": effect, "priority": priority, "stream": [STREAM0] * len(rows), "low": low_t, "item_jingle": ijingle,
+            "weapon_rows": weapon_rows,
             "flow": {key: names.index(str(a[key])) for key, _ in FLOW if a.get(key) in names}, "track_names": names}
+def emit_weapon_sound_table(models: Mapping[str, Any]) -> bytes:
+    """`weapon_sound_table` (R46.13; the --game ROM with -D GAME_SOUNDS): 2 bytes for every Weapon id (weapon_table rows, then temp_weapon_table rows): byte 0 is the event row of its fire sound (the event weapon_fire, row 0, when it has none) and byte 1 the event row of its hit sound ($FF: none; sound.inc then plays the event enemy_hit for a damaging hit and nothing for a freeze, a stun or a detonation)."""
+    rows = event_tables(models)["weapon_rows"]
+    if len(rows) > 127:
+        raise AudioError(f"at most 127 Weapon ids can have a sound in weapon_sound_table (a Weapon id times 2 is one byte), found {len(rows)}")
+    return b"".join(bytes(r) for r in rows) or b"\xff\xff"
 def _macro(s: str) -> str:
     return re.sub("[^0-9A-Za-z]", "_", s).upper()
 def audio_events_files(project: Path, models: Mapping[str, Any]) -> tuple[str, str]:
@@ -71,7 +98,7 @@ def audio_events_files(project: Path, models: Mapping[str, Any]) -> tuple[str, s
     h = ["/* audio_events.h: generated by the Build_Tool (task 13.4 part B). Do not edit. Event index -> effect index is audio_event_effect (audio_events.inc). */"]
     for k, e in enumerate(EVENTS):
         h.append(f"#define AEV_{e.upper()} {k}")
-    h += [f"#define AEV_COUNT {len(EVENTS)}", f"#define AEV_NONE {NONE}"]
+    h += [f"#define AEV_COUNT {len(t['effect'])}", f"#define AEV_NONE {NONE}"]
     for key, label in FLOW:
         if key in t["flow"]:
             h.append(f"#define AUDIO_SONG_{label} {t['flow'][key]}")
@@ -87,7 +114,7 @@ def audio_events_files(project: Path, models: Mapping[str, Any]) -> tuple[str, s
     def byte(label: str, vals: list[int]) -> list[str]:
         return [f".export {label}", f"{label}:"] + ([f"    .byte {', '.join(str(v) for v in vals)}"] if vals else []) + [""]
     inc = ["; audio_events.inc: generated by the Build_Tool (task 13.4 part B). Do not edit. Included by engine/src/sound.inc (task 13.4 part C, the --sound ROM only).",
-           f"AEV_COUNT = {len(EVENTS)}"]
+           f"AEV_COUNT = {len(t['effect'])}"]
     if t["low"]:
         lo = t["low"]
         inc += [f"AUDIO_LOW_HEALTH_EFFECT = {lo['effect']}", f"AUDIO_LOW_HEALTH_PERCENT = {lo['percent']}",

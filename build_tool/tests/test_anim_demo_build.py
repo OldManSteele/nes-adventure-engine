@@ -11,12 +11,12 @@ import pytest
 import yaml
 from nesbuild.build import build_project
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import RAM_LIMIT, segment_sizes, sha, symbols
-from test_sound_build import TOUR_SHA256_PREFIX
+from build_helpers import RAM_LIMIT, segment_sizes, sha, symbols
+from build_helpers import TOUR_SHA256_PREFIX
 PROJECT = REPO_ROOT / "games" / "anim_demo"
 MAKE_ANIM_DEMO = REPO_ROOT / "build_tool" / "scripts" / "make_anim_demo.py"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the animation demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-ANIM_DEMO_SHA256_PREFIX = "e42d0e90"      # task 13A.13 part C1: the first pin of the ROM
+ANIM_DEMO_SHA256_PREFIX = "9aab004f"      # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: e42d0e90; task 13A.13 part C1: the first pin of the ROM
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     root = tmp_path_factory.mktemp("anim_demo")

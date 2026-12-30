@@ -1,5 +1,5 @@
--- Spell 4 (R64.4): the stun of a Boss (test_stun_boss.py). The ROM is a copy of games/dust_and_iron that starts in the Boss Room with the Ability Strike (a Special_Item with `stuns`, Item_Ammo 9, no Mana).
--- Title, START, the title card (120 frames), the Boss active, SELECT to the strike (wpn_sel 3: the third Special_Item; the first two are not held), the Player is moved 20 pixels left of the Boss, B. Records (info) for 30 frames after the cast: the Boss's
+-- Spell 4 (R64.4): the stun of a Boss (test_stun_boss.py). The ROM is a copy of games/game_hooks that starts in the Boss Room (hub) with the Ability Strike (a Special_Item with `stuns`, Item_Ammo 9, no Mana).
+-- Title, START, the title card (120 frames), the Boss active, SELECT to the strike (wpn_sel 1: the only Special_Item of the game_hooks copy), the Player is moved 20 pixels left of the Boss, B. Records (info) for 30 frames after the cast: the Boss's
 -- lifecycle state (boss_state >> 5: 2 active, 3 stunned), boss_hit (the frames left), boss_health; and the Item_Ammo of the strike before and after.
 local START, B, SELECT = 0x10, 0x40, 0x20
 local pad_now = 0

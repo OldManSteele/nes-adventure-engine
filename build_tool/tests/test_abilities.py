@@ -58,9 +58,9 @@ def test_gate_bytes_and_doorway_gate_byte(ctx):
 
 
 def test_door_gate_byte():
-    east = Doorway("east", 504, 160, 8, 32, "right", 16, 160, 3)
-    west = Doorway("west", 0, 160, 8, 32, "left", 480, 160, 3)
-    vault, back = Door("vault", 256, 160, 16, 32, 16, 160, 4), Door("back", 256, 160, 16, 32, 256, 160, 4)
+    east = Doorway("east", 504, 144, 8, 32, "right", 16, 144, 3)
+    west = Doorway("west", 0, 144, 8, 32, "left", 480, 144, 3)
+    vault, back = Door("vault", 256, 144, 16, 32, 16, 144, 4), Door("back", 256, 144, 16, 32, 256, 144, 4)
     models = {"abilities.yaml": {"abilities": [{"name": n, "id": i, "effect": "weapon_unlock", "message": "m"} for n, i in ABILITIES.items()]}, "text.yaml": {"strings": {"m": "M"}}}
     a = mk("A", [gate("Lasso", "vault"), gate("Lasso", "east", x=96, y=0, w=16, h=16)], [east], [vault])
     rooms = {"A": a, "B": mk("B", doorways=[west]), "C": mk("C", doors=[back])}

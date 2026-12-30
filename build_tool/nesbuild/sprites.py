@@ -60,8 +60,8 @@ ENGINE_SPRITE_TILES = {
 MAX_SPRITE_DEFS = 256                   # a sprite index is one byte
 SPRITES_FILE = "config/sprites.yaml"
 AREAS_FILE = "config/areas.yaml"
-PLAYFIELD_TOP = 32                      # the HUD_Band height (R30.22): Playfield scanlines are 32 to 239
-PLAYFIELD_WIDTH, PLAYFIELD_HEIGHT = 256, 208
+PLAYFIELD_TOP = 48                      # the HUD_Band height (R30.22, task 30): Playfield scanlines are 48 to 239
+PLAYFIELD_WIDTH, PLAYFIELD_HEIGHT = 256, 192
 METATILE = 16
 TOTAL_BUDGET = 64                       # R30.2
 ENEMY_PROJECTILE_SLOTS = 4              # R27.2: at most 4 Enemy projectiles are live at once (proj.h: PROJ_SLOTS 8 minus the 4 Player slots)
@@ -730,7 +730,7 @@ def check_sprite_budget(models: Mapping[str, Any], defs: Sequence[SpriteDef], er
 @dataclass(frozen=True)
 class ScanlineFigure:
     count: int
-    scanline: int           # screen scanline, 32 to 239 (the HUD_Band is 0 to 31)
+    scanline: int           # screen scanline, 48 to 239 (the HUD_Band is 0 to 47)
     camera: int             # Camera position along the Scroll_Axis, in pixels
 
 

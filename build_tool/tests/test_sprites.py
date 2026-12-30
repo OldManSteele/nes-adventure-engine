@@ -375,9 +375,9 @@ def test_the_scanline_figure_of_a_room(project):
     by = {d.name: d for d in sb.defs}
     start = room_scanlines(ctx.rooms["start"], ctx.models, by)
     # Player hero is 2 Sprites wide; player projectiles: the largest max_projectiles (5) x 1 = 5 (budget 8); the Room has a ranged Enemy
-    # (outlaw, bullet: 1 Sprite wide). Both Enemies (2 wide, at y 16 and 8 tall) are in the window: 2 + 2 on one scanline.
+    # (outlaw, bullet: 1 Sprite wide). Both Enemies (2 wide, at y 16 and 8 tall) are in the window: 2 + 2 on one scanline.  The scanline is a screen scanline: the HUD_Band is 48 pixels, so y 16 of the Playfield is scanline 64.
     assert start.count == 2 + 5 + 1 + 2 + 2
-    assert start.scanline == 32 + 16
+    assert start.scanline == 48 + 16
     hall = room_scanlines(ctx.rooms["hall"], ctx.models, by)
     assert hall.count == 2 + 5 + 0 + 3            # Boss: giant 3 Sprites wide, no Enemies
 
@@ -394,8 +394,8 @@ def test_the_limit_report_shows_tile_use_per_bank_and_the_scanline_figure_of_eac
     joined = "\n".join(text)
     assert "Shared_Sprite_Bank Tiles" in joined and "25 /       64" in joined
     assert "Area Frontier Town sprite Tiles" in joined and "23 /      192" in joined
-    assert "  start: 12 of 8 Sprites at scanline 48, Camera position 0" in text
-    assert "  hall: 10 of 8 Sprites at scanline 48, Camera position 0" in text
+    assert "  start: 12 of 8 Sprites at scanline 64, Camera position 0" in text
+    assert "  hall: 10 of 8 Sprites at scanline 64, Camera position 0" in text
     assert [(w.file, w.field) for w in rep.errors.warnings if w.field == "sprites per scanline"] == [
         ("maps/start.json", "sprites per scanline"), ("maps/hall.json", "sprites per scanline")]
     assert not rep.errors.errors

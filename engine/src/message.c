@@ -5,7 +5,7 @@
  * What differs from the flow screens is the way back, because the Room is on screen when the display starts and has to be there again: the text goes into the nametable cells that the Camera shows (the Camera is moved to a
  * multiple of 32 pixels, so that the Attribute_Table blocks line up), and afterwards the Metatile columns that those cells belong to are queued again (queue_column, as a Direct_Load does) with the Camera put back.
  * A Vertical_Scrolling Room (task 14.1 part C) is drawn in the ring slots: the Camera is moved to the next ring pixel that is a multiple of 16 (so a slot starts on the first Playfield line, and its two Tile rows are one Attribute_Table
- * quadrant row), a line of text owns one slot (the text Tile row, then the blank row under it), the lines start at slot a + (13 - lines) / 2 of the 13 that the Playfield shows, and afterwards the Metatile rows of those slots are queued
+ * quadrant row), a line of text owns one slot (the text Tile row, then the blank row under it), the lines start at slot a + (12 - lines) / 2 of the 12 that the Playfield shows, and afterwards the Metatile rows of those slots are queued
  * again (queue_row) with the Camera put back. The ROMs without a vertical Room (every ROM but the game ROM and the message demo) never reach this code.
  *
  * The text. message_text.s (generated, text.yaml `strings` through the character map, file order): u8 line count (1 to 3), then per line a length byte (1 to 28) and its font Tiles. A line is centred in screen columns 2 to 29
@@ -129,15 +129,15 @@ static void put_attr(unsigned char row, unsigned char val)
     }
 }
 #ifdef GAME
-/* Vertical_Scrolling Room: the PPU address of the first Tile row of ring slot `slot` (stream.s tile_addr: page A from nametable row 4, page B from row 0). */
+/* Vertical_Scrolling Room: the PPU address of the first Tile row of ring slot `slot` (stream.s tile_addr: page A from nametable row 6, page B from row 0). */
 static unsigned int slot_addr(unsigned char slot)
 {
-    return (slot < 13) ? (unsigned int)(0x2080 + ((unsigned int)slot << 6)) : (unsigned int)(0x2800 + ((unsigned int)(slot - 13) << 6));
+    return (slot < 12) ? (unsigned int)(0x20C0 + ((unsigned int)slot << 6)) : (unsigned int)(0x2800 + ((unsigned int)(slot - 12) << 6));
 }
 static unsigned char slot_of_line(unsigned char k)
 {
     unsigned char sl = (unsigned char)(s_vfirst + k);
-    return (sl >= 28) ? (unsigned char)(sl - 28) : sl;
+    return (sl >= 27) ? (unsigned char)(sl - 27) : sl;
 }
 /* Line k of a Vertical_Scrolling Room: its text row (`text`), or the blank row under it and the Attribute_Table row of its slot (palette 3 for the quadrants of the lines of that row so far). */
 static void put_vline(unsigned char k, unsigned char text)
@@ -222,16 +222,16 @@ static void show(unsigned char text, unsigned int frames)
         }
         area_r0 = SPLIT_HUD_R0;
         a = (unsigned int)((rl_ring + 15) >> 4);                        /* the first slot that starts on or after the Camera's first line */
-        s_vrow = (unsigned char)((rl_cam >> 4) + (a - (rl_ring >> 4)) + ((13 - lines) >> 1));    /* the Room row of line 0: Room row (rl_cam >> 4) is in the slot of rl_ring >> 4 */
-        if (a >= 28) {
-            a -= 28;
+        s_vrow = (unsigned char)((rl_cam >> 4) + (a - (rl_ring >> 4)) + ((12 - lines) >> 1));    /* the Room row of line 0: Room row (rl_cam >> 4) is in the slot of rl_ring >> 4 */
+        if (a >= 27) {
+            a -= 27;
         }
-        s_vfirst = (unsigned char)(a + ((13 - lines) >> 1));
+        s_vfirst = (unsigned char)(a + ((12 - lines) >> 1));
         s_cy = stream_cam_y;
         s_cnt = stream_cam_nt;
         a <<= 4;                                                        /* the ring pixel of that slot, staged as world.s cam_stage does */
         if (a < PAGE_B_PIXELS) {
-            stream_cam_y = (unsigned char)(32 + a);
+            stream_cam_y = (unsigned char)(48 + a);
             stream_cam_nt = 0;
         } else {
             stream_cam_y = (unsigned char)(a - PAGE_B_PIXELS);

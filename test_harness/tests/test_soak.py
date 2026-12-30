@@ -160,7 +160,7 @@ def test_soak_runs_clean_and_reports_figures(soak):
             assert int(info["cam_min"]) == 0 and int(info["cam_max"]) == horizontal.ROOM.max_camera
         else:
             assert int(info["cam_min"]) == 0 and int(info["cam_max"]) == vertical.VROOM.max_camera_y
-            assert int(info["distances_covered"]) == 207
+            assert int(info["distances_covered"]) == 191                      # 1 to 191 (task 30: the 192-line Playfield), each at least once
     figures = {k: v for k, v in info.items() if k not in ("png",)}
     figures.update(zeropage_bytes=memory.zeropage_used, ram_bytes=memory.ram_used,
                    second_run_host_seconds=second.info["host_seconds"])

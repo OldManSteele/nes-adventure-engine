@@ -9,10 +9,10 @@ import nesbuild.rom as romlib
 from nesbuild.build import build_project
 from nesbuild.tools import REPO_ROOT
 from nesbuild.weapons import decode_weapon_table
-from test_hud_build import sha, segment_sizes
+from build_helpers import sha, segment_sizes
 PROJECT = REPO_ROOT / "games" / "mage"
-MAGE_SHA256_PREFIX = "d48969a5"          # spell 4: its own icon (hud.png Tiles 72, 73, 88, 89) and the effects Sprite budget 8; before: 677a2b35 (spell 4, the lightning strike; before: 7d5b338c (fireball range 84 pixels (on screen from the middle); before: 91f4b608 (all spells and levitate from the start (starting_state, Ability Levitate); before: 45563983 (spell 3 part C (the cracked wall in Room start); before: 648342dd (spell 3 part A, the fireball), 73981ba6 (task 29.2 part D (the lava pit and the fireball); before: b476f9b5 (spell 2), f8f6587f (spell 1, a quarter screen), c1af9b8b (half screen), task 29.1 ce491c78
-MAGE_GAME_SHA256_PREFIX = "25175f22"     # the stun fix (a spell stun holds the Enemy in place; an invulnerable Enemy is not stunned); before: 4ddb01bb spell 4: the icon, the ring and the screen flash; before: 918da49c (spell 4, the lightning strike (-D STUN); before: c552c49e (fireball range 84 pixels; before: 28cdc0b9 (all spells and levitate from the start; before: 06e84bdc (spell 3 part C (weak walls, -D WEAK); before: fc29380d (spell 3 part B, splash), e339aac6 (unlimited Mana for play-testing (max 255, regen 1); before: 37415bbe (spell 3 part A, the fireball), 4c0e2986 (task 29.2 part D (the lava pit and the fireball); before: c76c7401 (Mana), 9fe2289e (spell 2), f01a735b (spell 1, a quarter screen), ae7f60fa (half screen), task 29.1 c6949214
+MAGE_SHA256_PREFIX = "0a16f881"          # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: e4b88608; 2026-12: the death poof of the gnome, the book and the goblin (death Animations); before: 5df407fd the arcane missile pulses (3 frames, played 0, 1, 2, 1); before: 6127aff9 task 30 (the 48-pixel HUD_Band, 12-row Rooms, the scroll HUD: the Engine change forces a new pin); before: e04ca1fd 2026-12: the castle art, the hall, the adornments and the parchment HUD; before: d48969a5 spell 4: its own icon (hud.png Tiles 72, 73, 88, 89) and the effects Sprite budget 8; before: 677a2b35 (spell 4, the lightning strike; before: 7d5b338c (fireball range 84 pixels (on screen from the middle); before: 91f4b608 (all spells and levitate from the start (starting_state, Ability Levitate); before: 45563983 (spell 3 part C (the cracked wall in Room start); before: 648342dd (spell 3 part A, the fireball), 73981ba6 (task 29.2 part D (the lava pit and the fireball); before: b476f9b5 (spell 2), f8f6587f (spell 1, a quarter screen), c1af9b8b (half screen), task 29.1 ce491c78
+MAGE_GAME_SHA256_PREFIX = "b583baf8"     # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: 6716b9ed; task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1) and task 29.2 sounds (the events and the per-spell fire and hit sounds, -D GAME_SOUNDS: the Engine hooks of combat.s, weapon.s, physics.s, enemy_a.s and game_sound.s): the Engine changes force a new pin; before: 5a1f1c4e 2026-12: the death poof, no hit-stop on a kill (combat.s), the ladder hooks in the $C000 code area (LADDER_FIXED_EXTRA), the area bank load of fade.c in assembler; before: e07ee93b the arcane missile pulses (3 frames, played 0, 1, 2, 1); before: fc5e58d8 the cave fireball rises from below the screen (placement y 192, rise 176, gravity 2); before: d10f6771 task 30 (the 48-pixel HUD_Band, 12-row Rooms, the scroll HUD: the Engine change forces a new pin); before: 75634230 2026-12: the castle art, the hall and walk-behind, the parchment HUD and spell bar, Mars, the game-ROM Engine changes (call_bank, hazard turn, freeze rule, explosion fix, explosion in bank 8); before: 25175f22 the stun fix (a spell stun holds the Enemy in place; an invulnerable Enemy is not stunned); before: 4ddb01bb spell 4: the icon, the ring and the screen flash; before: 918da49c (spell 4, the lightning strike (-D STUN); before: c552c49e (fireball range 84 pixels; before: 28cdc0b9 (all spells and levitate from the start; before: 06e84bdc (spell 3 part C (weak walls, -D WEAK); before: fc29380d (spell 3 part B, splash), e339aac6 (unlimited Mana for play-testing (max 255, regen 1); before: 37415bbe (spell 3 part A, the fireball), 4c0e2986 (task 29.2 part D (the lava pit and the fireball); before: c76c7401 (Mana), 9fe2289e (spell 2), f01a735b (spell 1, a quarter screen), ae7f60fa (half screen), task 29.1 c6949214
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     root = tmp_path_factory.mktemp("mage_project")
@@ -89,7 +89,7 @@ def test_the_arcane_missile_is_the_ranged_main_weapon_with_1_damage_and_2_on_scr
     assert re.search(r"^main_weapon: arcane_missile$", state, re.M)
 def test_the_arcane_missile_has_a_spell_icon(built):
     hud = (PROJECT / "config" / "hud.yaml").read_text()
-    assert re.search(r"^  - \{weapon: arcane_missile, tile: \d+\}", hud, re.M)
+    assert re.search(r"^  - \{weapon: arcane_missile, tile: \d+, x: \d+\}", hud, re.M)            # its icon on the spell bar (2026-12)
 def test_the_frost_bolt_is_a_ranged_spell_with_2_damage_a_larger_sprite_and_the_whole_screen(built):
     rows = decode_weapon_table((built["root"] / "game_a" / "mage-game" / "data" / "weapon_table.bin").read_bytes())
     w = rows[1]
@@ -101,7 +101,7 @@ def test_the_frost_bolt_is_a_ranged_spell_with_2_damage_a_larger_sprite_and_the_
     assert proj["frost_bolt"]["sprite"] == "frost" and proj["frost_bolt"]["speed"] * (proj["frost_bolt"]["lifetime"] - 2) // 16 == 256
 def test_the_frost_bolt_has_a_spell_icon(built):
     hud = (PROJECT / "config" / "hud.yaml").read_text()
-    assert re.search(r"^  - \{weapon: frost_bolt, tile: \d+\}", hud, re.M)
+    assert re.search(r"^  - \{weapon: frost_bolt, tile: \d+, x: \d+\}", hud, re.M)            # its icon on the spell bar (2026-12)
 def test_the_frost_bolt_freezes_and_the_fireball_is_frozen_for_10_seconds():
     import yaml
     weapons = yaml.safe_load((PROJECT / "config" / "weapons.yaml").read_text())
@@ -122,10 +122,10 @@ def test_the_fireball_is_a_ranged_spell_with_3_damage_4_mana_and_an_arc_that_det
     assert 29 <= math.degrees(math.atan2(proj["lift"], proj["speed"])) <= 31, proj
     t = 2 * proj["lift"] / proj["gravity"]                       # frames to fall back to the launch height
     assert 75 <= proj["speed"] / 16 * t <= 95, proj             # level-ground range in pixels: under 110 so that a shot from the middle of the 256 pixel screen lands on screen
-def test_the_fireball_has_a_spell_icon_and_the_fire_tome_is_in_room_start(built):
+def test_the_fireball_has_a_spell_icon_and_the_mage_starts_with_it(built):
     hud = (PROJECT / "config" / "hud.yaml").read_text()
-    assert re.search(r"^  - \{weapon: fireball, tile: \d+\}", hud, re.M)
-    assert '"name": "fire_tome"' in (PROJECT / "maps" / "start.json").read_text()
+    assert re.search(r"^  - \{weapon: fireball, tile: \d+, x: \d+\}", hud, re.M)            # its icon on the spell bar (2026-12)
+    assert re.search(r"^abilities: \[.*\bFire\b.*\]", (PROJECT / "config" / "starting_state.yaml").read_text(), re.M)      # 2026-12: no tomes in Room start, the mage starts with every spell
 def test_the_fireball_splash_does_2_and_hurts_the_mage(built):
     """Spell 3, part B (R62): the detonation sets splash_damage 2 (the direct hit keeps the Weapon's 3) and hurts_player; the game ROM links the splash code."""
     import yaml
@@ -144,9 +144,33 @@ def test_the_lightning_strike_is_a_stun_spell_of_5_mana_with_a_burst_of_radius_3
     proj = {p["name"]: p for p in yaml.safe_load((PROJECT / "config" / "projectiles.yaml").read_text())["projectiles"]}["lightning"]
     assert proj["motion"] == "burst" and proj["detonation"] == {"fuse": 1, "radius": 3}, proj
     assert built["flags"].get("stun") is True, built["flags"]
-def test_the_lightning_strike_has_an_icon_a_tome_and_an_ability(built):
+def test_the_lightning_strike_has_an_icon_an_ability_and_the_mage_starts_with_it(built):
     hud = (PROJECT / "config" / "hud.yaml").read_text()
-    assert re.search(r"^  - \{weapon: lightning_strike, tile: \d+\}", hud, re.M)
+    assert re.search(r"^  - \{weapon: lightning_strike, tile: \d+, x: \d+\}", hud, re.M)            # its icon on the spell bar (2026-12)
     assert "name: lightning_tome" in (PROJECT / "config" / "items.yaml").read_text()
     assert "name: Lightning, id: 6, effect: weapon_unlock" in (PROJECT / "config" / "abilities.yaml").read_text()
-    assert '"name": "lightning_tome"' in (PROJECT / "maps" / "start.json").read_text()
+    assert re.search(r"^abilities: \[.*\bLightning\b.*\]", (PROJECT / "config" / "starting_state.yaml").read_text(), re.M)      # 2026-12: no tomes in Room start, the mage starts with every spell
+def test_the_game_rom_has_the_sound_hooks_and_the_plain_rom_has_none(built):
+    """Task 29.2 sounds (R46.13): -D GAME_SOUNDS and game_sound.s only in the --game ROM, whose audio.yaml names the new events and whose four spells have a fire sound."""
+    assert built["flags"]["game_sounds"] is True
+    game = (built["root"] / "game_a" / "mage-game" / "mage-game.lbl").read_text()
+    for name in ("gs_wfire", "gs_det", "gs_hit_defl", "gs_dmg", "gs_kill", "gs_bhit", "gs_bkill", "gs_levitate", "_weapon_sound_table"):
+        assert f" .{name}\n" in game, name
+    plain = (built["root"] / "plain_a" / "mage" / "mage.lbl").read_text()
+    assert "gs_wfire" not in plain and "weapon_sound_table" not in plain
+def test_the_weapon_sound_table_has_two_bytes_for_each_of_the_four_spells(built):
+    from nesbuild import audio_events as ae
+    from nesbuild.build import BuildContext, stage_load
+    ctx = BuildContext(project=PROJECT, out_dir=built["root"] / "tbl")
+    stage_load(ctx)
+    t = ae.event_tables(ctx.models)
+    names = [s["name"] for s in ctx.models["audio.yaml"]["sounds"]]
+    sounds = {n: k for k, n in enumerate(names)}
+    rows = ae.emit_weapon_sound_table(ctx.models)
+    assert len(rows) == 8
+    # Weapon ids: arcane_missile (the Main_Weapon), then frost_bolt, fireball, lightning_strike (Special_Items in file order)
+    fire = [t["effect"][rows[2 * i]] for i in range(4)]
+    assert fire == [sounds["player_arcane_fire"], sounds["player_frost_fire"], sounds["player_fireball_fire"], sounds["player_lightning_fire"]]
+    hit = [t["effect"][rows[2 * i + 1]] if rows[2 * i + 1] != ae.NONE else None for i in range(4)]
+    assert hit == [sounds["arcane_hit_enemy"], sounds["frost_hit_enemy"], sounds["fireball_hit_enemy"], None]
+    assert len(t["effect"]) == 19 + 7                                    # the 19 events and one row for each of the 7 Weapon sounds

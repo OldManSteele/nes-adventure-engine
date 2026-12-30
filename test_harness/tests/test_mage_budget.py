@@ -37,8 +37,8 @@ def cellar():
 def desk():
     return run_mode("desk")
 def boot_lag_only(f):
-    """The only lag frame is the first one of the boot (frame 13 of the run, Room index of the start)."""
-    return f["lag"] == 1 and int(f["lagf"].split(":")[0]) < 30 and f["over"] == 0
+    """No lag frame at all, the boot included (2026-12: the boot load hands over with one wait_frame; before, the first frame of the boot lagged), and no pass over budget."""
+    return f["lag"] == 0 and f["over"] == 0
 @pytest.mark.parametrize("name", ["field", "climb", "cellar"])
 def test_the_worst_case_walks_have_no_lag_frame_and_stay_in_the_budgets(name, request):
     f = request.getfixturevalue(name)

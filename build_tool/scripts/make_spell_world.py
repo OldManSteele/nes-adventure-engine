@@ -1,5 +1,5 @@
-"""Write the Game_Project `games/spell_world` (task 28.7): the fixture of the spell select and the weapon icons with eight spells (R56.8, R23.9, R23.16, D5) for test_harness/tests/test_spell_select.py
-and test_spell_select_build.py.
+"""Write the Game_Project `games/spell_world` (task 28.7): the eight spells, their weapon icons and Abilities (R56.8, R23.9, R23.16, D5). The fixture itself and its tests were removed 2026-12
+(games/mage covers the spell select); this module stays because make_mage_budget.py takes its ABILITIES, WEAPONS, STARTING_STATE, HUD_ELEMENTS and TEXT.
 It is games/mana_world (task 28.6; its Rooms, its Mana, its Item set) with these changes:
   abilities.yaml   Canteen (key), Levitate, and eight spell Abilities (weapon_unlock): Firebolt, Frost, Thunder, Gale, Stone, Shadow, Holy, Meteor
   weapons.yaml     Main_Weapon arcane_blast (melee: R23.22) and eight Special_Items in this file order: firebolt 3, frost_nova 4, thunder 5, gale 6, stone_spike 7, shadow_bolt 8, holy_light 9, meteor 10 Mana

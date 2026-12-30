@@ -15,7 +15,7 @@ from nesbuild.rooms import decode_room_blob, emit_room_blob, check_world
 from nesbuild.tiledload import Placement
 from nesbuild.tools import REPO_ROOT
 from test_checkpoints import cells, world
-from test_hud_build import sha, symbols
+from build_helpers import sha, symbols
 from test_sprites import build as build_sprites_of
 PROJECT = REPO_ROOT / "games" / "mana_world"
 def run(project, root, **kw):
@@ -137,7 +137,7 @@ def test_the_item_table_flag_bit_1_is_save_on_collect(project):
     flags = {n: r[5] for n, r in zip(names, rows)}
     assert flags == {"big_potion": 0, "canteen": 1, "heart": 0, "mana_crystal": 1, "mana_potion": 0 | 2}, flags      # canteen and mana_crystal are Protected_Items (bit 0)
 def blob_with(props):
-    w = world([Placement("Checkpoint", "cp", 64, 160, 0, 0, props, "things", 9)])
+    w = world([Placement("Checkpoint", "cp", 64, 144, 0, 0, props, "things", 9)])      # task 30: the floor of a 12-row Room is at y 176, so the standing Checkpoint is at y 144 (160 before)
     errors_ = ErrorList()
     checks = check_world(w, errors_)
     assert checks.ok and not errors_.errors
@@ -145,7 +145,7 @@ def blob_with(props):
 def test_room_header_byte_20_is_1_for_a_checkpoint_that_is_not_a_save_point():
     assert blob_with({})[20] == 1 and blob_with({"save": False})[20] == 1
     assert blob_with({"save": True})[20] == 0
-    assert decode_room_blob(blob_with({}))["checkpoints"] == [(64, 160)]
+    assert decode_room_blob(blob_with({}))["checkpoints"] == [(64, 144)]
 def test_a_room_without_a_checkpoint_has_byte_20_zero():
     errors_ = ErrorList()
     w = world()
@@ -155,11 +155,10 @@ def test_a_checkpoint_save_point_changes_only_byte_20(tmp_path):
     a, b = blob_with({"save": True}), blob_with({})
     assert len(a) == len(b) and [i for i in range(len(a)) if a[i] != b[i]] == [20]
 # ------------------------------------------------------------------------------------------------ the template game and the slice keep their bytes
-TEMPLATE_GAME_SHA256_PREFIX = "bf915032"         # task 15F.4: the first pin of the game ROM of games/template (`saves: true`, `save_on_enter` on its Area: every Save_Point it had before the keys existed)
-DUST_GAME_SHA256_PREFIX = "d4f00093"             # task 15F.4: the first pin of the game ROM of games/dust_and_iron (`saves: true`, `save` on its two Checkpoints, `save_on_defeat` on the Bandit Chief, `save_on_enter`)
+TEMPLATE_GAME_SHA256_PREFIX = "0d59f73c"         # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: 71efa17a; 2026-12 (second): task 30, the hit-stop and hit flash, the ladder hooks in the $C000 code area, no hit-stop on a kill, fade.c area bank in assembler; before: 327e962f 2026-12: the game-ROM Engine changes of the mage work (call_bank stack, hazard turn, explosion fix, explosion in bank 8); before: bf915032; task 15F.4: the first pin of the game ROM of games/template (`saves: true`, `save_on_enter` on its Area: every Save_Point it had before the keys existed)
 # These ROMs had no pin before this task. They are the bytes of before: with every Save_Point on the Build_Tool writes no new constant, header byte 20 is 0 and no item flag changes (the tests above), and the
-# pins of a flow ROM (games/key_world, test_key_items.py, 33e701c8, set in task 15 part B1) and of a game ROM (games/levitate_world, test_mana_build.py, e529c6c6, set in task 28.8) that take the same code held.
-@pytest.mark.parametrize("game, prefix", [("template", TEMPLATE_GAME_SHA256_PREFIX), ("dust_and_iron", DUST_GAME_SHA256_PREFIX)])
+# pin of a flow ROM (games/key_world, test_key_items.py, 33e701c8, set in task 15 part B1) that takes the same code held.
+@pytest.mark.parametrize("game, prefix", [("template", TEMPLATE_GAME_SHA256_PREFIX)])             # dust_and_iron was retired in the trim of 2026-12
 def test_the_template_game_and_the_slice_keep_their_rom_bytes(game, prefix, tmp_path):
     assert build_project(REPO_ROOT / "games" / game, tmp_path / game, out=io.StringIO(), err=io.StringIO(), game=True) == 0
     rom = tmp_path / game / f"{game}-game" / f"{game}-game.nes"

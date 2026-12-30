@@ -36,10 +36,10 @@ on_exec('oam_build', function()
   if b >= 140 and b < 180 then saved = { 'inv', rd8('ph_inv') }; wr8('ph_inv', 30) end
   if b >= 180 and b < 190 then saved = { 'y', rd16(sym('ph_y') + 1) }; wr16(sym('ph_y') + 1, 65536 - 8) end
   local tfm, room, st = rd8('tf_mode'), rd8('rl_index'), rd8('ph_state')
-  if b == 200 then poke_pos(730, 152); pad_now = 1; stage = 1
+  if b == 200 then poke_pos(730, 136); pad_now = 1; stage = 1
   elseif stage == 1 and tfm == 1 then stage = 2
   elseif stage == 2 and tfm == 0 and room == 2 then stage = 3; t_stage = b
-  elseif stage == 3 and b == t_stage + 10 then pad_now = 0; wr8('ph_health', 10); poke_pos(144, 152); stage = 4
+  elseif stage == 3 and b == t_stage + 10 then pad_now = 0; wr8('ph_health', 10); poke_pos(144, 136); stage = 4
   elseif stage == 4 and st == 6 then stage = 5; t_stage = b
   elseif stage == 5 and b == t_stage + 90 then pad_now = 0x20
   elseif stage == 5 and b == t_stage + 93 then pad_now = 0; stage = 6
@@ -177,7 +177,7 @@ def test_a_left_facing_player_flips_in_place_and_covers_the_same_pixels_as_facin
         x, y = position(c.s)
         frame = hero.frames[hero_frame_of(built, c.oam)]
         xs = [dx for _, dx, _ in frame]
-        assert [(e[3], e[0] - 31) for e in c.oam[:6]] == [(x + min(xs) + max(xs) - dx, y + dy) for _, dx, dy in frame]
+        assert [(e[3], e[0] - 47) for e in c.oam[:6]] == [(x + min(xs) + max(xs) - dx, y + dy) for _, dx, dy in frame]
         assert {e[3] for e in c.oam[:6]} == {x + dx for dx in xs}                                  # the same columns as facing right
         hb = hero.hitbox
         assert min(e[3] for e in c.oam[:6]) <= x + hb.offset_x and max(e[3] for e in c.oam[:6]) + 7 >= x + hb.offset_x + hb.width - 1     # the drawn span holds the Player_Hitbox
@@ -209,8 +209,8 @@ def test_no_sprite_row_is_written_above_the_playfield_top(built, session):
     hero = built.sprites[HERO]
     rows_in = [e for e in hero.frames[0] if -8 + e[2] >= 0]
     assert 0 < len(rows_in) < 6 and all(c.visible == len(rows_in) for c in cut)       # the top row of Tiles is cut, the others are drawn
-    assert all(c.miny >= 31 for c in session if c.visible)                            # R30.22: no Y above the Playfield top (OAM Y = Y + 32 - 1)
-    assert all(e[0] + 1 - 32 < PLAYFIELD_ROWS for c in session for e in c.oam if e[0] < HIDDEN)
+    assert all(c.miny >= 47 for c in session if c.visible)                            # R30.22: no Y above the Playfield top (OAM Y = Y + 48 - 1)
+    assert all(e[0] + 1 - 48 < PLAYFIELD_ROWS for c in session for e in c.oam if e[0] < HIDDEN)
 
 
 @emulator
@@ -225,7 +225,7 @@ def test_a_transition_scroll_draws_the_player_at_the_scroll_position(built, sess
         assert c.s["state"] == ST_TRANSITION and want[k] is not None and c.oam[:len(want[k])] == want[k] and c.visible == len(want[k])
         if len(want[k]) == 6:                                                       # the whole Player is on the screen: its Sprites are at (tx_px, tx_py) plus the table offsets
             whole += 1
-            assert [(e[3], e[0] - 31) for e in c.oam[:6]] == [(c.s["txp"] + dx, c.s["txy"] + dy) for _, dx, dy in hero.frames[hero_frame_of(built, c.oam)]]
+            assert [(e[3], e[0] - 47) for e in c.oam[:6]] == [(c.s["txp"] + dx, c.s["txy"] + dy) for _, dx, dy in hero.frames[hero_frame_of(built, c.oam)]]
     assert whole >= 5
     assert len({session[k].s["txp"] for k in scroll}) > 3 or len({session[k].s["txy"] for k in scroll}) > 3     # the position moves with the scroll
 
@@ -262,5 +262,5 @@ def test_the_player_is_hidden_at_the_black_frames_and_drawn_again_at_the_entry_p
         c = session[k]
         assert c.s["state"] == ST_GROUNDED and c.s["health"] == 50 and want[k] is not None and c.oam[:6] == want[k]
     c = session[first + 5]
-    assert (c.s["px"], c.s["py"]) == (24, 152) and c.s["room"] == 0                    # the Respawn_Location: the Entry_Position of `start`
+    assert (c.s["px"], c.s["py"]) == (24, 136) and c.s["room"] == 0                    # the Respawn_Location: the Entry_Position of `start`
     assert wanted_anim(c.s) == IDLE and hero_frame_of(built, c.oam) == 0              # a new Animation: idle from its first step

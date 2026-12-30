@@ -16,7 +16,7 @@
 #define COL_PALETTE_SHIFT 3     /* props bits 3 and 4 */
 #define COL_DYNAMIC   0x20      /* props bit 5: the Metatile lies in an override region (design 5.3) */
 
-/* Prepare the lookup for the loaded Room. rows is the height in Metatiles (1 to 240; 13 in a Room that is not 16 wide). */
+/* Prepare the lookup for the loaded Room. rows is the height in Metatiles (1 to 240; 12 in a Room that is not 16 wide). */
 void __fastcall__ col_set_room(unsigned char rows);
 /* The Metatile index at pixel (x, y), or 0 outside the Room. */
 unsigned char __fastcall__ tile_at(unsigned int x, unsigned int y);

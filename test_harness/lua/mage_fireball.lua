@@ -1,6 +1,6 @@
 -- Task 29.2 part D: the lava fireball of games/mage (test_mage_fireball.py). One coroutine that waits frame by frame; every value goes out with info(key, value).
 -- Title, START, settle in Room start, walk onto the frost_tome (x 96), SELECT the frost bolt. The Player walks right to x 380 on the floor, left of the lava pit (x 416 to 479), jumping the brick wall,
--- and faces right; B is pressed when the falling fireball is at y 105 to 111 (the bolt, at the mage's chest height, meets it just above the lava) until a pool entry is frozen (EF_FROZEN $80 of enemy_flags). Records: the casts, the Mana, the entry's health before and after, its position at the
+-- and faces right; B is pressed when the falling fireball is at y 89 to 95 (task 30: 16 pixels up with the trimmed Room; the bolt, at the mage's chest height, meets it on its way down; 2026-12 the fireball starts below the screen at y 192 and rises to y 15) until a pool entry is frozen (EF_FROZEN $80 of enemy_flags). Records: the casts, the Mana, the entry's health before and after, its position at the
 -- freeze and 300 frames later. Then the Player is put 20 pixels above the frozen box (written ph_x, ph_y, ph_vy, ph_state 1 = airborne) and falls: the frames until he stands, his state and feet on the box
 -- for 60 frames. Then the frames until the freeze ends (from the hit), and whether the Player falls after it.
 local START, RIGHT, B, SELECT = 0x10, 0x01, 0x40, 0x20
@@ -47,8 +47,8 @@ local function run()
   pad_now = 0
   settle(20)
   info('stand_x', px())
-  local function fb()                                                    -- the pool entry of the fireball (16 x 16, the only Enemy of def 0 by name order: fireball, walker)
-    for k = 0, 3 do if rd8(sym('enemy_state') + k) ~= 0 and rd8(sym('enemy_def') + k) == 0 then return k end end
+  local function fb()                                                    -- the pool entry of the fireball: the Enemy at x 420 or more (2026-12: the definitions are book, fireball, goblin, walker)
+    for k = 0, 3 do if rd8(sym('enemy_state') + k) ~= 0 and ex(k) >= 420 then return k end end
     return -1
   end
   local casts, e, hit_frame = 0, -1, 0
@@ -59,7 +59,7 @@ local function run()
     local k = fb()
     if k >= 0 then
       local y = ey(k)
-      if prev and y > prev and y >= 105 and y < 112 and rd8('wpn_since_shot') > 20 then press(B, 1); frame = frame + 1; casts = casts + 1 end   -- falling: the bolt meets it near the lava surface
+      if prev and y > prev and y >= 89 and y < 96 and rd8('wpn_since_shot') > 20 then press(B, 1); frame = frame + 1; casts = casts + 1 end   -- falling: the bolt meets it near the lava surface
       prev = y
     end
     e = frozen()

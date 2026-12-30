@@ -11,7 +11,7 @@ def models(project):
 def test_the_boss_bar_table_is_the_bar_then_the_label():
     assert boss_bar_table(models("hud_boss")) == bytes((12, 3, 10, 60, 6, 3, 4, 112))
 def test_no_boss_elements_mean_zero_bytes_and_nothing_drawn():
-    assert boss_bar_table(models("hud_demo")) == bytes(8)
+    assert boss_bar_table(models("template")) == bytes(8)          # a game without the Boss elements (hud_demo was retired in the trim of 2026-12)
     assert boss_bar_table({}) == bytes(8)
 def test_the_bar_and_the_label_are_independent_halves():
     m = models("hud_boss")

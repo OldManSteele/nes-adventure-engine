@@ -4,9 +4,9 @@ game_over: GAME OVER
 continue: CONTINUE
 end: END
 areas:
-  Meadow: MEADOW
+  Castle: CASTLE
+  Fire: FIRE CAVE
 strings:
-  msg.canteen: CANTEEN
   msg.frost_bolt: FROST BOLT
   msg.fireball: FIREBALL
   msg.levitate: HOVER

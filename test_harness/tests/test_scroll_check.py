@@ -15,7 +15,7 @@ from harness import load_symbols, run_rom
 from nesbuild.spike import build_spike
 
 SCROLL_CHECK = (Path(__file__).resolve().parents[1] / "lua" / "scroll_check.lua").read_text()
-CFG = "{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = 'symbols', active = ACTIVE }"
+CFG = "{ irq_line = 46, last_hud_line = 47, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = 'symbols', active = ACTIVE }"
 
 
 @pytest.fixture(scope="module")
@@ -66,7 +66,7 @@ local function ACTIVE() return frame_number() >= 20 end
 at_frame(10, function() wr8("t_split_mode", 1); wr8("t_frame_mode", 1) end)
 on_exec("frame_begin", function()
   if frame_number() < 19 then return end
-  wr8("camera_x", rnd(256)); wr8("camera_y", 32 + rnd(140)); wr8("camera_nt", rnd(2))
+  wr8("camera_x", rnd(256)); wr8("camera_y", 48 + rnd(124)); wr8("camera_nt", rnd(2))
 end)
 """
 # Horizontal_Scrolling Room (task 2.4): the Player runs right, the Camera follows
@@ -79,10 +79,10 @@ on_exec("frame_begin", function() if rd8("room_ready") == 1 then wr8("t_player_d
 VROOM = r"""
 local function ACTIVE() return rd8("room_ready") == 1 and frame_number() >= 20 end
 local D = @D@
--- ring pixel c = camera + 16 * origin = 448 - D, with the Camera in 160 to 175 (a 16-pixel step per origin)
-local CAM = 160 + ((448 - D - 160) % 16)
-local ORIGIN = (448 - D - CAM) // 16
-at_frame(10, function() wr16("t_room_start", CAM + 104); wr8("t_ring_origin", ORIGIN); wr8("t_room_mode", 2); wr8("t_frame_mode", 1) end)
+-- ring pixel c = camera + 16 * origin = 432 - D, with the Camera in 160 to 175 (a 16-pixel step per origin)
+local CAM = 160 + ((432 - D - 160) % 16)
+local ORIGIN = (432 - D - CAM) // 16
+at_frame(10, function() wr16("t_room_start", CAM + 96); wr8("t_ring_origin", ORIGIN); wr8("t_room_mode", 2); wr8("t_frame_mode", 1) end)
 on_exec("frame_begin", function() if rd8("room_ready") == 1 then wr8("t_player_dx", 0) end end)
 """
 # the same Room, Camera on the move
@@ -118,7 +118,7 @@ def test_check_passes_on_a_correct_rom_without_second_split(built, setup, name):
     assert int(result.info["sc_no_second"]) > 100 and int(result.info["sc_second_irq"]) == 0
 
 
-@pytest.mark.parametrize("d", [1, 2, 148, 207])
+@pytest.mark.parametrize("d", [1, 2, 148, 191])
 def test_check_passes_on_a_vertical_room_with_the_second_split(built, d):
     result = run(built, VROOM, d=d)
     assert result.ok, (d, result.failed, result.output[-1500:])
@@ -187,13 +187,13 @@ def test_second_split_one_scanline_off_is_detected(built, fault, want):
     result = run(built, VROOM, fault=fault, d=148)
     f = failures(result)
     assert not result.ok
-    line = 30 + 148 + want
-    assert f["second IRQ fires on scanline 30 + distance"][1] == f"scanline {line} want 178"
-    assert f["second write on the last scanline before the wrap (31 + distance)"][1] == f"scanline {line + 1} want 179"
+    line = 46 + 148 + want
+    assert f["second IRQ fires on scanline 46 + distance"][1] == f"scanline {line} want 194"
+    assert f["second write on the last scanline before the wrap (47 + distance)"][1] == f"scanline {line + 1} want 195"
 
 
 def test_second_write_one_scanline_late_at_distance_one_is_detected(built):
     result = run(built, VROOM, fault="d1_late", d=1)
     f = failures(result)
     assert not result.ok
-    assert f["second write on the last scanline before the wrap (31 + distance)"][1] == "scanline 33 want 32"
+    assert f["second write on the last scanline before the wrap (47 + distance)"][1] == "scanline 49 want 48"

@@ -1,10 +1,10 @@
 """Task 2.5: a Vertical_Scrolling spike Room with the HUD rows excluded from the ring (R10.11, R10.14 to R10.19, R45.17,
 R45.20; design 4.1, 4.3, 4.4), in headless Mesen.
 
-The ROM scrolls a Room of 16 x 45 Metatiles. A scripted Player moves; the Camera follows (centred on the Player in the 208
+The ROM scrolls a Room of 16 x 45 Metatiles. A scripted Player moves; the Camera follows (centred on the Player in the 192
 Playfield lines, clamped, at most 16 pixels per frame); when the Camera crosses a 16-pixel boundary one Metatile row is
-queued and the NMI writes it into the ring of 28 slots (page A rows 4 to 29, page B rows 0 to 29). When the window of 208
-lines reaches the end of page B, a second scroll write points the PPU at page A row 4.
+queued and the NMI writes it into the ring of 27 slots (page A rows 6 to 29, page B rows 0 to 29). When the window of 192
+lines reaches the end of page B, a second scroll write points the PPU at page A row 6.
 
 Every check reads the real state of Mesen:
   * the nametable and Attribute_Table are decoded back to Metatile indices and compared with the map (round trip, P4);
@@ -47,8 +47,8 @@ local ORIGIN_ARG, ALLOW_LAG = @ORIGIN@, @ALLOW_LAG@
 local SWEEP, KMIN, KMAX = "@SWEEP@", @KMIN@, @KMAX@   -- sweep of a split delay constant, judged by the rendered picture
 local PROBE, PDOT = {}, nil
 local SHOT = @SHOT@
-local TOP, BOTTOM, STEP = 104, 104, 16         -- the Camera keeps the Player on line 104 of the 208 Playfield lines (R2.14, task 13A.1), Camera speed limit (design 5.19)
-local MAXCAM, PMAX = H * 16 - 208, H * 16 - 1
+local TOP, BOTTOM, STEP = 96, 96, 16           -- the Camera keeps the Player on line 96 of the 192 Playfield lines (R2.14, task 13A.1), Camera speed limit (design 5.19)
+local MAXCAM, PMAX = H * 16 - 192, H * 16 - 1
 local PPUMEM = emu.memType.nesPpuMemory
 local function pr(a) return emu.read(a, PPUMEM) end
 local ORIGIN = 0
@@ -90,19 +90,19 @@ local function model_move(player, cam, dy)
 end
 local function expect_row(old, new)             -- the row that must be queued when the Camera moves old -> new
   local a, b = old >> 4, new >> 4
-  if b > a then if b + 13 < H then return b + 13 end return nil end
+  if b > a then if b + 12 < H then return b + 12 end return nil end
   if b < a then return b end
   return nil
 end
 -- The ring (design 4.3), written out again from the physical layout.
-local function slot_of(r) return (r + ORIGIN) % 28 end
-local function ring_c(cam) return (cam + 16 * ORIGIN) % 448 end
-local function scroll_for(c) if c < 208 then return 32 + c, 0 end return c - 208, 2 end      -- PPU Y, nametable select
-local function dist(c) local d = 448 - c; if d < 208 then return d end return 0 end
+local function slot_of(r) return (r + ORIGIN) % 27 end
+local function ring_c(cam) return (cam + 16 * ORIGIN) % 432 end
+local function scroll_for(c) if c < 192 then return 48 + c, 0 end return c - 192, 2 end      -- PPU Y, nametable select
+local function dist(c) local d = 432 - c; if d < 192 then return d end return 0 end
 local function slot_geometry(s)                 -- first tile address, attribute row address, upper(0)/lower(1) half
   local base, row
-  if s < 13 then base = 0x2000; row = 4 + 2 * s else base = 0x2800; row = 2 * (s - 13) end
-  local abase = (s < 13) and 0x23C0 or 0x2BC0
+  if s < 12 then base = 0x2000; row = 6 + 2 * s else base = 0x2800; row = 2 * (s - 12) end
+  local abase = (s < 12) and 0x23C0 or 0x2BC0
   return base + row * 32, abase + 8 * (row // 4), (row // 2) % 2
 end
 
@@ -116,7 +116,7 @@ local dseen, ndseen, origins_seen = {}, 0, {}
 local hash = 0
 local function mix(v) hash = (hash * 31 + v) % 4294967296 end
 
-local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6 }
+local SC = scroll_check{ irq_line = 46, last_hud_line = 47, hud_r0 = 0, area_r0 = 4, area_r1 = 6 }
 
 local S = nil
 local seq, seq_base = 1, 0
@@ -141,7 +141,7 @@ local function check_row(r)
 end
 local function check_picture(cam, tag)
   local first = cam >> 4
-  for r = first, math.min(first + 13, H - 1) do     -- the 14 rows that are at least partly visible
+  for r = first, math.min(first + 12, H - 1) do     -- the 13 rows that are at least partly visible
     local ok, m, got, want = check_row(r)
     if not ok then
       bad("nametable equals the decoded map", string.format("%s: camera %d row %d column %d got %s want %s",
@@ -155,20 +155,20 @@ end
 -- The rendered screen against the expected rows of the map (R45.17: no seam, no HUD row in the Playfield).
 local function check_screen_real(cam, tag)
   local sb = emu.getScreenBuffer()
-  for r = 0, 31 do
+  for r = 0, 47 do
     local base = r * 256 + 1
     for x8 = 0, 31 do
       local want = ((x8 & 1) == 0) and HUD_A or HUD_B
       if (sb[base + x8 * 8 + 3] & 0xFFFFFF) ~= want then
-        bad("HUD rows 0-31 are unscrolled", string.format("%s: line %d tile column %d", tag, r, x8)); return
+        bad("HUD rows 0-47 are unscrolled", string.format("%s: line %d tile column %d", tag, r, x8)); return
       end
     end
   end
-  for i = 0, 207 do
+  for i = 0, 191 do
     local y = cam + i
     local rowbase = (y >> 4) * W + 1
     local ty = (y >> 3) & 1
-    local base = (32 + i) * 256 + 1
+    local base = (48 + i) * 256 + 1
     for m = 0, 15 do
       local k = MAP[rowbase + m] * 4 + ty * 2 + 1
       local p0, p1 = sb[base + m * 16 + 3] & 0xFFFFFF, sb[base + m * 16 + 11] & 0xFFFFFF
@@ -274,7 +274,7 @@ on_exec("frame_begin", function()
     if rd8("room_ready") ~= 1 then return end
     S.ready = true
     S.player, S.cam = rd16("vplayer_y"), rd16("vcam_y")
-    local want = clamp(S.start - 104, 0, MAXCAM)
+    local want = clamp(S.start - 96, 0, MAXCAM)
     if S.cam ~= want then bad("Camera starts centred on the Player, clamped", "camera " .. S.cam .. " want " .. want) end
     if S.player ~= S.start then bad("Player starts where the test put it", "player " .. S.player) end
     if rd8("vring_origin") ~= ORIGIN then bad("ring origin is the one the test set", "origin " .. rd8("vring_origin")) end
@@ -403,7 +403,8 @@ end)
 
 local function start_seq()
   lcg = SEED * 7919 + seq
-  ORIGIN = (ORIGIN_ARG >= 0) and ORIGIN_ARG or rnd(28)
+  rnd(2)                                    -- 2026-12 (task 30.7): the first draw after consecutive seeds is nearly linear; mod 27 it hit only 10 origins (mod 28 it hit 27). One draw discarded: all 27
+  ORIGIN = (ORIGIN_ARG >= 0) and ORIGIN_ARG or rnd(27)
   origins_seen[ORIGIN] = true
   S.start = (PLAN == "random") and rnd(PMAX + 1) or START
   wr16("t_room_start", S.start)
@@ -490,24 +491,24 @@ def ok(result):
 
 # ---- the Verify line: every distance to the wrap point, the screen against the expected rows ----
 
-def test_every_distance_to_the_wrap_point_1_to_207_matches_the_expected_rows(built):
+def test_every_distance_to_the_wrap_point_1_to_191_matches_the_expected_rows(built):
     first = run(built, plan="sweep", speed=1, origin=0)
     info = ok(first)
     second = run(built, plan="sweep", speed=1, origin=0)
     assert ok(second)["state_hash"] == info["state_hash"]
-    assert int(info["distances_covered"]) == 207                      # 1 to 207, each at least once
+    assert int(info["distances_covered"]) == 191                      # 1 to 191, each at least once
     assert int(info["pixel_checks"]) >= 2 * VROOM.max_camera_y        # the screen was compared at every Camera step, both ways
     assert int(info["cam_min"]) == 0 and int(info["cam_max"]) == VROOM.max_camera_y
     assert int(info["player_min"]) == 0 and int(info["player_max"]) == HEIGHT * 16 - 1
-    assert int(info["split_d1_frames"]) >= 2 and int(info["split_irq_frames"]) >= 2 * 206
+    assert int(info["split_d1_frames"]) >= 2 and int(info["split_irq_frames"]) >= 2 * 190
     print("sweep figures:", {k: v for k, v in info.items() if k != "state_hash"})
 
 
-@pytest.mark.parametrize("origin", [1, 5, 13, 14, 27])
+@pytest.mark.parametrize("origin", [1, 5, 12, 13, 26])
 def test_every_ring_origin_gives_the_right_rows_and_attribute_pairing(built, origin):
     """Other slots for Room row 0: row pairs that straddle the Room's first and last row, and the page A / page B seam."""
     info = ok(run(built, plan="sweep", speed=2, origin=origin))
-    assert int(info["distances_covered"]) == 207
+    assert int(info["distances_covered"]) == 191
     assert int(info["origins_covered"]) == 1
 
 
@@ -558,14 +559,14 @@ def _check_sweep(probes, const, lo_edge=244, hi_edge=303):
 
 def test_second_irq_delay_constant_comes_from_the_sweep(built):
     const = _const(built, "split_const_delay2")
-    probes = _sweep(built, "delay2", const - 4, const + 4, start=404)        # Camera 300: distance 148
+    probes = _sweep(built, "delay2", const - 4, const + 4, start=396)        # Camera 300: distance 132
     print("second IRQ sweep (ok, bad, first dot, last dot):", probes)
     _check_sweep(probes, const)
 
 
 def test_distance_one_delay_constant_comes_from_the_sweep(built):
     const = _const(built, "split_const_delay_d1")
-    probes = _sweep(built, "delay_d1", const - 4, const + 4, start=551)      # Camera 447: distance 1
+    probes = _sweep(built, "delay_d1", const - 4, const + 4, start=527)      # Camera 431: distance 1
     print("distance-1 sweep (ok, bad, first dot, last dot):", probes)
     _check_sweep(probes, const)
 
@@ -576,9 +577,9 @@ SCREENSHOT = REPO_ROOT / "docs" / "task-guides" / "task-02" / "images" / "2.5-wr
 
 
 def test_wrap_point_screenshot(built):
-    """Camera at ring pixel 300: page B ends after 148 Playfield lines (scanline 180). The picture shows Room rows
+    """Camera at ring pixel 300: page B ends after 132 Playfield lines (scanline 180). The picture shows Room rows
     without a seam; a HUD row there would be a red and white strip like the one at the top."""
-    info = ok(run(built, plan="hold", frames=60, start=404, shot=1))
+    info = ok(run(built, plan="hold", frames=60, start=396, shot=1))
     png = bytes.fromhex(info["png"])
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     if not SCREENSHOT.exists():
@@ -648,7 +649,7 @@ def test_broken_streaming_is_detected(built, fault, message):
 
 
 def test_a_hud_row_leaking_into_the_playfield_is_detected(built):
-    """The second split is switched off, so the PPU runs on into page A rows 0 to 3, the HUD, at the wrap point."""
+    """The second split is switched off, so the PPU runs on into page A rows 0 to 5, the HUD, at the wrap point."""
     result = run(built, plan="sweep", speed=2, start=300, fault="no_second", fault_at=5)
     assert not result.ok
     assert any("no HUD row appears in the Playfield" in f for f in result.failed), result.failed
@@ -658,13 +659,13 @@ def test_a_hud_row_leaking_into_the_playfield_is_detected(built):
 def test_second_split_one_scanline_early_is_detected(built):
     result = run(built, plan="sweep", speed=1, start=300, fault="second_early", fault_at=5)
     assert not result.ok
-    assert any("second IRQ fires on scanline 30 + distance" in f for f in result.failed), result.failed
+    assert any("second IRQ fires on scanline 46 + distance" in f for f in result.failed), result.failed
 
 
 def test_second_split_one_scanline_late_is_detected(built):
     result = run(built, plan="sweep", speed=1, start=300, fault="second_late", fault_at=5)
     assert not result.ok
-    assert any("second IRQ fires on scanline 30 + distance" in f for f in result.failed), result.failed
+    assert any("second IRQ fires on scanline 46 + distance" in f for f in result.failed), result.failed
 
 
 @pytest.mark.parametrize("fault", ["second_delay_early", "second_delay_late"])
@@ -695,14 +696,14 @@ at_frame(60, function()
   expect_eq("horizontal mirroring: $2000 = $2400 and $2800 = $2C00 (R10.18)", same, 0x3C0)
   expect_true("the two pages differ, so they are two separate screens", diff > 100, "diff " .. diff)
   local hud_ok = true
-  for i = 0, 127 do if pr(0x2000 + i) ~= (1 + (i & 1)) then hud_ok = false end end
-  expect_true("HUD rows 0-3 of page A hold the HUD tiles", hud_ok, "HUD rows changed")
+  for i = 0, 191 do if pr(0x2000 + i) ~= (1 + (i & 1)) then hud_ok = false end end
+  expect_true("HUD rows 0-5 of page A hold the HUD tiles", hud_ok, "HUD rows changed")
   local attr_ok = true
   for i = 0, 7 do if pr(0x23C0 + i) ~= 0xFF then attr_ok = false end end
   expect_true("the HUD attribute row is palette 3 everywhere", attr_ok, "HUD attributes changed")
   local table_ok = true
   local want = { @TABLE@ }
-  for i = 0, 27 do if emu.read(sym("ring_partner") + i, emu.memType.nesMemory) ~= want[i + 1] then table_ok = false end end
+  for i = 0, 26 do if emu.read(sym("ring_partner") + i, emu.memType.nesMemory) ~= want[i + 1] then table_ok = false end end
   expect_true("the ROM partner table equals the generated table", table_ok, "table differs")
   finish()
 end)
@@ -731,8 +732,8 @@ end
 local errs = 0
 local function check(cam)
   local sb = emu.getScreenBuffer()
-  for line = 32, 239 do
-    local y = line - 32
+  for line = 48, 239 do
+    local y = line - 48
     local r, ty = y >> 4, (y >> 3) & 1
     for x = 0, 255, 8 do
       local col = (cam + x + 3) >> 4
@@ -745,7 +746,7 @@ end
 at_frame(10, function() wr16("t_room_start", 400); wr8("t_room_mode", 1); wr8("t_frame_mode", 1) end)
 at_frame(60, function()
   local line, x = check(rd16("cam_x"))
-  expect_true("horizontal Room: all 208 Playfield lines show Room rows, including the bottom 16", errs == 0,
+  expect_true("horizontal Room: all 192 Playfield lines show Room rows, including the bottom 16", errs == 0,
               "line " .. tostring(line) .. " x " .. tostring(x))
   finish()
 end)

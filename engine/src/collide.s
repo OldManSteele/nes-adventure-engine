@@ -9,8 +9,8 @@
 ;
 ; Room map access (design 5.2). The map is row-major, one byte per Metatile (R9.10). The map pointer and the width are the ones Streaming uses
 ; (`stream_map`, `stream_w`: the Room loader sets them), so the lookup adds no zero page. A Room that is 16 Metatiles wide (Vertical_Scrolling,
-; Non_Scrolling) has up to 240 rows, and row * 16 is a shift. Any other width (Horizontal_Scrolling, 32 to 256, always 13 rows) uses a table of
-; 13 row pointers that col_set_room builds at Room load, in RAM (not zero page: an indexed read costs the same). Both paths end with the
+; Non_Scrolling) has up to 240 rows, and row * 16 is a shift. Any other width (Horizontal_Scrolling, 32 to 256, always 12 rows since task 30) uses a table of
+; 12 row pointers that col_set_room builds at Room load, in RAM (not zero page: an indexed read costs the same). Both paths end with the
 ; column in Y and `lda (ptr3),y`.
 ;
 ; The map is in the data window ($A000) of the current Room: the Room loader maps its bank before it calls col_set_room, and the lookup never
@@ -35,10 +35,10 @@ OV_ENTRIES = 4                                      ; Max_Overrides_Per_Room (R1
 OV_SIZE = 7                                         ; x, y, w, h (Metatiles), replacement Metatile index, condition (Ability id, $FF = unused entry), state (part C)
 .endif
 
-COL_TABLE_ROWS = 13                                 ; rows of a Room that is not 16 wide (R10.10)
+COL_TABLE_ROWS = 12                                 ; rows of a Room that is not 16 wide (R10.10)
 
 .segment "BSS"
-_col_ylim:   .res 2                                 ; rows * 16: the first y pixel below the Room (at most 13 rows when the width is not 16)
+_col_ylim:   .res 2                                 ; rows * 16: the first y pixel below the Room (at most 12 rows when the width is not 16)
 _col_wlim:   .res 1                                 ; width - 1, low byte (the last column; 255 for a width of 256)
 _col_mode:   .res 1                                 ; 1: width 16, row * 16; 0: the table of row pointers
 _col_rowlo:  .res COL_TABLE_ROWS                    ; address of the first Metatile of each row: low bytes
@@ -53,7 +53,7 @@ _ov_list:    .res OV_ENTRIES * OV_SIZE              ; filled by item_room_load (
 _col_set_room:
     cmp #COL_TABLE_ROWS + 1
     bcc @rows_ok
-    ldx _stream_w+1                                 ; more than 13 rows are only possible at width 16; clamp the others
+    ldx _stream_w+1                                 ; more than 12 rows are only possible at width 16; clamp the others
     bne @clamp
     ldx _stream_w
     cpx #16
@@ -112,12 +112,12 @@ _col_set_room:
 ; In: ptr1 = y pixel, ptr2 = x pixel (16 bits each). Out: C clear and A = Metatile index, or C set and A = 0 when the pixel is outside the Room.
 ; Clobbers X, Y, ptr1, ptr3, tmp1. It is also the body of tile_at and props_at.
 ; y is checked first against rows * 16 (16 bits). Width 16: the offset of the Metatile is (y & $FFF0) + x / 16 (the row times 16 is y with its
-; low nibble cleared), so x must be below 256 and no shift of y is needed. Other widths: the row is y / 16 (y is below 208 here, so its high
+; low nibble cleared), so x must be below 256 and no shift of y is needed. Other widths: the row is y / 16 (y is below 192 here, so its high
 ; byte is 0), the column is x / 16 (12 bits), and the row pointer comes from the table.
 col_find:
     lda _col_mode
     bne @wide16
-    lda ptr1+1                                      ; table path: y is below 208, so its high byte is 0
+    lda ptr1+1                                      ; table path: y is below 192, so its high byte is 0
     bne @out                                        ; (a negative y is a large unsigned one)
     lda ptr1
     cmp _col_ylim
@@ -462,7 +462,7 @@ _pt_touching_hazard:
 @row:                                               ; ptr3 = the first map byte of the row at y = col_hb_y0, or the row is outside the Room (all its cells are empty)
     lda _col_mode
     bne @w16
-    lda _col_hb_y0+1                                ; the table of row pointers: y below 208
+    lda _col_hb_y0+1                                ; the table of row pointers: y below 192
     bne @rnext
     lda _col_hb_y0
     cmp _col_ylim

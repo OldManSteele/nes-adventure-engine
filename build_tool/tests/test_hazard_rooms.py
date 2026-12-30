@@ -9,7 +9,7 @@ import yaml
 from nesbuild.build import build_project
 from nesbuild.codegen import format_hazard_header
 REPO = Path(__file__).resolve().parents[2]
-PROJECT = REPO / "games" / "dust_and_iron"
+PROJECT = REPO / "games" / "game_areas"          # the trim of 2026-12 retired games/dust_and_iron: game_areas has four Rooms, a hazard in the hub only
 def expected_flags(project: Path) -> list[int]:
     hazards = {i for i, m in enumerate(yaml.safe_load((project / "config" / "metatiles.yaml").read_text())["metatiles"]) if m.get("collision") == "hazard"}
     rooms = [r for a in yaml.safe_load((project / "config" / "areas.yaml").read_text())["areas"] for r in a["rooms"]]
@@ -22,12 +22,12 @@ def header_flags(text: str) -> list[int]:
     m = re.search(r"hz_rooms\[HZ_ROOMS\] = \{ ([0-9, ]+) \};", text)
     assert m, text
     return [int(v) for v in m.group(1).split(",")]
-def test_the_dust_and_iron_hazard_table_flags_the_street_the_desert_and_the_mine_tunnel(tmp_path):
+def test_the_hazard_table_flags_only_the_room_with_a_hazard_metatile(tmp_path):
     assert build_project(PROJECT, tmp_path / "build", game=True) == 0
-    flags = header_flags((tmp_path / "build" / "dust_and_iron-game" / "generated" / "hazard_generated.h").read_text())
+    flags = header_flags((tmp_path / "build" / "game_areas-game" / "generated" / "hazard_generated.h").read_text())
     assert flags == expected_flags(PROJECT)
     rooms = [r for a in yaml.safe_load((PROJECT / "config" / "areas.yaml").read_text())["areas"] for r in a["rooms"]]
-    assert [r for r, f in zip(rooms, flags) if f] == ["street", "desert", "mine_tunnel"]
+    assert [r for r, f in zip(rooms, flags) if f] == ["hub"] and len(rooms) == 4
 def test_the_header_of_a_project_with_no_rooms_has_one_zero_entry():
     text = format_hazard_header([])
     assert "#define HZ_ROOMS 1" in text and header_flags(text) == [0]

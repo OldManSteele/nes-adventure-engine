@@ -1,7 +1,7 @@
 """A background-only model of the picture of the --popup probe ROM (task 15A.1; test_popup_probe.py).
 From the 4,096 bytes of nametable memory ($2000 to $2FFF), the 32 palette bytes, the Camera, the CHR of the ROM file and the CHR banks R0 and R1 it works out which NES colour every pixel of the 256 x 240 picture
-has: the HUD band (scanlines 0 to 31: nametable 0 rows 0 to 3, scroll 0, R0 = the HUD bank 0), then the Playfield from scanline 32 on (a Horizontal Room: the two side by side pages from the Camera x; a Vertical
-Room: the content ring of page A rows 4 to 29 and page B rows 0 to 29), with R0 = the Area bank. The scanlines [top, bottom) of a Message_Popup show the HUD bank in R0 (`band`), or the backdrop colour only
+has: the HUD band (scanlines 0 to 47: nametable 0 rows 0 to 5, scroll 0, R0 = the HUD bank 0), then the Playfield from scanline 48 on (a Horizontal Room: the two side by side pages from the Camera x; a Vertical
+Room: the content ring of page A rows 6 to 29 and page B rows 0 to 29), with R0 = the Area bank. The scanlines [top, bottom) of a Message_Popup show the HUD bank in R0 (`band`), or the backdrop colour only
 when the Background is switched off in them (`hidden`). Sprites are not drawn: the caller masks the 8 x 8 boxes of the OAM entries (`sprite_mask`)."""
 from __future__ import annotations
 from pathlib import Path
@@ -35,24 +35,24 @@ def render(nt: bytes, pal: bytes, cam: tuple[int, int, int], vertical: bool, chr
             continue
         line = []
         for x in range(256):
-            if y < 32:
+            if y < 48:
                 base, xx, yy = 0, x, y
             elif vertical:
                 page = (cam_nt >> 1) & 1
-                yy = cam_y + (y - 32)
+                yy = cam_y + (y - 48)
                 if yy >= 240:
-                    yy = yy - 240 + 32 if page else yy - 240
+                    yy = yy - 240 + 48 if page else yy - 240
                     page ^= 1
                 base, xx = page * 0x800, x
             else:
                 xx = cam_x + x
                 page = (cam_nt & 1) ^ ((xx >> 8) & 1)
-                base, yy = page * 0x400, cam_y + (y - 32)
+                base, yy = page * 0x400, cam_y + (y - 48)
             row, col = yy >> 3, (xx & 255) >> 3
             tile = nt[base + row * 32 + col]
             attr = nt[base + 0x3C0 + (row >> 2) * 8 + (col >> 2)]
             sel = (attr >> ((((row >> 1) & 1) << 2) | (((col >> 1) & 1) << 1))) & 3
-            o = _pattern(chr_, area_r0, area_r1, tile, hud=(y < 32 or in_band))
+            o = _pattern(chr_, area_r0, area_r1, tile, hud=(y < 48 or in_band))
             bit = 7 - (xx & 7)
             c = ((chr_[o + (yy & 7)] >> bit) & 1) | (((chr_[o + (yy & 7) + 8] >> bit) & 1) << 1)
             line.append(pal[0] & 0x3F if c == 0 else pal[sel * 4 + c] & 0x3F)

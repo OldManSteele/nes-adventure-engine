@@ -54,3 +54,8 @@ const unsigned char phys_cfg_slide_h = SLIDE_HEIGHT;                /* the heigh
 const unsigned char phys_cfg_lev_frames = LEVITATE_FRAMES;          /* task 28.8: the hover duration in steps (the `levitate` Ability's frames, 1 to 255) */
 #endif
 #pragma rodata-name(pop)
+#ifdef LADDER
+#pragma rodata-name(push, "BANK6")
+const unsigned int phys_cfg_climb[2] = {PHYS_CLIMB_UP_SPEED, PHYS_CLIMB_DOWN_SPEED};   /* task 18.3: the climb up and down speeds, Fixed_Point_8_8, positive (R20.4); code bank 6, beside ladder_a.s */
+#pragma rodata-name(pop)
+#endif

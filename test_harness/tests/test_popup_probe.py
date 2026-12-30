@@ -68,7 +68,7 @@ class Run:
     def band(self, n):
         """(first scanline, scanline after the last) of the box of popup n, from the shown frame."""
         v = self.vars(n, "shown")
-        top = 32 + v["p_off"] + 8 * v["u"]
+        top = 48 + v["p_off"] + 8 * v["u"]
         return top, top + 8 * v["h"]
 
 
@@ -133,7 +133,7 @@ def expected_cells(v):
     cells = {}
 
     def row_base(t):
-        return ((ntbit << 10) + (4 + t) * 32) if t < 26 else (0x800 + (t - 26) * 32)
+        return ((ntbit << 10) + (6 + t) * 32) if t < 24 else (0x800 + (t - 24) * 32)
 
     for r in range(h):
         row = [0] * ncell                                                    # the cells outside the border (screen columns 0, 1, 30 on) hold Tile 0
@@ -152,7 +152,7 @@ def expected_cells(v):
     groups = 8 if vert else 9
     for a in range(h // 4):
         t = top + 4 * a
-        base = ((ntbit << 10) + 0x3C0 + (((4 + t) >> 2) << 3)) if t < 26 else (0x800 + 0x3C0 + (((t - 26) >> 2) << 3))
+        base = ((ntbit << 10) + 0x3C0 + (((6 + t) >> 2) << 3)) if t < 24 else (0x800 + 0x3C0 + (((t - 24) >> 2) << 3))
         for g in range(groups):
             gi = (off >> 2) + g
             cells[(base ^ (((gi >> 3) & 1) << 10)) + (gi & 7)] = 0xFF
@@ -215,25 +215,25 @@ def test_the_picture_matches_the_model_in_every_state_of_every_popup(all_runs, c
 
 @emulator
 def test_the_box_edges_are_on_whole_tile_rows_of_the_camera(all_runs):
-    """The first scanline of the box is the scanline of a Tile row start: 32 + (8 t - p) for the ring Tile row t of the band and the ring pixel p; the box is 4 or 8 Tile rows and whole Tile rows lie inside it."""
+    """The first scanline of the box is the scanline of a Tile row start: 48 + (8 t - p) for the ring Tile row t of the band and the ring pixel p; the box is 4 or 8 Tile rows and whole Tile rows lie inside it."""
     vertical_offsets, wraps = set(), 0
     for run in all_runs:
         for n in run.sessions:
             v = run.vars(n, "shown")
             top, bottom = run.band(n)
             p = v["rl_ring"] if run.vertical else 0
-            assert (32 + 8 * v["top"] - p) % 448 == top, (n, v)
-            assert bottom - top == 8 * v["h"] and v["h"] == (4 if v["lines"] == 1 else 8) and 32 < top and bottom <= 240
-            assert (top - 32 - v["p_off"]) % 8 == 0 and v["p_off"] == (-p) % 8
+            assert (48 + 8 * v["top"] - p) % 432 == top, (n, v)
+            assert bottom - top == 8 * v["h"] and v["h"] == (4 if v["lines"] == 1 else 8) and 48 < top and bottom <= 240
+            assert (top - 48 - v["p_off"]) % 8 == 0 and v["p_off"] == (-p) % 8
             if run.vertical:
                 vertical_offsets.add(v["p_off"])
-                wraps += v["cam_nt"] & 2 != 0 and v["cam_y"] >= 33
+                wraps += v["cam_nt"] & 2 != 0 and v["cam_y"] >= 49
     assert len(vertical_offsets) >= 5 and 0 in vertical_offsets and wraps >= 6                            # Camera y that is not a multiple of 8, and the ring wrap inside the window
 
 
 @emulator
 def test_the_room_outside_the_box_and_the_hud_band_are_unchanged_by_the_popup(all_runs):
-    """Outside the scanlines of the box every non-Sprite pixel of shown, open, closing and off is the pixel of the picture before the popup; the HUD band (scanlines 0 to 31) is equal in all of them."""
+    """Outside the scanlines of the box every non-Sprite pixel of shown, open, closing and off is the pixel of the picture before the popup; the HUD band (scanlines 0 to 47) is equal in all of them."""
     compared = 0
     for run in all_runs:
         for n in run.sessions:
@@ -251,8 +251,8 @@ def test_the_room_outside_the_box_and_the_hud_band_are_unchanged_by_the_popup(al
                         if (x, y) not in masked:
                             assert pic[y][x] == ref[y][x], (n, tag, x, y)
                             compared += 1
-            hud = run.png(n, "shown")[:32]
-            assert hud == run.png(n, "off")[:32] == run.png(n, "closing")[:32]
+            hud = run.png(n, "shown")[:48]
+            assert hud == run.png(n, "off")[:48] == run.png(n, "closing")[:48]
     assert compared > 500000
 
 
@@ -290,7 +290,7 @@ def test_popup_on_and_off_restores_the_room_cell_for_cell(all_runs):
 @emulator
 def test_no_lag_frame_in_any_run_and_the_chain_ends_before_the_popup_is_idle(all_runs):
     for run in all_runs:
-        assert run.info["measure_lag_frames"] == "0"
+        assert run.info["measure_lag_frames"] == "0", (run.info["measure_lag_frames"], run.info.get("measure_lag_first_frame"))       # no lag frame (the boot load hands over with one wait_frame, 2026-12)
         assert run.info["measure_over_frames"] == "1" and run.info["measure_over_first_frame"] == "4"       # only the boot Room load (frame 4) is over one NMI interval
         frames = [f.split(":") for f in run.info["frames_log"].split(";")]
         assert len(frames) > 300 and all(f[5] == "0" for f in frames)                                             # lag_flag clear on every recorded frame
@@ -344,7 +344,7 @@ def test_the_cycles_of_a_popup_frame_and_of_its_irqs(all_runs):
 def cell_offset(v, r, screen_col):
     """The offset in the nametable dump of the cell of band row r at screen column `screen_col` (the Camera's page and the next one for a Horizontal Room)."""
     t = v["top"] + r
-    base = ((v["cam_nt"] & 1) << 10) + (4 + t) * 32 if t < 26 else 0x800 + (t - 26) * 32
+    base = ((v["cam_nt"] & 1) << 10) + (6 + t) * 32 if t < 24 else 0x800 + (t - 24) * 32
     return (base ^ ((((v["off"] + screen_col) >> 5) & 1) << 10)) + ((v["off"] + screen_col) & 31)
 @emulator
 def test_the_side_tiles_are_in_screen_columns_2_and_29_and_the_cells_outside_the_border_hold_tile_0(all_runs):

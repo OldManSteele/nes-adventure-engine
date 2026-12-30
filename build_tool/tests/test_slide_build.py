@@ -14,11 +14,11 @@ from nesbuild.abilities import decode_ability_table, emit_ability_table
 from nesbuild.build import build_project
 from nesbuild.slide import LowPassage, Slide, low_passages
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import RAM_LIMIT, segment_sizes, sha, symbols
+from build_helpers import RAM_LIMIT, segment_sizes, sha, symbols
 from test_sprites_build import SPRITES_SHA256_PREFIX
 DEMO = REPO_ROOT / "games" / "slide_demo"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the slide demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-SLIDE_DEMO_SHA256_PREFIX = "7d0a7102"      # task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 9caddc46; task 13A.9 follow-up (crt0.s maps the Shared_Sprite_Bank as R2 in the -D SPRITES ROMs, as in the arena: the Player shows its art): was a2b890ef, now 9caddc46; task 13A.9: the first pin of the ROM (a2b890ef)
+SLIDE_DEMO_SHA256_PREFIX = "b95bf2f3"      # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: 7d0a7102; task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 9caddc46; task 13A.9 follow-up (crt0.s maps the Shared_Sprite_Bank as R2 in the -D SPRITES ROMs, as in the arena: the Player shows its art): was a2b890ef, now 9caddc46; task 13A.9: the first pin of the ROM (a2b890ef)
 SKY, GROUND, BRICK, PLANK = 1, 2, 3, 4      # the Tiled cell values of the demo's Metatiles (index + 1): sky, ground (solid), brick (solid), plank (platform)
 def run(project: Path, root: Path, **kw) -> tuple[int, str]:
     err = io.StringIO()
@@ -40,9 +40,9 @@ def write_grid(proj: Path, m: dict, grid: list[list[int]]) -> None:
     next(l for l in m["layers"] if l["type"] == "tilelayer")["data"] = [v for row in grid for v in row]
     (proj / "maps" / "start.json").write_text(json.dumps(m))
 def passage(grid, first, last, top=0):
-    """Bricks from row `top` down to row 9 over the columns first..last: a low passage on row 10 (the floor is row 11)."""
+    """Bricks from row `top` down to row 8 over the columns first..last: a low passage on row 9 (the floor is row 10; task 30: 12-row Rooms, one row less than before)."""
     for c in range(first, last + 1):
-        for r in range(top, 10):
+        for r in range(top, 9):
             grid[r][c] = BRICK
 SLIDE = "  - {name: Slide, id: 1, effect: slide, params: {duration: 16, speed: 2.5}, message: msg.slide}\n"
 # ------------------------------------------------------------------------------------------------ the Schema
@@ -88,12 +88,12 @@ def test_a_low_passage_longer_than_the_slide_distance_is_a_config_error_naming_t
     code, err = run(project, tmp_path / "out")
     assert code != 0 and "maps/start.json" in err and "room start low passage" in err, err
     assert "a low passage of at most 40 pixels, the slide distance of Slide (16 frames at 2.5 pixels a frame, R18.16)" in err, err
-    assert "a low passage of 48 pixels in Room start, Metatile row 10, columns 14 to 16" in err, err
+    assert "a low passage of 48 pixels in Room start, Metatile row 9, columns 14 to 16" in err, err
     assert err.count("low passage of 48 pixels") == 1, err
     set_ability(project, "  - {name: Slide, id: 1, effect: slide, params: {duration: 20, speed: 2.5}, message: msg.slide}\n")
     assert run(project, tmp_path / "out2")[0] == 0
 def test_a_low_passage_at_a_room_edge_with_a_doorway_is_a_config_error(project, tmp_path):
-    """Room start has its east Doorway on the right edge (column 47, rows 9 and 10). A low ceiling over columns 46 and 47 makes a passage that reaches that edge: refused.
+    """Room start has its east Doorway on the right edge (column 47, rows 8 and 9). A low ceiling over columns 46 and 47 makes a passage that reaches that edge: refused.
     The left edge has no Doorway, so a passage that reaches column 0 (the Room's left edge) is accepted."""
     m, grid = start_grid(project)
     passage(grid, 46, 47)
@@ -102,9 +102,9 @@ def test_a_low_passage_at_a_room_edge_with_a_doorway_is_a_config_error(project, 
     assert code != 0 and "does not reach the right edge of a Room with a right Doorway" in err and "columns 46 to 47" in err, err
     shutil.copy(DEMO / "maps" / "start.json", project / "maps" / "start.json")
     m, grid = start_grid(project)
-    for r in range(0, 10):
-        grid[r][2] = SKY                                            # the alcove is columns 1 and 2: make it column 1, then open column 0 under row 9
-    grid[10][0] = SKY
+    for r in range(0, 9):
+        grid[r][2] = SKY                                            # the alcove is columns 1 and 2: make it column 1, then open column 0 under row 8
+    grid[9][0] = SKY
     write_grid(project, m, grid)
     assert run(project, tmp_path / "out2")[0] == 0
 def test_without_a_slide_ability_a_low_gap_is_not_checked(project, tmp_path):

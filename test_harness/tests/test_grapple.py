@@ -1,6 +1,6 @@
 """Task 10.6 part F: the grapple (R23.39, R39.14; decisions 5, 7 and 8 of docs/spec-proposals/combat-10-6.md) on the combined ROM (`nesbuild build games/combat_world --combat-world`).
 The ROM runs probe operation 21 (physics_step, then combat_frame with the B press) in the Room `grapple` (index 3; maps/grapple.json), with the Lasso selected (range 64, pull speed 4.0,
-miss_sfx 0). Grapple_Points of the Room, in blob order: doorway, in_range, behind, out_of_range, dynamite_point, tie_a, tie_b (test_combat_world_probe.GP). The Player stands at y 152 on the
+miss_sfx 0). Grapple_Points of the Room, in blob order: doorway, in_range, behind, out_of_range, dynamite_point, tie_a, tie_b (test_combat_world_probe.GP). The Player stands at y 136 on the
 floor; the hitbox centre is (x + 8, y + 13). Engine fix list item 7: a point is the top corner of a ledge end, it is reached only when the hitbox centre is within 16 px of it in x
 (REACH_X) and within the range (64) in y, and the Player lands centred on it, standing on the ledge half over the drop. Part E's smoke test stays in test_combat_world_probe.py; this file has the Verify items and the rules around them. The eligibility rule, entry only from
 GROUNDED and AIRBORNE and the Doorway skip are tested here; damage while grappling is in test_player_damage.py; the freeze check of the Grapple_Point index byte is in
@@ -56,7 +56,7 @@ RANGE_CASES = {                                                  # name: (x, y, 
     "16_px_left_of_the_point": (CX - REACH_X, FLOOR_Y, False, False),
     "16_px_right_of_the_point_facing_left": (CX + REACH_X, FLOOR_Y, False, True),
     "16_px_right_of_the_point_facing_right": (CX + REACH_X, FLOOR_Y, False, False),
-    "airborne_below_the_ledge": (CX, 140, True, False),
+    "airborne_below_the_ledge": (CX, 124, True, False),
     "airborne_feet_8_px_below_the_point": (CX - REACH_X, IN_RANGE["y"] + 8 - 24, True, False),       # the feet (y + 24) are exactly 8 px below the point, the nearest height that counts; 16 px left of it, clear of the ledge
 }
 @emulator
@@ -87,9 +87,9 @@ OUT = GPV["out_of_range"]
 MISS_CASES = {
     "17_px_left_of_the_point": (CX - REACH_X - 1, FLOOR_Y, False),         # engine fix list item 7: one pixel past the reach in x (37 px below the point: in the range)
     "17_px_right_of_the_point_facing_left": (CX + REACH_X + 1, FLOOR_Y, True),
-    "a_point_on_the_players_own_platform": (704, 136, False),                                        # standing on the plank of row 10 (top y 160): `tie_a` (704, 160) is at the feet, 8 px from the centre (engine fix list item 10)
+    "a_point_on_the_players_own_platform": (704, 120, False),                                        # standing on the plank of row 9 (top y 144): `tie_a` (704, 144) is at the feet, 8 px from the centre (engine fix list item 10)
     "a_point_above_the_range": (OUT["x"] - 8, FLOOR_Y, False),           # centred under `out_of_range`, 69 px below it
-    "a_point_behind_the_player": (290, FLOOR_Y, True),                   # `behind` (304, 160) is level with the hitbox, 6 px right of its centre; facing left it is behind
+    "a_point_behind_the_player": (290, FLOOR_Y, True),                   # `behind` (304, 144) is level with the hitbox, 6 px right of its centre; facing left it is behind
     "a_point_of_another_ability": (GPV["dynamite_point"]["x"] - 8, FLOOR_Y, False),   # centred under `dynamite_point` (the Dynamite Ability); tie_a (Lasso) is 32 px away in x
     "no_point_at_all": (400, FLOOR_Y, False),                            # the nearest points are 72 and more px away in x
 }
@@ -145,7 +145,7 @@ def test_no_point_in_range_does_nothing_but_the_miss_sound(built):
 
 
 # ------------------------------------------------------------------------------------------------ input and gravity are ignored while grappling
-def pull_start(x=CX, y=140):
+def pull_start(x=CX, y=124):
     """(prefix steps, the writes of the press frame): an airborne Player at (x, y), 12 px above the floor of the Room, centred under the ledge end `in_range`."""
     steps, first = grapple_steps(x, y, 1, airborne=True, extra=[("ph_paused", 0, 0, 1)])
     return steps[:first], steps[first].w
@@ -190,7 +190,7 @@ def test_input_and_gravity_are_ignored_while_grappling(built):
     pull = base[:done]
     assert len({r["ph_vy"] for r in pull[1:]}) == 1 and vel(pull[1], "ph_vy") < 0 and len({r["ph_vx"] for r in pull[1:]}) == 1
     ys = [px(r, "ph_y") for r in pull]
-    assert max(ys) <= 141 and ys == sorted(ys, reverse=True), ys             # the airborne start y 140 (the press frame is the one physics step that has gravity)
+    assert max(ys) <= 125 and ys == sorted(ys, reverse=True), ys             # the airborne start y 124 (the press frame is the one physics step that has gravity)
     # no button passes in GRAPPLING (the mask byte of the state in the ROM)
     rom = built.rom.read_bytes()
     at = 16 + built.sym["ph_mask"] - 0x8000                                  # code bank 0 is the first 8 KB bank of the ROM, mapped at $8000
@@ -227,8 +227,8 @@ def expected_index(px_, py_, left):
     return None if best is None else best[1]
 
 
-# name: (x, y, facing left, airborne, expected index or None). `behind` (304, 160) is level with the hitbox (index 2); in_range (128, 128) is above it (index 1); tie_a (704, 160) and
-# tie_b (720, 160) are level (indexes 5 and 6). Facing right, "not behind" (point x >= x - 8 = centre - 16) is the reach limit itself; facing left it is point x <= x + 8 (the centre).
+# name: (x, y, facing left, airborne, expected index or None). `behind` (304, 144) is level with the hitbox (index 2); in_range (128, 112) is above it (index 1); tie_a (704, 144) and
+# tie_b (720, 144) are level (indexes 5 and 6). Facing right, "not behind" (point x >= x - 8 = centre - 16) is the reach limit itself; facing left it is point x <= x + 8 (the centre).
 B, IR, TA, TB = GPV["behind"]["index"], GPV["in_range"]["index"], GPV["tie_a"]["index"], GPV["tie_b"]["index"]
 ELIGIBLE = {
     "facing_right_a_level_point_ahead": (290, FLOOR_Y, False, False, B),
@@ -240,8 +240,8 @@ ELIGIBLE = {
     "facing_left_edge_one_pixel_ahead": (295, FLOOR_Y, True, False, None),
     "above_counts_facing_left_with_the_point_behind": (112, FLOOR_Y, True, False, IR),
     "above_counts_facing_right": (128, FLOOR_Y, False, False, IR),
-    "airborne_8_px_above_the_hitbox_top_counts_behind": (112, 134, True, True, IR),      # the y of the press frame is read back below
-    "airborne_7_px_above_the_hitbox_top_is_behind": (112, 133, True, True, None),
+    "airborne_8_px_above_the_hitbox_top_counts_behind": (112, 118, True, True, IR),      # the y of the press frame is read back below
+    "airborne_7_px_above_the_hitbox_top_is_behind": (112, 117, True, True, None),
     "nearest_wins_over_the_lower_index": (708, FLOOR_Y, False, False, TB),             # centre 716: tie_a 12 away, tie_b 5 (the rows: 5 px)
     "nearest_is_the_lower_index": (700, FLOOR_Y, False, False, TA),                    # centre 708: tie_a 5, tie_b 12
     "a_tie_goes_to_the_lowest_index": (704, FLOOR_Y, False, False, TA),               # centre 712: both 8 away
@@ -278,9 +278,9 @@ def test_a_press_in_any_other_state_does_nothing(built, state, flags, kb):
 
 
 # ------------------------------------------------------------------------------------------------ a Doorway overlapped during the pull (decision 7)
-WEST_DOORWAY_W, WEST_DOORWAY_Y = 8, (144, 175)                  # grapple.west: x 0 to 7, y 144 to 175 (maps/grapple.json), direction left
+WEST_DOORWAY_W, WEST_DOORWAY_Y = 8, (128, 159)                  # grapple.west: x 0 to 7, y 128 to 159 (maps/grapple.json), direction left
 IN_TRANSITION_STATE = 8
-DOOR_X, DOOR_Y = 2, 146                                         # airborne inside the west Doorway, low in the opening, the feet 8 or more px below the point: hitbox x 5 to 14, y 148 to 169; `doorway` (16, 160) is 6 px right of the centre, 1 above it (the Lasso reaches only points above the feet)
+DOOR_X, DOOR_Y = 2, 130                                         # airborne inside the west Doorway, low in the opening, the feet 8 or more px below the point: hitbox x 5 to 14, y 132 to 153; `doorway` (16, 144) is 6 px right of the centre, 1 above it (the Lasso reaches only points above the feet)
 def in_doorway(r):
     x, y = px(r), px(r, "ph_y")
     return x + 3 < WEST_DOORWAY_W and y + 2 <= WEST_DOORWAY_Y[1] and y + 2 + 22 - 1 >= WEST_DOORWAY_Y[0]

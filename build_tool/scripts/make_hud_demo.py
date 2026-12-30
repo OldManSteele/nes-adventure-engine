@@ -219,7 +219,7 @@ def write_hud_demo(out: Path, template: Path) -> None:
         stale.unlink()
     for name, doc in {"yard": room_yard(), "annex": room_annex(), "cellar": room_cellar()}.items():
         (out / "maps" / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
-BOSS_DEMOS = ("hud_boss", "hud_item", "message_demo", "hook_demo", "boss_sprites")      # the Boss demos (`--hud --boss-probe` code base) share the HUD files of this layout, with the BOSS label and bar and no key item
+BOSS_DEMOS = ("hud_boss",)      # the trim of 2026-12 retired hud_item, message_demo, hook_demo and boss_sprites to unused/games; the Boss demos (`--hud --boss-probe` code base) share the HUD files of this layout, with the BOSS label and bar and no key item
 BOSS_HUD = (HUD.replace("The Boss label and the Boss bar (row 3) are in the Boss demos' files; this demo has no Boss.",
                         f"Row 3, columns 6 to 9 and 12 to 21: the label BOSS (4 Tiles from Tile {T_BOSS}) and the Boss bar, drawn only while a Boss is active. No key item.")
             .replace("weapon_icons:\n", f"  boss_label: {{x: 6, y: 3, width: 4, height: 1, tile: {T_BOSS}}}\n  boss_health_bar: {{x: 12, y: 3, width: 10, height: 1, tile: {T_BAR_FULL}}}\nweapon_icons:\n", 1))
@@ -237,6 +237,6 @@ def main() -> None:
     if a.boss_demos:
         write_boss_demo_huds(ROOT / "games")
         return
-    write_hud_demo(a.out or ROOT / "games" / "hud_demo", mt.TEMPLATE_BASE)
+    write_hud_demo(a.out or ROOT / "unused" / "games" / "hud_demo", mt.TEMPLATE_BASE)      # games/hud_demo was retired in the trim of 2026-12
 if __name__ == "__main__":
     main()

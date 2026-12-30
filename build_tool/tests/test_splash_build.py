@@ -1,5 +1,6 @@
-"""Task 30 part B1 (R62): the Build_Tool side of splash damage. The Schema fields `splash_damage` (1 to 255) and `hurts_player` on a projectile detonation, the projectile_box_table row (byte 13 =
-splash_damage, 0 = the Weapon's damage; bit 7 of the motion byte, byte 8 = hurts_player), and -D SPLASH only for a --game ROM with either field. No Engine behavior yet. Long tests: none."""
+"""Task 30 part B1 (R62): the Build_Tool side of splash damage, on a copy of games/mage (its `fireball` projectile carries splash_damage and hurts_player). The Schema fields `splash_damage` (1 to 255)
+and `hurts_player` on a projectile detonation, the projectile_box_table row (byte 13 = splash_damage, 0 = the Weapon's damage; bit 7 of the motion byte, byte 8 = hurts_player), and -D SPLASH only for a
+--game ROM with either field. The fixtures games/fireball_world and games/splash_world were removed 2026-12 because games/mage covers splash. No Engine behavior here. Long tests: none."""
 from __future__ import annotations
 import io
 import shutil
@@ -9,22 +10,26 @@ from nesbuild.build import build_project, splash_in_use as switch
 from nesbuild.sprites import HURTS_PLAYER_BIT, emit_projectile_box_table, splash_in_use
 from nesbuild.tools import REPO_ROOT
 from test_enemies import _models
-from test_hud_build import sha
-GAME = REPO_ROOT / "games" / "fireball_world"
+from build_helpers import sha
+GAME = REPO_ROOT / "games" / "mage"
 def run(project, root):
     err = io.StringIO()
     code = build_project(project, root, out=io.StringIO(), err=err, game=True)
     return code, err.getvalue()
 @pytest.fixture
 def project(tmp_path):
-    proj = tmp_path / "fireball_world"
+    proj = tmp_path / "mage"
     shutil.copytree(GAME, proj)
     return proj
 def set_projectiles(proj, detonation):
-    (proj / "config" / "projectiles.yaml").write_text(
-        "projectiles:\n  - {name: bullet, motion: straight, speed: 48, sprite: spark}\n"
-        "  - {name: boom, motion: arc, speed: 24, sprite: spark, gravity: 4, lift: 20, detonation: %s}\n" % detonation)
-B = 0   # the rows are in the order of the sorted names: boom, bullet
+    """Replace the detonation of the mage's fireball (the other projectiles stay as they are)."""
+    f = proj / "config" / "projectiles.yaml"
+    text = f.read_text()
+    import re
+    new, n = re.subn(r"(sprite: fireball_shot\n    )detonation: \{[^}]*\}", lambda m: m.group(1) + "detonation: " + detonation, text, count=1)
+    assert n == 1
+    f.write_text(new)
+B = 1   # the rows are in the order of the sorted names: arcane_missile, fireball, frost_bolt, lightning
 def rows(proj):
     models = _models(proj)
     from nesbuild.sprites import _by_name
@@ -48,7 +53,7 @@ def test_the_fields_are_checked_at_each_boundary(project, tmp_path, detonation, 
 def test_a_splash_damage_out_of_range_names_the_field_path_and_the_range(project, tmp_path, value):
     set_projectiles(project, "{splash_damage: %s}" % value)
     code, err = run(project, tmp_path / "out")
-    assert code != 0 and "projectiles[boom].detonation.splash_damage" in err and value in err and "1 to 255" in err, err
+    assert code != 0 and "projectiles[fireball].detonation.splash_damage" in err and value in err and "1 to 255" in err, err
 def test_the_defaults_leave_the_row_as_before(project):
     set_projectiles(project, "{fuse: 60, radius: 2}")
     rs, _ = rows(project)
@@ -56,7 +61,7 @@ def test_the_defaults_leave_the_row_as_before(project):
 def test_the_row_has_splash_damage_in_byte_13_and_hurts_player_in_bit_7_of_byte_8(project):
     set_projectiles(project, "{fuse: 30, radius: 3, splash_damage: 7, hurts_player: true}")
     rs, models = rows(project)
-    assert len(rs[B]) == 16 and rs[B][8:] == bytes([1 | HURTS_PLAYER_BIT, 24, rs[B][10], 120, 4, 7, 30, 3])
+    assert len(rs[B]) == 16 and rs[B][8:] == bytes([1 | HURTS_PLAYER_BIT, 48, rs[B][10], 120, 2, 7, 30, 3])
     assert rs[1 - B][13] == 0 and rs[1 - B][8] == 0
     set_projectiles(project, "{splash_damage: 255}")
     rs, models = rows(project)
@@ -90,7 +95,7 @@ def test_the_default_rom_keeps_its_bytes_and_a_splash_rom_differs_only_in_the_ro
     set_projectiles(project, "{fuse: 60, radius: 2, splash_damage: 4}")
     b = tmp_path / "b"
     assert run(project, b)[0] == 0
-    ra, rb = (d / "fireball_world-game" / "fireball_world-game.nes" for d in (a, b))
+    ra, rb = (d / "mage-game" / "mage-game.nes" for d in (a, b))
     assert sha(ra) != sha(rb) and len(ra.read_bytes()) == len(rb.read_bytes())
 @pytest.mark.parametrize("name", ["template", "combat_world"])
 def test_existing_projects_have_no_splash_bits_in_their_rows(name):

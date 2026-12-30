@@ -14,6 +14,7 @@
 #include "fade.h"
 #include "frame.h"
 #include "item.h"
+#include "mmc3.h"
 #include "physics.h"
 #include "room.h"
 #include "split.h"
@@ -29,10 +30,12 @@ extern unsigned char stream_mirror; /* rload.c: the mirroring that the NMI write
 static void put(unsigned int addr, unsigned char id, unsigned char len, unsigned char digit)
 {
     const unsigned char *p = flow_rows + ((unsigned int)id << 5);
-    unsigned char t = ppu_tail, i;
+    unsigned char t = ppu_tail, i, old;
     if ((unsigned char)((ppu_head - t - 1) & PPU_BUF_MASK) < (unsigned char)(len + 3)) {
         return;
     }
+    old = bank_r7;                                  /* 2026-12: flow_rows is in data bank 1 ($A000 window), as flow_story: code bank 2 of the --flow ROMs was 45 bytes over with task 30 */
+    mmc3_set_r7(1);
     ppu_buf[t] = len;
     t = (unsigned char)((t + 1) & PPU_BUF_MASK);
     ppu_buf[t] = (unsigned char)(addr >> 8);
@@ -43,13 +46,15 @@ static void put(unsigned int addr, unsigned char id, unsigned char len, unsigned
         ppu_buf[t] = (digit != 0 && i == FLOW_LIVES_COL) ? digit : p[i];
     }
     ppu_tail = (unsigned char)((t + 1) & PPU_BUF_MASK);
+    mmc3_set_r7(old);
 }
 /* Tile row `row` of the nametables ($2000 + 32 * row: 0 to 29 page 0, 64 to 93 page 2) as one entry. */
 void flow_row(unsigned char row, unsigned char id, unsigned char digit)
 {
     put(0x2000 + ((unsigned int)row << 5), id, 32, digit);
 }
-/* Call `step` (0 to 4) of the Ready_Screen or the Game Over screen. */
+/* Call `step` (0 to 5) of the Ready_Screen or the Game Over screen. Step 0 sets the Camera and the HUD bank, steps 1 to 4 write tile rows 16 to 19, step 5 their Attribute_Table row (palette 3): the
+ * attributes come last, so the Tiles that the rows held before (the Room of a boot load, the Room of the last gameplay) never show in the HUD bank and palette 3, which the fade never darkens. */
 void flow_draw(unsigned char step)
 {
     unsigned char id = FR_BLANK;
@@ -60,6 +65,9 @@ void flow_draw(unsigned char step)
         stream_mirror = 0;
         split_vertical = 0;
         area_r0 = SPLIT_HUD_R0;
+        return;
+    }
+    if (step == 5) {
         put(BAND_ATTR, FR_ATTR, 8, 0);
         return;
     }

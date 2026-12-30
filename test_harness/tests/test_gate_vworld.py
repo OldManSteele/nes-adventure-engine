@@ -18,7 +18,7 @@ HARNESS_DIR = Path(__file__).resolve().parents[1]
 PROJECT = HARNESS_DIR.parent / "games" / "gate_vworld"
 pytestmark = pytest.mark.emulator
 BRICK, SKY = (1, 2, 3, 4), (0, 0, 0, 0)         # config/metatiles.yaml: brick (palette 1), sky (palette 0)
-GATE_COLS, GATE_ROWS, RING = (12, 13), (26, 27), 28
+GATE_COLS, GATE_ROWS, RING = (12, 13), (26, 27), 27
 SNAP_EVERY, SETTLE, TOP_Y, BOTTOM_Y, GRANT_Y = 16, 30, 60, 560, 470
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
@@ -34,8 +34,8 @@ def go(built, grant):
     assert result.exit_code == 0 and not result.failed, (result.failed, result.output[-1500:])
     snaps = []
     for i in range(1, int(result.info["n"]) + 1):
-        name, orig, y, mask, lag, hexdata = result.info[f"s{i}"].split(",")
-        snaps.append({"name": name, "orig": int(orig), "y": int(y), "mask": int(mask), "lag": int(lag), "nt": bytes.fromhex(hexdata)})
+        name, orig, y, mask, lag, cam, hexdata = result.info[f"s{i}"].split(",")
+        snaps.append({"name": name, "orig": int(orig), "y": int(y), "mask": int(mask), "lag": int(lag), "cam": int(cam), "nt": bytes.fromhex(hexdata)})
     return {"snaps": snaps, "lag": int(result.info["lag"])}
 @pytest.fixture(scope="module")
 def runs(built):
@@ -51,11 +51,11 @@ def slot_of(row, orig):
 def tile_addr(col, row, orig):
     """The PPU address of the upper left Tile of cell (col, row) of a Vertical_Scrolling Room (stream.s tile_addr)."""
     s = slot_of(row, orig)
-    return 0x2080 + 64 * s + 2 * col if s < 13 else 0x2800 + 64 * (s - 13) + 2 * col
+    return 0x20C0 + 64 * s + 2 * col if s < 12 else 0x2800 + 64 * (s - 12) + 2 * col
 def attr_pos(col, row, orig):
     """The address of the Attribute byte of the cell and the bit shift of its quadrant."""
     s = slot_of(row, orig)
-    base, trow = (0x23C0, 4 + 2 * s) if s < 13 else (0x2BC0, 2 * (s - 13))
+    base, trow = (0x23C0, 6 + 2 * s) if s < 12 else (0x2BC0, 2 * (s - 12))
     return base + (trow >> 2) * 8 + (col >> 1), 2 * ((col & 1) + 2 * ((trow >> 1) & 1))
 def tiles_at(nt, addr):
     o = addr - 0x2000
@@ -86,7 +86,8 @@ def test_the_gate_is_drawn_closed_then_open_while_scrolling_up_and_down(runs):
         assert diff <= gate_bytes(orig), (closed["name"], closed["y"], sorted(diff - gate_bytes(orig))[:10])      # nothing outside the gate cells changes
         for c, r in CELLS:
             ct, ot = tiles_at(closed["nt"], tile_addr(c, r, orig)), tiles_at(opened["nt"], tile_addr(c, r, orig))
-            if ct != BRICK:                                   # the row is not built yet (a blank nametable): the same in both runs
+            first = closed["cam"] // 16
+            if ct != BRICK or (r >= RING and first < r - 11 and ot == ct):    # the row is not built yet (a blank nametable), or it is outside the window and its ring slot (27 slots, the Room has 40 rows) still holds row r - 27: the same in both runs
                 assert ot == ct, (closed["name"], closed["y"], c, r, ct, ot)
                 continue
             a, sh = attr_pos(c, r, orig)

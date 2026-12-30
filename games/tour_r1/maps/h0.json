@@ -3,7 +3,7 @@
  "orientation": "orthogonal",
  "infinite": false,
  "width": 32,
- "height": 13,
+ "height": 12,
  "tilewidth": 16,
  "tileheight": 16,
  "properties": [
@@ -20,7 +20,7 @@
   {
    "name": "entry_y",
    "type": "int",
-   "value": 152
+   "value": 136
   }
  ],
  "tilesets": [
@@ -34,40 +34,8 @@
    "type": "tilelayer",
    "name": "metatiles",
    "width": 32,
-   "height": 13,
+   "height": 12,
    "data": [
-    3,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    1,
-    3,
     3,
     1,
     1,
@@ -467,7 +435,7 @@
      "class": "Doorway",
      "name": "east",
      "x": 504,
-     "y": 144,
+     "y": 128,
      "width": 8,
      "height": 32,
      "visible": true,
@@ -485,7 +453,7 @@
       {
        "name": "entry_y",
        "type": "int",
-       "value": 152
+       "value": 136
       }
      ]
     },
@@ -494,7 +462,7 @@
      "class": "Doorway",
      "name": "west",
      "x": 0,
-     "y": 144,
+     "y": 128,
      "width": 8,
      "height": 32,
      "visible": true,
@@ -512,7 +480,7 @@
       {
        "name": "entry_y",
        "type": "int",
-       "value": 152
+       "value": 136
       }
      ]
     }

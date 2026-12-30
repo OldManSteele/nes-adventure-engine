@@ -30,7 +30,7 @@ BUDGET = 8                                                       # the Enemies b
 SPRITES = {"T": 4}                                               # live Enemies with other than 1 Sprite: titan (the giant sprite, 2 by 2 Tiles)
 MOST = max(sum(1 for o in layer["objects"] if o["class"] == "Enemy") for p in (PROBE / "maps").glob("*.json") for layer in json.loads(p.read_text())["layers"] if layer["type"] == "objectgroup")
 ARMED_BYTES = max(1, -(-MOST // 8))                              # one bit a placement of the Room with the most placements (R29.29)
-VIEW_W, VIEW_H = 256, 208
+VIEW_W, VIEW_H = 256, 192
 NONE = 0xFF
 READS = [("sp_queue", 0, 8), ("sp_armed", 0, ARMED_BYTES), ("sp_win", 0, 2), ("cp_r", 0, 1), ("enemy_state", 0, POOL), ("enemy_def", 0, POOL), ("enemy_xl", 0, POOL), ("enemy_xyhi", 0, POOL),
          ("enemy_yl", 0, POOL), ("enemy_place", 0, POOL), ("enemy_flags", 0, POOL), ("enemy_rand_state", 0, 2)]
@@ -384,7 +384,7 @@ def test_a_full_queue_of_8_leaves_the_rest_armed_and_refills_one_slot_a_spawn(bu
 @emulator
 @pytest.mark.parametrize("cam,margin,maxsp", [(0, 8, 1), (400, 8, 1), (400, 8, 3), (3000, 8, 1)])
 def test_a_vertical_scrolling_room_scans_the_y_axis(built, cam, margin, maxsp):
-    """Room 1 (Vertical_Scrolling, 3 placements by y): the distance is the gap on y to the 208 pixel view, the window counts the y coordinates. Camera 400: the placement at y 560 is inside, 330 is
+    """Room 1 (Vertical_Scrolling, 3 placements by y): the distance is the gap on y to the 192 pixel view, the window counts the y coordinates. Camera 400: the placement at y 560 is inside, 330 is
     70 away, 100 is 300 away and outside the margin of 128."""
     s = Run(built, CLIMB, "climb", VERT, margin, maxsp)
     s.add(0, w=[("rl_type", 0, VERT, 1)])
@@ -392,7 +392,7 @@ def test_a_vertical_scrolling_room_scans_the_y_axis(built, cam, margin, maxsp):
     fs = [s.frame() for _ in range(3)]
     r = s.run()
     ys = [p[2] for p in built.placements["climb"]]
-    lo, hi = cam - margin * 16, cam + 207 + margin * 16
+    lo, hi = cam - margin * 16, cam + 191 + margin * 16
     for f in fs:
         assert r[f]["win"] == (sum(1 for y in ys if y < lo), sum(1 for y in ys if y <= hi))
     if cam == 400:

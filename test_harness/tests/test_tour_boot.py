@@ -32,4 +32,4 @@ def test_the_tour_rom_boots_loads_room_0_and_runs_the_loop_from_code_bank_4(buil
     assert state == 1 and frames > 60            # the picture came on and the loop of task 8.7 runs
     assert room == 0 and speed == 4              # Room 0 is loaded; CFG_TRANSITION_SPEED of physics.yaml is in tf_speed
     assert ph_state == 0                         # GROUNDED
-    assert (x, y) == (24, 152)                   # the Entry_Position of `start`: standing on the floor (top at 176) as a 24 pixel hero
+    assert (x, y) == (24, 136)                   # the Entry_Position of `start`: standing on the floor (top at 160) as a 24 pixel hero

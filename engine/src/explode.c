@@ -7,8 +7,8 @@
  * All state is the caller's record (a local of tour_run: no RAM byte, the arena keeps 8 free). */
 #if defined(ARENA) || defined(GAME)
 #ifdef GAME
-#pragma code-name(push, "BANK7")                /* task 15 part B2: the game ROM (-D GAME) has the same explosion; code bank 2 of that ROM has no room, bank 7 has */
-#pragma rodata-name(push, "BANK7")
+#pragma code-name(push, "BANK8")                /* task 15 part B2: the game ROM (-D GAME) has the same explosion; code bank 2 of that ROM has no room; bank 8 since 2026-12 (bank 7 was 98 percent full), bank 7 has */
+#pragma rodata-name(push, "BANK8")
 #else
 #pragma code-name(push, "BANK2")
 #pragma rodata-name(push, "BANK2")
@@ -41,7 +41,7 @@ const unsigned char ex_r2[BLAST_FRAMES] = {         /* spell 4 (R64): the strike
 };
 #endif
 #ifdef GAME
-#pragma rodata-name(push, "BANK7")
+#pragma rodata-name(push, "BANK8")
 #else
 #pragma rodata-name(push, "BANK2")
 #endif

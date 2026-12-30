@@ -13,8 +13,8 @@ from test_gate_world import Built, HUB, LASSO, DYNAMITE
 from test_transition_enemies import Seq, RIGHT
 from test_world import Step, play
 START = 0
-GATES = {LASSO: 6, DYNAMITE: 12}                # Ability id -> the gate's Room column (rows 9 and 10, Room width 16)
-ROWS = (9, 10)
+GATES = {LASSO: 6, DYNAMITE: 12}                # Ability id -> the gate's Room column (rows 8 and 9, Room width 16)
+ROWS = (8, 9)
 READS = [("rl_index", 0, 1), ("rl_orig", 0, 1), ("ph_state", 0, 1), ("ppu_head", 0, 1), ("ppu_tail", 0, 1), ("ability_mask", 0, 2)]
 IN_TRANSITION = 7
 @pytest.fixture(scope="module")
@@ -31,31 +31,31 @@ class Tables:
     def shown(self, c, r, open_cols):
         return 0 if c in open_cols and r in ROWS else self.map[r * 16 + c]
     def pal(self, c, r, open_cols):
-        if c > 15 or r > 12:
+        if c > 15 or r > 11:
             return 0
         return (self.mt[1024 + self.shown(c, r, open_cols)] >> 3) & 3
     def attr(self, c, r, open_cols):
-        c0, r0 = c & ~1, r & ~1
+        c0, r0 = c & ~1, (r - 1 & ~1) + 1
         return self.pal(c0, r0, open_cols) | self.pal(c0 + 1, r0, open_cols) << 2 | self.pal(c0, r0 + 1, open_cols) << 4 | self.pal(c0 + 1, r0 + 1, open_cols) << 6
 def cell(nt, orig, c, r):
     """The four Tiles and the Attribute byte that the PPU holds for Room cell (c, r) of a Room of the horizontal ring with origin `orig` (nt: the bytes of $2000 to $2FFF)."""
     k = (c + orig) & 31
     base = 0x400 if k & 16 else 0
-    a = base + 0x80 + 64 * r + 2 * (k & 15)
-    return [nt[a], nt[a + 1], nt[a + 32], nt[a + 33]], nt[base + 0x3C0 + 8 * (1 + r // 2) + (k & 15) // 2]
+    a = base + 0xC0 + 64 * r + 2 * (k & 15)
+    return [nt[a], nt[a + 1], nt[a + 32], nt[a + 33]], nt[base + 0x3C0 + 8 * ((6 + 2 * r) // 4) + (k & 15) // 2]
 @pytest.fixture(scope="module")
 def run(built):
-    s = Seq(built, HUB, 120, 152)
+    s = Seq(built, HUB, 120, 136)
     keys = {}
     def snap(k, i):
         s.steps[i].snap = True
         keys[k] = i
     s.add(Step(0, [("ability_mask", 0, 0, 2)]))
-    s.load(HUB, 120, 152)
+    s.load(HUB, 120, 136)
     snap("locked", len(s.steps) - 1)
     snap("granted", s.add(Step(22, [("ability_mask", 0, 1 << LASSO, 2)])))
     snap("flushed", s.add(Step(8)))
-    s.add(Step(3, [("ph_x", 1, 120, 2), ("ph_y", 1, 152, 2)], room=HUB))
+    s.add(Step(3, [("ph_x", 1, 120, 2), ("ph_y", 1, 136, 2)], room=HUB))
     snap("loaded_open", len(s.steps) - 1)
     for name, mask in (("scroll_locked", 0), ("scroll_open", (1 << LASSO) | (1 << DYNAMITE))):
         s.add(Step(0, [("ability_mask", 0, mask, 2), ("defeated_flags", 0, 3, 1), ("tr_sealed", 0, 0, 1)]))    # start is the Boss Room of warden: defeated, so its seal does not refuse the Doorway
@@ -82,7 +82,7 @@ def gate_cells(run, key, open_cols):
 @emulator
 def test_the_twin_and_the_replacement_look_different(run):
     _, _, _, t = run
-    assert t.tiles(t.map[9 * 16 + 6]) != t.tiles(0) and t.pal(6, 9, ()) != t.pal(6, 9, (6,))
+    assert t.tiles(t.map[8 * 16 + 6]) != t.tiles(0) and t.pal(6, 8, ()) != t.pal(6, 8, (6,))
 @emulator
 def test_a_direct_load_without_the_ability_draws_both_gates_locked(run):
     gate_cells(run, "locked", ())

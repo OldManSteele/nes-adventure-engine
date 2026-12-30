@@ -114,7 +114,7 @@ def test_defeat_and_stay_does_not_respawn_and_defeat_leave_return_gives_one_enem
     assert [e[4] for e in r[stay[-1]]["pool"] if e[0]] == [1, 2]
     final = r[back[-1]]["pool"]
     assert sorted(e[4] for e in final if e[0]) == [0]
-    assert {e[4]: (e[2], e[3]) for e in final if e[0]} == {0: (72, 160)}
+    assert {e[4]: (e[2], e[3]) for e in final if e[0]} == {0: (72, 144)}
 @emulator
 def test_an_enemy_beyond_the_despawn_margin_despawns_and_the_margins_have_hysteresis(built):
     """Placement 2 at x 200 is left of the view when the camera is at 200 + gap. Gap 48 is between the Spawn_Margin (32) and the Despawn_Margin (64): the Enemy stays and a free entry

@@ -24,12 +24,15 @@ emulator = pytest.mark.emulator
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 SCROLL_CHECK = (HARNESS_DIR / "lua" / "scroll_check.lua").read_text()
 
-# The scroll check: the HUD_Band on scanlines 0 to 31 (the IRQ on scanline 30), HUD bank in R0, the Area bank in R1. camera = "symbols" reads camera_x, camera_y,
+# The scroll check: the HUD_Band on scanlines 0 to 47 (the IRQ on scanline 46), HUD bank in R0, the Area bank in R1. camera = "symbols" reads camera_x, camera_y,
 # camera_nt and spl_d at the end of every NMI of the ROM, the values that the transition driver stages.
 CHECK_HEAD = """
 -- Task 13.8: the Area banks are the pair of the loaded Area's entry in the ROM's area_chr_table (4 bytes an Area since task 13A.13; rom_area_r0 / rom_area_r1 of scroll_check.lua): the check compares them with the MMC3 registers of the PPU.
-local CFG = { irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1, camera = "symbols", active = function() return rd8("ppu_mask") == 0x1E end }
+local CFG = { irq_line = 46, last_hud_line = 47, hud_r0 = 0, area_r0 = rom_area_r0, area_r1 = rom_area_r1, camera = "symbols", active = function() return rd8("ppu_mask") == 0x1E and emu.getState()["ppu.mask.backgroundEnabled"] end }
 local SC = scroll_check(CFG)
+-- room_load switches the picture off (PPUMASK 0) at its first lines. A frame whose NMI ended with the picture on, followed in the main loop by a room_load, has no split IRQ: the frame
+-- belongs to the black load, not to the check (the same rule as the SC.reset of a ROM reset). Since the Direct_Load waits for a vblank (2026-12) the NMI that follows a load is no longer a lag frame, so such a frame is now seen.
+on_exec("_room_load", function() SC.reset() end)
 """
 REPORT = 'SC.report(expect_true); info("sc_frames", SC.stats.frames); info("sc_second", SC.stats.second_irq + SC.stats.second_d1); info("sc_none", SC.stats.no_second)\n    expect_eq("steps played", k, #STEPS)'
 
@@ -132,12 +135,12 @@ def check_frame_loop_rule(run, keep, expect_frames):
 @emulator
 @pytest.mark.parametrize("speed", SPEEDS)
 def test_no_gameplay_runs_on_any_frame_of_a_whole_scroll_and_the_last_frame_is_the_entry_position(rbuilt, speed):
-    """R14.3 to R14.5, R12.17 (P35) through the driver: the whole horizontal scroll (256 / speed calls) and the whole vertical one (208 / speed calls), at each
+    """R14.3 to R14.5, R12.17 (P35) through the driver: the whole horizontal scroll (256 / speed calls) and the whole vertical one (192 / speed calls), at each
     Transition_Speed. The call that returns TF_COMPLETED leaves the Player at the Entry_Position."""
     entry_h, entry_v = (32, 168), (112, 592)
     horizontal = Run(rbuilt, 0, (740, 168), record_bytes(DOORWAY_RIGHT, 2, entry_h), TR_DOORWAY, GROUNDED, speed=speed, calls=256 // speed + 6, damage_at=(0, 5, 30)).run()
-    vertical = Run(rbuilt, 2, (112, 40), record_bytes(DOORWAY_UP, 1, entry_v), TR_DOORWAY, GROUNDED, speed=speed, calls=208 // speed + 6, damage_at=(0, 5, 30)).run()
-    for run, frames, entry in ((horizontal, 256 // speed, entry_h), (vertical, 208 // speed, entry_v)):
+    vertical = Run(rbuilt, 2, (112, 40), record_bytes(DOORWAY_UP, 1, entry_v), TR_DOORWAY, GROUNDED, speed=speed, calls=192 // speed + 6, damage_at=(0, 5, 30)).run()
+    for run, frames, entry in ((horizontal, 256 // speed, entry_h), (vertical, 192 // speed, entry_v)):
         check_frame_loop_rule(run, SCROLL_KEEP, frames)
         last = run.recs[run.calls_idx[run.done]]
         assert (get(last, "ph_x"), get(last, "ph_y")) == entry, (speed, get(last, "ph_x"), get(last, "ph_y"), entry)
@@ -169,7 +172,7 @@ def test_the_destination_keeps_its_room_type_and_the_camera_at_the_adjoining_bou
     is the destination's, and the Camera is the bound that adjoins the destination Doorway (0 when the Player enters from the left or from above) and inside 0 to the maximum.
     Hub right into the Horizontal_Scrolling start Room, hub down into the Vertical_Scrolling climb Room, at 4 pixels a frame."""
     extra = [("rl_type", 0, 1), ("rl_cam", 0, 2)]
-    for direction, dest, entry, pos, frames in ((DOORWAY_RIGHT, 0, (40, 168), (224, 168), 64), (3, 1, (112, 24), (112, 170), 52)):
+    for direction, dest, entry, pos, frames in ((DOORWAY_RIGHT, 0, (40, 168), (224, 168), 64), (3, 1, (112, 24), (112, 170), 48)):
         run = Run(rbuilt, 2, pos, record_bytes(direction, dest, entry), TR_DOORWAY, GROUNDED, speed=4, calls=frames + 8, damage_at=()).run()
         recs, _ = play(rbuilt, run.steps, READS_PLUS + extra)
         room = Room(rbuilt, dest)

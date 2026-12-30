@@ -15,14 +15,14 @@ Status: approved by the user until play-testing (2026-12) and applied: Requireme
 | Rise height | 64 pixels (4 Metatiles) | high enough to stand on after a jump from the floor |
 | Wait between shots ("a few seconds") | 3 seconds (180 frames) | |
 | Other spells against a fireball | no damage (a fireball cannot be destroyed) | it is part of the Room, like lava |
-| A frost bolt on a frozen fireball | restarts the freeze time | |
+| A frost bolt on a frozen fireball | no effect (the fireball cannot be damaged); the freeze runs on | changed 2026-12: a freezing hit on a frozen Enemy deals its damage |
 | When the freeze ends | the fireball falls back into the lava under gravity and starts its cycle again; a Player standing on it falls with it as from a walked-off edge | |
 | While waiting in the lava | the fireball is not drawn and does not hurt (it is under the surface) | as the lava fireballs of Super Mario Bros |
 | Look while frozen | drawn with another sprite palette (placeholder until the user gives the look) | |
 ## Proposed requirement text
 New **Requirement 60: Freezing** in `requirements/09-mage-game-features.md`:
 1. THE Game_Config SHALL accept on a ranged Weapon the optional boolean `freezes` (default false), and on an Enemy definition the optional entry `freeze` with `seconds` (1 to 60, default 10); an Enemy without a `freeze` entry SHALL not be freezable.
-2. WHEN a projectile of a Weapon whose `freezes` is true hits a freezable Enemy that is active or frozen, THE Engine SHALL deal it no damage, SHALL destroy the projectile, and SHALL set the Enemy frozen for `seconds` times 60 frames (restarting the time of an Enemy already frozen).
+2. WHEN a projectile of a Weapon whose `freezes` is true hits a freezable Enemy that is active and not frozen, THE Engine SHALL deal it no damage, SHALL destroy the projectile, and SHALL set the Enemy frozen for `seconds` times 60 frames. WHEN such a projectile hits a frozen Enemy, THE Engine SHALL apply the hit's damage as for any other Weapon and SHALL NOT restart the frozen time.
 3. WHILE an Enemy is frozen, THE Engine SHALL run no Archetype update, no gravity and no movement for it, SHALL apply no contact damage, and SHALL draw it with the sprite palette `frozen_palette` of the Enemy's `freeze` entry (0 to 3, default the Enemy's own).
 4. WHILE an Enemy is frozen, THE Engine SHALL treat its hitbox as solid on every side for the Player's collision, in the same way as a solid Metatile (Requirement 17), so that the Player stands on it, is stopped by its sides and bumps his head under it; the Player's walk off its edge SHALL start a fall as from a Metatile edge.
 5. WHEN the frozen time of an Enemy ends, THE Engine SHALL set the Enemy active again with its Behavior_State unchanged.

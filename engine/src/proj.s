@@ -79,7 +79,7 @@ R_GRAVITY    = 12
 R_TURN       = 13
 R_FUSE       = 14
 R_RADIUS     = 15
-PLAYFIELD_TOP = 32                                  ; the screen line of the Playfield's first row (R9, design 4)
+PLAYFIELD_TOP = 48                                  ; the screen line of the Playfield's first row (R9, design 4)
 OAM_HIDDEN   = $FF
 PROJ_OAM_FIRST = 8                                  ; the Sprite_Budget's share for "Player projectiles and weapons": 8 entries after the Player's 8 (task 13.3 takes it from the config)
 PROJ_OAM_COUNT = 8
@@ -533,7 +533,7 @@ _proj_update:
     sbc _cam_x+1
     beq :+
     jmp @free
-:   lda _proj_ylo,x                                 ; the Playfield line of the center = (y16 / 16) - vcam_y: negative (above the view) or 208 and more (below) frees; the Playfield is 208 lines
+:   lda _proj_ylo,x                                 ; the Playfield line of the center = (y16 / 16) - vcam_y: negative (above the view) or 192 and more (below) frees; the Playfield is 192 lines
     LSR4
     sta tmp1
     lda _proj_yhi,x
@@ -550,7 +550,7 @@ _proj_update:
     beq :+
     jmp @free
 :   lda tmp2
-    cmp #208
+    cmp #192
     bcc :+
     jmp @free
 :

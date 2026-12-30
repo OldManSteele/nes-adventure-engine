@@ -1,7 +1,7 @@
 """Task 10.6 part B and engine fix list item 7: Grapple_Points in the Room blob (R39.14, R11.22; design 6.2; docs/spec-proposals/combat-10-6.md decisions 2 and 4).
 Every test builds its Rooms in memory (no emulator, no files) and is fast. The Metatile_Table is the one of test_rooms.py: 0 sky, 1 brick
-(solid), 2 ledge (platform), 3 rope (ladder). The standing Player_Hitbox is 16 by 32 at offset 0. The default Room is Horizontal_Scrolling, 32 by 13 Metatiles (512 by 208 pixels)
-with a brick floor in row 12.
+(solid), 2 ledge (platform), 3 rope (ladder). The standing Player_Hitbox is 16 by 32 at offset 0. The default Room is Horizontal_Scrolling, 32 by 12 Metatiles (512 by 192 pixels)
+with a brick floor in row 11.
 Engine fix list item 7: a Grapple_Point is the top corner of the end Metatile of a solid or platform run (x and y multiples of 16; of the two Metatiles under the point, left and right of
 x, exactly one is solid or platform). It has no landing property: the landing is computed (rooms.grapple_landing), the hitbox centred on the point's x and its bottom on the point's y,
 here (x - 8, y - 32)."""
@@ -67,7 +67,7 @@ def test_a_room_without_grapple_points_adds_no_bytes_and_the_count_is_zero():
     plain = blob(world())
     d = decode_room_blob(plain)
     assert d["header"]["grapple_points"] == 0 and d["grapple_points"] == []
-    assert len(plain) == 38 + 32 * 13 and plain[19] == 0
+    assert len(plain) == 38 + 32 * 12 and plain[19] == 0
 def test_grapple_points_round_trip_after_the_map_with_no_new_offset():
     w = world([point("a", 64, 96), point("b", 304, 96, ability="Other_Skill")])        # the left end of the platform run, the right end of the brick
     plain, b = blob(world()), blob(w)
@@ -131,7 +131,7 @@ def test_a_point_off_the_metatile_grid_is_rejected():
 def test_a_point_inside_a_run_is_rejected():
     errs = errors_of(point("g1", 80, 96))                                            # columns 4 and 5 are both platform
     assert len(errs) == 1 and "placements[g1].position" in errs[0] and "inside a run" in errs[0] and "columns 4 and 5" in errs[0]
-    errs = errors_of(point("g1", 64, 192))                                           # the brick floor is one run
+    errs = errors_of(point("g1", 64, 176))                                           # the brick floor is one run
     assert len(errs) == 1 and "inside a run" in errs[0]
 def test_a_point_with_nothing_under_it_is_rejected():
     errs = errors_of(point("g1", 160, 96))
@@ -194,8 +194,8 @@ def test_a_point_on_a_ledge_edge_is_never_inside_the_action_safe_margin():
     """Engine fix list item 7 makes the margin warning of R11.22 unreachable for a Grapple_Point: the lowest edge is the top of the bottom Metatile row (y = height - 16, and the
     margin starts below it), and a point on the left or right edge of the Room has its landing hitbox outside the Room (an error, not a warning)."""
     cm = cells(**LEDGES)
-    cm[12 * 32 + 4] = SKY                                                             # a gap in the floor at column 4: x 64, y 192 is the right end of the run of columns 0 to 3
-    checks, errs, warns = run(world([point("g1", 64, 192)], cell_map=cm))
+    cm[11 * 32 + 4] = SKY                                                             # a gap in the floor at column 4: x 64, y 176 is the right end of the run of columns 0 to 3
+    checks, errs, warns = run(world([point("g1", 64, 176)], cell_map=cm))
     assert checks.ok and errs == [] and not [w for w in warns if "Action_Safe_Margin" in w], (errs, warns)
     for x, cell in ((0, "r6c0"), (256, "r6c15")):                                      # Non_Scrolling, 16 Metatiles wide: the left edge, and the right end of column 15 at the right edge
         errs = errors_of(point("g2", x, 96), room_type="Non_Scrolling", cell_map=cells("Non_Scrolling", **{cell: LEDGE}))

@@ -10,7 +10,7 @@
 .importzp ptr1, tmp1, tmp2
 EX_NONE   = $FF
 .ifdef GAME
-.segment "BANK7"                                          ; task 15 part B2: the game ROM (code bank 2 of that ROM is full)
+.segment "BANK8"                                          ; task 15 part B2: the game ROM (code bank 2 of that ROM is full); bank 8 since 2026-12 (bank 7 was 98 percent full)
 .else
 .segment "BANK2"
 .endif
@@ -38,6 +38,13 @@ _explode_frame:
     lda _proj_kind, x
     cmp _ex_kind
     beq @follow
+.ifdef GAME
+    ldy #4                                          ; the game ROM (2026-12): when another explosion was showing, the center was not copied while this projectile flew (see @follow);
+    lda (ptr1), y                                   ; it is then the projectile's own last position (a freed slot keeps it). Otherwise the last copied center, as before.
+    beq :+
+    jsr @center
+:   ldy #5
+.endif
     lda #EX_NONE                                    ; the slot is free: it detonated
     sta (ptr1), y
     ldy #4
@@ -61,7 +68,15 @@ _explode_frame:
     txa
     ldy #5
     sta (ptr1), y
-@follow:                                            ; X = the slot: the center pixel (12.4 fixed point) = (hi << 4) | (lo >> 4)
+@follow:
+.ifdef GAME
+    ldy #4                                          ; the game ROM (2026-12): while an explosion is showing, a new shot is followed but does not move it
+    lda (ptr1), y
+    bne @tcheck
+    jsr @center
+    jmp @tcheck
+@center:                                            ; X = the slot: the center pixel (12.4 fixed point) = (hi << 4) | (lo >> 4) into bytes 0 to 3. Keeps X.
+.endif
     lda _proj_xhi, x
     sta tmp1
     asl a
@@ -106,6 +121,9 @@ _explode_frame:
     lsr a
     iny
     sta (ptr1), y
+.ifdef GAME
+    rts
+.endif
 @tcheck:
     ldy #4
     lda (ptr1), y

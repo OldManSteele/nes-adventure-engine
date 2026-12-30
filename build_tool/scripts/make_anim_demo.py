@@ -248,6 +248,7 @@ def write_anim_demo(out: Path, template: Path) -> None:
         stale.unlink()
     for name, doc in {"dock": room_dock(), "quay": room_quay(), "forge": room_forge()}.items():
         (out / "maps" / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
+    mt.trim_written(out, keep_state=False)                                   # task 30: the Rooms above are drawn 13 rows tall, 12 are legal
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--out", type=Path, default=None, help="the Game_Project directory (default games/anim_demo)")

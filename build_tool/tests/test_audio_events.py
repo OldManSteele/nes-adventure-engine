@@ -62,7 +62,8 @@ def test_an_unknown_sound_for_blocked_is_a_config_error(tmp_path):
     assert "nothing" in str(e.value) or "blocked" in str(e.value)
 def test_the_event_tables_follow_the_audio_yaml(tmp_path):
     t = ae.event_tables(models(project(tmp_path, YAML)))
-    assert ae.EVENTS[0] == "weapon_fire" and ae.EVENTS[-1] == "blocked" and len(ae.EVENTS) == 12
+    assert ae.EVENTS[0] == "weapon_fire" and ae.EVENTS[ae.BASE_EVENTS - 1] == "blocked" and ae.BASE_EVENTS == 12       # the 12 events of task 13.4 keep their ids; task 29.2 sounds appended seven
+    assert len(t["effect"]) == 12 and t["weapon_rows"] == [] or not ae.game_sounds_in_use(models(project(tmp_path / "x", YAML)))
     assert t["effect"][ae.EVENTS.index("weapon_fire")] == 0 and t["priority"][ae.EVENTS.index("weapon_fire")] == 2
     assert t["effect"][ae.EVENTS.index("insufficient_ammo")] == 1 and t["priority"][ae.EVENTS.index("insufficient_ammo")] == 4
     assert t["effect"][ae.EVENTS.index("blocked")] == 2 and t["priority"][ae.EVENTS.index("blocked")] == 3
@@ -171,3 +172,59 @@ def test_the_converted_tour_music_has_a_size():
     out = ROOT / "build" / "tour-tour" / "audio" / "music.s"
     if out.is_file():
         assert ae.music_bytes(out) > 100
+
+GAME_YAML = YAML.replace("  blocked: bump\n", "  blocked: bump\n  enemy_hit: shot\n  boss_death: bump\n")
+def with_weapon_sounds(tmp_path, audio_yaml):
+    """The fixture game with `fire_sound: shot` and `hit_sound: click` on the pistol and `hit_sound: bump` on the Temporary_Weapon timed_burst."""
+    dst = project(tmp_path, audio_yaml)
+    w = dst / "config" / "weapons.yaml"
+    text = w.read_text()
+    text = text.replace("    projectile: bullet\n    max_projectiles: 3\n", "    projectile: bullet\n    max_projectiles: 3\n    fire_sound: shot\n    hit_sound: click\n", 1)
+    text = text.replace("  - name: timed_burst\n", "  - name: timed_burst\n    hit_sound: bump\n", 1)
+    w.write_text(text)
+    return dst
+def test_a_project_that_names_none_of_the_new_events_has_twelve_rows_and_no_game_sounds(tmp_path):
+    m = models(project(tmp_path, YAML))
+    assert not ae.game_sounds_in_use(m)
+    t = ae.event_tables(m)
+    assert len(t["effect"]) == len(t["priority"]) == len(t["stream"]) == 12 and t["weapon_rows"][0:0] == []
+    h, inc = ae.audio_events_files(project(tmp_path / "b", YAML), m)
+    assert "#define AEV_COUNT 12" in h and "AEV_COUNT = 12" in inc
+def test_a_new_event_gives_every_event_a_row_and_the_weapon_sounds_follow_them(tmp_path):
+    dst = project(tmp_path, GAME_YAML)
+    m = models(dst)
+    assert ae.game_sounds_in_use(m)
+    t = ae.event_tables(m)
+    assert len(ae.EVENTS) == 19 and ae.EVENTS[12:] == ("enemy_hit", "enemy_death", "boss_hit", "boss_death", "levitate", "thaw", "lava_fireball")
+    assert len(t["effect"]) == 19 and t["weapon_rows"] == [(0, ae.NONE)] * len(t["weapon_rows"])          # no Weapon has a sound yet: no extra rows
+    assert t["effect"][ae.EVENTS.index("enemy_hit")] == 0 and t["effect"][ae.EVENTS.index("boss_death")] == 2 and t["effect"][ae.EVENTS.index("enemy_death")] == ae.NONE
+    assert t["priority"][ae.EVENTS.index("enemy_hit")] == 2 and t["priority"][ae.EVENTS.index("boss_death")] == 3
+    h, inc = ae.audio_events_files(dst, m)
+    for line in ("#define AEV_ENEMY_HIT 12", "#define AEV_ENEMY_DEATH 13", "#define AEV_BOSS_HIT 14", "#define AEV_BOSS_DEATH 15", "#define AEV_LEVITATE 16", "#define AEV_THAW 17",
+                 "#define AEV_LAVA_FIREBALL 18", "#define AEV_COUNT 19"):
+        assert line in h, line
+    assert "AEV_LAVA_FIREBALL = 18" in ae.event_ids_inc()
+def test_each_weapon_sound_is_one_more_event_row_and_the_table_has_two_bytes_a_weapon_id(tmp_path):
+    dst = with_weapon_sounds(tmp_path, GAME_YAML)
+    m = models(dst)
+    t = ae.event_tables(m)
+    # sounds in file order: shot 0, click 1, bump 2. One row for each distinct Weapon sound after the 19 named rows, in the order of the sounds.
+    assert t["effect"][19:] == [0, 1, 2] and t["priority"][19:] == [2, 4, 3] and len(t["stream"]) == 22
+    rows = t["weapon_rows"]
+    assert rows[0] == (19, 20)                                                                                   # pistol (Weapon id 0): fire shot, hit click
+    assert rows[1] == (0, ae.NONE)                                                                               # short_blade: no sound of its own (the fire byte is the row of the event weapon_fire)
+    from nesbuild.weapons import _sections
+    mains, specials, temps = _sections(m)
+    at = len(mains) + len(specials) + [w["name"] for _f, w in temps].index("timed_burst")                       # the Weapon id of the Temporary_Weapon: after the weapon_table rows, in name order
+    assert rows[at] == (0, 21) and rows.count((0, 21)) == 1 and len(rows) == len(mains) + len(specials) + len(temps)
+    assert ae.emit_weapon_sound_table(m) == b"".join(bytes(r) for r in rows)
+    assert len(ae.emit_weapon_sound_table(m)) == 2 * len(rows)
+def test_a_weapon_sound_alone_turns_the_game_sounds_on(tmp_path):
+    assert ae.game_sounds_in_use(models(with_weapon_sounds(tmp_path, YAML)))
+def test_an_unknown_weapon_sound_is_a_config_error(tmp_path):
+    dst = with_weapon_sounds(tmp_path, YAML)
+    w = dst / "config" / "weapons.yaml"
+    w.write_text(w.read_text().replace("fire_sound: shot", "fire_sound: nothing"))
+    with pytest.raises(Exception) as e:
+        stage_load(BuildContext(project=dst, out_dir=dst / "out"))
+    assert "nothing" in str(e.value)

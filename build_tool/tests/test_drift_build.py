@@ -15,15 +15,14 @@ from nesbuild.build import build_project
 from nesbuild.drift import emit_drift_tables, in_use
 from nesbuild.metatiles import Metatile, MetatileTable, drift_velocity
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import RAM_LIMIT, segment_sizes, sha, symbols
-from test_arena_build import ARENA_SHA256_PREFIX
+from build_helpers import RAM_LIMIT, segment_sizes, sha, symbols
 from test_slide_build import SLIDE_DEMO_SHA256_PREFIX
 
 DEMO = REPO_ROOT / "games" / "drift_demo"
 SLIDE_DEMO = REPO_ROOT / "games" / "drift_slide_demo"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of a drift demo ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-DRIFT_DEMO_SHA256_PREFIX = "742122c7"          # task 15A.3 part A3 (oam_build.s shot_kind: the same behaviour in fewer cycles; the drift demo is an arena ROM): was 35839159; task 14.1: the original CC0 test songs of games/flow_sound replace the copies of Mars (the third-party rule); was 2216a787 (task 13B.6, the first pin)
-DRIFT_SLIDE_DEMO_SHA256_PREFIX = "db3c9208"    # task 13B.6: the first pin of the ROM (games/drift_slide_demo, `--sprites`)
+DRIFT_DEMO_SHA256_PREFIX = "de5f443c"          # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: 742122c7; task 15A.3 part A3 (oam_build.s shot_kind: the same behaviour in fewer cycles; the drift demo is an arena ROM): was 35839159; task 14.1: the original CC0 test songs of games/flow_sound replace the copies of Mars (the third-party rule); was 2216a787 (task 13B.6, the first pin)
+DRIFT_SLIDE_DEMO_SHA256_PREFIX = "644baedc"    # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: db3c9208; task 13B.6: the first pin of the ROM (games/drift_slide_demo, `--sprites`)
 BELT_RIGHT, BELT_LEFT = "{name: belt_right, tiles: [8, 8, 9, 9], palette: 1, collision: solid, drift: {direction: right, speed: 0.5}}", "{name: belt_left, tiles: [8, 8, 9, 9], palette: 2, collision: solid, drift: {direction: left, speed: 1.0}}"
 def run(project: Path, root: Path, **kw) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
@@ -102,24 +101,24 @@ def start_map(proj: Path) -> tuple[dict, dict]:
     m = json.loads((proj / "maps" / "start.json").read_text())
     return m, next(l for l in m["layers"] if l["type"] == "tilelayer")
 def test_a_solid_metatile_above_a_drifting_one_is_a_warning_naming_the_room_and_the_cell(project, tmp_path):
-    """Room start, belt_right on row 11, columns 32 to 35: a brick (cell 3) on row 10 above columns 33 and 34 is one warning for the Room (the first cell and 1 more), and the build still succeeds."""
+    """Room start, belt_right on row 10 (task 30: row 11 before), columns 32 to 35: a brick (cell 3) on row 9 above columns 33 and 34 is one warning for the Room (the first cell and 1 more), and the build still succeeds."""
     m, lay = start_map(project)
     w = m["width"]
     for c in (33, 34):
-        lay["data"][10 * w + c] = 3
+        lay["data"][9 * w + c] = 3
     (project / "maps" / "start.json").write_text(json.dumps(m))
     code, _out, err = run(project, tmp_path / "out", sprites=True)
     assert code == 0, err
     lines = [l for l in err.splitlines() if "R54.5" in l]
-    assert lines == ["warning: maps/start.json:1: layers[0].data[561]: expected an empty Metatile above each drifting Metatile, for the water of a stream (Room start, R54.5), "
-                     "found a solid Metatile above the drifting Metatile at row 11, column 33 and 1 more"], lines
+    assert lines == ["warning: maps/start.json:1: layers[0].data[513]: expected an empty Metatile above each drifting Metatile, for the water of a stream (Room start, R54.5), "
+                     "found a solid Metatile above the drifting Metatile at row 10, column 33 and 1 more"], lines
 def test_no_warning_without_a_solid_metatile_above_a_drifting_one(project, tmp_path):
     code, _out, err = run(project, tmp_path / "out", sprites=True)
     assert code == 0 and "R54.5" not in err, err
 def test_a_platform_or_empty_metatile_above_a_drifting_one_is_no_warning(project, tmp_path):
     m, lay = start_map(project)
     w = m["width"]
-    lay["data"][10 * w + 33] = 4                                                    # plank (platform) above
+    lay["data"][9 * w + 33] = 4                                                    # plank (platform) above
     (project / "maps" / "start.json").write_text(json.dumps(m))
     code, _out, err = run(project, tmp_path / "out", sprites=True)
     assert code == 0 and "R54.5" not in err, err
@@ -176,15 +175,12 @@ def test_the_build_report_names_each_drifting_metatile(demos):
     for line in ("  Drift of Metatile belt_right: right at 0.5 pixels a frame", "  Drift of Metatile belt_left: left at 1 pixels a frame",
                  "  Drift of Metatile belt_plank: right at 0.75 pixels a frame", "  Drift of Metatile stream: left at 0.00390625 pixels a frame"):
         assert line in out, line
-def test_the_arena_and_the_slide_demo_it_was_copied_from_keep_their_pins_and_have_no_drift_code(tmp_path):
-    """No drifting Metatile, no -D DRIFT: the arena (the base of games/drift_demo) and the slide demo (the base of games/drift_slide_demo) are byte for byte what they were."""
-    code, _o, err = run(REPO_ROOT / "games" / "arena", tmp_path, arena=True)
-    assert code == 0, err
-    assert sha(tmp_path / "arena-arena" / "arena-arena.nes").startswith(ARENA_SHA256_PREFIX)
+def test_the_slide_demo_it_was_copied_from_keeps_its_pin_and_has_no_drift_code(tmp_path):
+    """No drifting Metatile, no -D DRIFT: the slide demo (the base of games/drift_slide_demo) is byte for byte what it was. (The arena, the base of games/drift_demo, was retired in the trim of 2026-12.)"""
     code, _o, err = run(REPO_ROOT / "games" / "slide_demo", tmp_path, sprites=True)
     assert code == 0, err
     assert sha(tmp_path / "slide_demo-sprites" / "slide_demo-sprites.nes").startswith(SLIDE_DEMO_SHA256_PREFIX)
-    for name in ("arena-arena", "slide_demo-sprites"):
+    for name in ("slide_demo-sprites",):
         sym = symbols(tmp_path / name / f"{name}.lbl")
         assert not {"_ph_drift", "_drift_lo", "_drift_hi"} & set(sym), name
         assert not (tmp_path / name / "data" / "drift_lo.bin").exists()

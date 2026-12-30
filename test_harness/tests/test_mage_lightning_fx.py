@@ -1,5 +1,5 @@
 """Spell 4: what the player sees of the lightning strike in games/mage (the user's order, 2026-12: its own icon, a ring and a screen flash). `nesbuild build games/mage --game`; lua/mage_lightning_fx.lua.
-  - the HUD's weapon icon is Tile 72 (the bolt of graphics/hud.png) while the strike is selected;
+  - the strike's icon on the spell bar (column 27, Tile 96 of graphics/hud.png) shows its aura (Tile 98 or 100) while the strike is selected;
   - the cast starts the strike's ring (game_blast.t 12, strike_fx 1): 8 Sprites of Tile $5B around the center of the mage (7 in the last 3 passes: the lowest is under screen line 232 when the mage stands on the floor), growing to the edge of the square (48 pixels, radius 3 Metatiles) and gone after 12 passes;
   - the screen flash is the greyscale bit of PPUMASK in the first 3 passes after the cast, then off again (the mask returns to its value before the cast).
 The test builds games/mage itself (the walker stays at x 640; no Enemy is needed to see the effects).
@@ -23,7 +23,7 @@ def info(tmp_path_factory):
     info["rec"] = [tuple(int(v) for v in r.split(":")) for r in info["rec"].split(",")]      # (ppu_mask, t, strike_fx, ring Sprites, largest distance)
     return info
 def test_the_strike_has_its_own_icon(info):
-    assert int(info["sel"]) == 3 and int(info["icon_tile"]) == 72, info
+    assert int(info["sel"]) == 3 and int(info["icon_tile"]) in (96 + 2, 96 + 4), info        # the spell bar: the strike's icon (Tile 96 of graphics/hud.png) with aura frame A or B
 def test_the_cast_draws_a_ring_of_8_sprites_that_grows_to_the_edge_of_the_square(info):
     rec = info["rec"]
     ring = [r for r in rec if r[1] > 0]

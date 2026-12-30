@@ -13,7 +13,7 @@ Checked in the emulator, on the real PPU, APU and mapper state that Mesen report
   * the screen is blank, not half drawn, while a Room loads; lag frames happen only around a switch;
   * the sound update runs once per NMI and once per frame across a switch, the APU is written every frame, the music repeats
     every 240 updates (no stutter, no restart) and a sound effect plays on pulse 2 for each switch;
-  * the vertical Room passes every distance to the wrap point, 1 to 207 scanlines;
+  * the vertical Room passes every distance to the wrap point, 1 to 191 scanlines;
   * pause, next mode, manual control and Start work through the controller;
   * the Player keeps out of the outer margin of a Room (R10.23): 16 pixels at the left and right ends, 16 lines at the bottom, in the timed sweep and
     in manual control with B held, and the Camera still reaches both ends of each Room;
@@ -50,7 +50,7 @@ SWITCH_MAX_FRAMES = 14               # the longest mode switch the test accepts;
 # 16 to 1272 in the 1296 pixel horizontal Room and 0 to 696 in the 720 pixel vertical Room (engine/src/demo.c: H_PLAYER_MIN and so on).
 H_PLAYER_MIN, H_PLAYER_MAX = 16, 81 * 16 - 16 - 8
 V_PLAYER_MIN, V_PLAYER_MAX = 0, 45 * 16 - 16 - 8
-H_CAMERA_MAX, V_CAMERA_MAX = 81 * 16 - 256, 45 * 16 - 208
+H_CAMERA_MAX, V_CAMERA_MAX = 81 * 16 - 256, 45 * 16 - 192
 H_FORWARD = (H_PLAYER_MAX - H_PLAYER_MIN) // 2   # frames at 2 pixels a frame
 H_BACK = (H_PLAYER_MAX - H_PLAYER_MIN + 15) // 16
 V_FORWARD = V_PLAYER_MAX - V_PLAYER_MIN          # 1 pixel a frame, so that every distance to the wrap point occurs
@@ -219,7 +219,7 @@ def test_full_cycle_no_ram_writes_every_mode_in_order(demo):
     print("demo run:", {k: v for k, v in result.info.items() if k.startswith("demo_")})
     assert result.ok, (result.failed, result.output[-800:])
     assert result.info["demo_modes"] == "0,1,2,0"
-    assert result.info["demo_distances_seen"] == "207"
+    assert result.info["demo_distances_seen"] == "191"
     assert result.info["demo_ppu_deferred"] == "0"
 
 
@@ -388,7 +388,7 @@ def test_horizontal_player_keeps_16_pixels_from_both_ends_when_running_and_the_c
     assert room_ranges(result, 0) == (H_PLAYER_MIN, H_PLAYER_MAX, 0, H_CAMERA_MAX)
 @emulator
 def test_vertical_player_stands_16_lines_above_the_bottom_when_running_and_the_camera_reaches_both_ends(demo, tmp_path):
-    """R10.23, manual control with B held: the Player stops at 696 (its bottom edge 16 above the Room bottom), the Camera still reaches 0 and 512."""
+    """R10.23, manual control with B held: the Player stops at 696 (its bottom edge 16 above the Room bottom), the Camera still reaches 0 and 528."""
     rom, sym, _ = demo
     rec = tmp_path / "v_ends.txt"
     rec.write_text(run_to_both_ends_recording("Down", "Up", 60))

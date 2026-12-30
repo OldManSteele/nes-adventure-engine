@@ -23,7 +23,7 @@
 #define PK_OAM_COUNT    8
 #define PK_TILE         1       /* the solid sprite Tile of the Player's box (playtest.c BOX_TILE_BODY) */
 #define PK_ATTR         2       /* sprite palette 2 */
-#define PK_TOP          31      /* OAM Y of Room pixel row 0 (PLAYFIELD_TOP - 1 of playtest.c) */
+#define PK_TOP          47      /* OAM Y of Room pixel row 0 (PLAYFIELD_TOP - 1 of playtest.c) */
 unsigned char pk_mask;   /* bit n: the n-th pickup of the loaded Room is collected */
 unsigned char pk_loads;  /* rl_loads when pk_mask was cleared */
 unsigned char pk_room;   /* rl_index when pk_mask was cleared */

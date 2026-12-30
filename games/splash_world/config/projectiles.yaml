@@ -1,2 +1,0 @@
-projectiles:
-  - {name: boom, motion: straight, speed: 48, sprite: spark, detonation: {radius: 1, splash_damage: 2, hurts_player: true}}

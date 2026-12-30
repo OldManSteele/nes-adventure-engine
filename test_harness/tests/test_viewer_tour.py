@@ -63,7 +63,10 @@ def second(tmp_path_factory):
     root = tmp_path_factory.mktemp("second")
     game = root / "second_game"
     shutil.copytree(TEMPLATE, game)
-    make_template.write_maps(game, 100, 120)
+    make_template.write_maps(game, 100, 120)      # the generator still writes 13-row Rooms: trim them as the project was (task 30.7), then put back the config the trim moved
+    import trim_room_row
+    assert trim_room_row.trim_project(game) == []
+    shutil.copy(TEMPLATE / "config" / "starting_state.yaml", game / "config" / "starting_state.yaml")
     return Built(game, root)
 
 
@@ -92,20 +95,20 @@ def _horizontal_errors(built: Built, room: dict, nt: bytes, cam: int) -> list[st
     for c in range(first, min(first + 17, w)):
         q = c & 31
         base = (q >> 4) * 0x400
-        for r in range(13):
+        for r in range(12):
             idx = m[r * w + c]
             for sy, sx, arr in ((0, 0, built.tl), (0, 1, built.tr), (1, 0, built.bl), (1, 1, built.br)):
-                at = base + (4 + 2 * r + sy) * 32 + (q & 15) * 2 + sx
+                at = base + (6 + 2 * r + sy) * 32 + (q & 15) * 2 + sx
                 if nt[at] != arr[idx]:
                     errors.append(f"tile of column {c} row {r}: {nt[at]}, want {arr[idx]}")
         cp = c & ~1
         for k in range(1, 8):
-            r0 = 2 * (k - 1)
-            want = 0
+            r0 = 2 * k - 3                  # task 30: attribute row k covers tile rows 4k to 4k + 3; Metatile row r is tile rows 6 + 2r and 7 + 2r; row 0 is the lower half of k = 1
+            want = 0x0F if k == 1 else 0    # the upper half of k = 1 is the HUD_Band's last two tile rows: palette 3
             for dy in (0, 1):
                 for dx in (0, 1):
                     r, cc = r0 + dy, cp + dx
-                    if r < 13 and cc < w:
+                    if 0 <= r < 12 and cc < w:
                         want |= built.palette(m[r * w + cc]) << (2 * (dx + 2 * dy))
             at = base + 0x3C0 + k * 8 + (q & 15) // 2
             if nt[at] != want:
@@ -116,7 +119,7 @@ def _horizontal_errors(built: Built, room: dict, nt: bytes, cam: int) -> list[st
 def _vertical_errors(built: Built, room: dict, nt: bytes, cam: int) -> list[str]:
     w, h, m = 16, room["header"]["height"], room["map"]
     errors = []
-    for r in range(cam // 16, min(cam // 16 + 14, h)):
+    for r in range(cam // 16, min(cam // 16 + 13, h)):
         s = r % ring.RING_SLOTS
         a0 = ring.slot_address(s) - 0x2000
         for i in range(16):
@@ -137,6 +140,8 @@ def _vertical_errors(built: Built, room: dict, nt: bytes, cam: int) -> list[str]
                     continue
                 for dx in (0, 1):
                     want |= built.palette(m[row * w + 2 * j + dx]) << (2 * (dx + 2 * dy))
+            if s == 0:
+                want |= 0x0F                # slot 0 is the lower half of attribute row 1: the upper half is the HUD_Band (palette 3)
             at = ring.attribute_address(s) - 0x2000 + j
             if nt[at] != want:
                 errors.append(f"attribute byte {j} of row {r} (slot {s}): {nt[at]:02x}, want {want:02x}")
@@ -185,7 +190,7 @@ def check_tour(built: Built, result, order: list[int]):
             elif head["type"] == 1:
                 assert cam == head["width"] * 16 - 256
             else:
-                assert cam == head["height"] * 16 - 208
+                assert cam == head["height"] * 16 - 192
             errors = _hud_errors(built, nt, index) + _palette_errors(built, pal)
             errors += (_vertical_errors if head["type"] == 2 else _horizontal_errors)(built, room, nt, cam)
             assert errors == [], (f"load {n} Room {index} {kind} screen", len(errors), errors[:6])
@@ -206,13 +211,13 @@ def test_a_non_scrolling_room_stays_300_frames_and_the_scrolling_ones_scroll_to_
     frames = {n: int(v[1]) for n, v in loads.items()}
     assert frames[4] - frames[3] == 300                       # Room 2 (Non_Scrolling)
     assert frames[2] - frames[1] == 60 + 512 + 60 + 0 or abs(frames[2] - frames[1] - 632) <= 1      # Room 0: 60 hold, 512 px at 1 px a frame, 60 hold
-    assert abs(frames[3] - frames[2] - (60 + 432 + 60)) <= 1  # Room 1
+    assert abs(frames[3] - frames[2] - (60 + 448 + 60)) <= 1  # Room 1
 
 
 @emulator
 def test_the_second_game_project_with_bigger_rooms_is_drawn_too_and_the_ring_wraps(second):
     heads = [r["header"] for r in second.rooms]
-    assert [(h["type"], h["width"], h["height"]) for h in heads] == [(1, 100, 13), (2, 16, 120), (0, 16, 13)]
+    assert [(h["type"], h["width"], h["height"]) for h in heads] == [(1, 100, 12), (2, 16, 120), (0, 16, 12)]
     result = run_tour(second, 3750)
     check_tour(second, result, [0, 1, 2, 0])
 

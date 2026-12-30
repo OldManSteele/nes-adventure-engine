@@ -2095,7 +2095,7 @@ def test_cycles_of_the_swing_and_the_hit_pass_are_measured_and_tracked(built5):
 # ================================================================================================ part E: detonation, the OAM draw and combat_frame (engine/src/combat.s, proj.s)
 # Expected values come from R23.6, R23.24 to R23.26, R23.34, R23.37, R23.38, R26.23 (each target has its own armor test), the configuration of games/combat_probe and Python models written from
 # them; none is read from a run. Decisions of task 10.1 that the tests state: the square of a detonation covers the pixels center - 16 x radius to center + 16 x radius - 1 (the convention of
-# the hitbox, first pixel center - half the size); the Camera_View is 256 x 208 pixels at (cam_x, vcam_y); a target in the Camera_View is one whose hitbox overlaps it, its center is its first
+# the hitbox, first pixel center - half the size); the Camera_View is 256 x 192 pixels at (cam_x, vcam_y); a target in the Camera_View is one whose hitbox overlaps it, its center is its first
 # pixel plus half its size; a projectile that overlaps a target and a solid Metatile on the same frame hits the target.
 OP_CFRAME, OP_DRAW = 24, 25
 ZAP, GRENADE_K, BULLET_K = KIND["zap"], KIND["grenade"], KIND["bullet"]
@@ -2269,12 +2269,12 @@ def test_a_projectile_that_overlaps_a_target_and_a_solid_metatile_in_the_same_fr
     assert recs[idx[0]]["tgt_health"][0] == 100 - DYN_W["damage"] and recs[idx[0]]["slots"][0]["kind"] == 0
 @emulator
 def test_the_screen_radius_hurts_every_target_that_overlaps_the_camera_view_each_with_its_own_armor_test(built5):
-    cam_x, cam_y = 100, 20                                                               # the view: x 100 to 355, y 20 to 227
+    cam_x, cam_y = 100, 20                                                               # the view: x 100 to 355, y 20 to 211
     zap = dict(i=0, kind=ZAP, cx=60, cy=60, owner=ZAP_SP, age=ZAP_FUSE - 1)
     far = dict(zap, cx=250)
     d = ZAP_W["damage"]
-    edges = [(100, 40), (355, 40), (150, 20), (150, 227), (99, 40)]
-    for sc, outside in ((edges, {4}), ([(356, 40), (150, 19), (150, 228), (255, 60), (100, 20)], {0, 1, 2}), ([(10, 10), (400, 100), (150, 100), (355, 227), (100, 20)], {0, 1})):
+    edges = [(100, 40), (355, 40), (150, 20), (150, 211), (99, 40)]
+    for sc, outside in ((edges, {4}), ([(356, 40), (150, 19), (150, 212), (255, 60), (100, 20)], {0, 1, 2}), ([(10, 10), (400, 100), (150, 100), (355, 211), (100, 20)], {0, 1})):
         targets = [dict(x=x, y=y, w=1, h=1, health=100) for x, y in sc]
         recs, idx = det_run(built5, targets, zap, view=(cam_x, cam_y))
         r = recs[idx[0]]
@@ -2360,12 +2360,12 @@ def test_the_draw_writes_one_oam_entry_per_visible_projectile_sprite_at_the_hitb
     hx, hy = SPARK["offset_x"] + SPARK["width"] // 2, SPARK["offset_y"] + SPARK["height"] // 2         # the center of the hitbox from the Sprite's origin: (4, 4)
     def entry(cx, cy):
         x = cx - hx + dx - cam_x
-        y = cy - hy + dy - cam_y + 32 - 1                                       # the OAM Y is the scanline minus 1
-        return (y, tile, spark.palette & 3, x) if 0 <= x <= 255 and 31 <= y <= 238 else None
+        y = cy - hy + dy - cam_y + 48 - 1                                       # the OAM Y is the scanline minus 1
+        return (y, tile, spark.palette & 3, x) if 0 <= x <= 255 and 47 <= y <= 238 else None
     live = [(0, centers[0]), (1, centers[2]), (2, centers[4])]                   # slot 3 is free
     want = [e for e in (entry(*c) for _i, c in live) if e]
     assert (hx, hy, dx, dy, SPRITES["spark"]["palette"]) == (4, 4, 0, 0, 1)
-    assert len(want) == 3 and want[0] == (50 - 4 - 20 + 31, tile, 1, 80 - 4 - 50)             # y 57, x 26: the first projectile, center (80, 50), with the Camera at (50, 20)
+    assert len(want) == 3 and want[0] == (50 - 4 - 20 + 47, tile, 1, 80 - 4 - 50)             # y 73, x 26: the first projectile, center (80, 50), with the Camera at (50, 20)
     first = 8 * 4                                                               # the entries of "Player projectiles and weapons" follow the Player's 8
     for k, e in enumerate(want):
         assert tuple(oam[first + 4 * k:first + 4 * k + 4]) == e, k

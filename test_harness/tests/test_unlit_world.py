@@ -1,4 +1,4 @@
-"""Task 28.4 part B: an unlit Room on the screen (R58.1, R58.2; build_tool/nesbuild/unlit.py). games/unlit_world has the lit Room `lit` (32 x 13 Metatiles) and the unlit Room `unlit` (64 x 13 Metatiles, its map
+"""Task 28.4 part B: an unlit Room on the screen (R58.1, R58.2; build_tool/nesbuild/unlit.py). games/unlit_world has the lit Room `lit` (32 x 12 Metatiles) and the unlit Room `unlit` (64 x 12 Metatiles, its map
 property `environment` names the Environment `cellar`, kind unlit), joined both ways by a Transition_Scroll; ground is palette 0, brick and the wall pattern palette 1, and the Area's palette 2 is a dark
 Dim_Palette. The ROM is `nesbuild build games/unlit_world --game`. lua/unlit_world.lua walks from the start in `lit` right into `unlit`, to its far end and back into `lit`, and copies the two nametables
 of the horizontal ring ($2000 to $27FF) every SNAP_EVERY frames. The expectation is built from the Tiled maps and config/metatiles.yaml, not from the Build_Tool's twins:
@@ -63,9 +63,9 @@ def cell(nt, orig, c, r):
     """The four Tiles and the Attribute quadrant that the PPU holds for Room cell (c, r) of the horizontal ring with origin `orig` (nt: the bytes of $2000 to $27FF)."""
     k = (c + orig) & 31
     base = 0x400 if k & 16 else 0
-    a = base + 0x80 + 64 * r + 2 * (k & 15)
-    attr = nt[base + 0x3C0 + 8 * (1 + r // 2) + (k & 15) // 2]
-    return [nt[a], nt[a + 1], nt[a + 32], nt[a + 33]], (attr >> (2 * (k & 1) + 4 * (r & 1))) & 3
+    a = base + 0xC0 + 64 * r + 2 * (k & 15)
+    attr = nt[base + 0x3C0 + 8 * ((6 + 2 * r) // 4) + (k & 15) // 2]
+    return [nt[a], nt[a + 1], nt[a + 32], nt[a + 33]], (attr >> (2 * (k & 1) + 4 * ((r + 1) & 1))) & 3
 def shown_camera(s):
     """The Camera of the picture: the main loop's rl_cam may be one step ahead of the scroll that the NMI has staged (stream_cam_x, stream_cam_nt: the ring position of the left edge, 512 pixels round), so
     the Room pixel of the left edge is that scroll minus the ring origin, taken near rl_cam."""
@@ -80,7 +80,7 @@ def check_snapshot(s, name, dim):
     seen = set()
     last = first + 15 + (1 if cam & 15 else 0)             # a 17th column shows when the Camera is not on a Metatile boundary
     for c in range(first, min(last, w - 1) + 1):
-        for r in range(13):
+        for r in range(12):
             tiles, quad = cell(s["nt"], s["orig"], c, r)
             m = rows[r][c]
             if not (c == first and cam & 15 == 15 and s["name"].endswith("left")):         # see the note below

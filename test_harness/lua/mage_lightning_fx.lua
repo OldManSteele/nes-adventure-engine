@@ -19,7 +19,7 @@ local function settle(n)
 end
 local function ring()
   local cx = rd8(sym('game_blast')) + 256 * rd8(sym('game_blast') + 1) - rd16('cam_x')
-  local cy = rd8(sym('game_blast') + 2) + 256 * rd8(sym('game_blast') + 3) - rd16('vcam_y') + 31
+  local cy = rd8(sym('game_blast') + 2) + 256 * rd8(sym('game_blast') + 3) - rd16('vcam_y') + 47            -- the OAM y of Room pixel row 0: the 48-line HUD_Band minus 1 (task 30)
   local n, far = 0, 0
   for i = 0, 63 do
     local y = emu.read(0x200 + 4 * i, CPU)
@@ -41,7 +41,7 @@ local function run()
   settle()
   for _ = 1, 3 do press(SELECT, 2); wait(8) end
   info('sel', rd8('wpn_sel'))
-  info('icon_tile', ppu_read(0x2000 + 2 * 32 + 1))
+  info('icon_tile', ppu_read(0x2000 + 3 * 32 + 27))                     -- the spell bar (task 30.8): the strike's icon is at column 27, row 3; selected, it shows an aura frame
   put_x(330)
   settle(30)
   wait(10)

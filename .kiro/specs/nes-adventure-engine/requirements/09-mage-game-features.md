@@ -83,7 +83,7 @@ Approved by the user until play-testing (2026-12; docs/spec-proposals/mage-spell
 **User Story:** As a game designer, I want fireballs that shoot up out of lava and drop back, so that lava pits are a hazard that a freezing spell can turn into a path.
 Approved by the user until play-testing (2026-12; docs/spec-proposals/mage-spell-2-freeze.md).
 #### Acceptance Criteria
-1. THE Fireball archetype SHALL have the Movement_Class flying (it ignores every Metatile) and the parameters rise height (8 to 128 pixels, default 64), wait (1 to 30 seconds, default 3) and its own gravity (1 to 16 in 1/16 px/frame squared, default 4), since a flying Enemy has no gravity of the physics file (Requirement 24, criterion 6).
+1. THE Fireball archetype SHALL have the Movement_Class flying (it ignores every Metatile) and the parameters rise height (8 to 240 pixels, default 64), wait (1 to 30 seconds, default 3) and its own gravity (1 to 16 in 1/16 px/frame squared, default 4), since a flying Enemy has no gravity of the physics file (Requirement 24, criterion 6).
 2. A Fireball Enemy SHALL start hidden at its Enemy_Placement (the lava surface) and SHALL wait the wait time; it SHALL then rise from an initial velocity that the Build_Tool computes from the rise height and that gravity (as for the Hopper, Requirement 25, criterion 36), slow to an apex of the rise height within 1 pixel, fall back to its Enemy_Placement y, and wait again.
 3. WHILE a Fireball Enemy waits, THE Engine SHALL not draw it and SHALL apply no contact damage and no hit to it.
 4. A Fireball Enemy SHALL take no damage from any Weapon (it can be frozen, not destroyed).

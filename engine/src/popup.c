@@ -8,8 +8,8 @@
  * Tile through the wrong bank. While the cells are written or restored the band is hidden by a PPUMASK write (Background off) in the same two IRQs, so the Room is never seen through the wrong bank. At the end
  * the Room cells of the band are queued again (queue_column for the 19 Metatile columns that the Camera shows, queue_row for the slots of the band in a Vertical_Scrolling Room, as message.c does).
  *
- * Geometry. The ring Tile rows t = 0 to 55 are the Tile rows of the content ring (page A rows 4 to 29, then page B rows 0 to 29 of a Vertical_Scrolling Room; t = 0 to 25 only in a Horizontal one). The Camera
- * shows ring pixel p on the first Playfield scanline 32 (p = 0 in a Horizontal Room; stream_cam_y - 32 on page A and stream_cam_y + 208 on page B), so ring row t starts on scanline 32 + 8 t - p, and the first
+ * Geometry. The ring Tile rows t = 0 to 53 are the Tile rows of the content ring (page A rows 6 to 29, then page B rows 0 to 29 of a Vertical_Scrolling Room; t = 0 to 23 only in a Horizontal one). The Camera
+ * shows ring pixel p on the first Playfield scanline 48 (p = 0 in a Horizontal Room; stream_cam_y - 48 on page A and stream_cam_y + 192 on page B), so ring row t starts on scanline 48 + 8 t - p, and the first
  * whole Tile row is t0 = ceil(p / 8) (the box is rounded to whole Tile rows of the Camera). The band has H = 4 (one line) or 8 (two or three lines) Tile rows, starts on a Tile row that begins an Attribute_Table
  * byte of its page (nametable row 0 mod 4), lies in one page and is the candidate closest to the middle of the whole Tile rows; it never starts on the first Tile row (the chain needs 2 or more scanlines between
  * its IRQs) and never has the ring wrap (t = 0) as an edge. Rows of the band: the top rule T_RULE with the corners, the lines of text (one Tile row each, centred in the screen columns 3 to 28: row 1 for one line, 2 and 4
@@ -40,8 +40,8 @@
 #define KIND_R0       1
 #define KIND_MASK     2
 #define POP_CLOSE     2              /* split.s POP_CLOSE: pop_on asks the NMI to turn the chain off */
-#define PAGE_A_ROWS   26
-#define RING_ROWS     56
+#define PAGE_A_ROWS   24             /* task 30: the HUD_Band is 6 tile rows, so page A has 24 Playfield rows (nametable rows 6 to 29) */
+#define RING_ROWS     54
 #define TEXT_FIRST    3              /* the border takes the screen columns 2 and 29 (the Title_Safe_Area is pixels 16 to 239: columns 2 to 29): the text is in columns 3 to 28 (popup_a.s knows 3 and 29) */
 #define TEXT_WIDTH    26
 #define MASK_BG       0x08           /* PPUMASK bit: Background on */
@@ -111,18 +111,18 @@ static unsigned char place(void)
     unsigned int p;
     unsigned char t;
     if (pp_vert) {
-        p = (stream_cam_nt & 2) ? (unsigned int)stream_cam_y + 208 : (unsigned int)stream_cam_y - 32;
+        p = (stream_cam_nt & 2) ? (unsigned int)stream_cam_y + 192 : (unsigned int)stream_cam_y - 48;
     } else {
         p = 0;
     }
-    place_t0 = (unsigned char)((p + 7) >> 3);              /* 0 to 56 */
+    place_t0 = (unsigned char)((p + 7) >> 3);              /* 0 to 54 */
     if (place_t0 >= RING_ROWS) {
         place_t0 = 0;
     }
     p_off = (unsigned char)((8 - (p & 7)) & 7);
-    place_f = (p & 7) ? 25 : 26;
+    place_f = (p & 7) ? 23 : 24;
     place_best = 0xFF;
-    for (t = 0; (unsigned char)(t + pp_h) <= PAGE_A_ROWS; t += 4) {         /* page A: ring rows 0, 4, 8, .. (nametable rows 4, 8, ..), the band ends on ring row 25 at most (nametable row 29) */
+    for (t = 2; (unsigned char)(t + pp_h) <= PAGE_A_ROWS; t += 4) {         /* page A: ring rows 2, 6, 10, .. (nametable rows 8, 12, ..: not row 6, whose Attribute byte row is shared with the HUD), the band ends on ring row 23 at most (nametable row 29) */
         try_row(t);
     }
     if (pp_vert) {
@@ -135,17 +135,17 @@ static unsigned char place(void)
 /* The chain: the edges (and the ring wrap of the Camera) in scanline order. W is the scanline whose horizontal blank takes the write; the IRQ is on W - 1. */
 static void events(void)
 {
-    unsigned char w[3], k[3], n = 0, i, j, tw, tk, prev = 31, d;
-    unsigned char top = (unsigned char)(32 + p_off + 8 * p_u);        /* the first scanline of the band */
+    unsigned char w[3], k[3], n = 0, i, j, tw, tk, prev = 47, d;
+    unsigned char top = (unsigned char)(48 + p_off + 8 * p_u);        /* the first scanline of the band */
     w[0] = (unsigned char)(top - 1);
     k[0] = 1;
     w[1] = (unsigned char)(top + 8 * pp_h - 1);
     k[1] = 2;
     n = 2;
-    if (pp_vert && (stream_cam_nt & 2) && stream_cam_y >= 33) {
+    if (pp_vert && (stream_cam_nt & 2) && stream_cam_y >= 49) {
         d = (unsigned char)(240 - stream_cam_y);
         if (d >= 2) {                                   /* d = 1 is done inside the first handler (split.s) */
-            w[2] = (unsigned char)(31 + d);
+            w[2] = (unsigned char)(47 + d);
             k[2] = 0;
             n = 3;
         }
@@ -190,10 +190,10 @@ static void shown(unsigned char on)
         pop_val[pp_ev_bot] = ppu_mask;
     }
 }
-/* The PPU address of the first cell of ring Tile row t: the page A cells from nametable row 4, the page B cells from row 0 at $2800 (stream.s tile_addr); a Horizontal Room has page A only, in the Camera's page. */
+/* The PPU address of the first cell of ring Tile row t: the page A cells from nametable row 6, the page B cells from row 0 at $2800 (stream.s tile_addr); a Horizontal Room has page A only, in the Camera's page. */
 static unsigned int row_addr(unsigned char t)
 {
-    return (t < PAGE_A_ROWS) ? (unsigned int)(0x2000 + ((unsigned int)(pp_ntbit & 1) << 10) + ((unsigned int)(4 + t) << 5)) : (unsigned int)(0x2800 + ((unsigned int)(t - PAGE_A_ROWS) << 5));
+    return (t < PAGE_A_ROWS) ? (unsigned int)(0x2000 + ((unsigned int)(pp_ntbit & 1) << 10) + ((unsigned int)(6 + t) << 5)) : (unsigned int)(0x2800 + ((unsigned int)(t - PAGE_A_ROWS) << 5));
 }
 /* One entry of the PPU ring (popup_a.s pp_seg): `len` bytes at `addr` from `src`, or `val` repeated when src is 0. */
 extern unsigned int pps_addr;
@@ -282,7 +282,7 @@ static unsigned char open_popup(unsigned char id)
         pp_groups1 = (unsigned char)(pp_vert ? 8 : 9);
         pp_groups2 = 0;
     }
-    pp_abase = (pp_top < PAGE_A_ROWS) ? (unsigned int)(0x23C0 + ((unsigned int)(pp_ntbit & 1) << 10) + (((unsigned int)(4 + pp_top) >> 2) << 3))
+    pp_abase = (pp_top < PAGE_A_ROWS) ? (unsigned int)(0x23C0 + ((unsigned int)(pp_ntbit & 1) << 10) + (((unsigned int)(6 + pp_top) >> 2) << 3))
                                       : (unsigned int)(0x2BC0 + (((unsigned int)(pp_top - PAGE_A_ROWS) >> 2) << 3));
     pp_r = 0;
     pp_a = 0;
@@ -299,7 +299,7 @@ static void restore_plan(void)
         s0 = (unsigned char)(rl_ring >> 4);
         pp_count = (unsigned char)(pp_h >> 1);
         pp_first = (unsigned char)(pp_top >> 1);        /* the slot of the first Tile row of the band */
-        pp_first = (unsigned int)(rl_cam >> 4) + (unsigned char)(((unsigned char)pp_first + 28 - s0) % 28);
+        pp_first = (unsigned int)(rl_cam >> 4) + (unsigned char)(((unsigned char)pp_first + 27 - s0) % 27);
     } else {
         pp_first = (rl_cam >> 4) & 0xFFFE;
         pp_count = (unsigned char)((rl_w - pp_first < COLUMNS) ? (rl_w - pp_first) : COLUMNS);

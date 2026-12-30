@@ -1,6 +1,6 @@
 """Task 2.4: a Horizontal_Scrolling spike Room with Streaming (R10.12 to R10.20, R9.15 to R9.18, design 4.1, 4.4, 5.19).
 
-The ROM scrolls a Room of 81 x 13 Metatiles. A scripted Player moves; the Camera follows (centred on the Player, clamped,
+The ROM scrolls a Room of 81 x 12 Metatiles (the spike map has a 13th row that the Engine does not show, task 30). A scripted Player moves; the Camera follows (centred on the Player, clamped,
 at most 16 pixels per frame); when the Camera crosses a 16-pixel boundary one Metatile column is queued and the NMI
 writes it to the nametable ring. The checks read the real PPU memory in Mesen:
   * the nametable and Attribute_Table are decoded back to Metatile indices and compared with the map (round trip, P4);
@@ -48,7 +48,7 @@ local function bad(name, detail)
   if not errs[name] then errs[name] = { n = 0, first = detail } end
   errs[name].n = errs[name].n + 1
 end
-local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6 }
+local SC = scroll_check{ irq_line = 46, last_hud_line = 47, hud_r0 = 0, area_r0 = 4, area_r1 = 6 }
 local function clamp(v, lo, hi) if v < lo then return lo elseif v > hi then return hi end return v end
 
 -- Independent model of the Player and Camera rules.
@@ -89,10 +89,10 @@ local function check_column(m)
   local s = m & 31
   local nt = (s >= 16) and 0x2400 or 0x2000
   local tc = (s & 15) * 2
-  for r = 0, 12 do
-    local base = nt + (4 + 2 * r) * 32 + tc
-    local ab = pr(nt + 0x3C0 + (1 + (r >> 1)) * 8 + (tc >> 2))
-    local pal = (ab >> (2 * ((r & 1) * 2 + ((tc >> 1) & 1)))) & 3
+  for r = 0, 11 do
+    local base = nt + (6 + 2 * r) * 32 + tc
+    local ab = pr(nt + 0x3C0 + ((6 + 2 * r) >> 2) * 8 + (tc >> 2))
+    local pal = (ab >> (2 * (((r + 1) & 1) * 2 + ((tc >> 1) & 1)))) & 3
     local got = INV[(((pr(base) * 256 + pr(base + 1)) * 256 + pr(base + 32)) * 256 + pr(base + 33)) * 4 + pal]
     local want = MAP[r * W + m + 1]
     if got ~= want then return false, r, got, want end
@@ -158,7 +158,7 @@ on_exec("stream_flush", function()
   if FAULT ~= "" and S.flush_n == FAULT_AT then
     local buf = sym("stream_buf")
     if FAULT == "tile" then wr8(buf + 10, rd8(buf + 10) ~ 1)
-    elseif FAULT == "attr" then wr8(buf + 57, rd8(buf + 57) ~ 0xFF)
+    elseif FAULT == "attr" then wr8(buf + 53, rd8(buf + 53) ~ 0xFF)
     elseif FAULT == "drop" then wr8("stream_pending", 0)
     elseif FAULT == "addr" then wr8(buf + 1, rd8(buf + 1) + 2) end
   end
@@ -241,7 +241,7 @@ on_exec("split_nmi_done", function()
   T.cam_min, T.cam_max = math.min(T.cam_min, cam), math.max(T.cam_max, cam)
   T.player_min, T.player_max = math.min(T.player_min, player), math.max(T.player_max, player)
   -- Camera registers
-  if rd8("camera_x") ~= (cam & 255) or rd8("camera_nt") ~= ((cam >> 8) & 1) or rd8("camera_y") ~= 32 then
+  if rd8("camera_x") ~= (cam & 255) or rd8("camera_nt") ~= ((cam >> 8) & 1) or rd8("camera_y") ~= 48 then
     bad("Camera registers hold the Camera", string.format("x %d nt %d y %d for camera %d", rd8("camera_x"), rd8("camera_nt"), rd8("camera_y"), cam))
   end
   -- queue entries
@@ -259,7 +259,7 @@ on_exec("split_nmi_done", function()
   if S.expect then
     local m = S.expect
     local hi, lo = rd8(sym("stream_buf")), rd8(sym("stream_buf") + 1)
-    local want_hi, want_lo = 0x20 | ((m & 16) >> 2), 0x80 + (m & 15) * 2
+    local want_hi, want_lo = 0x20 | ((m & 16) >> 2), 0xC0 + (m & 15) * 2
     if hi ~= want_hi or lo ~= want_lo then
       bad("the entry targets the ring slot of the new column", string.format("addr %02X%02X want %02X%02X", hi, lo, want_hi, want_lo))
     end
@@ -270,8 +270,8 @@ on_exec("split_nmi_done", function()
   S.snap = cam
   S.snap_new = S.expect
   S.snap_full = (FULL_EVERY <= 1) or (S.nmi_n % FULL_EVERY == 0) or S.done
-  -- the PPU scroll check of this frame: the Camera of the model, a Playfield from line 32 of nametable 0 or 1
-  S.last_exp = { x = cam & 255, y = 32, nt = (cam >> 8) & 1, second = 0 }
+  -- the PPU scroll check of this frame: the Camera of the model, a Playfield from line 48 of nametable 0 or 1
+  S.last_exp = { x = cam & 255, y = 48, nt = (cam >> 8) & 1, second = 0 }
   SC.expect(S.last_exp)
   mix(player); mix(cam); mix(q); mix(rd8("camera_x"))
   local buf = sym("stream_buf")
@@ -436,8 +436,8 @@ at_frame(60, function()
   expect_eq("vertical mirroring: $2000 = $2800 and $2400 = $2C00 (R10.18)", same, 0x3C0)
   expect_true("the two nametables differ, so they are two separate screens", diff > 100, "diff " .. diff)
   local hud_ok = true
-  for i = 0, 127 do if pr(0x2000 + i) ~= (1 + (i & 1)) then hud_ok = false end end
-  expect_true("HUD rows 0-3 of nametable 0 hold the HUD tiles", hud_ok, "HUD rows changed")
+  for i = 0, 191 do if pr(0x2000 + i) ~= (1 + (i & 1)) then hud_ok = false end end
+  expect_true("HUD rows 0-5 of nametable 0 hold the HUD tiles", hud_ok, "HUD rows changed")
   finish()
 end)
 """

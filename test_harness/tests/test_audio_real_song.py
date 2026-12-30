@@ -54,9 +54,10 @@ VARIANTS = {
     "mars-2a03": ("Mars", True),
     "mars-2a03-nodpcm": ("Mars", False),
 }
+# 4415 (was 4403): measured after task 30 (taller HUD_Band), the Engine rebuild makes the worst tick 12 cycles longer.
 EXPECTED_SONG_REFUSAL = {     # the per-song limit on the worst update tick (design 3.4, DR9): Mars passes, Mercury is refused
     "mars-2a03-nodpcm": None,
-    "mercury-2a03-nodpcm": ("mercury-2a03-nodpcm.txt: track 'New song' is refused: its worst famistudio_update tick costs 4403 cycles with 2 effect streams "
+    "mercury-2a03-nodpcm": ("mercury-2a03-nodpcm.txt: track 'New song' is refused: its worst famistudio_update tick costs 4415 cycles with 2 effect streams "
                             "active, over the limit of 3700 cycles. The worst tick is at pattern 5, row 0 (both counted from 0; frame 1729 of the "
                             "loop; channels reading their stream: pulse1, pulse2, triangle, noise). Thin that pattern: fewer channels starting at "
                             "once, fewer instrument changes."),
@@ -520,7 +521,7 @@ def test_the_worst_nmi_in_the_rooms_fits_and_the_split_lands_on_every_frame(vari
     assert int(info["frame_left_min"]) >= NMI_FRAME_LEFT_MIN
     assert int(info["stack_bytes_max"]) <= 64
     assert 248 <= int(info["window_first_dot_min"]) and int(info["window_first_dot_max"]) <= 284
-    assert (int(info["split_latch"]), int(info["split_delay"])) == (31, 5)
+    assert (int(info["split_latch"]), int(info["split_delay"])) == (47, 5)
     if room == "vertical":
         assert 257 - 9 <= int(info["second_dot_min"]) and int(info["second_dot_max"]) + 12 < 321
     expected = (cycles_fx if effects else cycles)[worst_fx if effects else worst]
@@ -541,8 +542,8 @@ def padded_runs(variant, loops):
 
 @pytest.mark.parametrize("room", ["horizontal", "vertical"])
 def test_the_split_lands_correctly_when_it_interrupts_the_update_of_this_song(variant, padded_runs, room):
-    """The 3.2 padded build (a counted wait of about 2,570 cycles at the start of the sound call) puts the split IRQ inside
-    famistudio_update on many frames; the scroll check (HUD, Playfield, scanline 30, both splits) runs on every frame."""
+    """The 3.2 padded build (a counted wait of about 5,140 cycles at the start of the sound call since task 30) puts the split IRQ inside
+    famistudio_update on many frames; the scroll check (HUD, Playfield, scanline 46, both splits) runs on every frame."""
     result = padded_runs[room]
     info = result.info
     record(variant.name, f"padded_{room}", dict({k: info.get(k) for k in ("nmi_cycles_max", "irqs_in_sound", "irqs_in_update",

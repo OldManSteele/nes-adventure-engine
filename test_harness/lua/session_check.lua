@@ -45,7 +45,7 @@ else
   local VERT = ROOM == "vertical"
   -- Room size (spike Rooms: 81 x 13 Metatiles, 16 x 45 Metatiles); a change of the Room data shows as a failed end-of-Room check
   local PMAX = VERT and (45 * 16 - 1) or (81 * 16 - 1)
-  local CMAX = VERT and (45 * 16 - 208) or (81 * 16 - 256)
+  local CMAX = VERT and (45 * 16 - 192) or (81 * 16 - 256)
   local LOW, HIGH = VERT and 104 or 128, VERT and 104 or 128        -- the Camera keeps the Player on the centre (R2.13, R2.14, task 13A.1)
   local WALK, RUN = 2, 16
   local PLAYER, CAM = VERT and "vplayer_y" or "player_x", VERT and "vcam_y" or "cam_x"
@@ -83,7 +83,7 @@ else
     return changed, h
   end
 
-  local SC = scroll_check{ irq_line = 30, last_hud_line = 31, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols",
+  local SC = scroll_check{ irq_line = 46, last_hud_line = 47, hud_r0 = 0, area_r0 = 4, area_r1 = 6, camera = "symbols",
                            active = function() return rd8("room_ready") == 1 end }
 
   local rows = {}

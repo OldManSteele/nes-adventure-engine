@@ -14,7 +14,7 @@
  *     r = combat_frame(pad, attack_pressed);      wpn_frame; the attack press (wpn_try_fire, proj_spawn); swing_step; proj_update (moves, targets, walls, fuse, detonation)
  *     proj_draw();                               the OAM entries of the Player projectiles, once per frame after the Camera moved
  * (r: the WF_* result and the Aim_Direction of weapon.h; the caller plays the Ammo_Warning sound on WF_WARNING.) The Camera_View of the screen detonation is cam_x and vcam_y
- * (256 x 208 pixels); a game build keeps the one that its Room does not scroll on at 0. */
+ * (256 x 192 pixels); a game build keeps the one that its Room does not scroll on at 0. */
 #include "mmc3.h"
 #include "enemy.h"
 #define TGT_COUNT   ENEMY_COUNT /* combat.s reads enemy_pool_size at run time */

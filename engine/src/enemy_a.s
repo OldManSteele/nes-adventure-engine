@@ -39,6 +39,9 @@
 .importzp _bank_r7, _sprite_table_bank
 .include "config_generated.inc"     ; SPRITE_BUDGET_ENEMY_PROJECTILES
 .endif
+.ifdef GAME_SOUNDS
+.include "sound_hook.inc"           ; SOUND_EVENT (task 13.4 part D1): task 29.2 sounds (R46.13) uses it for the events thaw and lava_fireball
+.endif
 .import _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _ph_inv, _mt_props
 .import _col_mode, _col_ylim, _col_wlim, _col_rowlo, _col_rowhi
 .ifdef DRIFT
@@ -663,6 +666,9 @@ ef_loop:
     lda _enemy_flags,x
     and #<~EF_FROZEN
     sta _enemy_flags,x
+.ifdef GAME_SOUNDS
+    SOUND_EVENT AEV_THAW                ; task 29.2 sounds (R46.13): a frozen Enemy thaws
+.endif
 @nofz:
 .endif
     lda _enemy_state,x
@@ -752,7 +758,7 @@ ef_react:
 .endif
 ; ---- grace_tick (R29.32; X = i, kept; clobbers A, Y, tmp1, tmp2): while enemy_grace[i] is above 0 and the Enemy's origin has been inside the Camera_View (EF_GRACE latches the first such frame), the
 ; counter goes down by 1. enemy_frame runs only on gameplay frames, so no Room_Transition frame counts. The view is the one of spawn.s: along the scroll axis cam_x .. cam_x + 255 (rl_type 1) or
-; vcam_y .. vcam_y + 207 (rl_type 2); a Non_Scrolling Room: x 0 to 255, y 0 to 207.
+; vcam_y .. vcam_y + 191 (rl_type 2); a Non_Scrolling Room: x 0 to 255, y 0 to 191.
 grace_tick:
     lda _enemy_grace,x
     beq @r
@@ -764,14 +770,14 @@ grace_tick:
     beq @h
     cmp #2
     beq @v
-    lda _enemy_xyhi,x           ; Non_Scrolling: the 12 bit x and y below 256 and 208
+    lda _enemy_xyhi,x           ; Non_Scrolling: the 12 bit x and y below 256 and 192
     and #$0F
     bne @r
     lda _enemy_xyhi,x
     and #$F0
     bne @r
     lda _enemy_yl,x
-    cmp #208
+    cmp #192
     bcs @r
     bcc @on
 @h: lda _enemy_xyhi,x
@@ -798,7 +804,7 @@ grace_tick:
     sbc _vcam_y+1
     bne @r
     lda tmp1
-    cmp #208
+    cmp #192
     bcs @r
 @on:
     lda _enemy_flags,x
@@ -855,7 +861,7 @@ x0calc:
 .local w16, ok, out, done
     lda _col_mode
     bne w16
-    lda sreg+1                  ; the table of row pointers: y is below 208
+    lda sreg+1                  ; the table of row pointers: y is below 192
     bne out
     lda sreg
     cmp _col_ylim
@@ -1002,6 +1008,11 @@ sr_hit:
     lda #1
     rts
 ; ---- scol: the same for the column of the pixel x = ptr2, rows from cells (regsave+0..1 = the first row pixel, regsave+2), X the kinds as for srow. Clobbers sreg, regsave, tmp1.
+.ifdef GAME                     ; the game ROM only (2026-12): every other ROM keeps its bytes
+scolh:
+    ldx #0                      ; kinds 0: a hazard Metatile (Collision_Type 3), the cell a walking Enemy turns around in front of (enemy_walk)
+    beq scolk
+.endif
 scolp:
     ldx #COL_PLATFORM           ; solid or platform: the support under a walking Enemy's leading foot
     bne scolk
@@ -1037,8 +1048,24 @@ scolk:
 sc_loop:
     ROWSETUP
     bcs sc_next
+.ifdef GAME
+    lda (ptr3),y                ; SOLIDY tmp1, with kinds 0 meaning a hazard (the game ROM, 2026-12)
+    tax
+    lda _mt_props,x
+    and #COL_TYPE_MASK
+    ldx tmp1
+    bne :+
+    cmp #3
+    beq sc_hit
+    bne sc_next
+:   sec
+    sbc #1
+    cmp tmp1
+    bcc sc_hit
+.else
     SOLIDY tmp1
     bcc sc_hit
+.endif
 sc_next:
     dec regsave+3
     bmi sc_none
@@ -1628,7 +1655,18 @@ _enemy_walk:
     lda #0
     sta regsave+2               ; one row
     jsr scolp                   ; a solid or platform Metatile supports the leading foot (engine fix list item 3)
+.ifdef GAME
+    beq @edge
+    lda regsave                 ; supported: a hazard Metatile in the bottom row of the box at the leading column is treated like an edge (the game ROM, 2026-12: an Enemy turns around in front of spikes)
+    bne :+
+    dec regsave+1
+:   dec regsave
+    jsr scolh
+    beq @out
+.else
     bne @out                    ; supported
+.endif
+@edge:
     lda ptr1+1
     ora #2
     sta ptr1+1
@@ -2320,6 +2358,12 @@ fireball_update:
 :   lda _enemy_flags,x          ; launch
     and #<~EF_HIDDEN
     sta _enemy_flags,x
+.ifdef GAME_SOUNDS
+    SOUND_EVENT AEV_LAVA_FIREBALL       ; task 29.2 sounds (R46.13): the Fireball launches from its pit
+.endif
+    lda _enemy_state,x          ; 2026-12: Behavior_State 0 (idle) while it rises, 1 (walk) while it falls, so its Sprite_Definition shows the right way up (idle and walk Animations)
+    and #$E0
+    sta _enemy_state,x
     lda #1
     sta _enemy_astate+4,y
     PRPTR                       ; ptr3 = the param row (X kept, Y clobbered)
@@ -2373,7 +2417,12 @@ fb_fly:
     adc _enemy_xyhi,x
     sta _enemy_xyhi,x
     lda _enemy_vyh,x
-    bmi fb_ret                  ; still rising
+    bpl :+
+    jmp fb_ret                  ; still rising (a jmp: fb_ret is out of a branch's reach)
+:   lda _enemy_state,x          ; falling: Behavior_State 1 (the walk Animation: the frames that point down)
+    and #$E0
+    ora #1
+    sta _enemy_state,x
     ASTY
     lda _enemy_xyhi,x
     lsr a

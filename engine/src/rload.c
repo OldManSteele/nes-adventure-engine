@@ -71,6 +71,9 @@ void oam_flicker_reset(void);
 #define HUD_TEXT_ADDR       0x2042  /* tile row 2, column 2: inside the HUD_Safe_Area (rows 2 and 3, columns 1 to 30, R45.24) */
 #define FONT_TILE(c)        ((c) - 32)  /* hud.png: Tile n is the character with ASCII code n + 32 */
 
+#ifdef HUD_BG
+extern const unsigned char hud_bg[192];         /* the parchment HUD (2026-12): the band's 6 rows of 32 Tiles, from hud.yaml `background` (hud.py background_table) */
+#endif
 extern const unsigned char room_dir[];
 extern const unsigned char area_table[];
 extern const unsigned char area_chr_table[];   /* task 13.8: made by the Build_Tool from the CHR placement */
@@ -112,18 +115,19 @@ static unsigned char mt_pal_ready;
 static unsigned char hud_palette[4] = { 0x0F, HUD_PALETTE_1, HUD_PALETTE_2, HUD_PALETTE_3 };   /* the HUD's own background palette 3 (R45.12), from hud.yaml
                                         (R45.28, config_generated.h); entry 0 is the Area backdrop, which every palette shares */
 
-/* The partner of a ring slot (R45.20): the other slot that shares an Attribute_Table byte, 255 if none. Slots 0 to 11 pair up as (0,1) (2,3) ...,
- * slot 12 stands alone (tile rows 28 and 29), slots 13 to 26 pair up from 13 and slot 27 stands alone. The harness derives the same table from
+/* The partner of a ring slot (R45.20): the other slot that shares an Attribute_Table byte, 255 if none. Task 30: slot 0 (tile rows 6 and 7) stands alone as the lower half of
+ * Attribute byte row 1 (the HUD is its upper half), slots 1 to 10 pair up as (1,2) (3,4) ..., slot 11 stands alone (tile rows 28 and 29), slots 12 to 25 pair up from 12
+ * and slot 26 stands alone. The harness derives the same table from
  * the layout (harness/ring.py) and compares the Attribute_Table bytes. */
 static unsigned char slot_partner(unsigned char s)
 {
-    if (s == 12 || s == 27) {
+    if (s == 0 || s == 11 || s == 26) {
         return 0xFF;
     }
     if (s < 12) {
-        return s ^ 1;
+        return ((s - 1) ^ 1) + 1;
     }
-    return ((s - 13) ^ 1) + 13;
+    return ((s - 12) ^ 1) + 12;
 }
 
 #ifndef GAME
@@ -215,12 +219,13 @@ static void put_digit(unsigned char d)
 }
 #endif
 
-/* Clear the two nametables or pages the Room uses (`second` is the high byte of the second one), then draw the HUD_Band: stripes in tile rows 0, 1
- * and 3, the text "ROOM n" (n = the Room index) in tile row 2, and the attribute row for palette 3. Under -D HUD (the --hud ROM of task 13.1) the stripes are the same and
+/* Clear the two nametables or pages the Room uses (`second` is the high byte of the second one), then draw the HUD_Band (6 tile rows, task 30): stripes in tile rows 0, 1
+ * 3, 4 and 5, the text "ROOM n" (n = the Room index) in tile row 2, and the attribute row for palette 3. Under -D HUD (the --hud ROM of task 13.1) the stripes are the same and
  * there is no "ROOM n": the HUD elements are drawn by hud_draw_all (hud_a.s, part C2). */
 static void draw_nametables(unsigned char second)
 {
     unsigned int i;
+    unsigned char k;                    /* task 30: the band loops (192 Tiles, 16 attribute bytes) count with a byte, which is shorter code than the int */
     unsigned char nt;
 #ifndef HUD
     unsigned char n = rl_index;
@@ -237,17 +242,17 @@ static void draw_nametables(unsigned char second)
     }
     PPU_ADDR = 0x20;
     PPU_ADDR = 0;
-    for (i = 0; i < 128; ++i) {
-        PPU_DATA = ((i >> 5) == 2) ? 0 : (unsigned char)(HUD_STRIPE_TILE + (i & 1));
-    }
-    PPU_ADDR = 0x23;                    /* the attribute row of the HUD_Band: palette 3 everywhere */
-    PPU_ADDR = 0xC0;
-    for (i = 0; i < 8; ++i) {
-#ifdef GAME
-        PPU_DATA = 0;                   /* the game ROM: palette 0, the band hidden under the title (game.c gm_hud_off starts at 1 and shows it with the first gameplay) */
+    for (k = 0; k < 192; ++k) {
+#ifdef HUD_BG
+        PPU_DATA = hud_bg[k];           /* the band's own picture instead of the stripes */
 #else
-        PPU_DATA = 0xFF;
+        PPU_DATA = ((k >> 5) == 2) ? 0 : (unsigned char)(HUD_STRIPE_TILE + (k & 1));
 #endif
+    }
+    PPU_ADDR = 0x23;                    /* the attribute rows of the HUD_Band: palette 3 everywhere (task 30: row 0, and the upper half of row 1; the Playfield columns that follow */
+    PPU_ADDR = 0xC0;                    /* write the lower half of row 1 and keep the $0F of the upper half) */
+    for (k = 0; k < 16; ++k) {
+        PPU_DATA = (k & 8) ? 0x0F : 0xFF;   /* the game ROM hides the band with hud_y (split.s), not with the attributes: game.c gm_hud_off starts at 1 and shows it with the first gameplay */
     }
 #ifdef HUD
     hud_draw_all();                     /* task 13.1 part C2: the name and the Health bar, rows 2 and 3 only, straight to the PPU (rendering is off) */
@@ -275,7 +280,7 @@ static void stage_camera(void)
 {
     if (rl_type == RL_VERTICAL) {
         if (rl_ring < PAGE_B_PIXELS) {
-            stream_cam_y = (unsigned char)(32 + rl_ring);
+            stream_cam_y = (unsigned char)(48 + rl_ring);
             stream_cam_nt = 0;
         } else {
             stream_cam_y = (unsigned char)(rl_ring - PAGE_B_PIXELS);
@@ -290,7 +295,7 @@ static void stage_camera(void)
 }
 
 /* Inputs of the row builder for Room row r (see stream.s): the row, and the partner row of the Attribute_Table byte (outside the Room counts as
- * palette 0). Returns the ring slot of the row (origin 0: slot = r mod 28). */
+ * palette 0). Returns the ring slot of the row (origin 0: slot = r mod 27). */
 static unsigned char prepare_row(unsigned int r)
 {
     unsigned char slot = (unsigned char)(r % RING_SLOTS);
@@ -299,7 +304,9 @@ static unsigned char prepare_row(unsigned int r)
     srow_ptr = rl_map + (r << 4);
     srow_has2 = 0;
     srow_bottom = 0;
-    if (p != 0xFF) {
+    if (slot == 0) {
+        srow_bottom = 1;                /* task 30: slot 0 is the lower half of Attribute byte row 1, whose upper half is the HUD's palette 3 (world.s @slot0; the row builder's shift_hud path) */
+    } else if (p != 0xFF) {
         if (p < slot) {
             srow_bottom = 1;
             r2 = r - 1;                 /* r = 0 gives 65535: outside the Room */
@@ -449,10 +456,10 @@ void room_load(unsigned char index)
 #else
     camera_x = 0;
     camera_nt = 0;
-    camera_y = vertical ? 32 : CAMERA_Y;
+    camera_y = CAMERA_Y;
     stage_camera();
     if (vertical) {
-        last = VROOM_ROWS_AHEAD;        /* the 14 rows that are at least partly visible */
+        last = VROOM_ROWS_AHEAD;        /* the 13 rows that are at least partly visible */
         if (last >= rl_h) {
             last = rl_h - 1;
         }
@@ -473,12 +480,9 @@ void room_load(unsigned char index)
 #endif
     stream_active = 1;
     split_vertical = vertical;
-    (void)PPU_STATUS;                   /* clear a pending vblank flag so that the NMI does not fire at once */
     ppu_ctrl = PPUCTRL_ENGINE & 0x7F;   /* split_start writes the shadow to PPUCTRL: keep the NMI off until the Area CHR banks are set */
     split_start();
     set_area_banks();                   /* also counts the load in rl_loads */
-    ppu_ctrl = PPUCTRL_ENGINE;
-    PPU_CTRL = PPUCTRL_ENGINE;
 #ifdef COMBAT
     room_enter_enemies(index);          /* (enemy.c) design 5.19, R27.9, R29.13: the Enemies of the old Room are gone, the new Room's placements are armed */
 #endif
@@ -488,6 +492,11 @@ void room_load(unsigned char index)
 #ifdef ITEMS
     item_room_load(index);              /* (item.c) task 11.3 part F: the Placed_Items whose Collected_Flag is clear and the Boss reward (R43.2, R43.5, R43.15) */
 #endif
+    (void)PPU_STATUS;                   /* clear a pending vblank flag */
+    while (!(PPU_STATUS & 0x80)) {      /* 2026-12: wait for the start of a vblank (the read clears the flag), so that the NMI that this enables comes a whole frame later and the */
+    }                                   /* caller reaches wait_frame first: a load that ended just before a vblank lagged since task 30 (at most one frame more of the black load) */
+    ppu_ctrl = PPUCTRL_ENGINE;          /* the NMI comes on last, after the Room's Enemies, Boss and Items */
+    PPU_CTRL = PPUCTRL_ENGINE;
 }
 
 #ifdef WORLD

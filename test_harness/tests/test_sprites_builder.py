@@ -22,7 +22,7 @@ HERO, SPARK = 0, 1
 IDLE, WALK, JUMP, TELEGRAPH = 0, 1, 2, 10          # TELEGRAPH is an Animation id that the hero does not define (part D gave it death, fall, land, climb, hurt, attack)
 PLAYER_X, PLAYER_Y = 100, 100
 OS_MAX = 22
-PLAYFIELD_ROWS = 208
+PLAYFIELD_ROWS = 192
 HIDDEN = 0xEF
 @dataclass
 class Ent:
@@ -146,7 +146,7 @@ class Model:
             sx, sy = x + dx, y + dy
             if not (0 <= sx <= 255 and 0 <= sy < PLAYFIELD_ROWS):
                 continue
-            out.append((sy + 31, tile, sd.palette | (0x40 if left else 0), sx))
+            out.append((sy + 47, tile, sd.palette | (0x40 if left else 0), sx))
             rem[0] -= 1
         return out
     def frame(self, f: Frame, counter: int):
@@ -296,23 +296,23 @@ def test_without_the_exemption_the_boss_category_rotates_too(built, tmp_path_fac
     expect_oam(b, frames, caps)
     assert len({tuple(e[3] for e in entries(oam)[6:11]) for _, _, oam in caps}) == 5
 @emulator
-def test_playfield_y_is_offset_by_32_and_no_sprite_row_is_written_above_the_playfield_top(built):
+def test_playfield_y_is_offset_by_48_and_no_sprite_row_is_written_above_the_playfield_top(built):
     hero = built.sprites[HERO]
     rows = sorted({dy for _, _, dy in hero.frames[0]})
     assert rows == [0, 8, 16]
-    frames = [Frame(player=(PLAYER_X, y, False)) for y in (100, 0, -1, -8, -9, -17, -30, 190, 205, 207, 208, 230)]
-    frames += [Frame(player=(PLAYER_X, 100, False), cats={3: [Ent(x=50, y=y) for y in (-9, -8, -1, 0, 1, 200, 207, 208)]})]
+    frames = [Frame(player=(PLAYER_X, y, False)) for y in (100, 0, -1, -8, -9, -17, -30, 174, 189, 191, 192, 214)]
+    frames += [Frame(player=(PLAYER_X, 100, False), cats={3: [Ent(x=50, y=y) for y in (-9, -8, -1, 0, 1, 184, 191, 192)]})]
     _, caps = run(built, frames)
     expect_oam(built, frames, caps)
     for f, (_, _, oam) in zip(frames, caps):
         got = [e for e in entries(oam) if e[0] < HIDDEN]
-        assert all(e[0] + 1 >= 32 for e in got)                                # the top row of every Sprite is at scanline 32 or lower: nothing over the HUD_Band
+        assert all(e[0] + 1 >= 48 for e in got)                                # the top row of every Sprite is at scanline 48 or lower: nothing over the HUD_Band
         assert all(e[0] < HIDDEN for e in got)
     first = [e for e in entries(caps[0][2]) if e[0] < HIDDEN]
-    assert sorted({e[0] + 1 for e in first}) == [100 + 32, 108 + 32, 116 + 32]  # the offset of 32 (OAM Y is one less: the PPU draws a Sprite one scanline below its Y)
+    assert sorted({e[0] + 1 for e in first}) == [100 + 48, 108 + 48, 116 + 48]  # the offset of 48 (OAM Y is one less: the PPU draws a Sprite one scanline below its Y)
     counts = [sum(1 for e in entries(oam)[:6] if e[0] < HIDDEN) for _, _, oam in caps[:12]]
-    assert counts == [6, 6, 4, 4, 2, 0, 0, 6, 2, 2, 0, 0]                      # rows at Y -1, -8, -9, -17, -30 and the rows from 208 down are not written (R30.22)
-    assert sum(1 for e in entries(caps[12][2])[6:] if e[0] < HIDDEN) == 4      # the entity rows at Y 0, 1, 200, 207 only
+    assert counts == [6, 6, 4, 4, 2, 0, 0, 6, 2, 2, 0, 0]                      # rows at Y -1, -8, -9, -17, -30 and the rows from 192 down are not written (R30.22)
+    assert sum(1 for e in entries(caps[12][2])[6:] if e[0] < HIDDEN) == 4      # the entity rows at Y 0, 1, 184, 191 only
 @emulator
 def test_the_player_covers_the_same_x_span_facing_either_way_and_turning_in_place_moves_no_entry(built):
     """Decision 11: for both facings the Player's drawn x span is identical and holds the Player_Hitbox span (the hitbox does not mirror, R3.15); turning around at one position changes no OAM x of the Player's Sprites
@@ -344,14 +344,14 @@ def test_a_left_facing_entity_is_mirrored_about_its_origin_the_player_flips_in_p
     left, right = (entries(caps[0][2]), entries(caps[1][2]))
     for k in range(6):
         tile, dx, dy = hero.frames[0][k]
-        assert right[k] == (PLAYER_Y + dy + 31, tile, hero.palette, PLAYER_X + dx)
-        assert left[k] == (PLAYER_Y + dy + 31, tile, hero.palette | 0x40, PLAYER_X + 8 - dx)    # the Player: x' = x + K - dx with K = 8 for the 2 by 3 hero (decision 11) and the flip bit
+        assert right[k] == (PLAYER_Y + dy + 47, tile, hero.palette, PLAYER_X + dx)
+        assert left[k] == (PLAYER_Y + dy + 47, tile, hero.palette | 0x40, PLAYER_X + 8 - dx)    # the Player: x' = x + K - dx with K = 8 for the 2 by 3 hero (decision 11) and the flip bit
     st = spark.frames[0][0][0]
     for oam in (left, right):
         used = set(e for e in oam[6:] if e[0] < HIDDEN)
-        assert (121, st, spark.palette | 0x40, 60 - 8) in used and (121, st, spark.palette, 90) in used           # a spark facing left and one facing right
+        assert (137, st, spark.palette | 0x40, 60 - 8) in used and (137, st, spark.palette, 90) in used           # a spark facing left and one facing right
         for tile, dx, dy in hero.frames[0]:
-            assert (90 + dy + 31, tile, hero.palette | 0x40, 140 - dx - 8) in used and (90 + dy + 31, tile, hero.palette, 200 + dx) in used
+            assert (90 + dy + 47, tile, hero.palette | 0x40, 140 - dx - 8) in used and (90 + dy + 47, tile, hero.palette, 200 + dx) in used
 @emulator
 def test_animations_loop_hold_restart_on_a_new_id_and_an_undefined_one_plays_idle(built):
     walk = [Frame(panim=WALK, reset_anim=(k == 0)) for k in range(40)]                 # looping: 8 frames of frame 0, 8 of frame 1, again
@@ -395,10 +395,10 @@ def test_p20_random_frame_counters_and_entity_sets_keep_every_sprite_once_within
             if n:
                 cats[c] = []
                 for _ in range(n):         # the Sprite_Definition of a slot never changes (its Animation state is the slot's)
-                    cats[c].append(Ent(x=rng.randrange(0, 250), y=rng.randrange(-20, 215), spr=HERO if (slot + len(cats[c])) % 4 == 0 else SPARK, left=rng.random() < 0.5,
+                    cats[c].append(Ent(x=rng.randrange(0, 250), y=rng.randrange(-20, 199), spr=HERO if (slot + len(cats[c])) % 4 == 0 else SPARK, left=rng.random() < 0.5,
                                        anim=rng.choice([IDLE, WALK, JUMP, TELEGRAPH])))
             slot += n
-        frames.append(Frame(player=(rng.randrange(0, 240), rng.randrange(-20, 215), rng.random() < 0.5), panim=rng.choice([None, WALK, JUMP]),
+        frames.append(Frame(player=(rng.randrange(0, 240), rng.randrange(-20, 199), rng.random() < 0.5), panim=rng.choice([None, WALK, JUMP]),
                             cats=cats, counter=rng.randrange(256), reset_anim=rng.random() < 0.1))
     _, caps = run(built, frames, timeout=180)
     res = expect_oam(built, frames, caps)
@@ -406,7 +406,7 @@ def test_p20_random_frame_counters_and_entity_sets_keep_every_sprite_once_within
         got = entries(oam)
         assert got[:len(player)] == player
         used = [e for e in got if e[0] < HIDDEN]
-        assert all(e[0] + 1 >= 32 for e in used)
+        assert all(e[0] + 1 >= 48 for e in used)
         for c in range(1, 7):
             assert len(cats[c]) <= built.budget[c]
 @emulator
@@ -424,7 +424,7 @@ def test_a_transition_scroll_writes_only_the_player_at_the_scroll_position_and_k
     assert modes[3:5] == [1, 1] and modes[:3] == [0, 0, 0] and modes[5:] == [0, 0, 0]
     before, scroll, after = entries(caps[2][2]), entries(caps[3][2]), entries(caps[5][2])
     hero = built.sprites[HERO]
-    assert [(e[3], e[0] - 31) for e in scroll[:6]] == [(120 + dx, 80 + dy) for _, dx, dy in hero.frames[0]]        # the Player at (tx_px, tx_py)
+    assert [(e[3], e[0] - 47) for e in scroll[:6]] == [(120 + dx, 80 + dy) for _, dx, dy in hero.frames[0]]        # the Player at (tx_px, tx_py)
     assert scroll[6:] == before[6:]                                         # the outgoing entries are not rewritten (decision 5)
     assert scroll == entries(caps[4][2])                                    # a second Transition_Scroll frame: the same
 @emulator

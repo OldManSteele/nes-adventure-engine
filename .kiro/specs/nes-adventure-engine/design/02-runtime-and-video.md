@@ -61,7 +61,7 @@ sequenceDiagram
   M->>M: input, state dispatch, physics, enemies, boss, spawn
   M->>M: build OAM_Shadow_Buffer, build PPU update buffer
   M->>M: wait for next NMI
-  HW->>I: scanline 31 IRQ
+  HW->>I: scanline 47 IRQ
   I->>I: write Camera scroll, Area CHR banks, acknowledge
 ```
 
@@ -125,22 +125,22 @@ The Ability-acquired message (R39.4) and the Boss title card (R32.7) use a **Mes
 
 ### 4.1 Nametable layout
 
-The HUD_Band occupies tile rows 0 to 3 (one Attribute_Table row). The Playfield occupies tile rows 4 to 29 (26 rows, 13 Metatile rows).
+The HUD_Band occupies tile rows 0 to 5 (48 pixels). The Playfield occupies tile rows 6 to 29 (24 rows, 12 Metatile rows).
 
 | Room_Type | Mirroring | Layout |
 |---|---|---|
-| Non_Scrolling | Either (set at load) | Playfield in rows 4-29 of the first nametable. HUD in rows 0-3. |
-| Horizontal_Scrolling | Vertical mirroring (R10.18): NT0 left, NT1 right | Playfield rows 4-29 of both nametables form a ring of 32 Metatile columns. HUD rows 0-3 of NT0 only. |
-| Vertical_Scrolling | Horizontal mirroring: page A (NT0) over page B (NT2) | Ring of 28 Metatile rows. See §4.3. |
+| Non_Scrolling | Either (set at load) | Playfield in rows 6-29 of the first nametable. HUD in rows 0-5. |
+| Horizontal_Scrolling | Vertical mirroring (R10.18): NT0 left, NT1 right | Playfield rows 6-29 of both nametables form a ring of 32 Metatile columns. HUD rows 0-5 of NT0 only. |
+| Vertical_Scrolling | Horizontal mirroring: page A (NT0) over page B (NT2) | Ring of 27 Metatile rows. See §4.3. |
 
-Because the HUD band is exactly one Attribute_Table row, HUD and Playfield never share an attribute byte.
+The HUD band is 6 tile rows, so attribute byte row 1 (tile rows 4 to 7) is shared: its two top quadrants (rows 4 and 5) are HUD and always palette 3, and its two bottom quadrants (rows 6 and 7) are Playfield. A quadrant is 16 × 16 pixels, so the HUD and the Playfield keep their own palettes. Each Playfield attribute byte is still recomputed from the Room map (§4.4 item 3); for attribute byte row 1 the recompute keeps the top quadrants at palette 3, so no read-modify-write is added.
 
 ### 4.2 Scroll_Split and registers (R45.10 to R45.12)
 
 Each frame:
 
-1. **NMI** sets PPU scroll to (0, 0) in NT0, the HUD base. It writes CHR register R0 to the **HUD bank** (128 background tiles, `$00-$7F`, for font and HUD graphics) and R1 to the Area's second background bank. The HUD uses no tile from R1. It loads the MMC3 IRQ latch with `split_line` (31, so the IRQ fires on scanline 30), reloads the counter and enables the IRQ. All of this happens once per frame.
-2. **IRQ** (fixed bank, assembly) acknowledges with `$E000`. It writes the parts of the scroll that do not change the picture yet (first `$2006` write, Y scroll in `$2005`) and selects R0. After a counted wait it writes, on scanline 31 between dot 257 and dot 321, the X scroll (`$2005`), the second `$2006` write and the Area's R0 bank (`$8001`). The `$2006` second write lands after dot 257 of the split scanline, so the horizontal copy at dot 257 has already happened and the new address holds for the next scanline. The IRQ does not write R1.
+1. **NMI** sets PPU scroll to (0, 0) in NT0, the HUD base. It writes CHR register R0 to the **HUD bank** (128 background tiles, `$00-$7F`, for font and HUD graphics) and R1 to the Area's second background bank. The HUD uses no tile from R1. It loads the MMC3 IRQ latch with `split_line` (47, so the IRQ fires on scanline 46; the value is re-measured in Mesen, task 30.4), reloads the counter and enables the IRQ. All of this happens once per frame.
+2. **IRQ** (fixed bank, assembly) acknowledges with `$E000`. It writes the parts of the scroll that do not change the picture yet (first `$2006` write, Y scroll in `$2005`) and selects R0. After a counted wait it writes, on scanline 47 between dot 257 and dot 321, the X scroll (`$2005`), the second `$2006` write and the Area's R0 bank (`$8001`). The `$2006` second write lands after dot 257 of the split scanline, so the horizontal copy at dot 257 has already happened and the new address holds for the next scanline. The IRQ does not write R1.
 3. **Why R0 only.** The first build switched R0 and then R1 in the IRQ. Measured in Mesen, the R1 write landed at dot 339, after the first tile fetch of the next line at dot 321, so the first 8 Playfield pixels came from the wrong bank. Writing R0 only ends at dot 306 at worst. The cost is that the HUD has 128 tiles instead of 256 (decision DR2, task 2.3). If the 128 tiles prove too few, or hardware shows the window does not fit, the fallback is to reserve HUD tiles and palette entries in every Area bank instead of switching banks. That would change R45.12.
 4. The latch value that puts the split on the last HUD scanline is found empirically in M1 and then fixed as a constant. The IRQ handler has a budget of roughly 25 CPU cycles between dot 258 and the first tile fetch of the next line. Handler code is cycle-counted and tested in the harness (R45.14) and on hardware (R49.13).
 
@@ -150,14 +150,14 @@ Each frame:
 
 ### 4.3 Vertical rooms: the wrap problem and the second split (D8)
 
-Horizontal mirroring gives a 60-row ring (page A rows 0-29, page B rows 0-29). Rows 0-3 of page A hold the HUD. The Playfield window is 26 rows, so as the Camera moves it passes over page A rows 0-3 when the ring wraps from page B row 29 to page A row 0.
+Horizontal mirroring gives a 60-row ring (page A rows 0-29, page B rows 0-29). Rows 0-5 of page A hold the HUD. The Playfield window is 24 rows, so as the Camera moves it passes over page A rows 0-5 when the ring wraps from page B row 29 to page A row 0.
 
-Design: the content ring skips the HUD rows. Content ring = page A rows 4-29 followed by page B rows 0-29 = 56 tile rows = **28 Metatile slots** (0 to 12 in page A, 13 to 27 in page B). A Room row `r` lives in slot `(r + ring_origin) mod 28`.
+Design: the content ring skips the HUD rows. Content ring = page A rows 6-29 followed by page B rows 0-29 = 54 tile rows = **27 Metatile slots** (0 to 11 in page A, 12 to 26 in page B). A Room row `r` lives in slot `(r + ring_origin) mod 27`.
 
-When the window of 13 slots straddles the point where slot 27 is followed by slot 0, the PPU would show page A rows 0-3 (the HUD) instead of slot 0. To prevent it:
+When the window of 12 slots straddles the point where slot 26 is followed by slot 0, the PPU would show page A rows 0-5 (the HUD) instead of slot 0. To prevent it:
 
-1. For a distance d of 2 to 207 scanlines to the wrap point, the IRQ handler, after the first split, **reloads the IRQ counter** (latch d − 1) and leaves the IRQ enabled. The second IRQ fires on scanline 30 + d.
-2. The second IRQ writes `$2006` to point at page A row 4 (slot 0), so slot 0 follows slot 27 without a seam.
+1. For a distance d of 2 to 191 scanlines to the wrap point, the IRQ handler, after the first split, **reloads the IRQ counter** (latch d − 1) and leaves the IRQ enabled. The second IRQ fires on scanline 46 + d.
+2. The second IRQ writes `$2006` to point at page A row 6 (slot 0), so slot 0 follows slot 26 without a seam.
 3. For d = 1 the wrap is one scanline after the first split, too close for a second IRQ. The first IRQ handler waits one scanline and makes the second write itself. A latch of 0 is avoided because MMC3 revisions behave differently with it.
 4. When the window does not straddle the wrap, the handler disables the IRQ after the first split.
 
@@ -165,7 +165,7 @@ A fixed delay for every distance is not used: it would cost up to about 23,000 o
 
 Cost, measured in task 2.5 (Mesen 2.1.1): about 145 cycles per straddling frame (second handler 132 cycles, about 145 with interrupt entry and `rti`), and about 100 more cycles at d = 1. The second write starts at dots 265 to 279 and its window ends by dot 297, against a legal start band of about 244 to 303 measured by picture, which leaves 21 dots of margin early and 24 late. The second split moves from frame to frame by design, so R45.11 ("same scanline every frame") applies to the first split only. See §11, item 1 for the requirement change this needs.
 
-Attribute pairing in this ring follows the **physical** slot, not the Room row parity. Slots 0-11 pair as (0,1), (2,3) and so on, slot 12 pairs with nothing. Slots 13-26 pair as (13,14), (15,16) and so on, and slot 27 pairs with nothing. The partner-row function is generated into a 28-byte ROM table.
+Attribute pairing in this ring follows the **physical** slot, not the Room row parity. Slot 0 (page A rows 6 and 7, the bottom quadrants of attribute byte row 1) pairs with nothing; slots 1-10 pair as (1,2), (3,4) and so on; slot 11 (rows 28 and 29) pairs with nothing. Slots 12-25 pair as (12,13), (14,15) and so on, and slot 26 pairs with nothing. The partner-row function is generated into a 27-byte ROM table.
 
 **Fallback if the spike fails:** an MMC3 board with four-screen VRAM (extra 2 KB on the cartridge) removes the problem. It changes the hardware target in R9.5, so it needs a requirements decision.
 
@@ -174,13 +174,13 @@ Attribute pairing in this ring follows the **physical** slot, not the Room row p
 Streaming is a pure function of the Camera position and the Room map in ROM. It keeps no shadow of the nametable.
 
 1. When the Camera crosses a 16-pixel boundary on the Scroll_Axis, the main loop queues one Metatile column (Horizontal) or row (Vertical). Camera speed on the Scroll_Axis is clamped to 16 pixels per frame, which guarantees at most one queue entry per frame. The Player moves at most 16 pixels per frame (R17.6).
-2. A column entry is written as two vertical runs using PPU increment-32 mode: 2 tile columns × 26 tiles. If the run crosses the NT0/NT1 boundary, the builder emits two segments.
+2. A column entry is written as two vertical runs using PPU increment-32 mode: 2 tile columns × 24 tiles. If the run crosses the NT0/NT1 boundary, the builder emits two segments.
 3. Each Attribute_Table byte is **recomputed from the Room map** for the 2×2 Metatile group, so no read-modify-write is needed. Writing the byte early only touches the neighbor column that is not yet visible, so the result is the same as a later write.
-4. Cost per column (planning): 52 tile bytes plus 7 attribute bytes, about 700 cycles. A row costs about 800.
+4. Cost per column (planning): 48 tile bytes plus 7 attribute bytes, about 700 cycles. A row costs about 800.
 5. Streaming runs ahead of the visible edge by one Metatile.
 6. The stream entry uses its own buffer, `stream_buf`, separate from the generic PPU update queue (decision DR7). The generic entry format holds short runs written with increment 1. It cannot hold the two increment-32 runs of 26 tiles that a column needs. The stream entry still counts as the one queue entry of the frame (item 1), and the NMI writes it first (§3.3, rule 2).
 7. Budget sharing. In a frame that carries a stream entry, the generic queue is limited to 40 of its 80 budget units. Measured in task 2.4: `stream_flush` takes 701 cycles, and the worst NMI (one column plus a full generic buffer) takes 1970 of the 2273 vblank cycles.
-8. Size of `stream_buf`. The buffer must hold the larger of a column entry and a row entry. A column entry is 61 bytes: 2 address bytes, 52 tile bytes, 7 attribute bytes. A row entry (task 2.5, Vertical_Scrolling) is 74 bytes: 2 address bytes, 2 tile rows × 32 tiles = 64 tile bytes, and 8 attribute bytes (one attribute row across the 32-tile width, recomputed from the map as in item 3, using the physical slot pairing of §4.3). The buffer is therefore sized to 74 bytes when task 2.5 adds rows, 13 more than the 61 bytes of task 2.4.
+8. Size of `stream_buf`. The buffer must hold the larger of a column entry and a row entry. A column entry is 57 bytes: 2 address bytes, 48 tile bytes, 7 attribute bytes. A row entry (task 2.5, Vertical_Scrolling) is 74 bytes: 2 address bytes, 2 tile rows × 32 tiles = 64 tile bytes, and 8 attribute bytes (one attribute row across the 32-tile width, recomputed from the map as in item 3, using the physical slot pairing of §4.3). The buffer is therefore sized to 74 bytes when task 2.5 adds rows, 13 more than the 61 bytes of task 2.4.
 
 ### 4.5 Transition_Scroll (R12)
 

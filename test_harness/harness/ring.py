@@ -3,22 +3,22 @@
 Nothing here is read from the ROM. The tests compare the ROM and the emulator's PPU with this model.
 
 Physical layout. Horizontal mirroring gives two nametable pages of 30 tile rows each: page A ($2000, also $2400) and
-page B ($2800, also $2C00). Rows 0 to 3 of page A hold the HUD. The content ring is page A rows 4 to 29 followed by
-page B rows 0 to 29: 56 tile rows, 28 slots of two tile rows (one Metatile row). Slots 0 to 12 are in page A, 13 to 27 in
-page B. Room row r lives in slot (r + ring_origin) mod 28.
+page B ($2800, also $2C00). Rows 0 to 5 of page A hold the HUD_Band (task 30). The content ring is page A rows 6 to 29
+followed by page B rows 0 to 29: 54 tile rows, 27 slots of two tile rows (one Metatile row). Slots 0 to 11 are in page A,
+12 to 26 in page B. Room row r lives in slot (r + ring_origin) mod 27.
 """
 from __future__ import annotations
 
-RING_SLOTS = 28
-PAGE_A_SLOTS = 13           # slots 0 to 12: page A tile rows 4 to 29
-HUD_TILE_ROWS = 4
-PLAYFIELD_LINES = 208       # 26 tile rows, scanlines 32 to 239
-HUD_LINES = 32
-RING_PIXELS = RING_SLOTS * 16           # 448
-PAGE_B_START = PAGE_A_SLOTS * 16        # 208: first ring pixel in page B
+RING_SLOTS = 27
+PAGE_A_SLOTS = 12           # slots 0 to 11: page A tile rows 6 to 29
+HUD_TILE_ROWS = 6
+PLAYFIELD_LINES = 192       # 24 tile rows, scanlines 48 to 239
+HUD_LINES = 48
+RING_PIXELS = RING_SLOTS * 16           # 432
+PAGE_B_START = PAGE_A_SLOTS * 16        # 192: first ring pixel in page B
 PAGE_PIXELS = 240                       # a nametable page is 30 tile rows
 NO_PARTNER = 255
-MIN_HEIGHT, MAX_HEIGHT, WIDTH = 26, 240, 16     # R10.11
+MIN_HEIGHT, MAX_HEIGHT, WIDTH = 24, 240, 16     # R10.11
 
 
 def slot_of(row: int, origin: int) -> int:
@@ -65,7 +65,7 @@ def partner_table() -> list[int]:
 
 
 def ring_pixel(cam_y: int, origin: int) -> int:
-    """Ring pixel (0 to 447) of the first Playfield scanline, for Room pixel row cam_y."""
+    """Ring pixel (0 to 431) of the first Playfield scanline, for Room pixel row cam_y."""
     return (cam_y + 16 * origin) % RING_PIXELS
 
 
@@ -78,15 +78,15 @@ def scroll_for(c: int) -> tuple[int, int]:
 
 def distance_to_wrap(c: int) -> int:
     """Playfield scanlines before the window reaches the wrap point (end of page B), or 0 if it does not straddle it.
-    1 to 207 for ring pixels 447 down to 241."""
+    1 to 191 for ring pixels 431 down to 241."""
     d = RING_PIXELS - c
     return d if d < PLAYFIELD_LINES else 0
 
 
 def visible_rows(cam_y: int, height: int) -> range:
-    """Room rows that are at least partly in the window, plus none ahead: what Streaming keeps resident (14 rows)."""
+    """Room rows that are at least partly in the window, plus none ahead: what Streaming keeps resident (13 rows)."""
     first = cam_y >> 4
-    return range(first, min(first + 14, height))
+    return range(first, min(first + 13, height))
 
 
 def validate_vertical_room(width: int, height: int, map_len: int) -> list[str]:

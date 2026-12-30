@@ -14,7 +14,7 @@
  *
  * The load. room_open_for_fade opens the destination (Room state, Metatile lookup, mirroring, CHR banks), the Player is put at the Entry_Position standing with zero
  * velocity, camera_start centres the Camera on it, and then one Metatile column (Horizontal_Scrolling and Non_Scrolling Rooms: the 16 visible columns and the one ahead,
- * R10.19) or row (Vertical_Scrolling: the 14 rows at least partly visible) is queued a frame, as Streaming does; U frames in all (17, 16 or 14 for a Room that is not
+ * R10.19) or row (Vertical_Scrolling: the 13 rows at least partly visible) is queued a frame, as Streaming does; U frames in all (17, 16 or 13 for a Room that is not
  * larger). The NMI writes the mirroring, the Camera and the unit in one vblank, while every palette is black.
  *
  * The music is requested, not played: the task 9 ROM has no Sound_Engine (fade.h, mu_*). Nothing in this file writes SRAM. */
@@ -34,8 +34,10 @@
 #undef ROOM_COUNT                  /* rload.h reads the Room count from room_dir (_room_count), as in rload.c */
 #endif
 #include "rload.h"
+extern const unsigned char area_chr_table[];   /* rload.c set_area_banks: 4 bytes an Area, byte 0 the R0 bank (task 13.8) */
 #include "room.h"
 #include "split.h"
+STATIC_ASSERT_EQ(SPLIT_HUD_R0, 0, the_hud_bank_is_0);   /* FP_LOAD keeps the HUD bank by testing area_r0 for 0 */
 #include "frame.h"
 
 #define TR_DOORWAY  1       /* world.h */
@@ -48,7 +50,7 @@
 /* The band is nametable 0, tile rows 16 to 19 (BAND_ROW_16 $2200, _17 $2220, _18 $2240, _19 $2260) and its Attribute_Table row ($23E0). */
 #define NAME_MAX    28      /* the Title_Safe_Area is 224 pixels wide */
 #define LOAD_COLUMNS 17     /* a horizontal load: the 16 visible columns and the one ahead */
-#define LOAD_ROWS    14     /* a vertical load: the rows at least partly visible */
+#define LOAD_ROWS    13     /* a vertical load: the rows at least partly visible (task 30: the Playfield shows 12) */
 
 extern const unsigned char area_table[];
 extern unsigned char ph_x[3];
@@ -218,25 +220,25 @@ unsigned char fade_begin_respawn(void)
     return start();
 }
 
-/* The Area_Intro's nametable writes, one entry a frame on frames 0 to 4: blank tile rows 16, 18 and 19, the Attribute_Table row of the band (palette 3), and tile row 17
- * with the name centred (a Tile of the HUD bank is the character code minus 32). */
-static const unsigned char band_lo[5] = { 0x00, 0x40, 0x60, 0xE0, 0x20 };      /* low bytes of BAND_ROW_16, _18, _19, BAND_ATTR and BAND_ROW_17 */
+/* The Area_Intro's nametable writes, one entry a frame on frames 0 to 4: blank tile rows 16, 18 and 19, tile row 17 with the name centred, and last the Attribute_Table row of
+ * the band (palette 3) (a Tile of the HUD bank is the character code minus 32). */
+static const unsigned char band_lo[5] = { 0x00, 0x40, 0x60, 0x20, 0xE0 };      /* low bytes of BAND_ROW_16, _18, _19, _17 and BAND_ATTR: the attributes (palette 3, never faded) last, so no Tile of the Room shows in palette 3 */
 
 static void intro_draw(unsigned char step)
 {
     unsigned char t, u, i, c, n = 0, c0 = 0, len = 32, fill = 0;
     const unsigned char *p = 0;
-    if (step == 3) {
+    if (step == 4) {
         len = 8;
         fill = 0xFF;
-    } else if (step == 4) {
+    } else if (step == 3) {
         p = area_name(fd_area);
         while (n < NAME_MAX && p[n] != 0) {
             ++n;
         }
         c0 = (unsigned char)((32 - n) >> 1);
     }
-    t = qopen(((step == 3) ? 0x2300 : 0x2200) + band_lo[step], len);
+    t = qopen(((step == 4) ? 0x2300 : 0x2200) + band_lo[step], len);
     if (t == 0xFF) {
         return;
     }
@@ -320,7 +322,7 @@ unsigned char fade_step(void)
     if (ph == FP_INTRO) {
         if (fd_t == 0) {
             request(MU_JINGLE, 0);
-            stream_cam_x = 0;                           /* nametable 0, scrolled to its tile row 4: the picture of the band below */
+            stream_cam_x = 0;                           /* nametable 0, scrolled to its tile row 6: the picture of the band below */
             stream_cam_nt = 0;
             stream_cam_y = CAMERA_Y;
             stream_mirror = 0;
@@ -344,7 +346,11 @@ unsigned char fade_step(void)
     }
     if (ph == FP_LOAD) {
         if (fd_t == 0) {
+            u = area_r0;                                /* 0 (SPLIT_HUD_R0): a text screen (the Ready_Screen, the Area_Intro) showed in the HUD bank */
             open_destination();
+            if (!u) {
+                area_r0 = u;                            /* its text (palette 3, never faded) is still in the nametable: it keeps the HUD bank, its font, until the load has drawn over it */
+            }
         }
         u = (unsigned char)((rl_cam >> 4) + fd_t);
         if (rl_type == RL_VERTICAL) {
@@ -353,6 +359,18 @@ unsigned char fade_step(void)
             queue_column(u);
         }
         if (++fd_t >= load_frames()) {
+            /* area_r0 = area_chr_table[rl_area << 2]: the Area's bank (byte 0 of its area_chr_table record, as set_area_banks reads it); the Room's own Tiles were black so far. The game ROM
+             * has it in assembler (2026-12): cc65's pointer form takes 17 bytes and code bank 2 of a game ROM (the mage budget fixture) was 3 bytes over its 98 percent; the other ROMs keep their bytes */
+#ifdef GAME
+            __asm__("lda %v", rl_area);
+            __asm__("asl a");
+            __asm__("asl a");
+            __asm__("tay");
+            __asm__("lda %v,y", area_chr_table);
+            __asm__("sta %v", area_r0);
+#else
+            area_r0 = area_chr_table[(unsigned char)(rl_area << 2)];
+#endif
             enter(FP_IN);
         }
         return 1;

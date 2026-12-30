@@ -2,7 +2,7 @@
 -- Route: the title, START, SETTLE standing frames, then (when GRANT is 1) the Canteen bit of the ability_mask is written before the gate is on screen (the row builders draw it open; GRANT 2: written while the Player climbs
 -- past GRANT_Y, so gate_update draws the gate open through the PPU queue with the gate on screen), then the Player is moved
 -- up to the top of the Room and back down to the floor (ph_x 100, ph_y written every frame). The nametables ($2000 to $2FFF) are copied every SNAP_EVERY frames of the climb and at the key points.
--- Records (info): s<i> = "name,rl_orig,ph_y,ability_mask byte 1,lag_flag count so far,<4096 bytes of nametable in hex>" in order; n = the number of snapshots; lag = frames with lag_flag set from the first snapshot on.
+-- Records (info): s<i> = "name,rl_orig,ph_y,ability_mask byte 1,lag_flag count so far,rl_cam,<4096 bytes of nametable in hex>" in order; n = the number of snapshots; lag = frames with lag_flag set from the first snapshot on.
 local START = 0x10
 local pad_now = 0
 emu.addEventCallback(function()
@@ -21,7 +21,7 @@ local ns, lag, st, t, grounded, since, cy = 0, 0, 'title', 0, 0, 0, 0
 local function setpos(y) wr8(sym('ph_x'), 0); wr16(sym('ph_x') + 1, 100); wr8(sym('ph_y'), 0); wr16(sym('ph_y') + 1, y) end
 local function snap(name)
   ns = ns + 1
-  info('s' .. ns, table.concat({ name, rd8('rl_orig'), py(), rd8(sym('ability_mask') + 1), lag, nametables() }, ','))
+  info('s' .. ns, table.concat({ name, rd8('rl_orig'), py(), rd8(sym('ability_mask') + 1), lag, rd8(sym('rl_cam')) + 256 * rd8(sym('rl_cam') + 1), nametables() }, ','))
 end
 on_frame(function(f)
   t = t + 1

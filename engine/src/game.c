@@ -11,6 +11,7 @@
 #include "frame.h"
 #include "world.h"
 #include "rload.h"
+#include "split.h"          /* hud_y (task 30) */
 #include "fade.h"
 #include "rules.h"
 #include "physics.h"
@@ -77,6 +78,7 @@ void main(void)
     wait_frame();
     room_load(0);
     ppu_mask = 0;                       /* the Room is not shown: the game starts on the title (game_run blackens the palettes, then turns rendering on) */
+    wait_frame();                       /* 2026-12: room_load turns the NMI on at its end; the boot work that followed it ran into the next vblank (a lag frame since task 30). One handover first */
     mmc3_set_r6(8);                     /* code bank 8 stays mapped at $8000 for the whole game: every banked call from the loop maps it back (call_bank), and the NMI keeps _bank_r6 */
     game_run();                         /* never returns */
 }
@@ -173,7 +175,9 @@ void game_music(void);
 #pragma wrapped-call(push, call_bank, 7)
 void hazard_frame(void);                /* hazard_a.s (task 18.2, code bank 7): hazard contact and the Bottomless_Pit, once in a gameplay frame */
 void env_hazard_frame(void);            /* hazard_a.s with -D ENV: env_frame and then hazard_frame in one banked call */
-void game_blast_frame(void);     /* explode.c (task 15 part B2, code bank 7): explode_frame on a shot, while a projectile is followed and during an explosion; oam_build draws it */
+#pragma wrapped-call(pop)
+#pragma wrapped-call(push, call_bank, 8)
+void game_blast_frame(void);     /* explode.c (task 15 part B2; code bank 8 since 2026-12, bank 7 was 98 percent full): explode_frame on a shot, while a projectile is followed and during an explosion; oam_build draws it */
 #pragma wrapped-call(pop)
 /* The once-only start of game_run, in code bank 7 (code bank 8 is full): the Player_Hitbox, the OAM carry of a Transition_Scroll and the explosion record. */
 #pragma code-name(push, "BANK7")
@@ -474,24 +478,19 @@ static void game_sprites(unsigned char ph)
     }
     oam_build();                        /* once a frame, after all game logic (R30) */
 }
-/* The HUD_Band shows only in gameplay. On the flow's screens (the title, the Story_Scroll, the Ready_Screen, Game Over, Continue), the Area_Intro and the black load of a New Game or a respawn, the attribute row of
- * the band (nametable 0 row 0, Tile rows 0 to 3) is set to palette 0, which is black there like the rest of the Playfield; the band's Tiles stay as they are. It goes back to palette 3 with the first step of the fade-in (FP_IN, the same NMI as its palettes)
- * or gameplay runs (FP_IDLE). In the fade-out it is left as it was, so a fade from gameplay keeps it to the black and the boot keeps it hidden. A full ring is tried again on the next pass. */
+/* The HUD_Band shows only in gameplay. On the flow's screens (the title, the Story_Scroll, the Ready_Screen, Game Over, Continue), the Area_Intro and the black load of a New Game or a respawn, the band is
+ * hidden. Task 30: the band is 6 tile rows, so its attribute row 1 is shared with the Playfield and the band can no longer be hidden by writing a palette 0 attribute row. The NMI gives the band's 48
+ * lines the Y scroll hud_y (split.s): 48 hides the band (the lines show the Playfield's first rows, which are black while the band is hidden), 0 shows it. It goes back to 0 with the first step of the
+ * fade-in or gameplay runs (FP_IDLE). In the fade-out it is left as it was, so a fade from gameplay keeps it to the black and the boot keeps it hidden. */
+unsigned char hit_stop;                 /* 2026-12: gameplay passes left to skip after a damaging hit on an Enemy (combat.s sets HIT_STOP_FRAMES) */
 #pragma wrapped-call(push, call_bank, 7)
-void __fastcall__ game_hud_band(unsigned char off);    /* code bank 7 (code bank 8 is nearly full), through the bank trampoline: called only on a change, so a frame pays nothing for it */
+void __fastcall__ game_hud_band(unsigned char y);    /* code bank 7 (code bank 8 is nearly full), through the bank trampoline: called only on a change, so a frame pays nothing for it */
 #pragma wrapped-call(pop)
-static unsigned char gm_hud_off;        /* 1 while the band's attribute row is palette 0 */
 #pragma code-name(push, "BANK7")
-#pragma rodata-name(push, "BANK7")
-static const unsigned char gm_attr_off[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-static const unsigned char gm_attr_on[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
-void __fastcall__ game_hud_band(unsigned char off)
+void __fastcall__ game_hud_band(unsigned char y)    /* y: 48 hides the band, 0 shows it (hud_y also stands for the old flag gm_hud_off: 0 while the band shows) */
 {
-    if (ppu_queue(0x23C0, off ? gm_attr_off : gm_attr_on, 8)) {
-        gm_hud_off = off;
-    }
+    hud_y = y;
 }
-#pragma rodata-name(pop)
 #pragma code-name(pop)
 void game_run(void)
 {
@@ -500,7 +499,7 @@ void game_run(void)
     audio_init();                       /* the converted tracks of audio.yaml (bank 5) */
     AUDIO_STOP_MUSIC();                 /* audio_init starts song 0 (the first Area's music); the next NMI stops it before its first note: the game starts on the title and its music */
     hud_new_game();
-    gm_hud_off = 1;                     /* rload.c wrote the band's attribute row as palette 0 at the boot load */
+    hud_y = 48;                         /* the band is hidden at the boot load */
     n = 0;
     for (;;) {
         if (tf_enter) {                 /* R14.13, R14.20: the Room enter hook of the transition that completed on the last pass, before any game logic of the destination Room */
@@ -540,7 +539,9 @@ void game_run(void)
                 ppu_mask = 0x1E;
             }
             ph = flow_frame(pad);
-            if (ph == FL_PLAY && transition_frame(pad) == TF_GAMEPLAY) {
+            if (ph == FL_PLAY && hit_stop) {
+                --hit_stop;             /* 2026-12: the hit-stop of a damaging hit on an Enemy (combat.s sets it): no gameplay pass, the picture, the HUD and the music go on */
+            } else if (ph == FL_PLAY && transition_frame(pad) == TF_GAMEPLAY) {
                 game_play(pad, pressed);
             } else {
                 ob_swing[4] = 0;        /* no gameplay frame (a transition, the death sequence, a screen of the flow): no Swing */
@@ -548,17 +549,17 @@ void game_run(void)
             }
         }
         /* gameplay with the band shown (FP_IDLE, FL_PLAY: all three 0): nothing to do, the common case, in assembler (12 cycles; the Boss Room arrival pass has few cycles to spare) */
-        __asm__("lda %v", gm_hud_off);
+        __asm__("lda %v", hud_y);
         __asm__("ora %v", fd_phase);
         __asm__("ora %v", ph);
         __asm__("beq %g", hud_shown);
-        hb = gm_hud_off;                /* the HUD_Band rule above */
+        hb = hud_y;                     /* the HUD_Band rule above */
         if (n < 4 || ph == FL_TITLE || fd_phase == FP_INTRO || fd_phase == FP_READY || (fd_phase == FP_LOAD && ph == FL_FADE)) {
-            hb = 1;
+            hb = 48;
         } else if (fd_phase == FP_IDLE || (fd_phase == FP_IN && fd_t != 0)) {     /* fd_t 0: the load ended this pass, the first fade-in step (its palettes) is the next */
             hb = 0;
         }
-        if (hb != gm_hud_off) {
+        if (hb != hud_y) {
             game_hud_band(hb);
         }
 hud_shown:

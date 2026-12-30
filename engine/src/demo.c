@@ -8,7 +8,7 @@
  * Timed sweep (the default, "AUTO"):
  *   split test   the Playfield scrolls sideways one pixel a frame for DEMO_SPLIT_FRAMES frames, the HUD_Band stays still;
  *   horizontal   the Player walks right at 2 pixels a frame to its limit (16 pixels short of the Room end, R10.23), runs back at 16, rests DEMO_DWELL_FRAMES;
- *   vertical     the Player walks down at 1 pixel a frame to its limit (16 pixels above the bottom, so the Camera passes every distance 1 to 207 scanlines to the wrap
+ *   vertical     the Player walks down at 1 pixel a frame to its limit (16 pixels above the bottom, so the Camera passes every distance 1 to 191 scanlines to the wrap
  *                point of the ring, R45.17), runs back up at 16, rests DEMO_DWELL_FRAMES.
  * Controller (the spike mapping of task 4.3, padmap.h):
  *   Select          next mode (always back to the timed sweep, not paused)
@@ -21,7 +21,7 @@
  *   every frame since task 13A.1, and not at all at a Room end). In both Rooms one 8x8 Sprite (tile $04, outline and inside, Sprite palette 0)
  *   shows the Player at Player minus Camera, written to Sprite 0 of the OAM_Shadow_Buffer after the Room logic of every frame and in the
  *   first picture of a Room. The horizontal Room puts it on line 128; the vertical Room puts it at X 124. The Player's limits keep it out of the outer margin of a Room (R10.23,
- *   see H_PLAYER_MIN below); the box is also kept inside X 0 to 248 and lines 32 to 232 as a failsafe, so it is whole on the screen and never in the HUD_Band. It is hidden in the split test and while a Room loads.
+ *   see H_PLAYER_MIN below); the box is also kept inside X 0 to 248 and lines 48 to 232 as a failsafe, so it is whole on the screen and never in the HUD_Band. It is hidden in the split test and while a Room loads.
  *   Nothing else uses a Sprite and nothing uses Sprite 0 for a hit.
  * Every switch plays the sound effect (effect 0, pulse 2) and the music goes on. A mode switch blanks the picture (rendering off at a
  * frame boundary), loads the Room with the NMI still running (the NMI then only runs the sound update, so the music keeps its time),
@@ -66,14 +66,14 @@
 #define MARKER_LINE_H       128     /* the screen line of the marker top in the horizontal Room */
 #define MARKER_X_V          124     /* the screen X of the marker in the vertical Room */
 #define MARKER_MAX_X        248     /* an 8x8 box stays whole on the screen */
-#define MARKER_MIN_LINE     32      /* the first Playfield line: the HUD_Band above it is not scrolled, so no Sprite is allowed in it */
+#define MARKER_MIN_LINE     48      /* the first Playfield line: the HUD_Band above it is not scrolled, so no Sprite is allowed in it */
 #define MARKER_MAX_LINE     232
 /* The Player never stands in the outer margin of a Room (R10.23): the outermost Metatile column (16 pixels) at each end of a Room and the bottom
  * Metatile row (16 pixels) are closed, so the Player stands next to them and on top of the bottom row. The Player is the marker's top left corner and
  * the marker is 8x8, so the limits are: left edge at 16, right edge (Player + 8) at Room width - 16, bottom edge (Player + 8) at Room height - 16.
  * The Player's own limits do this, not a clamp of the picture; the marker clamp above is only a failsafe. The Camera still reaches both Room ends: it
  * follows to Player - 170 (horizontal, clamp at Room width - 256, reached from Player 1210 on, the limit is 1272) and Player - 138 (vertical, clamp at
- * Room height - 208, reached from Player 650 on, the limit is 696). */
+ * Room height - 192, reached from Player 650 on, the limit is 696). */
 #define METATILE            16
 #define MARKER_SIZE         8
 #define H_PLAYER_MIN        METATILE                                        /* 16 */

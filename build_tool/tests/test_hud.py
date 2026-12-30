@@ -13,8 +13,8 @@ from nesbuild.tools import REPO_ROOT
 from test_schemas import line_of, make_project, run_load
 
 GOLDEN = Path(__file__).parent / "golden" / "hud_table_valid_game.txt"
-GAMES = ("template", "arena", "tour", "tour_r1", "tour_r2", "tour_r3", "combat_world", "combat_probe")
-DEMOS = {"hud_demo": (2, 3)}      # task 13A.12: the redesigned HUD (Health bar on row 2 beside the PLAYER label, Weapon_Meter on row 3)
+GAMES = ("template", "tour", "tour_r1", "tour_r2", "tour_r3", "combat_world", "combat_probe")
+DEMOS = {"hud_boss": (2, 3)}      # the trim of 2026-12 retired games/hud_demo; games/hud_boss carries the same layout (make_hud_demo.py writes it). task 13A.12: the redesigned HUD (Health bar on row 2 beside the PLAYER label, Weapon_Meter on row 3)
 
 
 def hud_error(texts, marker, path, expected, found, file="hud.yaml"):
@@ -42,8 +42,8 @@ def hud_png(width=128, height=64, zero_at=None):
     return im
 
 
-BAND = "an extent inside the HUD_Band of 32 x 4 Tiles (x + width at most 32, y + height at most 4)"
-SAFE = ("an essential element inside the HUD_Safe_Area (tile rows 2 to 3, columns 1 to 30; pixels x 8 to 247, y 16 to 31), or `decorative: true`")
+BAND = "an extent inside the HUD_Band of 32 x 6 Tiles (x + width at most 32, y + height at most 6)"
+SAFE = ("an essential element inside the HUD_Safe_Area (tile rows 2 to 5, columns 1 to 30; pixels x 8 to 247, y 16 to 47), or `decorative: true`")
 
 
 # ---- R45.7: the extent of an element and an icon
@@ -57,17 +57,17 @@ def test_an_element_that_reaches_past_column_31_is_an_error(tmp_path):
     ctx, errors, t = load(tmp_path, [("hud.yaml", BOSS_BAR, "boss_health_bar: {x: 31, y: 3, width: 2, height: 1}")])
     assert errors == [hud_error(t, "boss_health_bar:", "elements.boss_health_bar", BAND,
                                 "the HUD element boss_health_bar at x 31, y 3, width 2, height 1: x + width = 33, y + height = 4")]
-def test_an_element_that_reaches_below_row_3_is_an_error(tmp_path):
-    ctx, errors, t = load(tmp_path, [("hud.yaml", BOSS_BAR, "boss_health_bar: {x: 20, y: 3, width: 2, height: 2}")])
+def test_an_element_that_reaches_below_row_5_is_an_error(tmp_path):
+    ctx, errors, t = load(tmp_path, [("hud.yaml", BOSS_BAR, "boss_health_bar: {x: 20, y: 5, width: 2, height: 2}")])
     assert errors == [hud_error(t, "boss_health_bar:", "elements.boss_health_bar", BAND,
-                                "the HUD element boss_health_bar at x 20, y 3, width 2, height 2: x + width = 22, y + height = 5")]
+                                "the HUD element boss_health_bar at x 20, y 5, width 2, height 2: x + width = 22, y + height = 7")]
 def test_an_element_that_ends_on_the_last_column_and_row_is_accepted(tmp_path):
     _ctx, errors, _ = load(tmp_path, [("hud.yaml", BOSS_BAR, "boss_health_bar: {x: 30, y: 3, width: 2, height: 1}")])
     assert errors == []
 def test_an_icon_that_reaches_past_the_band_names_the_ability(tmp_path):
-    ctx, errors, t = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 31, y: 2, width: 2, height: 2, tile: 10}")])
+    ctx, errors, t = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 31, y: 5, width: 2, height: 2, tile: 10}")])
     assert errors == [hud_error(t, "ability: Double_Jump", "icons[Double_Jump]", BAND,
-                                "the icon of the Ability Double_Jump at x 31, y 2, width 2, height 2: x + width = 33, y + height = 4")]
+                                "the icon of the Ability Double_Jump at x 31, y 5, width 2, height 2: x + width = 33, y + height = 7")]
 # ---- R45.22: overlap, the icon of a Special_Item, key icons, Tile count
 def test_two_icons_that_overlap_are_one_error_naming_both_abilities(tmp_path):
     ctx, errors, t = load(tmp_path, [("hud.yaml", DJ, "{ability: Double_Jump, x: 23, y: 2, width: 2, height: 2, tile: 10}\n  - {ability: Extra_Skill, x: 24, y: 3, tile: 14}")])
@@ -455,7 +455,7 @@ def test_the_hud_demos_load_with_no_hud_warning_and_their_positions_are_the_layo
     assert "player_name" not in e and (e["health_bar"]["y"], e["weapon_meter"]["y"]) == DEMOS[game]
     assert (e["weapon_icon"]["x"], e["weapon_icon"]["y"], e["weapon_meter"]["x"], e["weapon_meter"]["width"]) == (1, 2, 3, 2)
     assert (e["player_label"]["x"], e["player_label"]["y"], e["health_bar"]["x"], e["health_bar"]["width"]) == (6, 2, 12, 10)
-    assert len(hud_table(ctx.models)) == HEADER_BYTES + ICON_BYTES * 1          # the key item icon
+    assert len(hud_table(ctx.models)) == HEADER_BYTES                          # hud_boss has no key item icon (the retired hud_demo had the Canteen's)
 # ---- task 13.1 part C2: the Health bar Tile convention
 def test_the_hud_doc_records_the_health_bar_tile_convention():
     doc = " ".join(hud_module.__doc__.split())
@@ -471,7 +471,7 @@ def test_the_limit_report_has_a_line_for_the_hud_bank_tiles_against_128(tmp_path
     assert errors == []
     line = report_line(tmp_path / "game")
     assert " 60 /      128   46.9%" in line         # the highest named Tile: the BOSS label 56 to 59, so 60 Tiles
-    assert report_line(REPO_ROOT / "games" / "hud_demo").split()[3:6] == ["117", "/", "128"]       # the key item icon is Tile 116
+    assert report_line(REPO_ROOT / "games" / "hud_boss").split()[3:6] == ["116", "/", "128"]       # hud_boss names Tiles up to 115 (the retired hud_demo had the key item icon at 116)
 def test_the_hud_bank_tile_count_is_the_highest_named_tile_plus_one_and_0_without_names(tmp_path):
     assert hud_module.bank_tiles({}) == 0 and hud_module.bank_tiles({"elements": {"health_bar": {"x": 1, "y": 2, "width": 10, "height": 1, "segment_size": 5}}}) == 0
     assert hud_module.bank_tiles({"elements": {"health_bar": {"x": 1, "y": 2, "width": 10, "height": 1, "segment_size": 5, "tile": 125}}}) == 127

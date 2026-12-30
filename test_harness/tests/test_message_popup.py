@@ -26,7 +26,8 @@ T_TL, T_TR, T_BL, T_BR, T_SIDE, T_RULE = 120, 121, 122, 123, 124, 125
 TEXT_FIRST, TEXT_WIDTH = 3, 26
 ROW_OF_LINE = {1: (1,), 2: (2, 4), 3: (1, 3, 5)}
 VARS = "cam_x cam_y cam_nt state top h off lines text u p_off run r0 r1 rl_cam rl_ring vert ph_state rl_type camera_y camera_nt camera_x".split()
-ROOMS = {"h": ("start", (24, 168), (88, 150)), "v": ("climb", (48, 380), (88, 400))}
+ROOMS = {"h": ("start", (24, 152), (88, 134)),      # task 30: Room start lost its top row, every y is 16 smaller
+          "v": ("climb", (48, 380), (88, 400))}
 def message_project(root, room, entry, item):
     """A copy of the template whose New Game starts in `room` at `entry` and whose map holds the Item `boots_item` (grants the Ability Boots, a 3 line message). No Ability_Gate: with the popup linked the game ROM of
     test_game_rom.py's fixture (with a gate, -D GATES) is 32 bytes of RAM over (the report of task 15A.2 part 2a)."""
@@ -74,7 +75,7 @@ def shots(run):
     result, rom = run
     return Shot(result, "before"), Shot(result, "during"), Shot(result, "after"), rom
 def band_of(v):
-    top = 32 + v["p_off"] + 8 * v["u"]
+    top = 48 + v["p_off"] + 8 * v["u"]                 # task 30: the Playfield starts on scanline 48
     return top, top + 8 * v["h"]
 def expected_cells(v, lines):
     """{offset in the nametable dump: Tile or Attribute_Table byte} of the box with variables `v` (popup.c: the border in screen columns 2 and 29, the text in 3 to 28, Tile 0 outside the border)."""
@@ -83,7 +84,7 @@ def expected_cells(v, lines):
     ntbit = v["cam_nt"] & 1
     cells = {}
     def row_base(t):
-        return ((ntbit << 10) + (4 + t) * 32) if t < 26 else (0x800 + (t - 26) * 32)
+        return ((ntbit << 10) + (6 + t) * 32) if t < 24 else (0x800 + (t - 24) * 32)        # task 30: page A rows 6 to 29 are ring rows 0 to 23
     for r in range(h):
         row = [0] * ncell
         edge = (T_TL, T_TR) if r == 0 else (T_BL, T_BR) if r == h - 1 else (T_SIDE, T_SIDE)
@@ -99,7 +100,7 @@ def expected_cells(v, lines):
             cells[(row_base(top + r) ^ (page_flip << 10)) + ((off + k) & 31)] = row[k]
     for a in range(h // 4):
         t = top + 4 * a
-        base = ((ntbit << 10) + 0x3C0 + (((4 + t) >> 2) << 3)) if t < 26 else (0x800 + 0x3C0 + (((t - 26) >> 2) << 3))
+        base = ((ntbit << 10) + 0x3C0 + (((6 + t) >> 2) << 3)) if t < 24 else (0x800 + 0x3C0 + (((t - 24) >> 2) << 3))
         for g in range(8 if vert else 9):
             gi = (off >> 2) + g
             cells[(base ^ (((gi >> 3) & 1) << 10)) + (gi & 7)] = 0xFF
@@ -112,10 +113,10 @@ def series(result):
 def test_the_room_is_visible_around_the_box_while_the_message_shows(name, request):
     before, during, after, rom = shots(request.getfixturevalue(name))
     top, bottom = band_of(during.vars)
-    assert 32 < top and bottom < 240 and 32 + 8 <= bottom - top <= 64, (top, bottom)          # a box of 4 or 8 whole Tile rows, inside the Playfield, not on its first Tile row
+    assert 48 < top and bottom < 240 and 32 + 8 <= bottom - top <= 64, (top, bottom)          # a box of 4 or 8 whole Tile rows, inside the Playfield, not on its first Tile row
     assert (before.vars["camera_x"], before.vars["camera_y"], before.vars["camera_nt"]) == (during.vars["camera_x"], during.vars["camera_y"], during.vars["camera_nt"])
     bad, seen = [], 0
-    for y in range(32, 240):
+    for y in range(48, 240):
         if top <= y < bottom:
             continue
         for x in range(256):
@@ -131,7 +132,7 @@ def test_the_room_is_visible_around_the_box_while_the_message_shows(name, reques
 @emulator
 def test_the_hud_band_is_the_same_while_the_message_shows_and_after(name, request):
     _, during, after, _ = shots(request.getfixturevalue(name))
-    bad = [(x, y) for y in range(32) for x in range(256) if (x, y) not in during.mask and (x, y) not in after.mask and during.png[y][x] != after.png[y][x]]
+    bad = [(x, y) for y in range(48) for x in range(256) if (x, y) not in during.mask and (x, y) not in after.mask and during.png[y][x] != after.png[y][x]]
     assert not bad, bad[:8]
 @pytest.mark.parametrize("name", ["hrun", "vrun"])
 @emulator
@@ -143,7 +144,7 @@ def test_the_text_tiles_and_the_picture_match_the_model(name, request):
     want = expected_cells(v, lines)
     want.update({o + (0x400 if v["vert"] else 0x800): t for o, t in list(want.items())})              # the mirrors of the dump
     assert all(during.nt[o] == t for o, t in want.items()), [(hex(o), during.nt[o], t) for o, t in want.items() if during.nt[o] != t][:6]
-    assert [o for o in range(4096) if during.nt[o] != before.nt[o] and o not in want and not (o < 0x80 or 0x400 <= o < 0x480)] == []
+    assert [o for o in range(4096) if during.nt[o] != before.nt[o] and o not in want and not (o < 0xC0 or 0x400 <= o < 0x4C0)] == []
     model = render(during.nt, during.pal, (v["camera_x"], v["camera_y"], v["camera_nt"]), bool(v["vert"]), rom_chr(rom), v["r0"], v["r1"], band=band_of(v))
     colours: dict[int, tuple] = {}
     bad = []
@@ -160,9 +161,9 @@ def test_the_room_picture_after_the_message_equals_the_picture_before(name, requ
     before, during, after, rom = shots(request.getfixturevalue(name))
     assert after.vars["state"] == 0 and after.vars["run"] == 0                                         # the popup is idle and its chain is off
     assert (before.vars["camera_x"], before.vars["camera_y"], before.vars["camera_nt"]) == (after.vars["camera_x"], after.vars["camera_y"], after.vars["camera_nt"])
-    bad = [(x, y) for y in range(32, 240) for x in range(256) if (x, y) not in before.mask and (x, y) not in after.mask and before.png[y][x] != after.png[y][x]]
+    bad = [(x, y) for y in range(48, 240) for x in range(256) if (x, y) not in before.mask and (x, y) not in after.mask and before.png[y][x] != after.png[y][x]]
     assert not bad, (len(bad), bad[:8])
-    changed = [o for o in range(0x80, 4096) if not (0x400 <= o < 0x480) and before.nt[o] and after.nt[o] != before.nt[o]]    # what was loaded stays (the redraw also loads cells ahead of the right edge)
+    changed = [o for o in range(0xC0, 4096) if not (0x400 <= o < 0x4C0) and before.nt[o] and after.nt[o] != before.nt[o]]    # what was loaded stays (the redraw also loads cells ahead of the right edge)
     assert changed == [], [hex(o) for o in changed[:8]]
 @pytest.mark.parametrize("name", ["hrun", "vrun"])
 @emulator

@@ -12,7 +12,7 @@ defs:
     type: mapping
     fields:
       x: {type: int, required: true, min: 0, max: 31}
-      y: {type: int, required: true, min: 0, max: 3}
+      y: {type: int, required: true, min: 0, max: 5}
       width: {type: int, required: true, min: 1, max: 32}
       height: {type: int, required: true, min: 1, max: 4}
       decorative: {type: bool, default: false}
@@ -21,6 +21,12 @@ root:
   type: mapping
   fields:
     graphics: {type: str, required: true, nonempty: true}
+    background:
+      type: str
+      nonempty: true
+      description: >
+        The picture of the whole HUD_Band (256 x 32 pixels, the colour indices of the HUD bank), drawn with every Room load in place of the stripes (the mage game, 2026-12). Every 8 x 8 cell must be a Tile of
+        the HUD bank (`graphics`); the Build_Tool turns it into the 128 byte `hud_bg` table. The elements are drawn over it.
     palette:
       type: list
       size: 3
@@ -47,7 +53,16 @@ root:
           fields:
             segment_size: {type: int, required: true, min: 1, max: 255}
             tile: {type: int, required: true, min: 0, max: 127}
-        weapon_icon: {use: element}
+        weapon_icon:
+          use: element
+          fields:
+            pulse_frames:
+              type: int
+              min: 1
+              max: 255
+              description: >
+                The spell bar (the mage game, 2026-12): every weapon of `weapon_icons` is drawn at once, at its row's `x` (and the element's `y`); the equipped one shows its aura, the Tiles
+                `tile + 2` (frame A) and `tile + 4` (frame B), alternating every `pulse_frames` frames. Without it the element shows only the equipped weapon, at its own `x`.
         player_label:
           use: element
           fields:
@@ -66,6 +81,7 @@ root:
         fields:
           weapon: {type: str, required: true, nonempty: true, ref: weapon}
           tile: {type: int, required: true, min: 0, max: 127}
+          x: {type: int, min: 0, max: 30}           # the spell bar (weapon_icon.pulse_frames): the column of this weapon's 2 x 2 icon
     icons:
       type: list
       default: []
@@ -76,7 +92,7 @@ root:
         fields:
           ability: {type: str, required: true, nonempty: true, ref: ability}
           x: {type: int, required: true, min: 0, max: 31}
-          y: {type: int, required: true, min: 0, max: 3}
+          y: {type: int, required: true, min: 0, max: 5}
           width: {type: int, min: 1, max: 2, default: 1}
           height: {type: int, min: 1, max: 2, default: 1}
           tile: {type: int, required: true, min: 0, max: 127}

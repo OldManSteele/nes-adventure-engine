@@ -147,10 +147,19 @@ def weak_in_use(ctx: "BuildContext") -> bool:
     """Task 29 part C2 (R63.6): -D WEAK only in the --game ROM of a project with at least one weak region in its Room maps; every other ROM keeps its bytes."""
     from .weak import weak_count
     return bool(ctx.game and weak_count(ctx.models, getattr(ctx, "rooms", None) or {}))
+def ladder_in_use(ctx: "BuildContext") -> bool:
+    """Task 18.3 (R20): -D LADDER (the Ladder_Top of physics.s and the climb of ladder_a.s) only in the --game ROM of a project whose Metatile_Table has a ladder Metatile; every other ROM keeps its bytes."""
+    from .ladder import in_use
+    return bool(ctx.game) and in_use(ctx.models)
 def freeze_in_use(ctx: "BuildContext") -> bool:
     """Task 29.2 part B (R60.8): -D FREEZE (the freezing hit of combat.s, the frozen tick of enemy_a.s, the frozen palette of oam_build.s) only in the --game ROM of a project in which some Weapon has `freezes: true`
     or some Enemy has a `freeze` entry; every other ROM keeps its bytes."""
     from .enemies import freeze_in_use as used
+    return bool(ctx.game and used(ctx.models))
+def game_sounds_in_use(ctx: "BuildContext") -> bool:
+    """Task 29.2 sounds (R46.13): -D GAME_SOUNDS (the sound hooks of combat.s, weapon.s, physics.s and enemy_a.s for the events enemy_hit, enemy_death, boss_hit, boss_death, levitate, thaw and lava_fireball and the
+    per-Weapon fire and hit sounds) only in the --game ROM of a project that names one of them; every other ROM keeps its bytes."""
+    from .audio_events import game_sounds_in_use as used
     return bool(ctx.game and used(ctx.models))
 def levitate_in_use(ctx: "BuildContext") -> bool:
     """Task 28.8: -D LEVITATE (the hover of physics.s and its users) only for a project with an Ability whose effect is `levitate`; every other ROM keeps its bytes."""
@@ -160,6 +169,16 @@ def drift_in_use(ctx: "BuildContext") -> bool:
     """Task 13B.6: -D DRIFT (the drift of physics.s, enemy_a.s and world.s) only for a project with a Metatile that has a `drift`; every other ROM keeps its bytes."""
     from .drift import in_use
     return in_use(ctx.models)
+def hud_bg_in_use(ctx: "BuildContext") -> bool:
+    """-D HUD_BG (rload.c draws the band from the `hud_bg` table): a --hud ROM whose hud.yaml has a `background`; every other ROM keeps its bytes."""
+    return bool(ctx.hud and (ctx.models.get("hud.yaml") or {}).get("background"))
+def hud_spells_in_use(ctx: "BuildContext") -> bool:
+    """-D HUD_SPELLS (hud_a.s: the spell bar): a --hud ROM whose weapon_icon has `pulse_frames`; every other ROM keeps its bytes."""
+    return bool(ctx.hud and "pulse_frames" in (((ctx.models.get("hud.yaml") or {}).get("elements") or {}).get("weapon_icon") or {}))
+def behind_in_use(ctx: "BuildContext") -> bool:
+    """-D BEHIND (oam_build.s: the Player's Sprites behind the background over a `behind` Metatile) only for a project with such a Metatile; every other ROM keeps its bytes."""
+    from .metatiles import behind_in_use as used
+    return used(ctx.models)
 def env_in_use(ctx: "BuildContext") -> bool:
     """Task 13A.10: -D ENV (env.c, code bank 7: the Environments of areas.yaml, R10.26) only in the --flow ROM of a project that defines at least one Environment; every other ROM keeps its bytes.
     Task 14.1: the --game ROM (which is also a flow ROM) is named here as well; flow_frame calls env_frame once a pass in the PLAY phase."""
@@ -301,6 +320,14 @@ def stage_pipeline(ctx: BuildContext) -> None:
         from . import hud as hudlib
         tables.append(Table("hud_table", hudlib.hud_table(ctx.models), "fixed", hudlib.FILE))
         tables.append(Table("hud_wicons", hudlib.weapon_icon_table(ctx.models) or bytes([hudlib.NO_TILE]), "fixed", hudlib.FILE))     # task 13A.12: the weapon icon Tile of each weapon_table row, then of each temp_weapon_table row (0xFF = none)
+        if hud_spells_in_use(ctx):      # the spell bar (2026-12): the column of each weapon's icon
+            tables.append(Table("hud_wslot", hudlib.spell_slot_table(ctx.models) or bytes([hudlib.NO_TILE]), "fixed", hudlib.FILE))
+        if hud_bg_in_use(ctx):          # the parchment HUD (2026-12): the picture of the band, drawn by the Room load
+            bg_errors = ErrorList()
+            bg = hudlib.background_table(ctx.project, ctx.models, bg_errors)
+            if bg is None:
+                raise ConfigErrors("pipeline", bg_errors.errors)
+            tables.append(Table("hud_bg", bg, "fixed", hudlib.FILE))
         if sprites is None:
             raise BuildError("pipeline", "the --hud ROM needs the sprite sheets of config/sprites.yaml: the weapon tables (Weapon_Meter, task 13.1 part D) are built with the sprites")
         tables += sprites.combat_tables()[:2]       # task 13.1 part D: weapon_table and temp_weapon_table for weapon.s (not the Enemy tables: the --hud ROM has no Enemies)
@@ -320,6 +347,9 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if freeze_in_use(ctx) and sprites is not None:      # task 29.2 part B (R60): the freeze time and palette of each Enemy (2 bytes), the --game ROM with -D FREEZE only
         from .enemies import emit_enemy_freeze_table
         tables.append(Table("enemy_freeze_table", emit_enemy_freeze_table(ctx.models) or b"\0\0", "fixed", "config/enemies.yaml"))
+    if game_sounds_in_use(ctx):     # task 29.2 sounds (R46.13): the event row of the fire sound and the hit sound of each Weapon id (2 bytes), the --game ROM with -D GAME_SOUNDS only
+        from .audio_events import emit_weapon_sound_table
+        tables.append(Table("weapon_sound_table", emit_weapon_sound_table(ctx.models), "fixed", "config/weapons.yaml"))
     if mana_in_use(ctx):        # task 28.6: the HUD's mana_bar element (5 bytes), in the --game ROM of a project with a `mana` entry only
         from .mana import hud_table as mana_hud_table
         tables.append(Table("hud_mana_table", mana_hud_table(ctx.models), "fixed", "config/hud.yaml"))
@@ -333,7 +363,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
             tables.append(Table("ability_table", b"\0", "data", "config/abilities.yaml"))
     result = plan = None
     for banks in romlib.VIEWER_PRG_BANKS:
-        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.boss_sprites, ctx.message, ctx.hooks, ctx.game, stun_in_use(ctx)), ErrorList()
+        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.boss_sprites, ctx.message, ctx.hooks, ctx.game, stun_in_use(ctx), ladder_in_use(ctx), game_sounds_in_use(ctx)), ErrorList()
         result = pack(tables, plan, pack_errors)
         if result is not None:
             break
@@ -428,7 +458,7 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
         (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
         (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup, saves=saves_in_use(ctx), studies=studies_in_use(ctx), fireball=fireball_in_use(ctx), freeze=freeze_in_use(ctx), splash=splash_in_use(ctx), weak=weak_in_use(ctx), stun=stun_in_use(ctx))
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), behind=behind_in_use(ctx), hud_bg=hud_bg_in_use(ctx), hud_spells=hud_spells_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup, saves=saves_in_use(ctx), studies=studies_in_use(ctx), fireball=fireball_in_use(ctx), freeze=freeze_in_use(ctx), splash=splash_in_use(ctx), weak=weak_in_use(ctx), stun=stun_in_use(ctx), ladder=ladder_in_use(ctx), game_sounds=game_sounds_in_use(ctx))
 
 
 def stage_link(ctx: BuildContext) -> None:

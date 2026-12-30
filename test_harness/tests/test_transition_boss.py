@@ -6,7 +6,7 @@ Checks: the Boss is created on the arrival frame of a scroll and in the load of 
 transition frame; the seal is on from the arrival; the title card is on the first entry only; a sealed Room cannot be left (triggers_test refuses); a defeated Boss (flag set) is not created again
 (P31) and the exits are open; the slot is free after the defeat on the next load; a Room without a Boss frees the slot and the seal.
 Task 11.3 part F (item_room_load, -D ITEMS; R43.2, R43.4, R43.5, R43.10, R43.15, R43.16): the hub (Room 1) has two Placed_Items `heart` (x 88 and 168, Collected_Flags 1 and 2); the reward of `warden`
-is `heart` (Room 0: Collected_Flag 0, no Reward_Position, so the Boss position of the blob after a reload; Room 3: Collected_Flag 3 at the Reward_Marker 304, 160). They are created on the
+is `heart` (Room 0: Collected_Flag 0, no Reward_Position, so the Boss position of the blob after a reload; Room 3: Collected_Flag 3 at the Reward_Marker 304, 144). They are created on the
 arrival of a Transition_Scroll (start to hub) and of a Fade_Transition (grapple to hub), once after N direct loads, and not when the flag is set; the unload keeps the flags. Long tests: none."""
 from __future__ import annotations
 import io
@@ -45,9 +45,9 @@ def state(r):
 def go(b, kind):
     """kind scroll: hub to start (Room 0); fade: hub to grapple (Room 3). Returns (seq, crossing, first index of the arrival, dest)."""
     dest = START if kind == "scroll" else GRAPPLE
-    s = BSeq(b, HUB, 120 if kind == "fade" else 12, 152)
+    s = BSeq(b, HUB, 120 if kind == "fade" else 12, 136)
     s.frames(8)
-    s.trigger(240 if kind == "fade" else 4, 152, RIGHT if kind == "fade" else LEFT)
+    s.trigger(240 if kind == "fade" else 4, 136, RIGHT if kind == "fade" else LEFT)
     first = len(s.steps)
     s.frames(600 if kind == "fade" else 220)
     s.play()
@@ -91,7 +91,7 @@ def test_the_boss_and_the_seal_are_created_on_arrival_and_not_before(runs, kind)
 def test_a_sealed_boss_room_cannot_be_left_by_its_doorway(built, kind):
     """R32.4: triggers_test at the Doorway of the sealed Boss Room starts no transition (the Player stays out of IN_TRANSITION), and the Boss stays."""
     s, cr, dest = go(built, kind)
-    x, y, pad = (756, 152, RIGHT) if kind == "scroll" else (4, 152, LEFT)
+    x, y, pad = (756, 136, RIGHT) if kind == "scroll" else (4, 136, LEFT)
     r = s.recs[cr.after[-1]]
     assert r["tr_sealed"] == 1
     t = BSeq(built, dest, x, y)
@@ -103,20 +103,20 @@ def test_a_sealed_boss_room_cannot_be_left_by_its_doorway(built, kind):
 def leave_and_return(b, kind, flag_bit):
     """Arrive (title card), stand in for a defeat or a death (the slot freed, the seal off, the flag set when flag_bit), step out by the Doorway and come back by it."""
     boss_room = START if kind == "scroll" else GRAPPLE
-    s = BSeq(b, HUB, 120 if kind == "fade" else 12, 152)
+    s = BSeq(b, HUB, 120 if kind == "fade" else 12, 136)
     s.frames(8)
-    s.trigger(240 if kind == "fade" else 4, 152, RIGHT if kind == "fade" else LEFT)
+    s.trigger(240 if kind == "fade" else 4, 136, RIGHT if kind == "fade" else LEFT)
     s.frames(600 if kind == "fade" else 220)
     mark = len(s.steps)
     clear = [("boss_state", 0, 0, 1), ("tr_sealed", 0, 0, 1)] + ([("defeated_flags", 0, 1 << (0 if kind == "scroll" else 1), 1)] if flag_bit else [])
     s.add(Step(0, clear))
     s.add(Step(8))
     out = len(s.steps)
-    x, y, pad = (756, 152, RIGHT) if kind == "scroll" else (4, 152, LEFT)
+    x, y, pad = (756, 136, RIGHT) if kind == "scroll" else (4, 136, LEFT)
     s.trigger(x, y, pad)
     s.frames(600 if kind == "fade" else 220)
     back = len(s.steps)
-    s.trigger(4 if kind == "scroll" else 240, 152, LEFT if kind == "scroll" else RIGHT)
+    s.trigger(4 if kind == "scroll" else 240, 136, LEFT if kind == "scroll" else RIGHT)
     s.frames(600 if kind == "fade" else 220)
     s.frames(20)
     s.play()
@@ -155,17 +155,17 @@ def items(r):
     ids, xl, yl, xh = (list(r[k].to_bytes(6, "little")) for k in ("item_id", "item_xlo", "item_ylo", "item_xhi"))
     cf, fl = list(r["item_cf"].to_bytes(6, "little")), list(r["item_fl"].to_bytes(6, "little"))
     return sorted((xl[i] | xh[i] << 8, yl[i], cf[i], fl[i]) for i in range(6) if ids[i] != NONE)
-PLACED = [(88, 160, 1, IF_PROTECTED | IF_FLAGGED), (168, 160, 2, IF_PROTECTED | IF_FLAGGED)]
+PLACED = [(88, 144, 1, IF_PROTECTED | IF_FLAGGED), (168, 144, 2, IF_PROTECTED | IF_FLAGGED)]
 def item_crossing(b, kind, collected):
     """Start in the Boss Room with its Boss defeated (no seal, the reward is created), cross into the hub (scroll from start, fade from grapple), then three direct loads of the hub."""
     room, x, pad = (START, 756, RIGHT) if kind == "scroll" else (GRAPPLE, 24, LEFT)
-    s = BSeq(b, room, x, 152)
+    s = BSeq(b, room, x, 136)
     s.steps[1].w += [("defeated_flags", 0, 3, 1), ("collected_flags", 0, collected, 1)]      # both Bosses defeated (flags 0 and 1) before the first load
     s.frames(8)
-    s.trigger(x if kind == "scroll" else 4, 152, pad)
+    s.trigger(x if kind == "scroll" else 4, 136, pad)
     first = len(s.steps)
     s.frames(600 if kind == "fade" else 220)
-    loads = [s.load(HUB, 96, 152) for _ in range(3)]
+    loads = [s.load(HUB, 96, 136) for _ in range(3)]
     s.play()
     return s, Crossing(s, first, 14), loads
 @pytest.fixture(scope="module")
@@ -182,7 +182,7 @@ def test_placed_items_are_created_on_the_arrival_of_a_scroll_and_a_fade(item_run
     """R43.2, R43.10: the hub's two Placed_Items exist from the Room change on (the arrival frame of a scroll, the black load of a fade), the reward of the Room left is gone and its flag stays clear."""
     s, cr, loads = item_runs(kind)
     before = s.recs[cr.before]
-    reward = (400, 160, 0) if kind == "scroll" else (304, 160, 3)        # no Reward_Position: the Boss position of the blob; grapple: the Reward_Marker (R43.4)
+    reward = (400, 144, 0) if kind == "scroll" else (304, 144, 3)        # no Reward_Position: the Boss position of the blob; grapple: the Reward_Marker (R43.4)
     assert [i[:3] for i in items(before)] == [reward] and before["collected_flags"] == 0
     frames = cr.run + [cr.done]
     k = next(j for j, i in enumerate(frames) if s.recs[i]["rl_index"] == HUB and items(s.recs[i]) == PLACED)

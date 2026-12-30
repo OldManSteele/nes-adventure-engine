@@ -1,4 +1,0 @@
-main_weapons:
-  - {name: launcher, kind: ranged, damage: 1, projectile: boom, max_projectiles: 3}
-  - {name: spark, kind: ranged, damage: 1, projectile: zap, max_projectiles: 3}
-  - {name: pebble, kind: ranged, damage: 1, projectile: stone, max_projectiles: 3}

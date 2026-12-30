@@ -30,7 +30,7 @@ DIRECTIONS = ("left", "right", "up", "down")
 DIRECTION_CODE = {d: i for i, d in enumerate(DIRECTIONS)}
 OPPOSITE = {"left": "right", "right": "left", "up": "down", "down": "up"}
 TRANSITION_AXIS = {"left": "horizontal", "right": "horizontal", "up": "vertical", "down": "vertical"}
-SCREEN = {"horizontal": 256, "vertical": 208}               # the Transition_Scroll distance (R12.5)
+SCREEN = {"horizontal": 256, "vertical": 192}               # the Transition_Scroll distance (R12.5)
 DOOR_SIZES = (16, 32, 48, 64)                               # R11.22
 MODE_SCROLL, MODE_FADE = "scroll", "fade"
 MODE_CODE = {MODE_SCROLL: 0, MODE_FADE: 1}
@@ -819,6 +819,8 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
     from .saves import check_saves
     check_saves(models, rooms, errors)              # task 15F.4: a Save_Point in a game whose `saves` is false (R52.12); `saves: true` with no Save_Point is a warning
     slide = check_slide_abilities(models, world.hitbox, errors)     # task 13A.9: the slide Ability's rules and the low passages of every Room
+    from .ladder import check_ladder_hitbox
+    check_ladder_hitbox(models, world.hitbox, errors)            # task 18.3: the climb keeps the Player_Hitbox inside the 16 pixel ladder column
     if slide is not None:
         check_low_passages(world, slide, errors)
     from .enemies import check_enemy_placements, enemy_names

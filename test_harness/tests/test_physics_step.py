@@ -308,13 +308,13 @@ def test_flush_landing_on_a_corner_and_just_missing_it(normal):
     ox, _, hw, _ = hb
     runs = []
     for width in (16, 19):
-        room = Room.from_ascii([("." * width)] * 12 + ["#" * width])
+        room = Room.from_ascii([("." * width)] * 11 + ["#" * width])      # 12 rows: a Room that is not 16 wide has 12 since task 30 (the lookup clamps it)
         put(room, 5, 10, "#")                                   # one block: x 80 to 95, y 160 to 175
         # hit its left corner (the last hitbox pixel is x 80), hit its right corner (the first is x 95), miss on either side
         for x in (80 - ox - hw + 1, 95 - ox, 80 - ox - hw, 96 - ox):
             runs.append(Run(room, x=x, y=100, pads=[0] * 60, vy=0))
     play(normal, runs)
-    for r, want_row in zip(runs, [10, 10, 12, 12] * 2):
+    for r, want_row in zip(runs, [10, 10, 11, 11] * 2):
         last = r.steps[-1]
         assert last.standing and last.vy == 0 and last.yf == 0, (r.x, last)
         assert last.y == stand_y(want_row, hb), (r.x, last.y, want_row)
@@ -658,7 +658,7 @@ def test_the_landing_frame_runs_for_the_configured_frames(variant):
 # ------------------------------------------------------------------------------------------------ P9
 
 def random_room(rng, pits):
-    width, rows = rng.choice([(16, 13), (16, 16), (19, 13)])
+    width, rows = rng.choice([(16, 13), (16, 16), (19, 12)])      # a width other than 16 has 12 rows since task 30 (the lookup clamps it)
     solid, plat, ladder = rng.uniform(0.03, 0.35), rng.uniform(0.0, 0.2), rng.uniform(0.0, 0.05)
     types = []
     for _ in range(width * rows):

@@ -94,6 +94,24 @@ _call_bank:
 @call:
     jmp (ptr4)
 .else
+.ifdef GAME                 ; the game ROM (2026-12): A in tmp1, not on the stack; every other ROM keeps its bytes
+_call_bank:
+    sta tmp1                ; original A: kept in tmp1, not on the stack (the mage game, 2026-12: 5 stack bytes a banked call instead of 7; no NMI or IRQ code writes tmp1)
+    stx tmp3                ; original X: the callee finds it in tmp3 as before (hazard_a.s reads it there); mmc3_set_r6 keeps X
+    lda _bank_r6
+    pha                     ; previous bank
+    lda tmp4
+    jsr mmc3_set_r6
+    lda tmp1
+    jsr @call
+    sta tmp1                ; keep return value
+    stx tmp2
+    pla                     ; previous bank
+    jsr mmc3_set_r6
+    ldx tmp2
+    lda tmp1
+    rts
+.else
 _call_bank:
     pha                     ; original A
     txa
@@ -117,6 +135,7 @@ _call_bank:
     ldx tmp2
     lda tmp1
     rts
+.endif
 @call:
     jmp (ptr4)
 .endif

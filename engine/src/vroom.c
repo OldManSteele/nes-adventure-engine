@@ -2,11 +2,11 @@
  * R10.11, R10.14 to R10.19, R45.17, R45.20; design 4.1, 4.3, 4.4. The row builder and the NMI side are in stream.s, the
  * second Scroll_Split at the wrap point of the ring is in split.s.
  *
- * Ring. Horizontal mirroring gives page A ($2000) over page B ($2800), 30 tile rows each. Rows 0 to 3 of page A are the
- * HUD, so the content ring is page A rows 4 to 29 and page B rows 0 to 29: 28 slots of one Metatile row. Room row r is in
- * slot (r + vring_origin) mod 28. vring_c is the ring pixel of the first Playfield scanline (0 to 447, slot * 16 + the
- * pixels into the slot). In page A the PPU Y scroll is 32 + c, in page B it is c - 208. When the 208 lines of the
- * window reach the end of page B (c > 240) the split handler points the PPU at page A row 4 after 448 - c lines. */
+ * Ring. Horizontal mirroring gives page A ($2000) over page B ($2800), 30 tile rows each. Rows 0 to 5 of page A are the
+ * HUD (task 30), so the content ring is page A rows 6 to 29 and page B rows 0 to 29: 27 slots of one Metatile row. Room row r is in
+ * slot (r + vring_origin) mod 27. vring_c is the ring pixel of the first Playfield scanline (0 to 431, slot * 16 + the
+ * pixels into the slot). In page A the PPU Y scroll is 48 + c, in page B it is c - 192. When the 192 lines of the
+ * window reach the end of page B (c > 240 - 192 + ...) the split handler points the PPU at page A row 6 after 432 - c lines. */
 #include "room.h"
 #include "split.h"
 #include "frame.h"
@@ -15,7 +15,7 @@
 
 unsigned int vplayer_y;     /* Room pixel row of the Player */
 unsigned int vcam_y;        /* Room pixel row of the first Playfield scanline */
-unsigned int vring_c;       /* ring pixel of the first Playfield scanline, 0 to 447 */
+unsigned int vring_c;       /* ring pixel of the first Playfield scanline, 0 to 431 */
 unsigned char vring_origin; /* slot of Room row 0 */
 extern unsigned char room_ready;
 
@@ -29,11 +29,11 @@ static unsigned int vplayer_max(void)
     return ((unsigned int)vroom_height << 4) - 1;
 }
 
-/* Stage the Camera for the next NMI (see stream.s). Page A: Y = 32 + c, page B: Y = c - 208, base nametable 2. */
+/* Stage the Camera for the next NMI (see stream.s). Page A: Y = 48 + c, page B: Y = c - 192, base nametable 2. */
 static void vstage_camera(void)
 {
     if (vring_c < PAGE_B_PIXELS) {
-        stream_cam_y = (unsigned char)(32 + vring_c);
+        stream_cam_y = (unsigned char)(48 + vring_c);
         stream_cam_nt = 0;
     } else {
         stream_cam_y = (unsigned char)(vring_c - PAGE_B_PIXELS);
@@ -54,7 +54,9 @@ static unsigned char prepare_row(unsigned int r)
     srow_ptr = vroom_map + (r << 4);
     srow_has2 = 0;
     srow_bottom = 0;
-    if (p != 0xFF) {
+    if (slot == 0) {
+        srow_bottom = 1;                /* task 30: slot 0 is the lower half of Attribute byte row 1, whose upper half is the HUD's palette 3 (world.s @slot0; the row builder's shift_hud path) */
+    } else if (p != 0xFF) {
         if (p < slot) {
             srow_bottom = 1;
             r2 = r - 1;                 /* r = 0 gives 65535: outside the Room */
@@ -76,7 +78,7 @@ static void queue_row(unsigned int r)
     ++stream_queued;
 }
 
-/* Page A and page B are filled with blank Tiles; the HUD rows (page A rows 0 to 3) get the HUD Tiles and palette 3. */
+/* Page A and page B are filled with blank Tiles; the HUD rows (page A rows 0 to 5) get the HUD Tiles and palette 3. */
 static void fill_pages(void)
 {
     unsigned int i;
@@ -88,15 +90,18 @@ static void fill_pages(void)
             PPU_DATA = 0;
         }
     }
-    PPU_ADDR = 0x20;                    /* HUD_Band: rows 0 to 3 of page A */
+    PPU_ADDR = 0x20;                    /* HUD_Band: rows 0 to 5 of page A (task 30) */
     PPU_ADDR = 0;
-    for (i = 0; i < 128; ++i) {
+    for (i = 0; i < 192; ++i) {
         PPU_DATA = (unsigned char)(1 + (i & 1));
     }
-    PPU_ADDR = 0x23;                    /* its attribute row: palette 3 everywhere */
+    PPU_ADDR = 0x23;                    /* its attribute rows: palette 3 everywhere (row 1: its upper half; slot 0 of the ring writes the lower half), as room.c */
     PPU_ADDR = 0xC0;
     for (i = 0; i < 8; ++i) {
         PPU_DATA = 0xFF;
+    }
+    for (i = 0; i < 8; ++i) {
+        PPU_DATA = 0x0F;
     }
 }
 
@@ -193,7 +198,7 @@ void vroom_frame(signed char dy)
         vplayer_y = (vplayer_y > m) ? vplayer_y - m : 0;
     }
 
-    /* Camera: keep the Player on line 104 of the 208 (R2.14, task 13A.1), clamp to the Room (R10.15, R10.16),
+    /* Camera: keep the Player on line 96 of the 192 (R2.14, task 13A.1), clamp to the Room (R10.15, R10.16),
      * move at most 16 pixels a frame (design 5.19). */
     want = vcam_y;
     if (vplayer_y < vcam_y + VCAMERA_TOP_EDGE) {
@@ -224,7 +229,7 @@ void vroom_frame(signed char dy)
     }
 
     /* Streaming (R10.19): when the Camera crosses a 16-pixel boundary, queue the Metatile row that becomes visible:
-     * moving down the row 13 below the new top row (the 14th, partly visible), moving up the new top row. A step of
+     * moving down the row 12 below the new top row (the 13th, partly visible), moving up the new top row. A step of
      * at most 16 pixels crosses at most one boundary, so there is at most one entry. */
     old_row = old >> 4;
     new_row = vcam_y >> 4;

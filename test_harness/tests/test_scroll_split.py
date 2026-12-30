@@ -1,8 +1,8 @@
 """Task 2.3: the first Scroll_Split with the MMC3 IRQ (R45.10, R45.11, R45.12, design 4.2), in headless Mesen.
 
-Layout under test: HUD in the top 32 scanlines (nametable rows 0-3, scroll (0, 0), HUD CHR bank pair), Playfield
-below at the Camera position with the Area CHR bank pair. The IRQ fires on scanline 30 and its handler waits for
-the horizontal blank of scanline 31 before it writes scroll and CHR banks (see docs/task-guides/task-02).
+Layout under test: HUD in the top 48 scanlines (nametable rows 0-5, scroll (0, 0), HUD CHR bank pair), Playfield
+below at the Camera position with the Area CHR bank pair. The IRQ fires on scanline 46 and its handler waits for
+the horizontal blank of scanline 47 before it writes scroll and CHR banks (see docs/task-guides/task-02).
 
 Every check runs on the real PPU state of Mesen (VRAM address, temporary address, fine X, mapper registers and
 the rendered pixels), not on the ROM's own variables. The scroll and bank checks are the shared PPU scroll check of task 2.6
@@ -22,8 +22,8 @@ from nesbuild.tools import REPO_ROOT
 SCROLL_CHECK = (Path(__file__).resolve().parents[1] / "lua" / "scroll_check.lua").read_text()
 SCREENSHOT = REPO_ROOT / "docs" / "task-guides" / "task-02" / "images" / "2.3-split-line.png"
 
-IRQ_LINE = 30           # the IRQ fires one scanline before the last HUD scanline (31)
-LAST_HUD_LINE = 31
+IRQ_LINE = 46           # the IRQ fires one scanline before the last HUD scanline (47)
+LAST_HUD_LINE = 47
 
 
 @pytest.fixture(scope="module")
@@ -66,8 +66,8 @@ on_exec("frame_begin", function()
   if f < START - 1 then return end
   if CAMERA == "random" then
     wr8("camera_x", rnd(256)); wr8("camera_y", rnd(240)); wr8("camera_nt", rnd(4))
-  else   -- the checked rows 32 to 100 stay inside nametable rows 4 to 29: y from 32 to 171
-    wr8("camera_x", rnd(256)); wr8("camera_y", 32 + rnd(140)); wr8("camera_nt", rnd(2))
+  else   -- the checked rows 48 to 116 stay inside nametable rows 6 to 29: y from 48 to 171
+    wr8("camera_x", rnd(256)); wr8("camera_y", 48 + rnd(124)); wr8("camera_nt", rnd(2))
   end
 end)
 
@@ -114,21 +114,21 @@ end)
 local function check_pixels(f)
   local sb = emu.getScreenBuffer()
   local function px(row, x) return sb[row * 256 + x + 1] end
-  local hud = px(31, 0)
-  for r = 0, 31 do
+  local hud = px(47, 0)
+  for r = 0, 47 do
     for x = 0, 255 do
-      if px(r, x) ~= px(0, x) then bad("HUD rows 0-31 are unscrolled and identical", "row " .. r .. " x " .. x); return end
+      if px(r, x) ~= px(0, x) then bad("HUD rows 0-47 are unscrolled and identical", "row " .. r .. " x " .. x); return end
     end
   end
   local cls0, cls1
-  for _, r in ipairs({ 32, 33, 40, 100 }) do
+  for _, r in ipairs({ 48, 49, 56, 116 }) do
     for x = 0, 255 do
       local cls = ((exp.x + x) >> 3) & 1
       local p = px(r, x)
       if cls == 0 then cls0 = cls0 or p else cls1 = cls1 or p end
       local want = (cls == 0) and cls0 or cls1
       if p ~= want then bad("Playfield pixels start at the Camera on the first Playfield row", "row " .. r .. " x " .. x .. " camera x " .. exp.x); return end
-      if p == hud then bad("Playfield row 32 uses the Area CHR banks", "row " .. r .. " x " .. x .. " camera x " .. exp.x); return end
+      if p == hud then bad("Playfield row 48 uses the Area CHR banks", "row " .. r .. " x " .. x .. " camera x " .. exp.x); return end
     end
   end
   if cls0 == cls1 then bad("Area bank tiles differ", "same colour") end
@@ -287,7 +287,7 @@ at_frame(20 + (@LATCH_HI@ - @LATCH_LO@ + 1) + (@DELAY_HI@ - @DELAY_LO@ + 1) + 2,
 
 def test_latch_and_delay_constants_come_from_the_sweep(built):
     rom, sym = built
-    script = (SWEEP.replace("@LATCH_LO@", "20").replace("@LATCH_HI@", "40")
+    script = (SWEEP.replace("@LATCH_LO@", "36").replace("@LATCH_HI@", "56")
               .replace("@DELAY_LO@", "0").replace("@DELAY_HI@", "40"))
     result = run_rom(rom, sym, script, timeout_s=120)
     assert result.ok, (result.failed, result.output[-1500:])
@@ -298,7 +298,7 @@ def test_latch_and_delay_constants_come_from_the_sweep(built):
     for l, line in lines.items():
         assert line == l - 1, (l, line)
     assert lines[latch] == IRQ_LINE
-    # Delay: the window starts on scanline 31 for the committed constant and moves 15 dots per step.
+    # Delay: the window starts on scanline 47 for the committed constant and moves 15 dots per step.
     wins = {}
     for k, v in result.info.items():
         m = re.fullmatch(r"window_delay_(\d+)_latch_(\d+)", k)

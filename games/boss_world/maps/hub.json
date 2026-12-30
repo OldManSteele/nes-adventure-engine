@@ -3,7 +3,7 @@
  "orientation": "orthogonal",
  "infinite": false,
  "width": 16,
- "height": 13,
+ "height": 12,
  "tilewidth": 16,
  "tileheight": 16,
  "properties": [
@@ -20,7 +20,7 @@
   {
    "name": "entry_y",
    "type": "int",
-   "value": 152
+   "value": 136
   }
  ],
  "tilesets": [
@@ -34,24 +34,8 @@
    "type": "tilelayer",
    "name": "metatiles",
    "width": 16,
-   "height": 13,
+   "height": 12,
    "data": [
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    5,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
-    3,
     3,
     1,
     6,
@@ -259,7 +243,7 @@
      "class": "Doorway",
      "name": "west",
      "x": 0,
-     "y": 144,
+     "y": 128,
      "width": 8,
      "height": 32,
      "visible": true,
@@ -277,7 +261,7 @@
       {
        "name": "entry_y",
        "type": "int",
-       "value": 152
+       "value": 136
       }
      ]
     },
@@ -313,7 +297,7 @@
      "class": "Enemy",
      "name": "grunt",
      "x": 64,
-     "y": 160,
+     "y": 144,
      "width": 0,
      "height": 0,
      "visible": true
@@ -323,7 +307,7 @@
      "class": "Enemy",
      "name": "bat",
      "x": 128,
-     "y": 80,
+     "y": 64,
      "width": 0,
      "height": 0,
      "visible": true
@@ -333,7 +317,7 @@
      "class": "Enemy",
      "name": "zapper",
      "x": 200,
-     "y": 160,
+     "y": 144,
      "width": 0,
      "height": 0,
      "visible": true
@@ -343,7 +327,7 @@
      "class": "Enemy",
      "name": "dazed",
      "x": 160,
-     "y": 160,
+     "y": 144,
      "width": 0,
      "height": 0,
      "visible": true
@@ -353,7 +337,7 @@
      "class": "Enemy",
      "name": "bruiser",
      "x": 32,
-     "y": 160,
+     "y": 144,
      "width": 0,
      "height": 0,
      "visible": true
@@ -363,7 +347,7 @@
      "class": "Doorway",
      "name": "east",
      "x": 248,
-     "y": 144,
+     "y": 128,
      "width": 8,
      "height": 32,
      "visible": true,
@@ -381,7 +365,7 @@
       {
        "name": "entry_y",
        "type": "int",
-       "value": 152
+       "value": 136
       }
      ]
     },
@@ -390,7 +374,7 @@
      "class": "Item",
      "name": "heart",
      "x": 88,
-     "y": 160,
+     "y": 144,
      "width": 0,
      "height": 0,
      "visible": true
@@ -400,7 +384,7 @@
      "class": "Item",
      "name": "heart",
      "x": 168,
-     "y": 160,
+     "y": 144,
      "width": 0,
      "height": 0,
      "visible": true

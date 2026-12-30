@@ -1,12 +1,52 @@
 # The schema requires a title, ready, game over and Area intro track, so the template names one silent track for all of them.
 # No audio file is read before the Sound_Engine data pipeline exists (task 7.x).
 tracks:
-  - {name: theme, file: audio/theme.txt}
-# The game ROM (task 14.1, `build --game`) has the sound events (-D SOUND_EVENTS): one effect, the death sound (the CC0 test effect of games/flow_sound).
+  - {name: theme, file: audio/mars.txt}
+# The sounds of the mage game (task 29.2 sounds, docs/spec-proposals/mage-sounds.md). Every effect is a placeholder written by build_tool/scripts/make_mage_sounds.py (original, CC0); replace a file and keep its name.
+# Priorities (0 to 7, a higher one replaces a lower one that is playing on the effect stream): player death 7, boss defeat fanfare 6, player damage 5, boss death 5, spell pickup (ability) 4, no Mana 4, enemy death 4,
+# every hit 3 (the fireball blast too, so that an enemy death 4 replaces it), pickups 3, locked door 3, lightning cast 3, the other casts 2, lava fireball 2, levitate 1, thaw 1.
 sounds:
-  - {name: death, file: audio/death.txt, priority: 7}
+  # The Engine looks the player's death sound up by the name `death` (game.c), so this one keeps its name; its file is named for the player.
+  - {name: death, file: audio/player_death.txt, priority: 7}
+  - {name: boss_defeat, file: audio/boss_defeat.txt, priority: 6}
+  - {name: player_damage, file: audio/player_damage.txt, priority: 5}
+  - {name: boss_death, file: audio/boss_death.txt, priority: 5}
+  - {name: player_tome_pickup, file: audio/player_tome_pickup.txt, priority: 4}
+  - {name: player_no_mana, file: audio/player_no_mana.txt, priority: 4}
+  - {name: enemy_death, file: audio/enemy_death.txt, priority: 4}
+  - {name: fireball_hit_enemy, file: audio/fireball_hit_enemy.txt, priority: 3}
+  - {name: arcane_hit_enemy, file: audio/arcane_hit_enemy.txt, priority: 3}
+  - {name: frost_hit_enemy, file: audio/frost_hit_enemy.txt, priority: 3}
+  - {name: enemy_hit, file: audio/enemy_hit.txt, priority: 3}
+  - {name: boss_hit, file: audio/boss_hit.txt, priority: 3}
+  - {name: player_item_pickup, file: audio/player_item_pickup.txt, priority: 3}
+  - {name: player_extra_life, file: audio/player_extra_life.txt, priority: 3}
+  - {name: player_door_locked, file: audio/player_door_locked.txt, priority: 3}
+  - {name: player_lightning_fire, file: audio/player_lightning_fire.txt, priority: 3}
+  - {name: player_arcane_fire, file: audio/player_arcane_fire.txt, priority: 2}
+  - {name: player_frost_fire, file: audio/player_frost_fire.txt, priority: 2}
+  - {name: player_fireball_fire, file: audio/player_fireball_fire.txt, priority: 2}
+  - {name: lava_fireball_launch, file: audio/lava_fireball_launch.txt, priority: 2}
+  - {name: player_levitate, file: audio/player_levitate.txt, priority: 1}
+  - {name: enemy_thaw, file: audio/enemy_thaw.txt, priority: 1}
+# The events (R46.1, R46.13). The shot and the hit of each spell are in config/weapons.yaml (`fire_sound`, `hit_sound`); `weapon_fire` and `enemy_hit` are only for a spell without its own.
+# item_collect: the health and Mana potions (and a key); ability_acquired: a spell tome; insufficient_ammo: a cast without enough Mana; blocked: a locked Door. No sound for Mana regeneration or an empty Mana pool (the user's order).
 events:
+  damage: player_damage
   death: death
+  item_collect: player_item_pickup
+  extra_life: player_extra_life
+  ability_acquired: player_tome_pickup
+  insufficient_ammo: player_no_mana
+  blocked: player_door_locked
+  enemy_hit: enemy_hit
+  enemy_death: enemy_death
+  boss_hit: boss_hit
+  boss_death: boss_death
+  boss_defeat: boss_defeat
+  levitate: player_levitate
+  thaw: enemy_thaw
+  lava_fireball: lava_fireball_launch
 title_music: theme
 ready_jingle: theme
 game_over_jingle: theme

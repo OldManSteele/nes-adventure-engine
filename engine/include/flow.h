@@ -65,7 +65,7 @@ unsigned char flow_win_draw(unsigned char step);    /* the ending screen: calls 
 #ifndef IN_BANK7
 #pragma wrapped-call(pop)
 #endif
-extern const unsigned char flow_rows[];             /* generated (flow_rows.s, code bank 2): FR_COUNT rows of 32 Tiles, composed by the Build_Tool from text.yaml (the FR_* ids); FLOW_LIVES_COL is in config_generated.h */
+extern const unsigned char flow_rows[];             /* generated (flow_rows.s, data bank 1 at $A000, read with R7 switched; it was code bank 2 before 2026-12): FR_COUNT rows of 32 Tiles, composed by the Build_Tool from text.yaml (the FR_* ids); FLOW_LIVES_COL is in config_generated.h */
 #define FR_BLANK        0                           /* flow_rows: a blank row */
 #define FR_READY        1                           /* the ready text, centred */
 #define FR_GAME_OVER    2                           /* the game over text, centred */

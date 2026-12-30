@@ -1,5 +1,5 @@
 """The title first and the HUD in gameplay only, in every game ROM (`nesbuild build <project> --game`; engine/src/game.c, rload.c, crt0.s), run for every project of games/ that builds one: from power on the screen comes on under the title with the Playfield black, the first
-Room is never shown, and the HUD_Band is hidden (its attribute row is palette 0, black there) on the title, the Ready_Screen and the load of the New Game; it is back (palette 3) in gameplay. The harness boots the
+Room is never shown, and the HUD_Band is hidden (task 30: its 48 lines get the Y scroll hud_y 48 and show the black Playfield) on the title, the Ready_Screen and the load of the New Game; it is back (palette 3) in gameplay. The harness boots the
 ROM, presses START on the title and plays 60 gameplay frames (test_harness/lua/game_screens.lua). From the end of the PPU's warm-up the backdrop is black and no note plays before the title. Long tests: none (about 15 seconds each)."""
 from __future__ import annotations
 from pathlib import Path
@@ -11,7 +11,7 @@ GAMES = HARNESS_DIR.parent / "games"
 pytestmark = pytest.mark.emulator
 BEFORE, TITLE, STARTING, PLAY = 0, 1, 2, 3
 # Every project of games/ that builds a game ROM (`--game`): the template (the start of every new game), the slice and the game ROM test projects. A new game ROM project belongs in this list.
-GAME_PROJECTS = ["dust_and_iron", "template", "flow_sound", "game_areas", "game_env", "game_hooks", "gate_vworld", "popup_world", "unlit_world", "levitate_world", "mana_world", "spell_world", "study_world", "fireball_world", "freeze_world", "splash_world", "weak_world", "mage_budget", "mage"]     # splash_world, weak_world: spell 3 parts B and C of task 29.2; freeze_world: task 29.2 part B; fireball_world: task 29.2; mage: task 29.1; mage_budget: task 28.10 part B1; study_world: task 28.9; spell_world: task 28.7; mana_world: task 28.6; levitate_world: task 28.8; gate_vworld: task 15 part B1; unlit_world: task 28.4 part B; popup_world: task 15A.1 (it builds a game ROM too; added in part B6)
+GAME_PROJECTS = ["template", "flow_sound", "game_areas", "game_env", "game_hooks", "gate_vworld", "popup_world", "unlit_world", "mana_world", "study_world", "mage_budget", "mage"]     # mage: task 29.1; mage_budget: task 28.10 part B1; study_world: task 28.9; mana_world: task 28.6; gate_vworld: task 15 part B1; unlit_world: task 28.4 part B; popup_world: task 15A.1 (it builds a game ROM too; added in part B6); the fixtures of the mage features (spell, levitate, freeze, fireball, splash, weak) were removed 2026-12: games/mage covers them
 @pytest.fixture(scope="module", params=GAME_PROJECTS)
 def records(request, tmp_path_factory):
     name = request.param

@@ -1,11 +1,11 @@
 /* The spike Vertical_Scrolling Room (task 2.5): one Room_Header, the Metatile_Map and the ring's partner table.
  *
- * Room_Header (R10.11): room_type 2 = Vertical_Scrolling, width 16 Metatiles (one screen), height 26 to 240 Metatiles.
+ * Room_Header (R10.11): room_type 2 = Vertical_Scrolling, width 16 Metatiles (one screen), height 24 to 240 Metatiles.
  * The Metatile_Table is the one of the horizontal spike Room (room_spike.c): the two spike Rooms share it.
  * The map is row-major, 16 bytes a row, in bank 1 at $A000 (the data window, R10.20). It was made once with a seeded
  * random generator (seed 2025); a few cells are fixed so that every Metatile_Table entry occurs. The height of 45
- * rows is more than the 28 slots of the ring plus the 13 rows of the window, so the Camera can reach every
- * ring position (and so every distance to the wrap point, 1 to 207 scanlines) and the ring wraps.
+ * rows is more than the 27 slots of the ring plus the 12 rows of the window, so the Camera can reach every
+ * ring position (and so every distance to the wrap point, 1 to 191 scanlines) and the ring wraps.
  * The tests read this file, not the ROM, to get the expected picture (test_harness/harness/roomdata.py). */
 #include "room.h"
 #include "pool.h"
@@ -18,11 +18,11 @@ const unsigned char vroom_width = VROOM_WIDTH;
 const unsigned char vroom_height = VROOM_HEIGHT;
 
 /* Partner slot of every ring slot (design 4.3, R45.20): the other slot whose Tile rows share an Attribute_Table byte
- * with this slot, or 255 if there is none. Slots 0 to 11 pair as (0,1), (2,3) ..., slot 12 (Tile rows 28 and 29 of the
- * first page) pairs with nothing; slots 13 to 26 pair as (13,14), (15,16) ..., slot 27 pairs with nothing.
+ * with this slot, or 255 if there is none. Task 30: slot 0 (Tile rows 6 and 7, the lower half of Attribute byte row 1) pairs with nothing; slots 1 to 10 pair as (1,2), (3,4) ...,
+ * slot 11 (Tile rows 28 and 29 of the first page) pairs with nothing; slots 12 to 25 pair as (12,13), (14,15) ..., slot 26 pairs with nothing.
  * The tests generate this table from the physical layout (harness/ring.py) and compare. */
 const unsigned char ring_partner[RING_SLOTS] = {
-    1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 255, 14, 13, 16, 15, 18, 17, 20, 19, 22, 21, 24, 23, 26, 25, 255
+    255, 2, 1, 4, 3, 6, 5, 8, 7, 10, 9, 255, 13, 12, 15, 14, 17, 16, 19, 18, 21, 20, 23, 22, 25, 24, 255
 };
 
 #pragma rodata-name(push, "BANK1")
@@ -75,7 +75,7 @@ const unsigned char vroom_map[720] = {
 };
 #pragma rodata-name(pop)
 STATIC_ASSERT_EQ(sizeof(vroom_map), VROOM_WIDTH * VROOM_HEIGHT, vroom_map_size_is_width_times_height);
-STATIC_ASSERT_LE(26, VROOM_HEIGHT, vroom_height_at_least_26);
+STATIC_ASSERT_LE(24, VROOM_HEIGHT, vroom_height_at_least_24);
 STATIC_ASSERT_LE(VROOM_HEIGHT, 240, vroom_height_at_most_240);
 STATIC_ASSERT_EQ(VROOM_WIDTH, 16, vroom_width_is_16);
-STATIC_ASSERT_EQ(sizeof(ring_partner), 28, ring_partner_has_28_entries);
+STATIC_ASSERT_EQ(sizeof(ring_partner), 27, ring_partner_has_27_entries);

@@ -70,8 +70,8 @@ Doorways:
   Fade_Transition Doorways                                             0  none
 Per Room (worst-case Sprite count per scanline, R6.11):
   start: 6 of 8 Sprites at scanline 200, Camera position 113
-  climb: 5 of 8 Sprites at scanline 32, Camera position 0
-  hub: 5 of 8 Sprites at scanline 32, Camera position 0
+  climb: 5 of 8 Sprites at scanline 48, Camera position 0
+  hub: 5 of 8 Sprites at scanline 48, Camera position 0
 Tool versions:
   cc65 2.19
   FamiStudio 4.5.4

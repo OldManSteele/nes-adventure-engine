@@ -1,21 +1,39 @@
-# One Area with its three Rooms. The order of `rooms` is the Room index: start is Room 0, climb is Room 1, hub is Room 2.
+# Two Areas (2026-12): the Castle with four Rooms and the Fire area with Room cave. The Room index follows the order of the `rooms` lists: start is Room 0, climb is Room 1, hub is Room 2, hall is Room 3 (2026-12: between start and hub, the room_shade_a look).
 # NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed.
 areas:
-  - name: Meadow
+  - name: Castle
     tileset: graphics/tiles.png
-    backdrop: 17                  # blue sky
+    backdrop: 15                  # black (the outline of the stone)
     tile_animation:               # task 14.1 (R10.27): the frames after Tiles 128 to 255 of the tileset (the tileset is frame 0), 128 x 64 pixels each; one step every 12 main-loop passes
       frames: [graphics/anim_meadow_1.png, graphics/anim_meadow_2.png]
       frame_time: 12                # 3 frames in all: the torch flame
     background_palettes:
-      - [26, 23, 7]               # palette 0: grass, dirt, dark soil (the ground)
-      - [22, 39, 6]               # palette 1: brick red, orange, dark red (bricks and the wall pattern)
-      - [55, 23, 7]               # palette 2: cream, brown, dark brown (planks and ladders)
+      - [28, 49, 32]              # palette 0: blue-gray stone: shadow, face, highlight (ground, bricks, arch, spikes)
+      - [12, 28, 60]              # palette 1: the dark back wall and the columns
+      - [12, 39, 56]              # palette 2: the accent: the back wall's brick face (adornments sit on flat brick that matches the wall), orange, pale yellow (torches, banners, wood)
     sprite_palettes:
-      - [22, 39, 48]              # palette 0: the Player
-      - [39, 55, 48]              # palette 1: shots and sparks
-      - [26, 42, 48]
-      - [18, 33, 48]
+      - [18, 54, 48]              # palette 0: the mage: blue robe, skin (0x36 light pink, the user's choice for now, 2026-12; was 55, 0x37 peach), white; the arcane missile is drawn in skin and white
+      - [22, 55, 48]              # palette 1: the gnome warrior: red hat and tunic, peach face and hands, white beard and sword (2026-12)
+      - [22, 39, 56]              # palette 2: fire: red, orange, yellow
+      - [17, 33, 48]              # palette 3: ice and magic: blue, light blue, white (the frozen fireball)
     music: theme
     save_on_enter: true
-    rooms: [start, climb, hub]
+    rooms: [start, climb, hub, hall]
+  - name: Fire                    # the fire area (2026-12): the goblin and the lava fireball; the castle's tiles in hot colours
+    tileset: graphics/tiles.png
+    backdrop: 15                  # black
+    tile_animation:
+      frames: [graphics/anim_meadow_1.png, graphics/anim_meadow_2.png]
+      frame_time: 12
+    background_palettes:
+      - [7, 23, 39]               # palette 0: scorched stone: shadow, face, highlight
+      - [6, 22, 38]               # palette 1: the dark red back wall and the columns
+      - [6, 39, 56]               # palette 2: the accent: the back wall's face (6), orange, pale yellow (torches, banners, wood)
+    sprite_palettes:
+      - [18, 54, 48]              # palette 0: the mage (as in the castle)
+      - [42, 23, 56]              # palette 1: the goblin: green, brown, pale
+      - [22, 39, 56]              # palette 2: fire: red, orange, yellow
+      - [17, 33, 48]              # palette 3: ice and magic: blue, light blue, white (the frozen fireball)
+    music: theme
+    save_on_enter: true
+    rooms: [cave]

@@ -28,6 +28,12 @@ root:
             items: {type: int, min: 0, max: 255}
           palette: {type: int, default: 0, min: 0, max: 3}
           collision: {type: str, default: empty, choices: [empty, solid, platform, hazard, ladder]}
+          behind:
+            type: bool
+            default: false
+            description: >
+              The Player walks behind this Metatile (the mage game, 2026-12): while the Player's hitbox overlaps one, its Sprites get the NES "behind background" bit, so they are hidden by the
+              non-black pixels of the background (a column) and shown over the black ones. Props bit 6. A project with one builds its ROM with -D BEHIND; every other ROM keeps its bytes.
           drift:
             type: mapping
             description: >

@@ -1,5 +1,5 @@
 -- The title first and the HUD in gameplay only (test_game_screens.py): a game ROM from power on, a New Game from the title and 60 gameplay frames. Every frame records, joined by ':', the flow state
--- (st: 0 before the screen is on, 1 the title, 2 after START until gameplay, 3 gameplay), the PPU's attribute row of the HUD_Band ($23C0 to $23C7 all $00: 0, all $FF: 1, else 2), whether background
+-- (st: 0 before the screen is on, 1 the title, 2 after START until gameplay, 3 gameplay), the HUD_Band (hidden, hud_y 48: 0; shown, hud_y 0 and its attribute row $23C0 to $23C7 all $FF: 1; else 2), whether background
 -- palettes 0 to 2 and the backdrop are all black ($0F: 1, else 0) and whether rendering is on (ppu_mask). Info `rec`: the records joined by ','. Info `boot`: from frame 3 (the PPU is warm) until the screen is
 -- on, the frames whose backdrop ($3F00, what the PPU shows with rendering off) is not black, joined by ','; info `loud`: the first frame with an audible APU write (a pulse or noise volume above 0, a triangle linear counter above 0), and `on`: the first frame with rendering on.
 local pad_now = 0
@@ -14,14 +14,19 @@ emu.addMemoryCallback(function(addr, v)
   local audible = ((addr == 0x4000 or addr == 0x4004 or addr == 0x400C) and (v & 0x0F) ~= 0) or (addr == 0x4008 and (v & 0x7F) ~= 0)
   if audible and loud < 0 then loud = frame_number() end
 end, emu.callbackType.write, 0x4000, 0x400C)
+-- Task 30: the band is 6 tile rows, its attribute row 1 is shared with the Playfield, so the Engine hides it with the Y scroll hud_y of its 48 lines (split.s, game.c game_hud_band): 48 shows the Playfield's
+-- first rows (black while the band is hidden), 0 the band. Hidden: hud_y 48 (0). Shown: hud_y 0 and the band's attribute row 0 ($23C0 to $23C7) all $FF, palette 3 (1). Anything else: 2.
+-- hud_y as the NMI used it (split_nmi_done, in the same NMI as the palette writes), so that it belongs to the picture whose palettes ppu_read sees; the RAM byte is already the next frame's.
+local nmi_hud_y = 48
+on_exec("split_nmi_done", function() nmi_hud_y = rd8("hud_y") end)
 local function band()
-  local all0, allf = true, true
+  local hy = nmi_hud_y
+  if hy == 48 then return 0 end
+  if hy ~= 0 then return 2 end
   for i = 0, 7 do
-    local v = ppu_read(0x23C0 + i)
-    if v ~= 0 then all0 = false end
-    if v ~= 0xFF then allf = false end
+    if ppu_read(0x23C0 + i) ~= 0xFF then return 2 end
   end
-  return all0 and 0 or (allf and 1 or 2)
+  return 1
 end
 local function black()
   for i = 0, 11 do if ppu_read(0x3F00 + i) ~= 0x0F then return 0 end end

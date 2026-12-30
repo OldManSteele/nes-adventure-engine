@@ -106,15 +106,15 @@ local function route()
   -- 3 the hub: floor -> plank A (jump straight up under it) -> B (jump right from the end of A) -> C and D (straight up) -> the Doorway up (a Full_Jump from D under the opening)
   walk(PAD.RIGHT, function() return px() >= 56 end, 200, 'to plank A')
   jump(0); stand()
-  if py() ~= 120 then fail('on plank A: y ' .. py()) end
+  if py() ~= 104 then fail('on plank A: y ' .. py()) end
   walk(PAD.RIGHT, function() return px() >= 90 end, 100, 'along plank A')
   jump(PAD.RIGHT); stand()
-  if py() ~= 88 then fail('on plank B: y ' .. py() .. ', x ' .. px()) end
+  if py() ~= 72 then fail('on plank B: y ' .. py() .. ', x ' .. px()) end
   walk(PAD.RIGHT, function() return px() >= 162 end, 100, 'along plank B')
   jump(0); stand()
-  if py() ~= 56 then fail('on plank C: y ' .. py() .. ', x ' .. px()) end
+  if py() ~= 40 then fail('on plank C: y ' .. py() .. ', x ' .. px()) end
   jump(0); stand()
-  if py() ~= 24 then fail('on plank D: y ' .. py() .. ', x ' .. px()) end
+  if py() ~= 8 then fail('on plank D: y ' .. py() .. ', x ' .. px()) end
   walk(PAD.LEFT, function() return px() <= 114 end, 100, 'along plank D')
   jump(0)
   arrive('to_climb')
@@ -145,7 +145,11 @@ local function route()
   -- 6 the corridor: walk to the Door; the Camera reaches its right bound (768); Up opens the Door both ways
   walk(PAD.RIGHT, function() return cam() == 768 end, 1500, 'to the right Camera bound')    -- past the Door to the end of the Camera
   mark('cam_corridor_right')
-  walk(PAD.LEFT, function() return px() <= 930 end, 200, 'back to the gate')
+  if px() < 928 then                                              -- task 30: the Camera now reaches its bound before the Player is at the gate: walk right to it
+    walk(PAD.RIGHT, function() return px() >= 928 end, 200, 'on to the gate')
+  else
+    walk(PAD.LEFT, function() return px() <= 930 end, 200, 'back to the gate')
+  end
   idle(2)
   step(PAD.UP)
   until_transition(10, 'the Door')

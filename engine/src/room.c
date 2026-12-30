@@ -57,15 +57,18 @@ static void fill_nametables(void)
             PPU_DATA = 0;               /* 960 Tiles and 64 attribute bytes */
         }
     }
-    PPU_ADDR = 0x20;                    /* HUD_Band: rows 0 to 3 of nametable 0 */
+    PPU_ADDR = 0x20;                    /* HUD_Band: rows 0 to 5 of nametable 0 (task 30) */
     PPU_ADDR = 0;
-    for (i = 0; i < 128; ++i) {
+    for (i = 0; i < 192; ++i) {
         PPU_DATA = (unsigned char)(1 + (i & 1));
     }
-    PPU_ADDR = 0x23;                    /* its attribute row: palette 3 everywhere */
+    PPU_ADDR = 0x23;                    /* its attribute rows: palette 3 everywhere (row 1: its upper half; the columns write the lower half) */
     PPU_ADDR = 0xC0;
     for (i = 0; i < 8; ++i) {
         PPU_DATA = 0xFF;
+    }
+    for (i = 0; i < 8; ++i) {
+        PPU_DATA = 0x0F;
     }
 }
 

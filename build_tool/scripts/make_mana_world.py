@@ -75,7 +75,7 @@ items:
     sprite: spark
 """
 PROJECTILES = "# A short life (24 frames) so that a spell's shot is gone before the next cast of the tests (max_projectiles counts the live ones).\nprojectiles:\n  - {name: bullet, motion: straight, speed: 48, lifetime: 24, sprite: spark}\n"
-STARTING_STATE = "room: start\nentry_x: 24\nentry_y: 168\nmax_health: 50\nmain_weapon: arcane_blast\nabilities: [Levitate, Firebolt, Frost, Thunder]\n"
+STARTING_STATE = "room: start\nentry_x: 24\nentry_y: 152\nmax_health: 50\nmain_weapon: arcane_blast\nabilities: [Levitate, Firebolt, Frost, Thunder]\n"   # task 30: entry_y and the Item y are 16 up with the trimmed Rooms
 MANA = "mana: {max: 50, start: 30}\n"
 HUB_ITEMS = (("mana_potion", 40), ("mana_crystal", 56), ("big_potion", 72))      # on the floor of Room hub, away from the arrival point and from the canteen
 TEXT = ["  msg.levitate: LEVITATE", "  msg.firebolt: FIREBOLT", "  msg.frost: FROST", "  msg.thunder: THUNDER"]
@@ -101,7 +101,7 @@ def write_mana_world(out: Path, base: Path = BASE) -> None:
     doc = json.loads(hub.read_text())
     things = next(layer for layer in doc["layers"] if layer["type"] == "objectgroup")["objects"]
     for i, (name, x) in enumerate(HUB_ITEMS):
-        things.append({"id": 20 + i, "class": "Item", "name": name, "x": x, "y": 160, "width": 0, "height": 0, "visible": True})
+        things.append({"id": 20 + i, "class": "Item", "name": name, "x": x, "y": 144, "width": 0, "height": 0, "visible": True})
     hub.write_text(json.dumps(doc, indent=1) + "\n")
     with (c / "text.yaml").open("a") as f:
         f.write("\n".join(TEXT) + "\n")

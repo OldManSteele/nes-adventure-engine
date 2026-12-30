@@ -26,7 +26,7 @@ def test_engine_and_harness_subdirectories_exist():
 
 def test_game_projects_live_under_games():
     assert (REPO_ROOT / "games" / "template").is_dir()
-    assert (REPO_ROOT / "games" / "dust_and_iron").is_dir()
+    assert (REPO_ROOT / "games" / "mage").is_dir()             # the trim of 2026-12 retired games/dust_and_iron to unused/games
 
 
 def _engine_files():

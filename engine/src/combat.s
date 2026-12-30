@@ -44,6 +44,10 @@
 .import _proj_kind, _proj_age, _proj_xlo, _proj_xhi, _proj_ylo, _proj_yhi, _proj_vx, _proj_vy, _proj_owner, set_row, box_x, box_y
 .import _grapple_entry, _ph_state
 .import _ph_x, _ph_y, _ph_flags, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
+.ifdef GAME
+.import _hit_stop                                   ; game.c: the frames of hit-stop left (2026-12)
+HIT_STOP_FRAMES = 3
+.endif
 .import _enemy_astate, _enemy_table, _enemy_def, _enemy_state, _enemy_timer, _enemy_xl, _enemy_xyhi, _enemy_yl, _enemy_health, _enemy_flags, _enemy_hit
 .import _enemy_pool_size, _enemy_pool_last
 .ifdef FREEZE
@@ -51,6 +55,10 @@
 .endif
 .import _enemy_on_hit, _call_bank, _audio_sfx_req, _audio_sfx_stream
 .import _tgt_boss_vuln
+.ifdef GAME_SOUNDS
+.import gs_det, gs_hit_defl, gs_dmg, gs_kill, gs_bhit, gs_bkill     ; task 29.2 sounds (R46.13): sound.inc (fixed bank), each one a jsr or jmp that ends like the code it replaces
+.export cb_wid                                      ; read by gs_dmg and gs_hit_defl
+.endif
 .include "hook_asm.inc"                             ; HOOK_ASM (task 13.6): empty without -D HOOKS
 .ifdef ITEMS
 .import _drop_roll
@@ -123,6 +131,9 @@ cb_y0:   .res 2
 cb_xs:   .res 1                                     ; its extent minus 1 (last pixel minus first), at most 255
 cb_ys:   .res 1
 cb_srcx: .res 2                                     ; the Hit_Source x: the center pixel of the projectile (also a scratch of build_melee_box)
+.ifdef GAME_SOUNDS
+cb_wid:  .res 1                                     ; task 29.2 sounds (R46.13): the Weapon id of the hit that apply_core is working on (for the Weapon's hit sound)
+.endif
 .ifdef SPLASH
 sp_dmg:  .res 1                                     ; task 30 part B2 (R62): the damage that apply_core and apply_boss use instead of the Weapon's (0: the Weapon's); set per target by sp_set, 0 outside a detonation
 sp_dir:  .res 1                                     ; the target that the detonating projectile hit directly, as the target index + 1 (0: none, a wall, the floor or the fuse); detonate_slot clears it
@@ -594,6 +605,9 @@ after_hit:
 ; ---- apply_core: A = the Weapon id, X = the target, cb_srcx = the Hit_Source x. Result in A (HIT_*), X clobbered. Keeps pj_i and pj_a. Clobbers ptr1, ptr2, ptr4, tmp1 to tmp4, sreg, pj_b (the
 ; on-hit function of the Archetype is C code of bank 4 and runs last, through the bank trampoline).
 apply_core:
+.ifdef GAME_SOUNDS
+    sta cb_wid
+.endif
     stx pj_b
     jsr _wpn_row                                    ; ptr1 = the row
     ldy #1
@@ -628,7 +642,11 @@ apply_core:
     jsr frz_try                                     ; task 29.2 part B (R60.2, R60.6): C set = a freezing hit: no damage, A = HIT_DEFLECT (hit_slot destroys the projectile in every case)
 .endif
     bcc :+
+.ifdef GAME_SOUNDS
+    jmp gs_hit_defl                                 ; task 29.2 sounds: the Weapon's hit sound for a freezing or stunning hit (none: silence); A = HIT_DEFLECT, rts
+.else
     rts
+.endif
 :
 .endif
     ROW_PTR                                         ; ptr2 = the Enemy's row (kept to the end)
@@ -657,9 +675,17 @@ apply_core:
     lda #0
 :   sta _enemy_health,x
     beq @kill
+.ifdef GAME
+    ldy #HIT_STOP_FRAMES                            ; 2026-12: a damaging hit that does not kill holds the game for a few frames (game.c game_run skips game_play while hit_stop runs); a kill
+    sty _hit_stop                                   ; has no hit-stop and no flash (the dying Enemy plays its death Animation, the user's order)
+.endif
     jsr apply_hit_reaction                          ; R26.3 to R26.9, R31.8, R31.10
+.ifdef GAME_SOUNDS
+    jmp gs_dmg                                      ; task 29.2 sounds: the Weapon's hit sound, else the event enemy_hit; A = HIT_DAMAGE, rts
+.else
     lda #HIT_DAMAGE
     rts
+.endif
 @kill:                                              ; R26.10, R31.11: dying with no Hit_Reaction and no on-hit call
     ldy #ER_DYING
     lda (ptr2),y
@@ -686,8 +712,12 @@ apply_core:
 .ifdef HOOKS
     jsr hk_enemy_defeated                           ; task 13.6: enemy_defeated for an Enemy (the Boss fires from boss_defeat); a subroutine so that the branches over @kill stay in range
 .endif
+.ifdef GAME_SOUNDS
+    jmp gs_kill                                     ; task 29.2 sounds: the event enemy_death; A = HIT_KILL, rts
+.else
     lda #HIT_KILL
     rts
+.endif
 @none:
     lda #HIT_NONE
     rts
@@ -706,8 +736,8 @@ deflect_done:
     rts
 .ifdef FREEZE
 ; ---- frz_try (task 29.2 part B; R60.2, R60.6): X = the live target (a pool Enemy), ptr1 = the Weapon's row. A ranged Weapon with `freezes` (row byte 8; a melee row holds its width there, so the kind is read first) that
-; hits an Enemy with a `freeze` entry (bit 7 of byte 1 of its enemy_freeze_table entry) sets EF_FROZEN and the time (the entry's low byte and bits 0 to 3 of byte 1: seconds x 60 frames), starting it again when
-; the Enemy is frozen already, deals no damage and answers C set with A = HIT_DEFLECT without the deflect sound. C clear: nothing happened (the damage goes on as usual). Keeps X, ptr1. Clobbers A, Y, tmp1.
+; hits an Enemy with a `freeze` entry (bit 7 of byte 1 of its enemy_freeze_table entry) sets EF_FROZEN and the time (the entry's low byte and bits 0 to 3 of byte 1: seconds x 60 frames), deals no damage and answers
+; C set with A = HIT_DEFLECT without the deflect sound. An Enemy that is frozen already is not frozen again: C clear, and the hit deals its damage as usual. C clear: nothing happened (the damage goes on as usual). Keeps X, ptr1. Clobbers A, Y, tmp1.
 frz_try:
     ldy #0
     lda (ptr1),y
@@ -720,6 +750,9 @@ frz_try:
     tay
     lda _enemy_freeze_table+1,y
     bpl @no                                         ; no `freeze` entry: the damage as usual
+    lda _enemy_flags,x
+    bmi @no                                         ; frozen already (EF_FROZEN is bit 7): the hit deals its damage as usual and the freeze runs on (the mage game, 2026-12: the first hit only freezes)
+    lda _enemy_freeze_table+1,y
     and #$0F
     sta _enemy_frz_hi,x
     lda _enemy_freeze_table,y
@@ -956,10 +989,13 @@ _proj_hit_targets:
     bcc @slot
     jmp cache_free
 ; ---- detonate_slot: the live Player slot pj_i detonates at its center (R23.6, R23.26, R23.38): the area damage of the owning Weapon to every active target whose hitbox overlaps the square of side
-; 2 x radius Metatiles centered on the projectile, or, with the radius screen, the Camera_View (cam_x, vcam_y, 256 x 208 pixels). The square covers the pixels center - 16 x radius to
+; 2 x radius Metatiles centered on the projectile, or, with the radius screen, the Camera_View (cam_x, vcam_y, 256 x 192 pixels). The square covers the pixels center - 16 x radius to
 ; center + 16 x radius - 1 (the convention of the hitbox: first pixel center - half the size). Each target has its own armor test, Invulnerable_Flag and Boss_Vulnerable_Flag (apply_core), with
 ; the center of the projectile as the Hit_Source; the Player takes no damage. The slot is freed. Needs pj_ptr = the row of the slot. Clobbers everything but pj_i, pj_ptr, pj_n.
 detonate_slot:
+.ifdef GAME_SOUNDS
+    jsr gs_det                                      ; task 29.2 sounds: the hit sound of the Weapon of slot pj_i once for the detonation (an explosion on a wall too); none for a Weapon without one
+.endif
     lda pj_n
     and #1
     bne :+
@@ -1033,7 +1069,7 @@ detonate_slot:
     sta cb_y0+1
     lda #255
     sta cb_xs
-    lda #207
+    lda #191
     sta cb_ys
 @scan:
 .if .defined(SPLASH) || .defined(WEAK)
@@ -1596,8 +1632,12 @@ apply_boss_t:
     sty ptr4+1
     ldx #0
     jsr _call_bank
+.ifdef GAME_SOUNDS
+    jmp gs_bhit                                     ; task 29.2 sounds: the event boss_hit; A = HIT_DAMAGE, rts
+.else
     lda #HIT_DAMAGE
     rts
+.endif
 .ifdef HOOKS
 @none:
     lda #HIT_NONE
@@ -1610,8 +1650,12 @@ apply_boss_t:
     ora #LC_DYING_S
     sta _boss_state
     jsr hk_boss_defeated                            ; task 14.1: enemy_defeated for the Boss at the killing hit (R8.1); boss.c fires it at the despawn only in a ROM without -D COMBAT
+.ifdef GAME_SOUNDS
+    jmp gs_bkill                                    ; task 29.2 sounds: the event boss_death; A = HIT_KILL, rts
+.else
     lda #HIT_KILL
     rts
+.endif
 .else
 @kill:
     lda #0
@@ -1620,8 +1664,12 @@ apply_boss_t:
     and #$1F
     ora #LC_DYING_S
     sta _boss_state
+.ifdef GAME_SOUNDS
+    jmp gs_bkill                                    ; task 29.2 sounds: the event boss_death; A = HIT_KILL, rts
+.else
     lda #HIT_KILL
     rts
+.endif
 @none:
     lda #HIT_NONE
     rts

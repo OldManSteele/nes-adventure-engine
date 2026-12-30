@@ -38,8 +38,8 @@ class Room:
 
     @property
     def max_camera_y(self) -> int:
-        """Vertical_Scrolling Room: the Room's extent minus one Playfield (13 Metatile rows, 208 pixels), R10.16."""
-        return self.height * 16 - 208
+        """Vertical_Scrolling Room: the Room's extent minus one Playfield (12 Metatile rows, 192 pixels, task 30), R10.16."""
+        return self.height * 16 - 192
 
 
 def _strip_comments(text: str) -> str:

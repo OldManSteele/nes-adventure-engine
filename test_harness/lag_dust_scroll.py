@@ -240,7 +240,7 @@ def report(label, info, ranges, labels, routs):
             print(f"   worst #{wi + 1}: pass {w[0]} frame {w[1]} cycles (cam {cams[int(w[0]) - 1]}, shots live {projs[int(w[0]) - 1]}): " + ", ".join(f"{k}={v}" for k, v in sorted(per.items(), key=lambda kv: -kv[1])[:8]))
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--game", default="dust_and_iron")
+    ap.add_argument("--game", default="template")
     ap.add_argument("--room", default="stream")
     ap.add_argument("--x", type=int, default=224)
     ap.add_argument("--y", type=int, default=144)

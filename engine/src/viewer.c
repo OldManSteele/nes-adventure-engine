@@ -100,6 +100,7 @@ void main(void)
     ppu_mask = 0;                       /* rendering stays off until the picture is ready */
     wait_frame();
     room_load(0);
+    wait_frame();                       /* 2026-12: room_load turns the NMI on at its end; the boot work that followed it ran into the next vblank (a lag frame since task 30). One handover first */
     viewer_state = 1;
 #ifdef FLOW
     flow_demo();                        /* task 12.4 part B: the --flow ROM runs the game flow (title, Ready_Screen, play, death) with the controller until the harness sets viewer_probe (world_probe.c), */

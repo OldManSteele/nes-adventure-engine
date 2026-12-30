@@ -1,7 +1,7 @@
 """Task 28.6: the shared Mana pool in the Build_Tool (build_tool/nesbuild/mana.py; R56.1, R56.3, R56.6, R56.7; design 5.22; D1 to D5 of docs/spec-proposals/mage-game-engine-features.md).
 Covers the exact Config_Errors (the `mana` entry at its boundaries, `pool` and `cost`, the Item effects, the mana_bar), the generated constants, the weapon_table row of a spell, the item_table
-effects, the Save_Record layout with Mana, the -D MANA switch (a game without a `mana` entry builds no mana code and keeps its bytes: the pin of games/levitate_world, a game ROM that was built before
-this task, and the symbols of a copy of the fixture without Mana), the fixture games/mana_world (two equal builds, the generator writes its files byte for byte) and the RAM it links.
+effects, the Save_Record layout with Mana, the -D MANA switch (a game without a `mana` entry builds no mana code: the symbols of a copy of the fixture without Mana;
+the pin of the game ROM of games/levitate_world was deleted 2026-12 with that fixture, which games/mage replaced), the fixture games/mana_world (two equal builds, the generator writes its files byte for byte) and the RAM it links.
 No emulator (test_harness/tests/test_mana.py runs the ROM). Long tests: none."""
 from __future__ import annotations
 import io
@@ -17,11 +17,10 @@ from nesbuild.items import NONE, decode_item_table, emit_item_table, item_names
 from nesbuild.tools import REPO_ROOT
 from nesbuild.weapons import WEAPON_ROW
 from test_sprites import build as build_sprites_of
-from test_hud_build import RAM_LIMIT, segment_sizes, sha, symbols
+from build_helpers import RAM_LIMIT, segment_sizes, sha, symbols
 
 PROJECT = REPO_ROOT / "games" / "mana_world"
 MAKE = REPO_ROOT / "build_tool" / "scripts" / "make_mana_world.py"
-LEVITATE_WORLD_GAME_SHA256_PREFIX = "e529c6c6"       # task 28.6: the first pin of the game ROM of games/levitate_world (it has no `mana` entry); this value is the ROM that task 28.8 built, before any mana code existed
 MANA = "mana: {max: 50, start: 30}"
 POOL = "    pool: mana\n    cost: 5\n"
 
@@ -295,13 +294,6 @@ def test_a_project_without_a_mana_entry_builds_no_mana_code(tmp_path):
     plain = (d / "mana_world-game.nes").read_bytes()
     assert build_project(PROJECT, tmp_path / "out2", game=True, out=io.StringIO(), err=io.StringIO()) == 0
     assert (tmp_path / "out2" / "mana_world-game" / "mana_world-game.nes").read_bytes() != plain
-
-
-def test_the_game_rom_of_a_project_without_mana_keeps_its_bytes(tmp_path):
-    """games/levitate_world has no `mana` entry: its game ROM is the one that task 28.8 built."""
-    game = "levitate_world"
-    assert build_project(REPO_ROOT / "games" / game, tmp_path / game, out=io.StringIO(), err=io.StringIO(), game=True) == 0
-    assert sha(tmp_path / game / f"{game}-game" / f"{game}-game.nes").startswith(LEVITATE_WORLD_GAME_SHA256_PREFIX)
 
 
 # ------------------------------------------------------------------------------------------------ the generator

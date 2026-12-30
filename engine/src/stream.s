@@ -1,21 +1,21 @@
 ; Streaming (design 4.4, task 2.4; R10.19, R9.15 to R9.18, R9.23).
 ;
-; A Metatile column is two tile columns (26 Tiles each, nametable rows 4 to 29) plus 7 Attribute_Table bytes (attribute
-; rows 1 to 7; row 0 is the HUD's). The main loop calls _stream_build, which fills _stream_buf from the map, and then
+; A Metatile column is two tile columns (24 Tiles each, nametable rows 6 to 29) plus 7 Attribute_Table bytes (attribute
+; rows 1 to 7; row 0 is the HUD's, and the upper half of row 1 is the HUD's too: task 30, the HUD_Band is 6 tile rows). The main loop calls _stream_build, which fills _stream_buf from the map, and then
 ; sets _stream_pending. The NMI calls stream_flush from ppu_flush, before the generic PPU buffer (design 3.3, rule 2).
 ;
-; _stream_buf layout (61 bytes):
+; _stream_buf layout (57 bytes):
 ;    0   high byte of the PPU address of the first Tile ($20 or $24: NT0 or NT1)
-;    1   low byte ($80 + 2 * (column and 15): nametable row 4, tile column of the left Tile)
-;    2   left tile column, 26 bytes, top to bottom      (Tile 0 of Metatile row r is at 2 + 2r, Tile 1 at 3 + 2r)
-;   28   right tile column, 26 bytes
-;   54   attribute bytes for attribute rows 1 to 7
+;    1   low byte ($C0 + 2 * (column and 15): nametable row 6, tile column of the left Tile)
+;    2   left tile column, 24 bytes, top to bottom      (Tile 0 of Metatile row r is at 2 + 2r, Tile 1 at 3 + 2r)
+;   26   right tile column, 24 bytes
+;   50   attribute bytes for attribute rows 1 to 7 (byte 0: Metatile row 0 in the lower half, the HUD's palette 3 in the upper half; byte k: rows 2k - 1 and 2k)
 ;
 ; Attribute bytes are recomputed from the map, never read back and merged (design 4.4, item 3): a byte holds four
 ; 2-bit palettes: top-left, top-right, bottom-left, bottom-right Metatile of a 2 x 2 group. The group is the pair of
-; columns (even, even+1) and the pair of rows (2a, 2a+1). So building column c reads the map cells of both columns of
+; columns (even, even+1) and the pair of rows (2a - 1, 2a). So building column c reads the map cells of both columns of
 ; its pair. If the partner column is outside the Room (odd width, last column), its palette is 0. The bottom row of
-; the Room (row 12) has no partner row below, its bottom quadrants are 0.
+; the Room (row 11) has no partner row below, its bottom quadrants are 0.
 ;
 ; The same bytes are written by the same code in the NMI (stream_flush) and at Room load (_stream_write_now): the
 ; two tile columns with PPUCTRL increment 32, then the attribute bytes one at a time.
@@ -38,6 +38,9 @@
 .export _stream_mirror
 .endif
 .exportzp _srow_ptr, _srow_ptr2, _srow_has2, _srow_bottom, _stream_kind, _stream_cam_y
+.ifdef WORLD
+.export _srow_edge, _srow_erow
+.endif
 .exportzp _stream_pending, _stream_queued, _stream_flushed, _stream_active
 .exportzp _stream_cam_x, _stream_cam_nt, _stream_map, _stream_w
 .import _mt_tl, _mt_tr, _mt_bl, _mt_br, _mt_pal
@@ -59,9 +62,9 @@ PPUSTATUS = $2002
 PPUADDR   = $2006
 PPUDATA   = $2007
 
-ATTR_OFFSET = 54
+ATTR_OFFSET = 50            ; task 30: a column is 2 + 24 + 24 tile bytes, then 7 attribute bytes (57 bytes)
 ROW_ATTR_OFFSET = 66
-STREAM_BUF_SIZE = 74        ; the larger of a column (61) and a row (74), design 4.4 item 8
+STREAM_BUF_SIZE = 74        ; the larger of a column (57) and a row (74), design 4.4 item 8
 
 .segment "ZEROPAGE"
 _stream_pending: .res 1     ; 1: _stream_buf is ready for the next NMI
@@ -91,6 +94,12 @@ _stream_flushed: .res 1     ; entries written by the NMI (wraps)
 .segment "BSS"
 _stream_buf:     .res STREAM_BUF_SIZE
 .ifdef WORLD
+.segment "EDGE"                 ; the bottom of the stack page (rom.py link_config: no RAM of the RAM area; the hardware stack never reaches it)
+_srow_edge:      .res 8     ; 2026-12 (task 30.7 decision 1): the palettes of the outgoing Room's edge row of a vertical Transition_Scroll, one byte an Attribute byte: the nibble
+                            ; n = pal(2j) | pal(2j+1) << 2 in both halves (n | n << 4), the partner half of the destination's first row (world.s queue_row_edge masks and merges it)
+_srow_erow:      .res 1     ; the Room row + 1 that _srow_edge holds (edge_capture), 0: none; transition_begin reads it once and clears it, and captures itself when it is 0     ; 2026-12 (task 30.7 decision 1): the palettes of the outgoing Room's edge row of a vertical Transition_Scroll, one nibble an Attribute byte
+                            ; (byte k: nibble 2k low, 2k+1 high; a nibble is pal(2j) | pal(2j+1) << 2), the partner half of the destination's first row (world.s queue_row_edge merges it after the build)
+.segment "BSS"
 _stream_mirror:  .res 1     ; the nametable mirroring that belongs to the staged Camera (task 9.2): the NMI writes it to $A000 first, then copies the Camera and writes the entry,
                             ; so a Room_Transition changes the mirroring, the scroll and the Streaming entry in the same vblank (R12.13). 0: vertical, 1: horizontal (R10.18)
 .endif
@@ -101,7 +110,7 @@ _stream_mirror:  .res 1     ; the nametable mirroring that belongs to the staged
 ; Builder (main loop). A = Room column. The map is row-major, so the cells of one column are W bytes apart: sb_ptr
 ; points at the pair's left cell and moves down one row at a time. Each row reads the left and the right cell of the
 ; pair: the palettes come from both, the Tiles from the column's own cell. The code exists twice, for an even column
-; (own = left cell) and an odd column (own = right cell), and the 13 rows are unrolled, so that no index has to be
+; (own = left cell) and an odd column (own = right cell), and the 12 rows are unrolled, so that no index has to be
 ; computed and every store is absolute. This is the hot path of Streaming (R9.23): about 1400 cycles (a loop
 ; version took 1658, over the 1500 of design 3.4). It costs about 1.9 KB of fixed-bank code.
 .macro TILES r
@@ -110,9 +119,9 @@ _stream_mirror:  .res 1     ; the nametable mirroring that belongs to the staged
     lda _mt_bl,y
     sta _stream_buf+3+2*(r)
     lda _mt_tr,y
-    sta _stream_buf+28+2*(r)
+    sta _stream_buf+26+2*(r)
     lda _mt_br,y
-    sta _stream_buf+29+2*(r)
+    sta _stream_buf+27+2*(r)
 .endmacro
 
 ; Leaves the 4-bit palette group of row r (left palette, right palette << 2) in A and moves sb_ptr to the next row.
@@ -131,7 +140,7 @@ _stream_mirror:  .res 1     ; the nametable mirroring that belongs to the staged
   .if own = 1
     TILES r
   .endif
-  .if (r) < 12
+  .if (r) < 11
     clc
     lda sb_ptr
     adc _stream_w
@@ -148,18 +157,27 @@ _stream_mirror:  .res 1     ; the nametable mirroring that belongs to the staged
 .endmacro
 
 .macro BUILD own
-    .repeat 6, k
-    ROW own, 2*k
-    sta sb_t                ; palettes of the upper row of the pair
+    ; Task 30: the HUD_Band is 6 tile rows, so Metatile row 0 (tile rows 6 and 7) is the lower half of Attribute byte row 1, whose upper half is the HUD (palette 3, bits 0 to 3 = $F).
+    ; Attribute byte k then holds Metatile rows 2k - 1 (upper) and 2k (lower): byte 0 row 0 only, bytes 1 to 5 rows 1 to 10 in pairs, byte 6 row 11 only (its lower half is below the Playfield).
+    ROW own, 0
+    asl
+    asl
+    asl
+    asl                     ; row 0: bits 4 to 7
+    ora #$0F                ; the HUD's half: palette 3
+    sta _stream_buf+ATTR_OFFSET
+    .repeat 5, k
     ROW own, 2*k+1
+    sta sb_t                ; palettes of the upper row of the pair
+    ROW own, 2*k+2
     asl
     asl
     asl
     asl                     ; lower row: bits 4 to 7
     ora sb_t
-    sta _stream_buf+ATTR_OFFSET+k
+    sta _stream_buf+ATTR_OFFSET+1+k
     .endrepeat
-    ROW own, 12             ; row 12 has no row below it: the bottom quadrants stay 0
+    ROW own, 11             ; row 11 has no row below it: the bottom quadrants stay 0
     sta _stream_buf+ATTR_OFFSET+6
     jmp stream_build_done
 .endmacro
@@ -175,7 +193,7 @@ stream_build:
     lda sb_col
     and #$0F
     asl
-    ora #$80                ; row 4 of the nametable: 4 * 32 = $80
+    ora #$C0                ; row 6 of the nametable: 6 * 32 = $C0
     sta _stream_buf+1
     lda #0
     sta _stream_kind
@@ -269,7 +287,7 @@ stream_write:
     sta PPUADDR
     lda _stream_buf+1
     sta PPUADDR
-    .repeat 26, i
+    .repeat 24, i
     lda _stream_buf+2+i
     sta PPUDATA
     .endrepeat
@@ -278,8 +296,8 @@ stream_write:
     ldx _stream_buf+1
     inx                     ; right tile column
     stx PPUADDR
-    .repeat 26, i
-    lda _stream_buf+28+i
+    .repeat 24, i
+    lda _stream_buf+26+i
     sta PPUDATA
     .endrepeat
     lda sw_ctl
@@ -288,7 +306,7 @@ stream_write:
     and #$04
     ora #$23
     tay
-    lda _stream_buf+1       ; tile column = low byte - $80; attribute column = tile column / 4
+    lda _stream_buf+1       ; tile column = low byte - $C0; attribute column = tile column / 4
     and #$1F
     lsr
     lsr
@@ -309,7 +327,7 @@ stream_write:
     rts
 
 ; ---------------------------------------------------------------------------------------------------------
-; Row builder (main loop, Vertical_Scrolling Room). A = ring slot (0 to 27). Inputs in zero page: _srow_ptr (the 16 map
+; Row builder (main loop, Vertical_Scrolling Room). A = ring slot (0 to 26). Inputs in zero page: _srow_ptr (the 16 map
 ; bytes of the Room row), _srow_ptr2 and _srow_has2 (the partner row), _srow_bottom. The 16 Metatiles are unrolled, as in
 ; the column builder, so every store is absolute. The own palettes go into the attribute bytes first (low nibble of byte
 ; m/2 holds Metatiles 2j and 2j+1: 2-bit palettes at bits 0-1 and 2-3), then the partner's are merged into the other
@@ -375,9 +393,9 @@ stream_build_row:
     sta sb_col
     lda #1
     sta _stream_kind
-    ; PPU address of the slot's first tile row: page A $2080 + 64 * slot, page B $2800 + 64 * (slot - 13)
+    ; PPU address of the slot's first tile row: page A $20C0 + 64 * slot, page B $2800 + 64 * (slot - 12)
     lda sb_col
-    cmp #13
+    cmp #12
     bcs @page_b
     lsr
     lsr
@@ -388,7 +406,7 @@ stream_build_row:
     ror
     ror                         ; (slot and 3) * 64
     clc
-    adc #$80
+    adc #$C0
     sta sb_mask
     lda sb_pl
     adc #$20
@@ -396,7 +414,7 @@ stream_build_row:
     jmp @addr_done
 @page_b:
     sec
-    sbc #13
+    sbc #12
     sta sb_mask
     lsr
     lsr
@@ -440,12 +458,25 @@ stream_build_row_own_done:
     bne @shift_own
     jmp stream_build_row_done   ; upper row: the high nibbles stay 0
 @shift_own:
+    lda sb_col
+    beq @shift_hud          ; task 30: slot 0 (tile rows 6 and 7) is the lower half of Attribute byte row 1, the upper half is the HUD's palette 3
     .repeat 8, j
     lda _stream_buf+ROW_ATTR_OFFSET+j
     asl
     asl
     asl
     asl
+    sta _stream_buf+ROW_ATTR_OFFSET+j
+    .endrepeat
+    jmp stream_build_row_done
+@shift_hud:
+    .repeat 8, j
+    lda _stream_buf+ROW_ATTR_OFFSET+j
+    asl
+    asl
+    asl
+    asl
+    ora #$0F
     sta _stream_buf+ROW_ATTR_OFFSET+j
     .endrepeat
 stream_build_row_done:
@@ -634,15 +665,15 @@ gp_col_entry:
 @out:
     rts
 @cyes:
-    lda _ov_list+1,x                            ; rows gt_c0 to gt_c1 - 1 of the rectangle inside the 13 rows
-    cmp #13
+    lda _ov_list+1,x                            ; rows gt_c0 to gt_c1 - 1 of the rectangle inside the 12 rows
+    cmp #12
     bcs @out
     sta gt_c0
     clc
     adc _ov_list+3,x
-    cmp #14
+    cmp #13
     bcc @c1
-    lda #13
+    lda #12
 @c1:
     sta gt_c1
     lda gt_c
@@ -663,23 +694,24 @@ gp_col_entry:
     lda _mt_bl,y
     sta _stream_buf+3,x
     lda _mt_tr,y
-    sta _stream_buf+28,x
+    sta _stream_buf+26,x
     lda _mt_br,y
-    sta _stream_buf+29,x
+    sta _stream_buf+27,x
     inc gt_r
     lda gt_r
     cmp gt_c1
     bcc @ctile
 @cattrs:
-    lda gt_c0
+    lda gt_c0                                   ; task 30: Attribute byte k holds the rows 2k - 1 and 2k, so the first byte of row gt_c0 is (gt_c0 + 1) / 2
+    clc
+    adc #1
     lsr a
     sta gt_r0
 @cattr:
     lda gt_r0
     asl a
-    sta gt_rt
-    ora #1
     sta gt_rb
+    jsr col_rows_of_byte
     jsr attr_calc
     ldx gt_r0
     sta _stream_buf+ATTR_OFFSET,x
@@ -688,6 +720,7 @@ gp_col_entry:
     asl a
     cmp gt_c1
     bcc @cattr
+    beq @cattr
     rts
 ; Entry X of ov_list into the row build of Room row gt_r1.
 gp_row_entry:
@@ -799,21 +832,20 @@ gate_patch:
     lda _mt_bl,y
     sta _stream_buf+3,x
     lda _mt_tr,y
-    sta _stream_buf+28,x
+    sta _stream_buf+26,x
     lda _mt_br,y
-    sta _stream_buf+29,x
+    sta _stream_buf+27,x
     inc gt_r
     lda gt_r
-    cmp #13
+    cmp #12
     bcc @ctile
     ldx #0
 @cattr:
     stx gt_k
     txa
     asl a
-    sta gt_rt
-    ora #1
     sta gt_rb
+    jsr col_rows_of_byte
     jsr attr_calc
     ldx gt_k
     sta _stream_buf+ATTR_OFFSET,x
@@ -1034,7 +1066,30 @@ attr_calc:
     jsr qpal                                    ; top left
     pla
     sta gt_c
+    lda gt_rt
+    cmp #$FE                                    ; task 30: the HUD's half of Attribute byte row 1 (rows 4 and 5 of the nametable) is palette 3
+    bne @plain
     lda gt_v
+    ora #$0F
+    rts
+@plain:
+    lda gt_v
+    rts
+.ifdef WEAK
+.pushseg
+.segment "LOWCODE"                              ; task 30: the $C000 code area of the game ROM with weak walls is full; these three helpers go to the $E000 bank, which has room
+.endif
+; gt_rb = 2k (the lower Metatile row of Attribute byte k of a column entry): gt_rt = 2k - 1, or $FE (the HUD) for k = 0. Task 30.
+col_rows_of_byte:
+    lda gt_rb
+    bne @k
+    lda #$FE
+    sta gt_rt
+    rts
+@k:
+    sec
+    sbc #1
+    sta gt_rt
     rts
 qpal:
     sta gt_r
@@ -1045,25 +1100,46 @@ qpal:
     sta gt_v
     rts
 ; gt_rt, gt_rb = the rows of the Attribute_Table byte of Room row gt_r. A Horizontal or Non_Scrolling Room pairs rows 2a and 2a + 1; a Vertical_Scrolling Room pairs ring slots
-; (A = the slot of the row; R45.20, the ring_partner rule of rload.c and world.s): slots 12 and 27 stand alone (the lower half is 0), else the lower slot of the pair is the upper row.
+; (A = the slot of the row; R45.20, the ring_partner rule of rload.c and world.s): slot 0 is the lower half of its byte (the HUD is the upper half), slots 11 and 26 stand alone (the lower half is 0), else the lower slot of the pair is the upper row.
 group_rows:
     ldx _rl_type
     cpx #2
     beq @vertical
+    lda gt_r                                    ; task 30: Attribute byte k holds the rows 2k - 1 (upper) and 2k (lower); row 0 is the lower half of byte 0 (the upper half is the HUD, $FE)
+    and #1
+    bne @odd
     lda gt_r
-    and #$FE
+    sta gt_rb
+    beq @hud
+    sec
+    sbc #1
     sta gt_rt
-    ora #1
+    rts
+@hud:
+    lda #$FE
+    sta gt_rt
+    rts
+@odd:
+    lda gt_r
+    sta gt_rt
+    clc
+    adc #1
     sta gt_rb
     rts
 @vertical:
+    cmp #0
+    beq @hud0                                   ; slot 0 (tile rows 6 and 7): the lower half of Attribute byte row 1, the HUD above it
+    cmp #11
+    beq @alone
+    cmp #26
+    beq @alone
     cmp #12
-    beq @alone
-    cmp #27
-    beq @alone
-    cmp #13                                     ; task 15 part B1: slots 13 to 26 were taken as pairs from 0 (a `bcc @low` after `cmp #27` skipped the subtraction), so a gate row in page B
-    bcc @low                                    ; had its Attribute byte built with the wrong partner row (test_gate_vworld.py)
-    sbc #13                                     ; carry set: slots 13 to 26 pair up from 13
+    bcc @page_a
+    sbc #12                                     ; carry set: slots 12 to 25 pair up from 12
+    jmp @low
+@page_a:
+    sec
+    sbc #1                                      ; slots 1 to 10 pair up from 1
 @low:
     and #1
     bne @lower
@@ -1086,7 +1162,16 @@ group_rows:
     lda #$FF
     sta gt_rb
     rts
-; A = the ring slot of Room row A: (row mod 28 + rl_orig) mod 28.
+@hud0:
+    lda gt_r
+    sta gt_rb
+    lda #$FE
+    sta gt_rt
+    rts
+.ifdef WEAK
+.popseg
+.endif
+; A = the ring slot of Room row A: (row mod 27 + rl_orig) mod 27.
 slot_of:
     cmp #RING_SLOTS
     bcc @mod
@@ -1100,7 +1185,7 @@ slot_of:
     sbc #RING_SLOTS
 @done:
     rts
-RING_SLOTS = 28
+RING_SLOTS = 27
 .ifdef GAME
 .segment "BANK8"                                ; task 14.2 part B2: the game ROM with gates: code bank 0 is full there; item.c calls it with bank 8
 .elseif .defined(MESSAGES)
@@ -1108,8 +1193,8 @@ RING_SLOTS = 28
 .else
 .segment "CODE"                                 ; the rest is only for _gate_redraw: the $C000 code area of this ROM (the $E000 bank is full)
 .endif
-; gt_alo, gt_ahi = the PPU address of the upper left Tile of cell (gt_c, gt_r): Room column c at ring column (c + rl_orig) mod 32, nametable row 4 + 2 * row; Room row r of a
-; Vertical_Scrolling Room in slot s: page A $2080 + 64 * s, page B $2800 + 64 * (s - 13), Tile column 2 * c. Clobbers X, Y, gt_t.
+; gt_alo, gt_ahi = the PPU address of the upper left Tile of cell (gt_c, gt_r): Room column c at ring column (c + rl_orig) mod 32, nametable row 6 + 2 * row; Room row r of a
+; Vertical_Scrolling Room in slot s: page A $20C0 + 64 * s, page B $2800 + 64 * (s - 12), Tile column 2 * c. Clobbers X, Y, gt_t.
 tile_addr:
     lda _rl_type
     cmp #2
@@ -1121,7 +1206,7 @@ tile_addr:
     tax
     and #15
     asl a
-    ora #$80
+    ora #$C0
     sta gt_alo
     txa
     and #16
@@ -1135,10 +1220,10 @@ tile_addr:
     lda gt_r
     jsr slot_of
     ldx #$20
-    ldy #$80
-    cmp #13
+    ldy #$C0
+    cmp #12
     bcc @page
-    sbc #13
+    sbc #12
     ldx #$28
     ldy #0
 @page:
@@ -1295,11 +1380,11 @@ _gate_redraw:
     sta gt_c1
     jmp @clipped
 @vertical:
-    cmp gt_r0                                   ; rows first to first + 13 (VROOM_ROWS_AHEAD)
+    cmp gt_r0                                   ; rows first to first + 12 (VROOM_ROWS_AHEAD)
     bcc :+
     sta gt_r0
 :   clc
-    adc #13
+    adc #12
     bcs @clipped
     cmp gt_r1
     bcs @clipped

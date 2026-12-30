@@ -1,5 +1,5 @@
 """Task 12.2: Checkpoints and the respawn (R44.6, R44.17, R44.30; design 5.21, 5.19; docs/spec-proposals/game-flow.md section 1).
-The ROM is `nesbuild build games/checkpoint_world --combat-world --boss-probe`: games/gate_world without the Enemy placements of hub and climb, plus a Checkpoint in hub (Room 1, at 64/152) and in
+The ROM is `nesbuild build games/checkpoint_world --combat-world --boss-probe`: games/gate_world without the Enemy placements of hub and climb, plus a Checkpoint in hub (Room 1, at 64/136) and in
 climb (Room 2, at 64/584). start (Room 0, Meadow, a Boss Room) and grapple (Room 3, Cave, a Boss Room) hold none. The ROM has -D CHECKPOINTS: room_load, a Transition_Scroll and a Fade_Transition
 all open the Room through open_room (rload.c), which calls checkpoint_load (fade.c): a Room with a Checkpoint overwrites rs_room, rs_x, rs_y; a Room without one leaves them. fade.c does not
 replace a Checkpoint by the Area entry of R13.8 (rl_cp); a Room without a Checkpoint that is entered across an Area border is still recorded as before (R13.8).
@@ -20,7 +20,7 @@ from test_transition_enemies import Seq, UP, RIGHT
 from test_world import Step, play, REPO
 PROJECT = REPO / "games" / "checkpoint_world"
 START, HUB, CLIMB, GRAPPLE = 0, 1, 2, 3
-HUB_CP, CLIMB_CP = (64, 152), (64, 584)
+HUB_CP, CLIMB_CP = (64, 136), (64, 584)
 DEAD = 6
 LASSO = 4
 READS = [("rs_room", 0, 1), ("rs_x", 0, 2), ("rs_y", 0, 2), ("rl_index", 0, 1), ("rl_cp", 0, 1), ("ph_x", 1, 2), ("ph_y", 1, 2), ("ph_state", 0, 1), ("ph_health", 0, 1), ("fd_phase", 0, 1),
@@ -59,13 +59,13 @@ def run(built):
     mark("start_loaded")
     k["death_none"] = death()
     # 2. a Direct_Load of hub records its Checkpoint; a Direct_Load of start (no Checkpoint) leaves it; a death returns to hub
-    s.load(HUB, 120, 152)
+    s.load(HUB, 120, 136)
     mark("hub_loaded")
     s.load(START, 100, 152)
     mark("start_loaded_again")
     k["death_hub"] = death()
     # 3. a Fade_Transition into climb (another Area, which has a Checkpoint): the Checkpoint wins over the Area entry; a death returns to it, and the respawn Direct_Load records it again
-    s.load(HUB, 120, 100)
+    s.load(HUB, 120, 84)
     s.frames(8)
     s.trigger(116, 0, UP, vy=0xFF00)
     s.frames(FRAMES_FADE)
@@ -76,9 +76,9 @@ def run(built):
     k["death_climb"] = death()
     # 4. a Fade_Transition into grapple (another Area, no Checkpoint) records the Area entry (R13.8); a death returns there
     s.add(Step(0, [("ability_mask", 0, (1 << LASSO), 2)]))
-    s.load(HUB, 120, 152)
+    s.load(HUB, 120, 136)
     s.frames(8)
-    s.trigger(250, 152, RIGHT)
+    s.trigger(250, 136, RIGHT)
     s.frames(FRAMES_FADE)
     mark("grapple_by_fade")
     k["death_grapple"] = death()
@@ -117,9 +117,9 @@ def test_a_room_without_a_checkpoint_entered_across_an_area_is_still_recorded_as
     k, recs, entry = run
     r = recs[k["grapple_by_fade"]]
     assert r["fd_phase"] == 0 and r["rl_index"] == GRAPPLE and r["rl_cp"] == 0
-    assert record(r) == (GRAPPLE, 16, 152)                                          # the Entry_Position of hub.east in grapple (R13.8)
+    assert record(r) == (GRAPPLE, 16, 136)                                          # the Entry_Position of hub.east in grapple (R13.8)
     before, end = k["death_grapple"]
-    assert standing(recs[end]) == (GRAPPLE, 16, 152)
+    assert standing(recs[end]) == (GRAPPLE, 16, 136)
 @emulator
 def test_a_death_leaves_the_flags_the_abilities_and_the_maxima_unchanged(run):
     k, recs, entry = run

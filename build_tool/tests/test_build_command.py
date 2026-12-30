@@ -81,7 +81,7 @@ def test_the_build_reads_audio_song_limits_json_of_the_project(tmp_path, capsys)
     shutil.copytree(TEMPLATE, game)
     assert main(["build", str(game), "--build-root", str(tmp_path / "b0")]) == 0
     out = capsys.readouterr()
-    assert [ln for ln in out.err.splitlines() if ln.startswith("warning:")] == [] and "track theme: 2915 of 3700 cycles at pattern 0, row 0" in out.out
+    assert [ln for ln in out.err.splitlines() if ln.startswith("warning:")] == [] and "track theme: 2932 of 3700 cycles at pattern 0, row 0" in out.out
     (game / "audio" / "song_limits.json").unlink()
     assert main(["build", str(game), "--build-root", str(tmp_path / "b1")]) == 0
     out = capsys.readouterr()

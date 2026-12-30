@@ -17,7 +17,7 @@ from nesbuild.diagnostics import ErrorList
 from nesbuild.save import SaveLayout
 from nesbuild.studies import check_studies
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import sha
+from build_helpers import sha
 from test_slide_build import SLIDE_DEMO_SHA256_PREFIX
 from test_sprites_build import SPRITES_SHA256_PREFIX
 PROJECT = REPO_ROOT / "games" / "study_world"
@@ -84,7 +84,7 @@ def test_a_room_listed_twice_names_the_second_entry(project, tmp_path):
     err = fails(project, tmp_path)
     assert "studies[study_c].room" in err and '"study_c" listed twice' in err, err
 def test_two_desks_in_a_room_name_the_second(project, tmp_path):
-    objects(project, "study_c", lambda things: things.append({"id": 9, "class": "Desk", "name": "desk2", "x": 64, "y": 152, "width": 0, "height": 0, "visible": True}))
+    objects(project, "study_c", lambda things: things.append({"id": 9, "class": "Desk", "name": "desk2", "x": 64, "y": 136, "width": 0, "height": 0, "visible": True}))
     err = fails(project, tmp_path)
     assert "maps/study_c.json" in err and "placements[desk2]" in err and "at most one Desk in the Room study_c" in err, err
 @pytest.mark.parametrize("name, ok", [("A" * 20, True), ("A" * 21, False), ("A", True), ("MEADOW 2", True), ("meadow", False), ("GATE!", False)])
@@ -124,7 +124,7 @@ def test_the_constants_and_the_tables(built):
     assert "STUDY_COUNT = 4" in inc and "STUDY_TEXT_FIRST = 6" in inc
     tables = (built / "generated" / "studies_generated.h").read_text()
     assert "study_room[STUDY_COUNT] = { 0, 1, 2, 3 }" in tables and "study_x[STUDY_COUNT] = { 128, 128, 128, 128 }" in tables
-    assert "study_y[STUDY_COUNT] = { 152, 152, 152, 152 }" in tables and "study_flag[STUDY_COUNT] = { 0, 1, 2, 3 }" in tables
+    assert "study_y[STUDY_COUNT] = { 136, 136, 136, 136 }" in tables and "study_flag[STUDY_COUNT] = { 0, 1, 2, 3 }" in tables
 def test_the_saved_flags_follow_the_defeated_flags_in_the_flags_field(built):
     rec = (built / "generated" / "save_record.h").read_text()
     assert re.search(r"SAVE_SIZE_FLAGS\s+1 ", rec) and re.search(r"SAVE_COLLECTED_BYTES\s+0 ", rec), rec          # four Saved flags: one byte, no Item, no Boss
@@ -153,7 +153,7 @@ def test_a_desk_only_game_turns_the_other_save_points_off(built):
     assert re.search(r"#define SAVE_AREA_OFF\s+3 ", header)             # both Areas: no save_on_enter (the Engine's save_request drops Area-entry requests)
     assert "SAVE_CHECKPOINT_OFF" not in header and "SAVE_BOSS_OFF" not in header and "SAVE_ITEM" not in header     # no Checkpoint, Boss or Item exists
 def test_a_checkpoint_without_save_in_a_desk_game_is_off(project, tmp_path):
-    objects(project, "study_b", lambda things: things.append({"id": 9, "class": "Checkpoint", "name": "cp", "x": 64, "y": 152, "width": 0, "height": 0, "visible": True}))
+    objects(project, "study_b", lambda things: things.append({"id": 9, "class": "Checkpoint", "name": "cp", "x": 64, "y": 136, "width": 0, "height": 0, "visible": True}))
     code, err = run(project, tmp_path / "out")
     assert code == 0, err
     assert "#define SAVE_CHECKPOINT_OFF" in (tmp_path / "out" / "study_world-game" / "generated" / "config_generated.h").read_text()

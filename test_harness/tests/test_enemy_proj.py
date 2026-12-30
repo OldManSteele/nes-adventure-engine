@@ -539,7 +539,7 @@ def test_the_draw_hook_writes_the_enemy_projectiles_into_the_8_oam_entries_16_to
     oam = r[d]["oam_buf"]
     hx, hy = SPARK["offset_x"] + SPARK["width"] // 2, SPARK["offset_y"] + SPARK["height"] // 2
     for k, (cx, cy) in enumerate(centers):
-        want = (cy - hy + dy + 32 - 1, tile, spark.palette & 3, cx - hx + dx)
+        want = (cy - hy + dy + 48 - 1, tile, spark.palette & 3, cx - hx + dx)
         assert tuple(oam[64 + 4 * k:64 + 4 * k + 4]) == want, k
     for k in range(3, 8):
         assert oam[64 + 4 * k] == 0xFF, k

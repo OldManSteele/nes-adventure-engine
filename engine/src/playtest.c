@@ -101,7 +101,7 @@ typedef unsigned char hud_pos;
 #endif
 #define FONT_SPACE          0
 #define FONT_0              16
-#define PLAYFIELD_TOP       32      /* screen line of Room pixel row 0 (CAMERA_Y) */
+#define PLAYFIELD_TOP       48      /* screen line of Room pixel row 0 (CAMERA_Y) */
 #define BOX_TILE_BODY       1       /* sprite Tiles of engine/src/chr.s: solid colour 2, and the same with an eye */
 #define BOX_TILE_EYE        4
 #define BOX_MAX_SPRITES     16      /* the box is cut to 16 Sprites (a 32 by 32 hitbox is 16) */

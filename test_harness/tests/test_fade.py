@@ -287,7 +287,9 @@ def check_fade(b, rooms, recs, f, ctx):
     assert at_load["rl_loads"] == prev["rl_loads"] + 1 and at_load["rl_area"] == dst_area
     assert (at_load["rl_cam"], at_load["rl_type"], at_load["rl_orig"]) == (cam, dst.type, 0), (at_load["rl_cam"], cam)
     assert at_load["stream_mirror"] == int(dst.type == VERTICAL) and at_load["split_vertical"] == int(dst.type == VERTICAL)       # R13.3, R14.20
-    assert (at_load["area_r0"], at_load["area_r1"]) == (b.area_r0[dst_area], b.area_r0[dst_area] + 2)       # task 13.8: the destination Area's banks (was the constant 8 of Area 0)
+    # task 13.8: the destination Area's banks. After an Area_Intro (a text screen in the HUD bank, SPLIT_HUD_R0 = 0) the load frame keeps R0 on the HUD bank, whose font the text still needs (fade.c, FP_LOAD); R0 is set to the Area's bank in the last load frame
+    want_r0 = 0 if ctx["area_change"] else b.area_r0[dst_area]
+    assert (at_load["area_r0"], at_load["area_r1"]) == (want_r0, b.area_r0[dst_area] + 2)
     vertical = dst.type == VERTICAL
     win = cam % ring.RING_PIXELS if vertical else cam
     assert (at_load["camera_x"], at_load["camera_nt"], at_load["camera_y"]) == scroll_of(win, vertical), at_load       # R13.3, R14.17: the Camera of the destination
@@ -437,7 +439,7 @@ def test_the_area_intro_and_the_loaded_room_are_in_the_nametables_inside_the_tit
         nt, mirror = nametables(result, n_mid)
         check_intro_picture(two, nt, name, mirror)
         mid = recs[f["calls"][k_mid - 1] + 1]
-        assert (mid["camera_x"], mid["camera_nt"], mid["camera_y"], mid["area_r0"], mid["stream_mirror"], mid["split_vertical"]) == (0, 0, 32, 0, 0, 0), mid
+        assert (mid["camera_x"], mid["camera_nt"], mid["camera_y"], mid["area_r0"], mid["stream_mirror"], mid["split_vertical"]) == (0, 0, 48, 0, 0, 0), mid
         nt, mirror = nametables(result, n_end)
         dst = rooms[ctx["dest"]]
         check_room_picture(two, rooms, nt, mirror, dst, camera_for(dst, ctx["entry"]))

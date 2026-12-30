@@ -13,24 +13,26 @@
 ;
 ; Camera rules (R10.12 to R10.17, design 5.19). The Camera has one coordinate, along the Scroll_Axis of the Room_Type: pixels from the start of the Room.
 ;   Non_Scrolling: fixed at 0 (R10.12). Horizontal_Scrolling: keeps the horizontal center of the Player_Hitbox on screen x 128 (R2.13, task 13A.1).
-;   Vertical_Scrolling: keeps the vertical center of the Player_Hitbox on screen y 104 of the 208 line Playfield (R2.14). The Camera is clamped to 0 and to the extent of the Room minus one screen (R10.15, R10.16), moves at most 16 pixels a frame (design 5.19, 4.4 item 1),
+;   Vertical_Scrolling: keeps the vertical center of the Player_Hitbox on screen y 96 of the 192 line Playfield (R2.14). The Camera is clamped to 0 and to the extent of the Room minus one screen (R10.15, R10.16), moves at most 16 pixels a frame (design 5.19, 4.4 item 1),
 ;   and the Player keeps moving to the Room edge when the Camera is clamped (R10.17: the Camera does not look at the Player's position beyond the clamp).
 ; Streaming (R10.19): when the Camera crosses a 16 pixel boundary, one Metatile column (Horizontal_Scrolling) or row (Vertical_Scrolling) is built into
 ; stream_buf and published for the next NMI: moving forward the one 16 columns (13 rows) past the new first unit, moving back the new first unit. Rows are in a
-; ring of 28 slots with Room row r in slot r mod 28 (origin 0, design 4.3).
+; ring of 27 slots with Room row r in slot r mod 27 (origin 0, design 4.3).
 ; Camera staging: stream_cam_x, stream_cam_nt and stream_cam_y, which the NMI copies in the same vblank as the entry.
 ; Ring origin (task 9.2, rl_orig): a Room that a Transition_Scroll entered does not start at ring column or slot 0. Room column c is at ring column (c + rl_orig) mod 32,
-; Room row r in slot (r + rl_orig) mod 28; a Direct_Load sets 0. queue_column, queue_row and cam_stage apply it; transition.c calls queue_column and queue_row too.
+; Room row r in slot (r + rl_orig) mod 27; a Direct_Load sets 0. queue_column, queue_row and cam_stage apply it; transition.c calls queue_column and queue_row too.
 ;
 ; Scratch: ptr1 to ptr4, tmp1 to tmp4 (cc65 runtime zero page; the routines are never called from the NMI or the IRQ).
 .export _camera_start, _camera_update, camera_update_rts, camera_start_rts
 .export _rl_type, _rl_cam, _rl_cam_max, _rl_ring, _rl_blob, _rl_orig
-.export _queue_column, _queue_row
+.export _queue_column, _queue_row, _queue_row_edge, _edge_capture
 .import _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .ifdef SLIDE
 .import _ph_sby, _ph_sbh                            ; task 13A.9: the standing hitbox while the Player slides (the Camera follows the standing Player_Hitbox, R2.14)
 .endif
 .import stream_build, stream_build_row, _stream_buf
+ROW_ATTR = 66                                       ; stream.s ROW_ATTR_OFFSET: the 8 attribute bytes of a row entry
+.import _srow_edge, _srow_erow, _mt_pal                          ; 2026-12 (task 30.7 decision 1): the outgoing edge row of a vertical Transition_Scroll
 .importzp _stream_map, _stream_cam_x, _stream_cam_nt, _stream_cam_y, _stream_pending, _stream_queued
 .importzp _srow_ptr, _srow_ptr2, _srow_has2, _srow_bottom
 .importzp ptr1, ptr2, ptr3, ptr4, tmp1, tmp2, tmp3, tmp4
@@ -39,27 +41,27 @@ RL_NON_SCROLLING = 0                                ; Room_Type codes of the Roo
 RL_HORIZONTAL    = 1
 RL_VERTICAL      = 2
 CAMERA_MAX_STEP  = 16
-RING_SLOTS       = 28
-RING_PIXELS      = 448
-PAGE_B_PIXELS    = 208
-ROWS_AHEAD       = 13                               ; moving down, the row that becomes visible is new_row + 13
+RING_SLOTS       = 27
+RING_PIXELS      = 432
+PAGE_B_PIXELS    = 192
+ROWS_AHEAD       = 12                               ; moving down, the row that becomes visible is new_row + 12
 COLUMNS_AHEAD    = 16
 
 .segment "BSS"
 _rl_type:    .res 1                                 ; Room_Type code of the loaded Room (RL_*)
 _rl_cam:     .res 2                                 ; the Camera: pixels from the start of the Room along the Scroll_Axis
 _rl_cam_max: .res 2                                 ; the largest Camera position: extent minus one screen (0 in a Non_Scrolling Room)
-_rl_ring:    .res 2                                 ; Vertical_Scrolling: the ring pixel of the first Playfield scanline (0 to 447, design 4.3)
+_rl_ring:    .res 2                                 ; Vertical_Scrolling: the ring pixel of the first Playfield scanline (0 to 431, design 4.3)
 _rl_blob:    .res 2                                 ; the Room blob of the loaded Room, in the data window (Room_Header, Doors, Doorways, Metatile_Map)
 _rl_orig:    .res 1                                 ; the ring origin (task 9.2): Horizontal_Scrolling: the ring column of Room column 0 (0 to 31, even); Vertical_Scrolling: the slot of
-                                                    ; Room row 0 (0 to 27); 0 after a Direct_Load. A Non_Scrolling Room has the origin of the ring it rests in (transition.c)
+                                                    ; Room row 0 (0 to 26); 0 after a Direct_Load. A Non_Scrolling Room has the origin of the ring it rests in (transition.c)
 
 .segment "BANK2"
 
 ; The three edges by Room_Type (index 0 is unused: a Non_Scrolling Room has no Camera movement).
-edge_left:   .byte 0, 128, 104                      ; the Player's center is kept on this screen position (R2.13, R2.14, task 13A.1): both edges are the centre, no dead zone
-edge_right:  .byte 0, 128, 104                      ;   the same value, so the Camera follows every pixel the Player moves (still at most 16 a frame)
-centre:      .byte 0, 128, 104                      ; half a screen: the screen position that a Direct_Load puts the Player's center on
+edge_left:   .byte 0, 128, 96                      ; the Player's center is kept on this screen position (R2.13, R2.14, task 13A.1): both edges are the centre, no dead zone
+edge_right:  .byte 0, 128, 96                      ;   the same value, so the Camera follows every pixel the Player moves (still at most 16 a frame)
+centre:      .byte 0, 128, 96                      ; half a screen: the screen position that a Direct_Load puts the Player's center on
 
 ; ptr2 = the Player's center on the Scroll_Axis, in Room pixels (16 bit, two's complement: above the Room it is negative). Needs a scrolling Room_Type.
 cam_axis:
@@ -159,7 +161,7 @@ cam_stage:
     adc tmp1
     and #1                                          ; the ring is 512 pixels wide: bit 8 selects the nametable
     sta _stream_cam_nt
-    lda #32                                         ; the Playfield starts at nametable row 4
+    lda #48                                         ; the Playfield starts at nametable row 6
     sta _stream_cam_y
     rts
 @vertical:
@@ -171,7 +173,7 @@ cam_stage:
     cmp #PAGE_B_PIXELS
     bcs @page_b
     clc
-    adc #32
+    adc #48
     sta _stream_cam_y
     lda #0
     sta _stream_cam_nt
@@ -179,7 +181,7 @@ cam_stage:
 @page_b:
     lda _rl_ring
     sec
-    sbc #PAGE_B_PIXELS                              ; the low byte of ring - 208 (at most 239)
+    sbc #PAGE_B_PIXELS                              ; the low byte of ring - 192 (at most 239)
     sta _stream_cam_y
     lda #2
     sta _stream_cam_nt
@@ -224,7 +226,7 @@ _camera_start:
     lda _rl_type
     cmp #RL_VERTICAL
     bne @stage
-    lda _rl_cam                                     ; ring = cam mod 448 (Room row r is in slot r mod 28, so the ring pixel of the Camera is cam mod 448)
+    lda _rl_cam                                     ; ring = cam mod 432 (Room row r is in slot r mod 27, so the ring pixel of the Camera is cam mod 432)
     sta _rl_ring
     lda _rl_cam+1
     sta _rl_ring+1
@@ -358,7 +360,7 @@ _camera_update:
     lda _rl_type
     cmp #RL_VERTICAL
     bne @fwd_unit
-    lda _rl_ring                                    ; ring += step, modulo 448
+    lda _rl_ring                                    ; ring += step, modulo 432
     clc
     adc tmp1
     sta _rl_ring
@@ -388,7 +390,7 @@ _camera_update:
 @none_ahead:
     jmp @staged
 @ahead:
-    lda _rl_type                                    ; the one past the edge: 16 columns, or 13 rows, past the new first unit
+    lda _rl_type                                    ; the one past the edge: 16 columns, or 12 rows, past the new first unit
     cmp #RL_VERTICAL
     beq @fwd_row
     lda tmp3
@@ -429,7 +431,7 @@ _camera_update:
     lda _rl_type
     cmp #RL_VERTICAL
     bne @back_unit
-    lda _rl_ring                                    ; ring -= step, modulo 448
+    lda _rl_ring                                    ; ring -= step, modulo 432
     sec
     sbc tmp1
     sta _rl_ring
@@ -437,7 +439,7 @@ _camera_update:
     sbc #0
     sta _rl_ring+1
     bcs @back_unit
-    lda _rl_ring                                    ; below 0: add 448
+    lda _rl_ring                                    ; below 0: add 432
     clc
     adc #<RING_PIXELS
     sta _rl_ring
@@ -483,13 +485,50 @@ queue_column:
     txa
     and #$0F
     asl a
-    ora #$80                                        ; nametable row 4
+    ora #$C0                                        ; nametable row 6
     sta _stream_buf+1
     lda #1
     sta _stream_pending                             ; publish last: the NMI takes the entry only when this is set
     inc _stream_queued
     rts
 
+; void __fastcall__ edge_capture(unsigned char row) (2026-12, task 30.7 decision 1): the palettes of Room row A of the current Room (call before the destination
+; of a vertical Transition_Scroll is opened) into _srow_edge: byte j = n | n << 4, n = pal(2j) | pal(2j+1) << 2; _srow_erow = A + 1. Clobbers A, X, Y, ptr1, tmp1, tmp2, tmp4.
+_edge_capture:
+    jsr row_address
+    ldy #15
+    ldx #7
+@j:
+    lda (ptr1),y                                    ; Metatile 2j + 1
+    sty tmp2
+    tay
+    lda _mt_pal,y
+    asl a
+    asl a
+    sta tmp1
+    ldy tmp2
+    dey
+    lda (ptr1),y                                    ; Metatile 2j
+    sty tmp2
+    tay
+    lda _mt_pal,y
+    ora tmp1                                        ; n
+    sta tmp1
+    asl a
+    asl a
+    asl a
+    asl a
+    ora tmp1
+    sta _srow_edge,x                                ; n | n << 4
+    ldy tmp2
+    dey
+    dex
+    bpl @j
+    lda tmp4                                        ; the row (row_address kept it here)
+    clc
+    adc #1
+    sta _srow_erow
+    rts
 ; ptr1 = _stream_map + A * 16: the first byte of Room row A. Clobbers tmp4.
 row_address:
     sta tmp4
@@ -511,11 +550,20 @@ row_address:
     sta ptr1+1
     rts
 
-; ---- Publish a Metatile row. A = the Room row (0 to 239). The slot is the row mod 28; the partner row of the Attribute_Table byte is the other row that shares it
-; (R45.20): slots 0 to 11 pair as (0,1) (2,3) ..., slot 12 stands alone, slots 13 to 26 pair up from 13, slot 27 stands alone. A partner outside the Room counts
+; ---- Publish a Metatile row. A = the Room row (0 to 239). The slot is the row mod 27; the partner row of the Attribute_Table byte is the other row that shares it
+; (R45.20, task 30): slot 0 (page A tile rows 6 and 7) stands alone as the lower half of its byte, slots 1 to 10 pair as (1,2) (3,4) ..., slot 11 stands alone, slots 12 to 25 pair up from 12, slot 26 stands alone. A partner outside the Room counts
 ; as palette 0 (srow_has2 = 0).
+; queue_row_edge (2026-12, task 30.7 decision 1): the first row of a vertical Transition_Scroll, the destination's edge row. Its Attribute byte can be shared with the
+; outgoing Room's edge row (the ring has 27 slots, an odd number); its partner row is then outside the destination, and the partner half takes the outgoing row's
+; palettes from _srow_edge (edge_capture, before the destination was opened) instead of palette 0.
+_queue_row_edge:
+    ldx #1
+    jmp qr_mode
 _queue_row:
 queue_row:
+    ldx #0
+qr_mode:
+    stx ptr2                                        ; 1: an outside partner is the outgoing Room's edge row
     sta tmp1                                        ; the row
     lda tmp1
 @mod:
@@ -525,7 +573,7 @@ queue_row:
     bcs @mod
 @slot:
     clc
-    adc _rl_orig                                    ; slot = (row + origin) mod 28 (task 9.2; the origin is 0 after a Direct_Load)
+    adc _rl_orig                                    ; slot = (row + origin) mod 27 (task 9.2; the origin is 0 after a Direct_Load)
     cmp #RING_SLOTS
     bcc @slot_ok
     sbc #RING_SLOTS
@@ -541,20 +589,29 @@ queue_row:
     sta _srow_has2
     sta _srow_bottom
     lda tmp2
-    cmp #12
+    beq @slot0                                      ; slot 0: the lower half of its Attribute byte (the HUD's palette 3 is the upper half)
+    cmp #11
     beq @built
-    cmp #27
+    cmp #26
     beq @built
     cmp #12
     bcc @low
     sec
-    sbc #13                                         ; slots 13 to 26: ((slot - 13) xor 1) + 13
+    sbc #12                                         ; slots 12 to 25: ((slot - 12) xor 1) + 12
     eor #1
     clc
-    adc #13
+    adc #12
     jmp @partner
+@slot0:
+    lda #1
+    sta _srow_bottom
+    jmp @built
 @low:
-    eor #1                                          ; slots 0 to 11
+    sec
+    sbc #1                                          ; slots 1 to 10: ((slot - 1) xor 1) + 1
+    eor #1
+    clc
+    adc #1
 @partner:
     cmp tmp2
     bcc @above                                      ; the partner slot is below this slot's number: this row is the lower of the pair
@@ -566,15 +623,15 @@ queue_row:
     clc
     adc #ROWS_AHEAD                                 ; the Room height in rows
     cmp tmp3
-    bcc @built                                      ; (h <= r + 1: the next row is outside the Room)
-    beq @built
+    bcc @outside                                    ; (h <= r + 1: the next row is outside the Room)
+    beq @outside
     lda tmp3
     bne @second
 @above:
     lda #1
     sta _srow_bottom
     lda tmp1
-    beq @built                                      ; row 0 has no row above it
+    beq @outside                                    ; row 0 has no row above it
     sec
     sbc #1
 @second:
@@ -585,9 +642,31 @@ queue_row:
     sta _srow_ptr2+1
     lda #1
     sta _srow_has2
+    jmp @built
+@outside:
+    lda ptr2
+    beq @built                                      ; palette 0 for a partner row outside the Room
+    inc ptr2                                        ; 2: merge the outgoing Room's edge row into the empty half after the build (queue_row_edge)
 @built:
     lda tmp2
     jsr stream_build_row
+    lda ptr2
+    cmp #2
+    bne @published
+    lda #$F0                                        ; the half to fill: the high one when this row is the upper one (the row builder left it 0), else the low one
+    ldy _srow_bottom
+    beq :+
+    lda #$0F
+:   sta tmp1
+    ldx #7
+@merge:
+    lda _srow_edge,x
+    and tmp1
+    ora _stream_buf+ROW_ATTR,x
+    sta _stream_buf+ROW_ATTR,x
+    dex
+    bpl @merge
+@published:
     lda #1
     sta _stream_pending
     inc _stream_queued
@@ -989,5 +1068,35 @@ tr_hit:
     sta _tr_rec
     lda ptr1+1
     sta _tr_rec+1
+    lda _tr_kind                                    ; 2026-12 (task 30.7): a vertical Transition_Scroll Doorway keeps the outgoing edge row now (edge_capture), in the trigger frame,
+    cmp #TR_DOORWAY                                 ; so that the first frame of the scroll does not pay for it (the Camera does not move before the scroll)
+    bne @done
+    ldy #16
+    lda (ptr1),y
+    bne @done                                       ; a Fade_Transition Doorway
+    ldy #9
+    lda (ptr1),y
+    cmp #2
+    bcc @done                                       ; left or right
+    and #1
+    beq :+
+    lda #11                                         ; down: the bottom visible row; up: the top one
+:   sta tmp2
+    lda _rl_cam+1
+    asl a
+    asl a
+    asl a
+    asl a
+    sta tmp1
+    lda _rl_cam
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora tmp1                                        ; the Camera row (the Camera is on a 16 pixel line, or the scroll is refused)
+    clc
+    adc tmp2
+    jsr _edge_capture
+@done:
     sec
     rts

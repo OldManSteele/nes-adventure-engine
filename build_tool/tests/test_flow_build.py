@@ -53,8 +53,8 @@ def test_the_rows_are_centred_in_the_font_tiles_with_the_cursor_two_columns_befo
         assert not used or (min(used) >= 2 and max(used) <= 29)
 def test_flow_rows_s_is_the_assembler_file_of_the_rows(game):
     text = generate(game.models, game.rooms)[FLOW_ROWS_NAME]
-    assert text.startswith("; flow_rows.s: generated") and ".export _flow_rows" in text and '.segment "BANK2"' in text and "_flow_rows:" in text
-    text = text.split("_flow_story:")[0]                                       # the rows of bank 2; the story rows of bank 1 follow
+    assert text.startswith("; flow_rows.s: generated") and ".export _flow_rows" in text and '.segment "BANK1"' in text and "_flow_rows:" in text
+    text = text.split("_flow_story:")[0]                                       # the rows of flow_rows; the story rows follow
     bytes_ = [int(x) for line in text.splitlines() if line.startswith("    .byte") for x in line.split(".byte")[1].split(",")]
     rows, _ = flow_rows(flow_texts(game.models))
     assert bytes(bytes_) == b"".join(rows)

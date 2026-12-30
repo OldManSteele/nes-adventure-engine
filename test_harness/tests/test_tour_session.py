@@ -18,7 +18,7 @@ RECORDING = HARNESS_DIR / "recordings" / "tour.txt"
 LUA = (HARNESS_DIR / "lua" / "tour_session.lua").read_text()
 emulator = pytest.mark.emulator
 FIELDS = ("pad room area rtype state x y vx vy cam hp tf tfflags phase fdt museq rsroom rsx rsy song plays stops mirror pal3 lag").split()
-GROUNDED, DEAD, IN_TRANSITION = 0, 6, 8
+GROUNDED, AIRBORNE, DEAD, IN_TRANSITION = 0, 1, 6, 8
 FADE, INTRO = 16, 180                     # the default fade length and Area_Intro time (R13.1)
 SCROLL, FADEMODE = 1, 2                   # tf_mode
 FP_INTRO = 2                              # fd_phase of the Area_Intro
@@ -27,28 +27,28 @@ FRAME_LIMIT = 23980                       # design 3.4: the time left to the mai
 WIDTHS = {0: 768, 4: 1024}                # Horizontal_Scrolling Rooms, in pixels
 CLIMB_HEIGHT = 496                        # the Vertical_Scrolling Room, in pixels
 SONG_MEADOW, SONG_CANYON, SONG_JINGLE = 0, 1, 2     # the tracks of games/tour/config/audio.yaml, in order
-# (arrival mark, Transition mode, respawn, length, room, area, x, y, Area_Intro text, Camera). Lengths: a Transition_Scroll 64 frames sideways and 52 vertically at speed 4; a Fade_Transition
+# (arrival mark, Transition mode, respawn, length, room, area, x, y, Area_Intro text, Camera). Lengths: a Transition_Scroll 64 frames sideways and 48 vertically at speed 4; a Fade_Transition
 # 2 x fade + the load frames (a 48 Metatile Room 17, one screen 16, a Vertical_Scrolling Room 14) + 180 for an Area_Intro; a respawn 2 x fade + load + 1 (the frame of the SELECT press).
 TRANSITIONS = [
-    ("to_hub",           SCROLL,   False, 64,                      2, 0, 16,  152, None,     None),
-    ("respawn_meadow",   FADEMODE, True,  2 * FADE + 17 + 1,       0, 0, 24,  152, None,     0),
-    ("to_hub_2",         SCROLL,   False, 64,                      2, 0, 16,  152, None,     None),
-    ("to_climb",         SCROLL,   False, 52,                      1, 0, 112, 440, None,     CLIMB_HEIGHT - 208),
-    ("to_canyon",        FADEMODE, False, 2 * FADE + 16 + INTRO,   3, 1, 112, 152, "CANYON", None),
-    ("respawn_canyon",   FADEMODE, True,  2 * FADE + 16 + 1,       3, 1, 112, 152, None,     None),
-    ("to_corridor",      SCROLL,   False, 64,                      4, 1, 16,  152, None,     0),
-    ("door_in",          FADEMODE, False, 2 * FADE + 16,           5, 1, 112, 152, None,     None),
-    ("door_out",         FADEMODE, False, 2 * FADE + 16,           4, 1, 928, 152, None,     WIDTHS[4] - 256),
-    ("to_arrival",       SCROLL,   False, 64,                      3, 1, 224, 152, None,     None),
-    ("to_climb_down",    FADEMODE, False, 2 * FADE + 14 + INTRO,   1, 0, 112, 24,  "MEADOW", 0),
-    ("to_hub_down",      SCROLL,   False, 52,                      2, 0, 112, 24,  None,     None),
-    ("home",             FADEMODE, False, 2 * FADE + 16,           0, 0, 736, 152, None,     WIDTHS[0] - 256),     # hub.west is refused (TX_BAD_PHASE: the hub was entered from the climb) and runs as the fallback Fade_Transition (R11.8; decision 1 of 9.2)
+    ("to_hub",           SCROLL,   False, 64,                      2, 0, 16,  136, None,     None),
+    ("respawn_meadow",   FADEMODE, True,  2 * FADE + 17 + 1,       0, 0, 24,  136, None,     0),
+    ("to_hub_2",         SCROLL,   False, 64,                      2, 0, 16,  136, None,     None),
+    ("to_climb",         SCROLL,   False, 48,                      1, 0, 112, 440, None,     CLIMB_HEIGHT - 192),
+    ("to_canyon",        FADEMODE, False, 2 * FADE + 16 + INTRO,   3, 1, 112, 136, "CANYON", None),
+    ("respawn_canyon",   FADEMODE, True,  2 * FADE + 16 + 1,       3, 1, 112, 136, None,     None),
+    ("to_corridor",      SCROLL,   False, 64,                      4, 1, 16,  136, None,     0),
+    ("door_in",          FADEMODE, False, 2 * FADE + 16,           5, 1, 112, 136, None,     None),
+    ("door_out",         FADEMODE, False, 2 * FADE + 16,           4, 1, 928, 136, None,     WIDTHS[4] - 256),
+    ("to_arrival",       SCROLL,   False, 64,                      3, 1, 224, 136, None,     None),
+    ("to_climb_down",    FADEMODE, False, 2 * FADE + 13 + INTRO,   1, 0, 112, 24,  "MEADOW", 0),
+    ("to_hub_down",      SCROLL,   False, 48,                      2, 0, 112, 8,   None,     None),
+    ("home",             FADEMODE, False, 2 * FADE + 16,           0, 0, 736, 136, None,     WIDTHS[0] - 256),     # hub.west is refused (TX_BAD_PHASE: the hub was entered from the climb) and runs as the fallback Fade_Transition (R11.8; decision 1 of 9.2)
 ]
 VERTICAL_SCROLLS = {"to_climb", "to_hub_down"}
 # (mark, state, vx, vy, x, y) of each Transition_Scroll of the recording as measured: walking through a Doorway arrives standing with vx 384 or -384, and the jumps through the
-# hub's up Doorway (to_climb, x 113 kept, vy -832) and the climb's down Doorway (to_hub_down, x 112 kept, vy 896) arrive AIRBORNE (1) with the velocity they had (R14.23).
-ARRIVALS = {("to_hub", 0, 384, 0, 16, 152), ("to_hub_2", 0, 384, 0, 16, 152), ("to_climb", 1, 0, -832, 113, 440), ("to_corridor", 0, 384, 0, 16, 152),
-            ("to_arrival", 0, -384, 0, 224, 152), ("to_hub_down", 1, 0, 896, 112, 24)}
+# hub's up Doorway (to_climb, x 113 kept, vy -1088) and the climb's down Doorway (to_hub_down, x 112 kept, vy 896) arrive AIRBORNE (1) with the velocity they had (R14.23).
+ARRIVALS = {("to_hub", 0, 384, 0, 16, 136), ("to_hub_2", 0, 384, 0, 16, 136), ("to_climb", 1, 0, -1088, 113, 440), ("to_corridor", 0, 384, 0, 16, 136),
+            ("to_arrival", 0, -384, 0, 224, 136), ("to_hub_down", 1, 0, 896, 112, 8)}
 AREA_CHANGES = {"to_canyon", "to_climb_down"}
 RESPAWNS = {"respawn_meadow", "respawn_canyon"}
 
@@ -150,7 +150,7 @@ def test_the_recording_has_every_mark_and_uses_only_controller_input(session):
 def test_boot_and_each_arrival_mark_is_the_room_area_and_entry_position_of_the_transition_with_zero_velocity(session):
     a, _, marks = session
     boot = a.at(marks["boot"])
-    assert (boot["room"], boot["area"], boot["x"], boot["y"], boot["cam"], boot["state"]) == (0, 0, 24, 152, 0, GROUNDED)       # the Starting_State, and the left Camera bound of Room 0
+    assert (boot["room"], boot["area"], boot["x"], boot["y"], boot["cam"], boot["state"]) == (0, 0, 24, 136, 0, GROUNDED)       # the Starting_State, and the left Camera bound of Room 0
     ts = found(session)
     for (name, mode, respawn, length, room, area, x, y, text, cam), (s, e, tmode, trespawn) in zip(TRANSITIONS, ts):
         assert marks[name] == e, name                                   # the mark is the frame that ends the transition
@@ -160,6 +160,8 @@ def test_boot_and_each_arrival_mark_is_the_room_area_and_entry_position_of_the_t
             trig = a.rows[s - 2]                                        # the frame that asked for IN_TRANSITION: the Physics_Step of that frame has run, so its position and velocity are the ones that cross
             assert trig["state"] == IN_TRANSITION, name
             pre = dict(trig, state=next(a.rows[f - 1]["state"] for f in range(s - 1, 0, -1) if a.rows[f - 1]["state"] != IN_TRANSITION))
+            if pre["state"] == GROUNDED and pre["vy"] < 0:              # task 30: plank D of the hub is 8 pixels under the top edge, so the Full_Jump's first step (5 pixels up) already crosses the Doorway: the jump began in the crossing frame, its state is AIRBORNE
+                pre["state"] = AIRBORNE
             if name in VERTICAL_SCROLLS:
                 assert (r["x"], r["y"]) == (pre["x"], y), (name, r["x"], r["y"], pre["x"], y)
             else:
@@ -180,14 +182,14 @@ def test_the_camera_is_at_each_camera_bound_of_the_three_scrolling_rooms(session
     assert a.at(marks["boot"])["cam"] == 0                                                   # Room 0, left bound
     assert a.at(marks["cam_start_right"])["cam"] == WIDTHS[0] - 256                          # Room 0, right bound (768 - 256)
     assert a.at(marks["cam_start_right"])["room"] == 0
-    assert a.at(marks["to_climb"])["cam"] == CLIMB_HEIGHT - 208                              # climb, bottom bound (496 - 208), standing on the entry plank
+    assert a.at(marks["to_climb"])["cam"] == CLIMB_HEIGHT - 192                              # climb, bottom bound (496 - 192), standing on the entry plank
     assert (a.at(marks["climb_top"])["room"], a.at(marks["climb_top"])["y"], a.at(marks["climb_top"])["cam"]) == (1, 24, 0)    # climb, top bound, on the top plank
     assert a.at(marks["to_corridor"])["cam"] == 0                                            # corridor, left bound
     assert (a.at(marks["cam_corridor_right"])["room"], a.at(marks["cam_corridor_right"])["cam"]) == (4, WIDTHS[4] - 256)        # corridor, right bound
     assert (a.at(marks["cam_corridor_left"])["room"], a.at(marks["cam_corridor_left"])["cam"]) == (4, 0)
     assert a.at(marks["home"])["cam"] == WIDTHS[0] - 256                                     # back in Room 0 at its last screen
     for r in a.rows:                                                                         # never out of range (R10.15, R10.16)
-        top = {0: WIDTHS[0] - 256, 4: WIDTHS[4] - 256, 1: CLIMB_HEIGHT - 208}.get(r["room"], 0)
+        top = {0: WIDTHS[0] - 256, 4: WIDTHS[4] - 256, 1: CLIMB_HEIGHT - 192}.get(r["room"], 0)
         assert 0 <= r["cam"] <= top
 
 
@@ -196,8 +198,8 @@ def test_the_transition_lengths_are_64_sideways_52_vertically_and_2_fades_plus_t
     ts = found(session)
     lengths = {t[0]: e - s + 1 for t, (s, e, _, _) in zip(TRANSITIONS, ts)}
     assert lengths["to_hub"] == lengths["to_hub_2"] == lengths["to_corridor"] == lengths["to_arrival"] == 256 // 4        # speed 4, 256 pixels
-    assert lengths["to_climb"] == lengths["to_hub_down"] == 208 // 4                                                                          # 208 pixels
-    assert lengths["to_canyon"] == 2 * FADE + 16 + 180 and lengths["to_climb_down"] == 2 * FADE + 14 + 180
+    assert lengths["to_climb"] == lengths["to_hub_down"] == 192 // 4                                                                          # 192 pixels
+    assert lengths["to_canyon"] == 2 * FADE + 16 + 180 and lengths["to_climb_down"] == 2 * FADE + 13 + 180
     assert lengths["door_in"] == lengths["door_out"] == lengths["home"] == 2 * FADE + 16          # home: the fallback fade of a refused Transition_Scroll
 
 
@@ -273,7 +275,7 @@ def test_after_each_death_the_respawn_location_is_the_last_area_entry_with_full_
     ts = found(session)
     full = a.at(marks["boot"])["hp"]
     assert full > 0
-    for name, room, area, x, y in (("respawn_meadow", 0, 0, 24, 152), ("respawn_canyon", 3, 1, 112, 152)):
+    for name, room, area, x, y in (("respawn_meadow", 0, 0, 24, 136), ("respawn_canyon", 3, 1, 112, 136)):
         dead = a.at(marks["dead_" + name.split("_")[1]])
         assert (dead["state"], dead["hp"]) == (DEAD, 0), name
         e = marks[name]

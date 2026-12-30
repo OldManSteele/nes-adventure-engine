@@ -2,11 +2,7 @@
 items:
   - name: heart
     effect: extra_life
-    sprite: spark
-  - name: canteen
-    effect: grant_ability
-    ability: Canteen
-    sprite: spark
+    sprite: heart
   - name: frost_tome            # task 29.2: gives the frost bolt (placed in Room start, x 96, for play-testing)
     effect: grant_ability
     ability: Frost

@@ -1,7 +1,7 @@
 -- Task 14.1 part E: the template game ROM (`nesbuild build games/template --game`, test_game_rom.py) played for 600 gameplay frames: a New Game from the title, then the Player walks right and jumps (A held for the first 40 frames
 -- of every 70). Prelude: PLAYER_N = Sprites of the Player's frame. Records (info `play`), joined by ':':
 --   frames, x at the first gameplay frame, the highest x, frames airborne (ph_state 1), landings (airborne to grounded), frames with an active Enemy on screen, of those the frames in which OAM holds a Sprite of it at its place
---   (an entry from PLAYER_N on whose x and y are the Enemy's position less the Camera, plus 31 on y as for the Player; mirrored, 8 pixels further left), the frames with the Player dead, the frame number of the first gameplay frame.
+--   (an entry from PLAYER_N on whose x and y are the Enemy's position less the Camera, plus 47 on y as for the Player (task 30: the Playfield starts at line 48); mirrored, 8 pixels further left), the frames with the Player dead, the frame number of the first gameplay frame.
 local pad_now = 0
 emu.addEventCallback(function()
   local m = pad_now
@@ -15,7 +15,7 @@ local ENEMY_COUNT = 5
 local function enemy_drawn(x, y)
   for i = PLAYER_N, 63 do
     local ax = oam(i, 3)
-    if oam(i, 0) == (y + 31) % 256 and (ax == x % 256 or (oam(i, 2) & 0x40 ~= 0 and ax == (x - 8) % 256)) then return true end     -- facing left: the Sprite is mirrored about its origin, so it is drawn 8 pixels (its width) to the left
+    if oam(i, 0) == (y + 47) % 256 and (ax == x % 256 or (oam(i, 2) & 0x40 ~= 0 and ax == (x - 8) % 256)) then return true end     -- facing left: the Sprite is mirrored about its origin, so it is drawn 8 pixels (its width) to the left
   end
   return false
 end

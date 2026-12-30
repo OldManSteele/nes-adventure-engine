@@ -4,7 +4,7 @@ sprites:
     sheet: graphics/hero.png
     frame_width: 2
     frame_height: 3
-    frames: 2
+    frames: 5                   # 0 idle, 1 and 2 walk, 3 fallen, 4 climbing (task 18.3)
     origin_x: 0
     origin_y: 0
     palette: 0
@@ -16,12 +16,17 @@ sprites:
           - {frame: 0, duration: 30}
       - name: walk
         steps:
-          - {frame: 0, duration: 8}
-          - {frame: 1, duration: 8}
-      - name: death             # the Player's 60-frame death sequence (flow.c, task 14.1): not looping, holds the last step (R3.12); the sheet has no other art, so it reuses frame 1
+          - {frame: 1, duration: 6}
+          - {frame: 0, duration: 6}
+          - {frame: 2, duration: 6}
+          - {frame: 0, duration: 6}
+      - name: climb             # task 18.3: on a ladder (the Player_State CLIMBING plays it, oam_build.s pstate_anim): seen from behind; the Engine mirrors it every 8 pixels climbed
+        steps:
+          - {frame: 4, duration: 255}
+      - name: death             # the Player's 60-frame death sequence (flow.c, task 14.1): not looping, holds the last step (R3.12); frame 3 is the mage fallen over
         loop: false
         steps:
-          - {frame: 1, duration: 60}
+          - {frame: 3, duration: 60}
   - name: spark
     sheet: graphics/spark.png
     frame_width: 1
@@ -29,52 +34,180 @@ sprites:
     frames: 1
     origin_x: 0
     origin_y: 0
-    palette: 1
+    palette: 3
     placement: shared
     hitbox: {width: 4, height: 4, offset_x: 2, offset_y: 2}
     animations:
       - name: idle
         steps:
           - {frame: 0, duration: 1}
-  - name: frost                 # the frost bolt (task 29.2, spell 2): 16 x 8 pixels, twice the arcane missile's width; placeholder art until the user gives the look of the game
+  - name: frost                 # the frost bolt (task 29.2, spell 2): 16 x 8 pixels, twice the arcane missile's width; 3 frames of ice glints (animated, 2026-12)
     sheet: graphics/frost.png
     frame_width: 2
     frame_height: 1
-    frames: 1
+    frames: 3
     origin_x: 0
     origin_y: 0
-    palette: 1
+    palette: 3
     placement: shared
     hitbox: {width: 16, height: 8, offset_x: 0, offset_y: 0}      # the whole sprite
     animations:
       - name: idle
         steps:
-          - {frame: 0, duration: 1}
-  - name: fireball              # the lava fireball (task 29.2, R61): 16 x 16 pixels, placeholder art; its hitbox is the block the mage stands on while it is frozen
-    sheet: graphics/fireball.png
-    frame_width: 2
-    frame_height: 2
-    frames: 1
-    origin_x: 0
-    origin_y: 0
-    palette: 1
-    placement: shared
-    hitbox: {width: 16, height: 16, offset_x: 0, offset_y: 0}
-    animations:
-      - name: idle
-        steps:
-          - {frame: 0, duration: 1}
-  - name: fireball_shot         # the fireball spell's projectile (spell 3): 8 x 8 pixels, placeholder art until the user gives the look of the game
+          - {frame: 0, duration: 4}
+          - {frame: 1, duration: 4}
+          - {frame: 2, duration: 4}
+  - name: fireball_shot         # the fireball spell's projectile (spell 3): 8 x 8 pixels; 3 frames of a flickering flame (animated, 2026-12)
     sheet: graphics/fireball_shot.png
     frame_width: 1
     frame_height: 1
-    frames: 1
+    frames: 3
     origin_x: 0
     origin_y: 0
-    palette: 1
+    palette: 2
     placement: shared
     hitbox: {width: 6, height: 6, offset_x: 1, offset_y: 1}
     animations:
       - name: idle
         steps:
+          - {frame: 0, duration: 3}
+          - {frame: 1, duration: 3}
+          - {frame: 2, duration: 3}
+          - {frame: 1, duration: 3}
+  - name: heart
+    sheet: graphics/heart.png
+    frame_width: 2
+    frame_height: 2
+    frames: 1
+    origin_x: 0
+    origin_y: 0
+    palette: 2
+    placement: shared
+    hitbox: {width: 12, height: 12, offset_x: 2, offset_y: 2}
+    animations:
+      - name: idle
+        steps:
           - {frame: 0, duration: 1}
+  - name: arcane                # the arcane missile (spell 1): 8 x 8 pixels, 3 frames of a pulse: small, medium, large, played 0, 1, 2, 1 (2026-12, the user's order). Named so that its sorted index
+    # (0) keeps hero, goblin and fireball in OAM cache slots of their own (slot = index and 3): `missile` put goblin and spark in one slot, a cache miss every pass of a lightning strike near the goblin
+    sheet: graphics/arcane.png
+    frame_width: 1
+    frame_height: 1
+    frames: 3
+    origin_x: 0
+    origin_y: 0
+    palette: 0                  # pink (2026-12): the mage's palette, colour 2 (skin, light pink) and colour 3 (white); the art uses no colour 1
+    placement: shared
+    hitbox: {width: 4, height: 4, offset_x: 2, offset_y: 2}      # as the spark it replaces
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 3}
+          - {frame: 1, duration: 3}
+          - {frame: 2, duration: 3}
+          - {frame: 1, duration: 3}
+  # The enemies (2026-12): `placement: area`, so each Area's sprite windows hold only the Enemies of its own Rooms (the castle: the gnome and the book; the fire area: the goblin and the
+  # lava fireball). The names keep the big Sprites of each Area in OAM cache slots of their own (slot = sorted index and 3).
+  - name: warrior_gnome         # the castle's gnome warrior (a Patrol): 16 x 16 like the goblin, the sword is part of the drawing (not a weapon); frames 0 idle, 1 and 2 the walk, 3 to 5 the death poof
+    sheet: graphics/warrior_gnome.png
+    frame_width: 2
+    frame_height: 2
+    frames: 6
+    origin_x: 8
+    origin_y: 0
+    palette: 1
+    placement: area
+    hitbox: {width: 10, height: 14, offset_x: -6, offset_y: 2}
+    animations:
+      - name: idle              # an active Patrol plays idle (the Engine plays walk only when the Behavior_State is walk), so idle is the walk cycle
+        steps:
+          - {frame: 1, duration: 8}
+          - {frame: 0, duration: 8}
+          - {frame: 2, duration: 8}
+          - {frame: 0, duration: 8}
+      - name: walk
+        steps:
+          - {frame: 1, duration: 8}
+          - {frame: 0, duration: 8}
+          - {frame: 2, duration: 8}
+          - {frame: 0, duration: 8}
+      - name: death             # the poof (2026-12): the flash, the smoke ring, the wisps; its 18 frames are the dying time (the Build_Tool sums them)
+        steps:
+          - {frame: 3, duration: 6}
+          - {frame: 4, duration: 6}
+          - {frame: 5, duration: 6}
+  - name: magic_book            # the castle's flying book (a Sine_Flyer), carried by magic: 16 x 16, 3 frames, the covers flap; 3 to 5 the death poof
+    sheet: graphics/magic_book.png
+    frame_width: 2
+    frame_height: 2
+    frames: 6
+    origin_x: 8
+    origin_y: 0
+    palette: 3
+    placement: area
+    hitbox: {width: 12, height: 8, offset_x: -6, offset_y: 4}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 6}
+          - {frame: 1, duration: 6}
+          - {frame: 2, duration: 6}
+          - {frame: 1, duration: 6}
+      - name: walk
+        steps:
+          - {frame: 0, duration: 6}
+          - {frame: 1, duration: 6}
+          - {frame: 2, duration: 6}
+          - {frame: 1, duration: 6}
+      - name: death             # the poof (2026-12): the flash, the smoke ring, the wisps; its 18 frames are the dying time (the Build_Tool sums them)
+        steps:
+          - {frame: 3, duration: 6}
+          - {frame: 4, duration: 6}
+          - {frame: 5, duration: 6}
+  - name: goblin                # the fire area's goblin (a Patrol); frames 4 to 6 the death poof
+    sheet: graphics/goblin.png
+    frame_width: 2
+    frame_height: 2
+    frames: 7
+    origin_x: 8
+    origin_y: 0
+    palette: 1
+    placement: area
+    hitbox: {width: 12, height: 14, offset_x: -6, offset_y: 2}
+    animations:
+      - name: idle              # an Enemy plays idle while it is active (the engine only plays walk when a hook sets the Behavior_State), so idle is the walk cycle
+        steps:
+          - {frame: 0, duration: 8}
+          - {frame: 1, duration: 8}
+          - {frame: 2, duration: 8}
+          - {frame: 3, duration: 8}
+      - name: walk
+        steps:
+          - {frame: 0, duration: 8}
+          - {frame: 1, duration: 8}
+          - {frame: 2, duration: 8}
+          - {frame: 3, duration: 8}
+      - name: death             # the poof (2026-12): the flash, the smoke ring, the wisps; its 18 frames are the dying time (the Build_Tool sums them)
+        steps:
+          - {frame: 4, duration: 6}
+          - {frame: 5, duration: 6}
+          - {frame: 6, duration: 6}
+  - name: fire_spirit           # the fire area's lava fireball (R61): 16 x 16; its hitbox is the block the mage stands on while it is frozen. Frames 0 and 1 rise (idle), 2 and 3 the same upside down
+    sheet: graphics/fire_spirit.png   # for the fall (walk): fireball_update sets the Behavior_State to walk once it falls (2026-12)
+    frame_width: 2
+    frame_height: 2
+    frames: 4
+    origin_x: 0
+    origin_y: 0
+    palette: 2
+    placement: area
+    hitbox: {width: 16, height: 16, offset_x: 0, offset_y: 0}
+    animations:
+      - name: idle
+        steps:
+          - {frame: 0, duration: 6}
+          - {frame: 1, duration: 6}
+      - name: walk
+        steps:
+          - {frame: 2, duration: 6}
+          - {frame: 3, duration: 6}

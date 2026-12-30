@@ -13,10 +13,10 @@ from nesbuild.abilities import decode_ability_table, emit_ability_table
 from nesbuild.build import build_project
 from nesbuild.environment import NONE, room_environments
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import RAM_LIMIT, segment_sizes, sha, symbols
+from build_helpers import RAM_LIMIT, segment_sizes, sha, symbols
 DEMO = REPO_ROOT / "games" / "key_world"
 # Pinned on purpose: any Engine or Build_Tool change that moves a byte of the key_world --flow ROM must update this (first 8 hex digits of the SHA-256, like the other pins).
-KEY_WORLD_SHA256_PREFIX = "33e701c8"        # task 15 part B1 (stream.s group_rows: the page B ring slots of a Vertical_Scrolling Room pair from 13): was b3d7c427; task 13A.14 (save_probe case 0xF0: one boss_frame for the --flow ROMs, flow.c bound 0xE0): was a8344eed; task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 4f388ea6; task 13A.11 (the HUD message line removed from the Engine and the hud table): was 340f91fb, now 4f388ea6; task 13A.10: the first pin of the ROM
+KEY_WORLD_SHA256_PREFIX = "73167219"        # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: 14201427; task 30 (the 48-pixel HUD_Band, 12-row Rooms) and the flow_rows move to data bank 1 (2026-12): the Engine change forces a new pin; before: 33e701c8; task 15 part B1 (stream.s group_rows: the page B ring slots of a Vertical_Scrolling Room pair from 13): was b3d7c427; task 13A.14 (save_probe case 0xF0: one boss_frame for the --flow ROMs, flow.c bound 0xE0): was a8344eed; task 13A.13 (area_chr_table 4 bytes per Area, the Tile_Animation tick): was 4f388ea6; task 13A.11 (the HUD message line removed from the Engine and the hud table): was 340f91fb, now 4f388ea6; task 13A.10: the first pin of the ROM
 DESERT = "{name: desert, kind: drain, key: Canteen, amount: 2, interval: 60}"
 MINE = "{name: mine, kind: dark, key: Lantern, dark_palette: dim_cave}"
 def run(project: Path, root: Path, **kw) -> tuple[int, str]:

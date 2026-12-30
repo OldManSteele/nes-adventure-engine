@@ -1,5 +1,5 @@
 """Task 28.9: the Desk and the Teleport_Menu in the game ROM of games/study_world (R59.1 to R59.5; design 5.25, 5.9; decisions D12 to D16 of docs/spec-proposals/mage-game-engine-features.md).
-lua/study_world.lua (MODE 'main') walks the real Doorways of the four Studies (study_a to study_d, Rooms 0 to 3, a Desk at x 128, y 152 in each) and uses the Desks in the real game loop (the title, the Room load and
+lua/study_world.lua (MODE 'main') walks the real Doorways of the four Studies (study_a to study_d, Rooms 0 to 3, a Desk at x 128, y 136 in each) and uses the Desks in the real game loop (the title, the Room load and
 the fades included). The tests check:
   - an Up press away from a Desk, or in the air at one, opens nothing; at a Desk the Player is frozen while the menu shows (its position does not move although RIGHT is held) and B closes it with no write;
   - SAVE (A on the first menu text) writes a Save_Record (the Sequence_Counter rises, the Saved flag of the Study is in it, Health and Mana are full in it and in RAM, the Respawn_Location is the Desk), directly,
@@ -9,7 +9,7 @@ the fades included). The tests check:
   - a teleport lands on the Desk of the chosen Study by a Fade_Transition (fade-out, load, fade-in, never the Area_Intro, never FD_CHECK), asks for the music only when the Area changes, and leaves Health, Mana,
     Item_Ammo, the Temporary_Weapon, the Respawn_Location and the Save_Record as they were;
   - after the power cycle and CONTINUE the flags are back, the Player stands at the Desk of the last Save, and the list shows the same Studies;
-  - nothing lags (the only lag frame of a boot is the first one).
+  - nothing lags (since 2026-12 not even the first frame of a boot).
 Long tests: none (about 1 minute for the one scenario run)."""
 from __future__ import annotations
 import re
@@ -63,13 +63,13 @@ def main_run(built):
     return run(built, "main")
 # ------------------------------------------------------------------------------------------------ R59.2: the Desk
 def test_up_away_from_a_desk_and_in_the_air_opens_nothing(main_run):
-    assert main_run["away_pos"] == "0,64,152" and main_run["away_busy"] == "0" and main_run["away_state"] == "0"
+    assert main_run["away_pos"] == "0,64,136" and main_run["away_busy"] == "0" and main_run["away_state"] == "0"
     assert main_run["air_state"] == "1" and main_run["air_busy"] == "0"           # airborne at the Desk: no menu
 def test_up_at_a_desk_freezes_the_player_and_shows_the_save_text(main_run):
     assert main_run["open_text"] == "4" and main_run["open_state"] == "7"          # STUDY_TEXT_SAVE, PH_ST_FROZEN
     assert int(main_run["open_frozen_at"]) <= 4
 def test_the_player_does_not_move_while_the_menu_shows(main_run):
-    assert main_run["freeze_x"] == "124,124,152,152"                                # 40 frames with RIGHT held: x and y never change
+    assert main_run["freeze_x"] == "124,124,136,136"                                # 40 frames with RIGHT held: x and y never change
 def test_the_cursor_moves_between_save_and_teleport_and_b_closes_with_no_write(main_run):
     assert (main_run["down_text"], main_run["up_text"]) == ("5", "4")
     assert main_run["empty_a_text"] == "5" and main_run["empty_a_busy"] == "1" and main_run["empty_a_frames"] == "0"      # TELEPORT with no Study visited: nothing happens, the menu stays
@@ -95,12 +95,12 @@ def test_save_writes_the_record_with_the_flag_full_health_and_mana_and_the_desk(
     rec = records(built, main_run["c_slot"])[0]
     assert rec["seq"] == 1 and rec["flags"] == 4
     assert (rec["mana"], rec["mana_max"], rec["max_health"]) == (50, 50, 50)
-    assert rec["rs"] == (2, 128, 152) and main_run["c_rs"] == "2,128,152"
+    assert rec["rs"] == (2, 128, 136) and main_run["c_rs"] == "2,128,136"
     assert rec["ammo"] == (7, 5, 3)
 def test_a_second_save_raises_the_counter_and_keeps_the_first_flag(main_run, built):
     first, second = records(built, main_run["a_slot"])
-    assert (first["seq"], first["flags"], first["rs"]) == (2, 5, (0, 128, 152))
-    assert (second["seq"], second["flags"], second["rs"]) == (1, 4, (2, 128, 152))
+    assert (first["seq"], first["flags"], first["rs"]) == (2, 5, (0, 128, 136))
+    assert (second["seq"], second["flags"], second["rs"]) == (1, 4, (2, 128, 136))
     assert ints(main_run["a_after"])[:2] == [50, 50]
 # ------------------------------------------------------------------------------------------------ R59.2, R59.6: the list
 def test_the_list_holds_only_the_visited_studies_in_the_order_of_studies_and_wraps(main_run):
@@ -117,9 +117,9 @@ def test_a_teleport_is_a_fade_without_the_area_intro_and_asks_for_music_only_on_
     assert 60 <= frames <= 80
 def test_a_teleport_lands_on_the_desk_of_the_chosen_study(main_run):
     assert main_run["tele1_target"] == "6"
-    assert main_run["after_tele1"].split("|")[2] == "0,128,152"                     # a to a: the same Study still fades
-    assert main_run["tele2_ok"] == "1" and main_run["after_tele2"].split("|")[2] == "2,128,152" and main_run["tele2_area"] == "1"
-    assert main_run["after_tele3"] == "0,128,152"
+    assert main_run["after_tele1"].split("|")[2] == "0,128,136"                     # a to a: the same Study still fades
+    assert main_run["tele2_ok"] == "1" and main_run["after_tele2"].split("|")[2] == "2,128,136" and main_run["tele2_area"] == "1"
+    assert main_run["after_tele3"] == "0,128,136"
 def test_a_teleport_leaves_health_mana_ammo_the_respawn_location_and_the_save_record(main_run):
     for key in ("after_tele1", "after_tele2"):
         before = main_run["before_tele1"].split("|")
@@ -130,10 +130,10 @@ def test_the_flags_come_back_after_the_power_cycle_and_continue(main_run):
     assert main_run["title_rec_1"] == "1"
     state, rs, pos = main_run["cont_state"].split("|")
     assert ints(state)[-1] == 5 and ints(state)[:2] == [50, 50]
-    assert rs == "0,128,152" and pos == "0,128,152"
+    assert rs == "0,128,136" and pos == "0,128,136"
     assert main_run["cont_list"] == "6,8"
 # ------------------------------------------------------------------------------------------------ cost
 def test_nothing_lags_and_the_figures_stay_in_their_budgets(main_run):
-    assert int(main_run["lag"]) == 2                          # the first frame of each of the two boots only
+    assert int(main_run["lag"]) == 0                          # no lag frame: the boot load hands over with one wait_frame (2026-12; before, the first frame of each boot lagged)
     assert int(main_run["open_frames"]) <= 70 and int(main_run["down_frames"]) <= 16 and int(main_run["cancel_close_frames"]) <= 30
     assert max(ints(main_run["away_cost"])) < 1200            # cycles of desk_use on an Up press away from a Desk (one of 4 Studies is in this Room)

@@ -1,7 +1,13 @@
 # Which Doorway leads to which. Each Doorway has a partner that leads back (R11.12).
-# Room 0 (Horizontal_Scrolling) and Room 1 (Vertical_Scrolling) connect only through Room 2 (Non_Scrolling), R11.6 and R11.7.
+# Room 0 (Horizontal_Scrolling) and Room 1 (Vertical_Scrolling) connect only through Room 2 (Non_Scrolling), R11.6 and R11.7. Room 3, the hall (2026-12), sits between start and hub.
 connections:
-  - {room: start, doorway: east, to_room: hub, to_doorway: west}
-  - {room: hub, doorway: west, to_room: start, to_doorway: east}
+  - {room: start, doorway: east, to_room: hall, to_doorway: west}
+  - {room: hall, doorway: west, to_room: start, to_doorway: east}
+  - {room: hall, doorway: east, to_room: hub, to_doorway: west}
+  - {room: hub, doorway: west, to_room: hall, to_doorway: east}
   - {room: hub, doorway: up, to_room: climb, to_doorway: down}
   - {room: climb, doorway: down, to_room: hub, to_doorway: up}
+# The fire area (2026-12): the Door at the hall's arch leads to Room cave and back (a Fade_Transition with the Area_Intro).
+doors:
+  - {room: hall, door: fire_door, to_room: cave, to_door: hall_door}
+  - {room: cave, door: hall_door, to_room: hall, to_door: fire_door}

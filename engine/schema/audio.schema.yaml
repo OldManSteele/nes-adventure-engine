@@ -49,6 +49,13 @@ root:
         grapple: {type: str, nonempty: true, ref: sound}
         grapple_miss: {type: str, nonempty: true, ref: sound}
         blocked: {type: str, nonempty: true, ref: sound}      # the locked Door (R11.25; task 13.4 decision 3)
+        enemy_hit: {type: str, nonempty: true, ref: sound}      # task 29.2 sounds (R46.13): a hit that damages an Enemy and kills nothing, when the Weapon has no `hit_sound`
+        enemy_death: {type: str, nonempty: true, ref: sound}    # a killing hit on an Enemy
+        boss_hit: {type: str, nonempty: true, ref: sound}       # a damaging hit on a Boss that does not kill it
+        boss_death: {type: str, nonempty: true, ref: sound}     # the killing hit on a Boss (before the boss_defeat effect)
+        levitate: {type: str, nonempty: true, ref: sound}       # the start of a hover (the Ability effect `levitate`)
+        thaw: {type: str, nonempty: true, ref: sound}           # a frozen Enemy thaws (its freeze time ran out)
+        lava_fireball: {type: str, nonempty: true, ref: sound}  # an Enemy of the Fireball Archetype launches from its pit
     low_health:
       type: mapping
       fields:

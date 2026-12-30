@@ -2,7 +2,7 @@
 The ROM is the task 9 test ROM of games/template (`nesbuild build games/template --world-probe`). The steps of test_world.py drive the probe of engine/src/world_probe.c:
 operation 12 is transition_frame(pad) followed, on a gameplay frame only, by the stand-in gameplay frame (wp_gameplay counts it and every byte of the stand-in RAM region
 wp_frz gets +1), 13 is transition_respawn(), 14 is damage_player(1, 0, 0), 8 is a wait_frame. The Python side checks:
-  - the driver: TF_GAMEPLAY before the trigger, TF_RUNNING from the frame after the trigger for 64 (horizontal) or 52 (vertical) calls at 4 pixels a frame, TF_COMPLETED on
+  - the driver: TF_GAMEPLAY before the trigger, TF_RUNNING from the frame after the trigger for 64 (horizontal) or 48 (vertical) calls at 4 pixels a frame, TF_COMPLETED on
     the last one, TF_GAMEPLAY again on the next (R14.10, R14.16);
   - the freeze (R14.3, R14.4): the stand-in RAM region of 16 bytes (the Enemy, projectile and timer RAM does not exist yet) is read back byte for byte on every frame of
     the transition and is unchanged, while it changes on every gameplay frame; the Player's Health, invincibility, Knockback and (in a scroll) velocity, timers and position stay;
@@ -178,7 +178,7 @@ def test_a_player_that_left_climbing_arrives_climbing_with_zero_velocity_only_on
     cases = [(on_ladder, CLIMBING, CLIMBING), (on_ladder, GROUNDED, GROUNDED), (off_ladder, CLIMBING, GROUNDED)]
     for entry, tr_from, expect in cases:
         run = Run(built, 2, (entry[0], 40), record_bytes(DOORWAY_UP, 1, entry), TR_DOORWAY, tr_from, calls=56, damage_at=()).run()      # the Player's x is kept, so it starts at the entry's x
-        last = check_common(run, SCROLL_KEEP, n_expected=52)
+        last = check_common(run, SCROLL_KEEP, n_expected=48)
         assert last["ph_state"] == expect, (entry, tr_from, last["ph_state"])
         if tr_from == CLIMBING:
             standing(last)                                                 # climbing in: zero velocity out, climbing or standing
@@ -198,7 +198,7 @@ def test_a_scroll_keeps_the_other_coordinate_and_an_airborne_player_arrives_airb
         assert (get(last, "ph_x"), get(last, "ph_y"), last["ph_state"]) == (32, 150, state), (tr_from, get(last, "ph_x"), get(last, "ph_y"), last["ph_state"])
         kept_velocity(last, *vel)
     run = Run(built, 2, (60, 40), record_bytes(DOORWAY_UP, 1, (112, 592)), TR_DOORWAY, AIRBORNE, calls=56, damage_at=()).run()
-    last = check_common(run, SCROLL_KEEP, n_expected=52)
+    last = check_common(run, SCROLL_KEEP, n_expected=48)
     assert (get(last, "ph_x"), get(last, "ph_y"), last["ph_state"]) == (60, 592, AIRBORNE)
     kept_velocity(last, LIVE["ph_vx"], LIVE["ph_vy"])
 @emulator

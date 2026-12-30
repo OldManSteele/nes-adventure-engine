@@ -30,8 +30,8 @@ unsigned char flow_menu_draw(unsigned char step)
     unsigned char id = ask ? (unsigned char)((step == 2) ? FM_ROW_ASK : (step == 3) ? FM_ROW_ASK + 1 + (fl_yes != 0) : FM_ROW_ASK + 3 + (fl_yes == 0))
                            : (unsigned char)((step == 3) ? FM_ROW_CONT + (fl_tsel == 0) : FM_ROW_NEW_GAME + (fl_tsel == 1));
     unsigned char old = bank_r7;
-    if (step < (unsigned char)(3 - ask)) {
-        return 0;                           /* calls 0 and 1 (and 2 without the confirmation): the title's, flow_draw */
+    if (step < (unsigned char)(3 - ask) || step > 4) {
+        return 0;                           /* calls 0 and 1 (and 2 without the confirmation), and call 5 (the band's attributes): the title's, flow_draw */
     }
     mmc3_set_r7(1);
     ppu_queue(0x2000 + ((unsigned int)(15 + step) << 5), flow_menu + ((unsigned int)id << 5), 32);
@@ -44,7 +44,7 @@ unsigned char flow_win_draw(unsigned char step)
 {
     unsigned char old = bank_r7;
     if (step != 2 && step != 4) {
-        return 0;                           /* calls 0, 1 and 3: flow_draw (the band, its attributes and the blank rows) */
+        return 0;                           /* calls 0, 1, 3 and 5: flow_draw (the Camera, the blank rows and the band's attributes) */
     }
     mmc3_set_r7(1);
     ppu_queue(0x2000 + ((unsigned int)(15 + step) << 5), flow_menu + ((unsigned int)(FM_ROW_WIN + (step >> 2)) << 5), 32);
@@ -57,7 +57,7 @@ unsigned char flow_menu_idle(void)
     if (fl_mode != FM_CONFIRM) {
         return 0;
     }
-    if (fl_t < 5) {                         /* no Story_Scroll while the confirmation is shown: the idle time does not run (it only counts the 5 calls of the drawing) */
+    if (fl_t < 6) {                         /* no Story_Scroll while the confirmation is shown: the idle time does not run (it only counts the 6 calls of the drawing) */
         ++fl_t;
     }
     return 1;

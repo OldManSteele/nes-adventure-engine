@@ -73,6 +73,9 @@
 .ifndef ARENA
 .import _hud_wicons                                     ; task 13A.12: the first Tile of the 2 x 2 weapon icon of each weapon_table row, then of each temp_weapon_table row
 .endif
+.ifdef HUD_SPELLS
+.import _hud_wslot                                      ; the spell bar (2026-12): the column of each weapon's icon, in the order of hud_wicons (NONE: not on the bar)
+.endif
 .ifdef BOSS
 .import _hud_boss_table, _boss_state, _boss_def, _boss_bar_value, _boss_bar, _boss_table      ; task 11.1 part F: the Boss bar (boss.c; hud_boss_table from hud.py boss_bar_table)
 .endif
@@ -122,6 +125,7 @@ T_MTR_TILE = 23
 T_LBL_TILE = 17
 T_WI_X     = 18                                         ; the weapon icon's x and y (2 x 2 Tiles)
 T_WI_Y     = 19
+T_PULSE    = 20                                         ; the spell bar's pulse_frames (2026-12; 0 = the classic weapon icon)
 T_ICONS    = 22                                         ; the icon count, then the records from T_ICON0
 T_ICON0    = 24
 ICON_BYTES = 7
@@ -224,6 +228,13 @@ _hud_it:        .res 1                                  ; the first Tile of the 
 _hud_iw:        .res 1
 _hud_ir:        .res 1                                  ; Tile rows left
 _hud_ilo:       .res 1                                  ; the low byte of the address of the row being drawn
+.ifdef HUD_SPELLS                                       ; the spell bar (2026-12): what the selected slot shows. A project with the spell bar has no `icons` (hud.py refuses both), so the icon
+_hud_wx = _hud_ii                                       ; element's working bytes are never touched (hud_icons_frame is not called, hud_icons_all returns before them) and hold these: no RAM of its own
+_hud_wt = _hud_ist                                      ; _hud_wx: the column of the slot drawn with its aura (NONE: none); _hud_wt: that weapon's normal first Tile (put back when the selection moves)
+_hud_wph = _hud_it                                      ; _hud_wph: the aura frame drawn there, 2 (A) or 4 (B), the offset from the normal Tile
+_hud_wpd = _hud_iw                                      ; _hud_wpd: the aura frame wanted now
+_hud_wpt = _hud_ilo                                     ; _hud_wpt: frames left until the frame flips
+.endif
 .ifndef COMBAT
 _wpn_main:      .res 1                                  ; weapon.s: the Main_Weapon's weapon_table row (a stand-in of the Starting_State's main_weapon: hud_new_game passes row 0)
 .endif
@@ -1351,12 +1362,135 @@ hud_wicon_ring:
     stx _ppu_tail
     lda #0
     rts
+.ifdef HUD_SPELLS
+; ---- The spell bar (2026-12). hud_spell_ring: the 2 x 2 Tiles from tmp3 (tmp3, + 1, + 16, + 17) at the column in A, row weapon_icon y, as two ring entries published with one store.
+; C clear = queued (16 units), C set = the ring had no room. Clobbers A, X, Y, tmp1, tmp2.
+hud_spell_ring:
+    sta tmp2
+    lda _hud_table + T_WI_Y
+    asl
+    asl
+    asl
+    asl
+    asl
+    clc
+    adc tmp2
+    sta tmp2
+    lda #2
+    sta tmp1
+    ldy #HUD_NT_HI
+    lda #2 + 3 + 2
+    jsr hud_open
+    bcc :+
+    rts
+:   lda tmp3
+    sta _ppu_buf,x
+    RINC
+    clc
+    adc #1
+    sta _ppu_buf,x
+    RINC
+    lda #2
+    sta _ppu_buf,x
+    RINC
+    lda #HUD_NT_HI
+    sta _ppu_buf,x
+    RINC
+    lda tmp2
+    clc
+    adc #32
+    sta _ppu_buf,x
+    RINC
+    lda tmp3
+    clc
+    adc #16
+    sta _ppu_buf,x
+    RINC
+    clc
+    adc #1
+    sta _ppu_buf,x
+    RINC
+    stx _ppu_tail
+    clc
+    rts
+; hud_spell_step: once a frame (hud_hook_wicon). The pulse: every pulse_frames frames the wanted aura frame flips between A (2) and B (4). Then at most one icon is queued: when the equipped
+; weapon's column differs from the one drawn with its aura, the old one gets its normal Tiles back first (this frame) and the new one its aura on the next; when only the frame differs, the selected
+; icon is drawn again in the new frame. Out: A = 0 nothing queued, 1 one icon queued (16 units), 2 the ring had no room (the state is kept: the next frame tries again).
+hud_spell_step:
+    dec _hud_wpt
+    bne :+
+    lda _hud_table + T_PULSE
+    sta _hud_wpt
+    lda _hud_wpd
+    eor #2 ^ 4
+    sta _hud_wpd
+:   jsr hud_wicon_tile                                  ; A = the equipped weapon's normal first Tile, X = its row
+    sta tmp3
+    lda _hud_wslot,x
+    sta tmp4                                            ; its column (NONE: not on the bar)
+    cmp _hud_wx
+    beq @same
+    lda _hud_wx
+    cmp #NONE
+    beq @new
+    lda tmp3                                            ; the selection moved: the old icon gets its normal Tiles back
+    pha
+    lda _hud_wt
+    sta tmp3
+    lda _hud_wx
+    jsr hud_spell_ring
+    pla
+    bcs @full
+    lda #NONE
+    sta _hud_wx
+    lda #1
+    rts
+@same:
+    cmp #NONE
+    beq @none
+    lda _hud_wpd
+    cmp _hud_wph
+    beq @none
+@new:
+    lda tmp4
+    cmp #NONE
+    beq @none
+    lda tmp3
+    sta _hud_wt
+    clc
+    adc _hud_wpd
+    sta tmp3
+    lda tmp4
+    jsr hud_spell_ring
+    bcs @full
+    lda tmp4
+    sta _hud_wx
+    lda _hud_wpd
+    sta _hud_wph
+    lda #1
+    rts
+@none:
+    lda #0
+    rts
+@full:
+    lda #2
+    rts
+.endif
 ; hud_wicon_all: the weapon icon straight to the PPU (Room load, rendering off); the equipped pair is recorded as drawn. Nothing is drawn without the weapon_icon element.
 hud_wicon_all:
     lda _wpn_sel
     sta _hud_wsel
     lda _wpn_tmp_type
     sta _hud_wtmp
+.ifdef HUD_SPELLS
+    lda #NONE                                           ; the spell bar: the band's picture (hud_bg, drawn by the Room load) holds every icon without aura; the aura is drawn by the next frames
+    sta _hud_wx
+    lda #2
+    sta _hud_wpd
+    lda _hud_table + T_PULSE
+    sta _hud_wpt
+    rts
+.endif
     lda _hud_table + T_FLAGS
     and #FL_WICON
     beq @r
@@ -1512,6 +1646,9 @@ _hud_update:
 .endif
     lda _hud_dirty
     bne hud_hook_flash                                  ; an element is dirty: it goes first
+.ifdef HUD_SPELLS
+    jmp hud_hook_flash                                  ; the spell bar pulses: no steady frame
+.endif
 @steady:
     lda _wpn_sel                                        ; nothing is dirty: the steady frame is over when the Main_Weapon is equipped (and was when the icon was drawn) and the meter is blank (the Weapon_Meter's own test, below, is for the rest)
     ora _hud_wsel
@@ -1712,6 +1849,19 @@ hud_hook_meter:
 .ifndef ARENA
 ; the weapon icon (HUD_D_WICON, task 13A.12): both Tile rows of the 2 x 2 icon, two ring entries, in the frame that has no other element queued
 hud_hook_wicon:
+.ifdef HUD_SPELLS
+    lda _hud_budget                                     ; the spell bar (2026-12): one icon a frame when the budget holds it (both Tile rows)
+    cmp #2 * (2 + HUD_ENTRY_OVERHEAD)
+    bcc @wi_done
+    HUD_BANK6 hud_spell_step
+    cmp #1
+    bne @wi_done
+    lda _hud_budget
+    sec
+    sbc #2 * (2 + HUD_ENTRY_OVERHEAD)
+    sta _hud_budget
+    jmp _hud_update_done                                ; one element that queues data a frame
+.endif
     lda _hud_dirty
     and #HUD_D_WICON
     bne @wi_dirty

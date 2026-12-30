@@ -23,7 +23,7 @@ local function holds(def)
   local py = rd16('ph_y') // 256
   for i, s in ipairs(def) do
     local e = i - 1
-    if oam(e, 1) ~= s[1] or oam(e, 3) ~= (px + s[2]) % 256 or oam(e, 0) ~= py + s[3] + 31 or oam(e, 2) & 0x40 ~= 0 then return false end
+    if oam(e, 1) ~= s[1] or oam(e, 3) ~= (px + s[2]) % 256 or oam(e, 0) ~= py + s[3] + 47 or oam(e, 2) & 0x40 ~= 0 then return false end
   end
   return true
 end

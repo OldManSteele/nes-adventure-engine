@@ -157,19 +157,19 @@ add('climb_down', nil, function(n) pad_now = (n == 1) and (PAD.DOWN | PAD.A) or 
 add('hub_up_again', function() poke(112, 4, -0x200) end, function(n) pad_now = 0; return T.completed end, 300)
 add('area_up', function() poke(112, 4, -0x200) end, function(n) pad_now = 0; return T.completed end, 600)
 add('death_canyon', force_dead, respawn_after(3), 600)
-add('arrival_to_corridor', function() poke(224, 152, 0) end, walk(PAD.RIGHT), 300)
+add('arrival_to_corridor', function() poke(224, 136, 0) end, walk(PAD.RIGHT), 300)
 local door_pressed = false
-add('door_in', function() poke(928, 152, 0); door_pressed = false end, function(n)
+add('door_in', function() poke(928, 136, 0); door_pressed = false end, function(n)
   if not door_pressed and n >= 80 then pad_now = PAD.UP; door_pressed = true
   else pad_now = 0 end
   return T.completed
 end, 400)
 add('door_out', nil, function(n) pad_now = (n == 1) and PAD.UP or 0; return n > 1 and T.completed end, 300)
-add('corridor_to_arrival', function() poke(40, 152, 0) end, function(n)
+add('corridor_to_arrival', function() poke(40, 136, 0) end, function(n)
   pad_now = (n > 6 and rd16('rl_cam') == 0) and PAD.LEFT or 0
   return T.completed
 end, 400)
-add('area_down', function() poke(112, 184, 0x200) end, function(n) pad_now = 0; return T.completed end, 600)
+add('area_down', function() poke(112, 168, 0x200) end, function(n) pad_now = 0; return T.completed end, 600)
 add('death_meadow', force_dead, respawn_after(3), 600)
 
 local cur, settle = 1, nil

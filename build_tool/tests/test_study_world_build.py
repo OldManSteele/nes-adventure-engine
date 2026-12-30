@@ -8,7 +8,7 @@ import shutil
 import pytest
 from nesbuild.build import build_project
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import RAM_LIMIT, segment_sizes, sha
+from build_helpers import RAM_LIMIT, segment_sizes, sha
 PROJECT = REPO_ROOT / "games" / "study_world"
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):

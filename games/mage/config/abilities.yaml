@@ -1,6 +1,5 @@
-# The template's key Ability (the Item `canteen` in the hub Room), and the spell Abilities of the mage game (task 29.2).
+# The Abilities of the mage game: the spells (task 29.2) and Levitate. The template's key Ability Canteen and its Item were removed (2026-12, the user's order).
 abilities:
-  - {name: Canteen, id: 10, effect: key, message: msg.canteen}
   - {name: Frost, id: 3, effect: weapon_unlock, message: msg.frost_bolt}     # spell 2, the frost bolt
   - {name: Fire, id: 4, effect: weapon_unlock, message: msg.fireball}      # spell 3, the fireball
   - {name: Levitate, id: 5, effect: levitate, params: {frames: 90}, message: msg.levitate}   # the hover of task 28.8: 90 frames (1.5 seconds), the second press in the air, held, no Mana

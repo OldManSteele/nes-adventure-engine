@@ -4,7 +4,7 @@ hazard Metatiles, calls damage_player and physics_step once a frame, draws the s
 The recorded session test/harness/recordings/playtest_hub.txt walks to a wall, jumps onto each platform, drops through, bumps the ceiling block, lands on the corner
 of the gap, touches the spikes, dies and resets, and pauses. It is replayed twice; the per-frame state hashes of the two runs must be equal (P21), and the Player is
 checked at the marks of the recording (a `# mark: name` line names the frame of the line after it) against positions that come from the geometry of the Room
-(a floor at y = 176 puts a Player of the template's 24 pixel hero at y = 152, a plank top at 144 at y = 120, and so on), not from an earlier run.
+(a floor at y = 160 puts a Player of the template's 24 pixel hero at y = 136, a plank top at 128 at y = 104, and so on), not from an earlier run.
 Needs cc65 and Mesen like the other harness tests."""
 import re
 import shutil
@@ -24,7 +24,7 @@ emulator = pytest.mark.emulator
 PAD_RIGHT, PAD_LEFT, PAD_START, PAD_SELECT, PAD_A = 0x01, 0x02, 0x10, 0x20, 0x80
 GROUNDED, AIRBORNE, KNOCKED_BACK, DEAD = 0, 1, 5, 6
 STANDING, FACING_LEFT, INVINCIBLE = 0x01, 0x02, 0x08
-FLOOR_STAND_Y = 152            # floor top 176 minus the 24 pixel hero
+FLOOR_STAND_Y = 136            # floor top 160 (task 30: 16 pixels higher than before) minus the 24 pixel hero
 STATE_NAMES = ["GROUND", "AIR   ", "RSVD2 ", "CLIMB ", "RSVD4 ", "HURT  ", "DEAD  ", "FROZEN", "TRANS ", "PAUSE "]
 FRAME_LIMIT = 23980            # 29,780 less the NMI (1,900), the Sound_Engine (3,700) and the IRQs (200) of design 3.4: the time left to the main loop of a game with music
 VBLANK_CYCLES = 2273
@@ -123,7 +123,7 @@ def test_the_main_loop_runs_once_a_frame_reads_the_recorded_bytes_and_lags_in_no
     assert first <= 16
     assert all(a.at(f)["pf"] - a.at(f - 1)["pf"] == 1 for f in range(first + 3, len(a.rows) + 1))      # one main loop pass in every frame
     assert all(a.at(f)["pad"] == frames[f - 1] for f in range(first, len(frames) + 1))                  # the byte of line k is the one the main loop reads in frame k
-    assert a.at(len(a.rows))["lag_count"] == a.at(first + 2)["lag_count"] == 1                          # the one lag frame is the first pass of the loop, which loads the Room
+    assert a.at(len(a.rows))["lag_count"] == a.at(first + 2)["lag_count"] == 0                          # task 30: the first pass of the loop, which loads the Room, no longer lags (before it was the one lag frame)
 
 
 @emulator
@@ -141,7 +141,7 @@ def test_walking_right_stops_flush_at_the_wall_and_the_spikes_are_jumped_over(se
     assert (row["x"], row["y"], row["state"], row["hp"]) == (240 - 3 - 10, FLOOR_STAND_Y, GROUNDED, 20)         # hitbox right edge flush at x = 239
     held = range(obs(marks, "wall") - 9, obs(marks, "wall") + 1)                        # Right is held for the first five of these frames and then released
     assert [a.at(f)["x"] for f in held] == [227] * 10 and all(a.at(f)["vx"] == 0 for f in held)
-    # the jump over the spikes: the hitbox is above the spikes (bottom above y = 160) while it is over column 9 (x 144 to 159), and no damage is taken
+    # the jump over the spikes: the hitbox is above the spikes (bottom above y = 144) while it is over column 9 (x 144 to 159), and no damage is taken
     assert min(r["hp"] for r in a.rows[16:obs(marks, "wall")]) == 20
     over = [r for r in a.rows[16:obs(marks, "wall")] if r["x"] + 3 + 9 >= 144 and r["x"] + 3 <= 159]
     assert over and all(r["y"] + 24 <= 160 for r in over)
@@ -152,7 +152,7 @@ def test_the_head_stops_flush_under_the_ceiling_block_and_the_velocity_is_zero_o
     a, _, marks = session
     rows = a.rows[obs(marks, "bump_begin") - 1:obs(marks, "bump_end")]
     low = min(r["y"] for r in rows)
-    assert low == 144 - 2                                                       # the block's bottom edge is y = 144; the top of the hitbox is y + 2
+    assert low == 128 - 2                                                       # the block's bottom edge is y = 128; the top of the hitbox is y + 2
     at_low = next(r for r in rows if r["y"] == low)
     assert at_low["vy"] >= 0 and at_low["state"] == AIRBORNE
     assert rows[-1]["y"] == FLOOR_STAND_Y and rows[-1]["state"] == GROUNDED
@@ -162,11 +162,11 @@ def test_the_head_stops_flush_under_the_ceiling_block_and_the_velocity_is_zero_o
 def test_a_full_jump_reaches_plank_a_and_stands_flush_on_it(session):
     a, _, marks = session
     row = a.at(obs(marks, "on_a"))
-    assert (row["y"], row["state"], row["flags"] & STANDING) == (144 - 24, GROUNDED, STANDING)
+    assert (row["y"], row["state"], row["flags"] & STANDING) == (128 - 24, GROUNDED, STANDING)
     assert 48 <= row["x"] + 3 and row["x"] + 12 <= 95                                   # over plank A (columns 3 to 5)
     # a one-frame tap (Tap_Jump, 20.25 pixels) cannot reach it: the jump of the first segment was a tap in the exploration of the guide; here the Full_Jump apex is above it
     rows = a.rows[obs(marks, "before_a"):obs(marks, "on_a")]
-    assert min(r["y"] for r in rows) < 144 - 24
+    assert min(r["y"] for r in rows) < 128 - 24
 
 
 @emulator
@@ -185,29 +185,29 @@ def test_down_plus_jump_drops_through_a_plank_to_the_floor_and_does_not_land_on_
 def test_plank_b_needs_plank_a_and_plank_c_needs_plank_b_and_the_gap_is_crossed(session):
     a, _, marks = session
     on = lambda name: a.at(obs(marks, name))                          # noqa: E731
-    assert (on("on_a_again")["y"], on("on_a_again")["state"]) == (120, GROUNDED)
-    assert (on("on_b")["y"], on("on_b")["state"]) == (112 - 24, GROUNDED)
+    assert (on("on_a_again")["y"], on("on_a_again")["state"]) == (104, GROUNDED)
+    assert (on("on_b")["y"], on("on_b")["state"]) == (96 - 24, GROUNDED)
     assert 128 <= on("on_b")["x"] + 12 and on("on_b")["x"] + 3 <= 175           # over plank B (columns 8 to 10)
-    assert (on("on_c_left")["y"], on("on_c_left")["state"]) == (80 - 24, GROUNDED)
+    assert (on("on_c_left")["y"], on("on_c_left")["state"]) == (64 - 24, GROUNDED)
     assert 160 <= on("on_c_left")["x"] + 12 and on("on_c_left")["x"] + 3 <= 191   # over the left part of C (columns 10 and 11)
-    assert (on("on_c_right")["y"], on("on_c_right")["x"], on("on_c_right")["state"]) == (80 - 24, 227, GROUNDED)     # the right part of C, against the wall
+    assert (on("on_c_right")["y"], on("on_c_right")["x"], on("on_c_right")["state"]) == (64 - 24, 227, GROUNDED)     # the right part of C, against the wall
     # plank B is 64 pixels above the floor and a Full_Jump is 38.25: no frame before plank A was reached had the Player above plank A's top by more than a jump
-    first_b = next(i for i, r in enumerate(a.rows, 1) if r["y"] == 88 and r["state"] == GROUNDED)
+    first_b = next(i for i, r in enumerate(a.rows, 1) if r["y"] == 72 and r["state"] == GROUNDED)
     assert first_b > obs(marks, "on_a_again")
-    assert all(r["y"] > 88 for r in a.rows[14:obs(marks, "on_a")] if r["state"] == GROUNDED)
+    assert all(r["y"] > 72 for r in a.rows[14:obs(marks, "on_a")] if r["state"] == GROUNDED)
 
 
 @emulator
 def test_the_corner_of_the_gap_is_landed_on_with_one_or_two_pixels_over_it_and_the_next_step_falls_through_the_gap(session):
     a, _, marks = session
     before = a.at(obs(marks, "corner_begin"))
-    assert before["y"] == 56 and before["state"] == GROUNDED
+    assert before["y"] == 40 and before["state"] == GROUNDED
     overlap = before["x"] + 12 - 208 + 1                                         # pixels of the hitbox over the right part of C (it starts at x = 208)
     assert 1 <= overlap <= 2
     rows = a.rows[obs(marks, "corner_begin"):obs(marks, "corner_end")]
-    assert min(r["y"] for r in rows) < 56 and rows[-1]["y"] == 56 and rows[-1]["state"] == GROUNDED and rows[-1]["x"] == before["x"]
+    assert min(r["y"] for r in rows) < 40 and rows[-1]["y"] == 40 and rows[-1]["state"] == GROUNDED and rows[-1]["x"] == before["x"]
     block = a.at(obs(marks, "on_block"))
-    assert (block["y"], block["state"]) == (128 - 24, GROUNDED) and 176 <= block["x"] + 12 and block["x"] + 3 <= 207          # on the ceiling block, through the gap
+    assert (block["y"], block["state"]) == (112 - 24, GROUNDED) and 176 <= block["x"] + 12 and block["x"] + 3 <= 207          # on the ceiling block, through the gap
 
 
 @emulator

@@ -472,7 +472,7 @@ case("connection-field-missing", [("connections.yaml", "    to_doorway: west\n",
 # ---- hud.yaml
 ELEMENT_NAMES = "health_bar, weapon_meter, boss_health_bar, mana_bar, weapon_icon, player_label, boss_label"
 case("hud-x-high", [("hud.yaml", "x: 6, y: 2, width: 6", "x: 32, y: 2, width: 6")], ("hud.yaml", "player_label", "elements.player_label.x", "an integer from 0 to 31", "32"))
-case("hud-y-high", [("hud.yaml", "x: 6, y: 2, width: 6", "x: 6, y: 4, width: 6")], ("hud.yaml", "player_label", "elements.player_label.y", "an integer from 0 to 3", "4"))
+case("hud-y-high", [("hud.yaml", "x: 6, y: 2, width: 6", "x: 6, y: 6, width: 6")], ("hud.yaml", "player_label", "elements.player_label.y", "an integer from 0 to 5", "6"))
 case("hud-width-high", [("hud.yaml", "width: 10, height: 1, segment_size", "width: 33, height: 1, segment_size")],
      ("hud.yaml", "health_bar", "elements.health_bar.width", "an integer from 1 to 32", "33"))
 case("hud-segment-size-missing", [("hud.yaml", ", segment_size: 5", "")], ("hud.yaml", "health_bar", "elements.health_bar.segment_size", "an integer from 1 to 255", "missing"))
@@ -517,7 +517,7 @@ case("hud-weapon-icon-unknown-weapon", [("hud.yaml", "{weapon: lasso, tile: 30}"
      ("hud.yaml", "weapon: sling", "weapon_icons[sling].weapon", "the name of a Weapon defined in weapons.yaml", '"sling"'))
 case("hud-graphics-missing", [("hud.yaml", "graphics: graphics/hud.png\n", "")], ("hud.yaml", "elements", "graphics", "a non-empty string", "missing"))
 case("hud-elements-missing", [("hud.yaml", "elements:", "elements_x:")],
-     ("hud.yaml", "elements_x", "elements_x", "a field that this record declares (graphics, palette, elements, weapon_icons, icons)", 'the key "elements_x"'),
+     ("hud.yaml", "elements_x", "elements_x", "a field that this record declares (graphics, background, palette, elements, weapon_icons, icons)", 'the key "elements_x"'),
      ("hud.yaml", "graphics", "elements", "a mapping", "missing"))
 
 # ---- audio.yaml
@@ -532,7 +532,7 @@ case("audio-track-name-twice", [("audio.yaml", "  - {name: item_jingle, file: au
 case("audio-event-sound-unknown", [("audio.yaml", "weapon_fire: shot", "weapon_fire: bang")],
      ("audio.yaml", "weapon_fire", "events.weapon_fire", "the name of a sound effect defined in audio.yaml", '"bang"'))
 case("audio-event-unknown", [("audio.yaml", "  weapon_fire: shot\n", "  jump: shot\n")],
-     ("audio.yaml", "jump:", "events.jump", "a field that this record declares (weapon_fire, melee_swing, item_collect, extra_life, damage, death, ability_acquired, boss_defeat, insufficient_ammo, grapple, grapple_miss, blocked)", 'the key "jump"'))
+     ("audio.yaml", "jump:", "events.jump", "a field that this record declares (weapon_fire, melee_swing, item_collect, extra_life, damage, death, ability_acquired, boss_defeat, insufficient_ammo, grapple, grapple_miss, blocked, enemy_hit, enemy_death, boss_hit, boss_death, levitate, thaw, lava_fireball)", 'the key "jump"'))
 case("audio-low-health-threshold-high", [("audio.yaml", "threshold_percent: 25", "threshold_percent: 100")],
      ("audio.yaml", "threshold_percent", "low_health.threshold_percent", "an integer from 1 to 99", "100"))
 case("audio-file-missing", [("audio.yaml", "- {name: title_theme, file: audio/title.txt}", "- {name: title_theme}")],

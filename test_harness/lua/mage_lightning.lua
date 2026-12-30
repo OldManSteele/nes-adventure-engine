@@ -31,8 +31,11 @@ end
 local function lc(e) return rd8(sym('enemy_state') + e) >> 5 end
 local function cast(tag, dx, face, span)
   local g = 0
-  while g < 10 or rd8('ph_inv') ~= 0 do tick(); if rd8('ph_state') == 0 then g = g + 1 else g = 0 end end    -- a hurt or invincible mage first recovers (the walker walks into him after a stun)
+  while g < 10 or rd8('ph_inv') ~= 0 or rd8('wpn_since_shot') < 40 do tick(); if rd8('ph_state') == 0 then g = g + 1 else g = 0 end end    -- a hurt or invincible mage first recovers (the walker walks into him after a stun); the last shot is 40 frames old
   local e, ex = walker()
+  wr8(sym('enemy_xl') + e, 280 & 255)                     -- 2026-12: the walker is put back at x 280 for each cast, so that a Patrol that walked to a wall still has room on both sides
+  wr8(sym('enemy_xyhi') + e, (rd8(sym('enemy_xyhi') + e) & 0xF0) | (280 >> 8))
+  ex = 280
   put_x(ex - dx)                                          -- dx > 0: the Player left of the walker; dx < 0: right of it
   if face then press(face, 1) end
   local m0, h0 = rd8('wpn_mana'), rd8(sym('enemy_health') + e)
@@ -88,9 +91,11 @@ local function run()
   info('fb_found', fb and 1 or 0)
   if not fb then return end
   local t = 0
+  while (rd8(sym('enemy_flags') + fb) & 0x40) == 0 and t < 400 do tick(); t = t + 1 end      -- 2026-12: first back in the pit (hidden), so that the wait below sees the start of a jump
+  t = 0
   while (rd8(sym('enemy_flags') + fb) & 0x40) ~= 0 and t < 400 do tick(); t = t + 1 end
   wait(6)
-  put_x(440 - 24)
+  put_x(440 - 36)                                         -- 2026-12: the fireball's pit is bottomless: the mage stands on its edge (hitbox x 407 to 416), 36 pixels left of it
   local y0 = rd8(sym('enemy_yl') + fb)
   info('fb_dy', (rd8(sym('ph_y') + 1) + rd8('ph_hby') + (rd8('ph_hbh') >> 1)) - y0)     -- the mage's center y less the fireball's origin y at the cast
   info('fb_dx', rd8(sym('enemy_xl') + fb) + 256 * (rd8(sym('enemy_xyhi') + fb) & 15) - (px() + rd8('ph_hbx') + (rd8('ph_hbw') >> 1)))

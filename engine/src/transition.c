@@ -3,12 +3,12 @@
  *
  * What it does. The outgoing Room's screen stays where it is in the nametables. The PPU scrolls along the Transition_Axis by Transition_Speed pixels a frame, and the
  * destination Room is streamed into the ring, unit by unit (a Metatile column or row), directly after the outgoing screen, so the two are adjacent with no seam. After
- * 256 / speed frames (208 / speed vertically) the window has moved exactly one screen and shows only the destination Room. The Camera is then the destination bound that
+ * 256 / speed frames (192 / speed vertically) the window has moved exactly one screen and shows only the destination Room. The Camera is then the destination bound that
  * adjoins the Doorway (R12.16) and the Player is at the Entry_Position on the Transition_Axis (R12.17).
  *
- * The ring origin. A Room's Metatile column c is at ring column (c + rl_orig) mod 32, its row r in slot (r + rl_orig) mod 28 (design 4.3, 4.5). A Direct_Load has origin 0.
+ * The ring origin. A Room's Metatile column c is at ring column (c + rl_orig) mod 32, its row r in slot (r + rl_orig) mod 27 (design 4.3, 4.5). A Direct_Load has origin 0.
  * The destination origin is the one that puts its first visible unit right after the last visible unit of the outgoing screen, in the direction of the scroll.
- * With w0u the ring unit of the first visible unit of the outgoing screen, L = 16 columns or 13 rows, M = 32 or 28:
+ * With w0u the ring unit of the first visible unit of the outgoing screen, L = 16 columns or 12 rows, M = 32 or 27:
  *   forward (right, down):  the destination Camera is 0,          origin = (w0u + L) mod M
  *   backward (left, up):    the destination Camera is cam_max,    origin = (w0u - L - cam_max / 16) mod M
  * so the screen at the end starts at ring unit (w0u +- L) mod M, whatever the origin is.
@@ -16,7 +16,7 @@
  * Mirroring (R12.12, R12.13). The transition uses vertical mirroring along a horizontal axis and horizontal mirroring along a vertical axis. A Non_Scrolling Room that
  * the Player leaves along the other axis has the other mirroring, so the transition switches it. The NMI writes the mirroring (stream_mirror) together with the Camera and the
  * Streaming entry, so the switch is in one vblank with the scroll registers (stream.s). The picture stays only when the Non_Scrolling Room rests inside one nametable page:
- * ring origin 0 or 16 in the horizontal ring (NT0 or NT1), 0 or 15 in the vertical ring (page A or page B). For any other origin transition_begin refuses with TX_BAD_PHASE
+ * ring origin 0 or 16 in the horizontal ring (NT0 or NT1), 0 or 15 in the vertical ring (page A or page B; task 30: a 12 row Room fits page A in slots 0 to 11 and page B in slots 15 to 26). For any other origin transition_begin refuses with TX_BAD_PHASE
  * (the guide, open items, has the cases and a proposal).
  *
  * The Player (R12.10). The Player's screen position (Room pixel minus the Camera) goes from the position at the start to the Entry_Position minus the destination Camera
@@ -53,9 +53,12 @@ extern unsigned char ph_y[3];
 /* request_state (physics.h) is in bank 0: from this bank it is a banked call (task 9.4) */
 void __fastcall__ queue_column(unsigned char col);                     /* world.s, bank 2: build and publish a Metatile column or row at the ring place of the origin */
 void __fastcall__ queue_row(unsigned char row);
+void __fastcall__ queue_row_edge(unsigned char row);                   /* world.s: the first row of a vertical scroll, with the outgoing edge row as an outside partner */
+void __fastcall__ edge_capture(unsigned char row);                     /* world.s: the palettes of a row of the current Room into srow_edge */
+extern unsigned char srow_erow;                                         /* stream.s: the row + 1 that srow_edge holds, 0 none */
 
 unsigned char tx_flags;         /* TX_* */
-unsigned int  tx_s;             /* pixels scrolled so far, 0 to 256 (208) */
+unsigned int  tx_s;             /* pixels scrolled so far, 0 to 256 (192) */
 unsigned char tx_w0u;           /* the ring unit of the first visible unit of the outgoing screen */
 int tx_px, tx_py;               /* the Player's screen position in Playfield pixels (0, 0 is the top left of the Playfield) */
 signed char tx_qx, tx_qy;       /* Bresenham: the whole part of the step per frame, */
@@ -107,9 +110,11 @@ unsigned char __fastcall__ transition_begin(unsigned char speed)
 {
     const unsigned char *rec = tr_rec;
     unsigned char dir, dest, axis_v, fwd, scode, out_type, dest_type, cm, w0u, saved_index, saved_orig, flags, i;
+    unsigned char kept = srow_erow;                     /* 2026-12 (task 30.7): not 0 when the trigger frame (tr_hit) kept the outgoing edge row; read once, so a refused start leaves none */
     unsigned char L, M;
     unsigned int saved_cam, saved_ring, win, cu, entry_x, entry_y, n;
     int sx0, sy0, ex, ey, t;
+    srow_erow = 0;
     tx_flags = 0;                                       /* not running; a refusal leaves its reason here (TX_BAD_PHASE, TX_ODD_COLUMN, or 0) */
     if (speed == 1) {
         scode = 0;
@@ -131,8 +136,8 @@ unsigned char __fastcall__ transition_begin(unsigned char speed)
     }
     axis_v = dir >> 1;
     fwd = dir & 1;
-    L = axis_v ? 13 : 16;
-    M = axis_v ? 28 : 32;
+    L = axis_v ? 12 : 16;
+    M = axis_v ? 27 : 32;
     out_type = rl_type;
     dest_type = room_peek_type(dest);
     if ((out_type == RL_HORIZONTAL && axis_v) || (out_type == RL_VERTICAL && !axis_v) || (dest_type == RL_HORIZONTAL && axis_v) || (dest_type == RL_VERTICAL && !axis_v)) {
@@ -187,6 +192,9 @@ unsigned char __fastcall__ transition_begin(unsigned char speed)
         tx_flags = TX_UNALIGNED;
         return 1;
     }
+    if (axis_v && !kept) {                              /* 2026-12 (task 30.7 decision 1): the outgoing edge row (the top row going up, the bottom row going down), whose Attribute byte the */
+        edge_capture((unsigned char)((saved_cam >> 4) + (fwd ? 11 : 0)));     /* destination's first row can share (27 slots, an odd ring); triggers_test (world.s tr_hit) keeps it in the */
+    }                                                   /* trigger frame, so only a caller without a trigger frame (the probes) pays for it here */
     room_open_for_transition(dest);                     /* rl_type, rl_w, rl_h, rl_cam_max, rl_blob, stream_map and stream_w are the destination's from here on */
     cu = fwd ? 0 : (rl_cam_max >> 4);                   /* the destination Camera at the end, in units (R12.16) */
     i = (unsigned char)cu;                              /* cu mod M (cu is at most 240) */
@@ -284,7 +292,7 @@ unsigned char transition_step(void)
     dir = (fl & TX_DIR_MASK) >> 1;
     axis_v = dir >> 1;
     fwd = dir & 1;
-    L = axis_v ? 13 : 16;
+    L = axis_v ? 12 : 16;
     total = (unsigned int)L << 4;
     sh = (fl >> TX_SPEED_SHIFT) & 3;
     sp = 1 << sh;
@@ -297,19 +305,23 @@ unsigned char transition_step(void)
         e = (unsigned char)(s_prev >> 4);
         e = fwd ? (unsigned char)(cu + e) : (unsigned char)(cu + L - 1 - e);
         if (axis_v) {
-            queue_row(e);
+            if (s_prev == 0) {
+                queue_row_edge(e);                      /* the destination's edge row: its partner half may be the outgoing Room's */
+            } else {
+                queue_row(e);
+            }
         } else {
             queue_column(e);
         }
     } else if (tx_s >= total && fwd && rl_type != RL_NON_SCROLLING) {
-        if (axis_v) {                                   /* the unit ahead of the screen, for the Camera that follows the Player (R10.19): column 16 or row 13 */
+        if (axis_v) {                                   /* the unit ahead of the screen, for the Camera that follows the Player (R10.19): column 16 or row 12 */
             queue_row(L);
         } else {
             queue_column(L);
         }
     }
     /* the Camera of this frame: the window of the ring, staged with the mirroring for the NMI */
-    ring_size = axis_v ? 448 : 512;
+    ring_size = axis_v ? 432 : 512;
     win = (unsigned int)tx_w0u << 4;
     if (fwd) {
         win += tx_s;
@@ -328,12 +340,12 @@ unsigned char transition_step(void)
             stream_cam_y = (unsigned char)(win - PAGE_B_PIXELS);
         } else {
             stream_cam_nt = 0;
-            stream_cam_y = (unsigned char)(32 + win);
+            stream_cam_y = (unsigned char)(48 + win);
         }
     } else {
         stream_cam_x = (unsigned char)win;
         stream_cam_nt = (unsigned char)((win >> 8) & 1);
-        stream_cam_y = 32;
+        stream_cam_y = 48;
     }
     stream_mirror = axis_v;
     split_vertical = axis_v;
@@ -361,10 +373,10 @@ unsigned char transition_step(void)
             continue;
         }
         /* byte compares only: cc65 2.19 computed (int)byte - byte in a ?: with 8 bits and lost the borrow */
-        if (axis_v) {                                   /* hidden above the Playfield (the HUD_Band covers lines 0 to 31, Y 31 is line 32) or below it */
+        if (axis_v) {                                   /* hidden above the Playfield (the HUD_Band covers lines 0 to 47, Y 47 is line 48) or below it */
             e = p[OAM_Y];
             if (fwd) {
-                p[OAM_Y] = (e < (unsigned char)(31 + sp)) ? OAM_HIDDEN_Y : (unsigned char)(e - sp);
+                p[OAM_Y] = (e < (unsigned char)(47 + sp)) ? OAM_HIDDEN_Y : (unsigned char)(e - sp);
             } else {
                 p[OAM_Y] = (e > (unsigned char)(238 - sp)) ? OAM_HIDDEN_Y : (unsigned char)(e + sp);
             }

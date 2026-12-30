@@ -22,7 +22,7 @@ from test_fade import nametables
 from test_world import Step, play, REPO
 PROJECT = REPO / "games" / "checkpoint_world"
 START, HUB = 0, 1
-START_POS, HUB_CP = (24, 152), (64, 152)
+START_POS, HUB_CP = (24, 152), (64, 136)
 READY, OVER, DEATH_FRAMES, FADE = 60, 70, 60, 16
 STARTING_LIVES = 3
 MU_STOP, MU_JINGLE, MU_AREA, MU_READY, MU_OVER, MU_DEATH, MU_TITLE = 1, 2, 3, 4, 5, 6, 7
@@ -386,15 +386,15 @@ def test_a_random_sequence_of_deaths_and_continues_keeps_the_lives_rule_and_the_
     assert all(r["lives"] == 0 for r in recs if r["fl_mode"] in (FM_OVER, FM_CHOICE) and r["fl_phase"] == FL_FADE)
 # ------------------------------------------------------------------------------------------------ part B: the title and the Story_Scroll (R51.1 to R51.5, R45.25)
 IDLE, SCROLL_STEP = 900, 2                              # the defaults of physics.yaml (the copy does not set them)
-STORY_PREP, RING_PIXELS, WINDOW_PIXELS = 41, 448, 208   # flow_title.c: the calls that redraw the ring before the scroll, the ring of 56 rows, the window of 26 rows
+STORY_PREP, RING_PIXELS, WINDOW_PIXELS = 39, 432, 192   # flow_title.c: the calls that redraw the ring before the scroll, the ring of 54 rows, the window of 24 rows
 A_BUTTON = 0x80
-START_STATE = (0, 24, 168)                              # games/checkpoint_world/config/starting_state.yaml: Room start, entry (24, 168)
+START_STATE = (0, 24, 152)                              # games/checkpoint_world/config/starting_state.yaml: Room start, entry (24, 152)
 TO_READY_PLAY = READY + 1 + 17 + FADE + 6               # START on the title to the first PLAY frames (no fade out: the screen is black already)
 def story_pos(r):
     return 8 * r["fl_m"] + r["fl_sub"]
 def ring_camera(p):
-    """The staged Camera of ring pixel p (flow_title.c, as rload.c stages a Vertical_Scrolling Room): page 0 from its tile row 4, then page 2."""
-    return (32 + p, 0) if p < WINDOW_PIXELS else (p - WINDOW_PIXELS, 2)
+    """The staged Camera of ring pixel p (flow_title.c, as rload.c stages a Vertical_Scrolling Room): page 0 from its tile row 6, then page 2."""
+    return (48 + p, 0) if p < WINDOW_PIXELS else (p - WINDOW_PIXELS, 2)
 def story_lines(b):
     return b.text["story"].rstrip().split("\n")
 @pytest.fixture(scope="module")
@@ -454,7 +454,7 @@ def test_after_the_idle_time_the_story_scrolls_one_pixel_every_scroll_step_frame
     assert len(calls) == IDLE                                                                       # R51.3: the title idle time (900 frames), counted in title frames
     story = [i for i in idx if i >= first]
     assert all(recs[i]["fl_mode"] == FM_STORY for i in story)
-    moving = [i for i in story if recs[i]["fl_t"] == STORY_PREP]                                     # from the last of the 41 calls that redraw the ring
+    moving = [i for i in story if recs[i]["fl_t"] == STORY_PREP]                                     # from the last of the 39 calls that redraw the ring
     assert moving[0] == story[STORY_PREP]
     for j, i in enumerate(moving):
         p = story_pos(recs[i])
@@ -478,7 +478,7 @@ def test_a_button_during_the_scroll_returns_to_the_title_without_a_game_and_with
     k, recs, s = title_run
     press = k["leave"] - 1
     assert recs[press - 1]["fl_mode"] == FM_STORY and recs[press]["fl_mode"] == FM_TITLE
-    assert recs[press]["fl_t"] == 0 and (recs[press]["stream_cam_y"], recs[press]["stream_cam_nt"]) == (32, 0)
+    assert recs[press]["fl_t"] == 0 and (recs[press]["stream_cam_y"], recs[press]["stream_cam_nt"]) == (48, 0)
     after = [k["leave"], *k["after1"]]
     assert all(recs[i]["fl_mode"] == FM_TITLE and recs[i]["fl_phase"] == FL_FADE and recs[i]["fd_phase"] == FP_READY for i in after)     # R51.4: the press is no menu selection
     assert [recs[i]["fl_t"] for i in after] == list(range(1, len(after) + 1))                          # the idle time restarts
@@ -490,7 +490,7 @@ def test_the_end_of_the_story_returns_to_the_title_and_the_idle_time_restarts(bu
     story = [i for i in idx if recs[i]["fl_mode"] == FM_STORY]
     assert len(story) == STORY_PREP + SCROLL_STEP * RING_PIXELS                                       # the whole ring: the story text and the title picture again
     back = story[-1] + 1
-    assert recs[back]["fl_mode"] == FM_TITLE and recs[back]["fl_t"] == 0 and (recs[back]["stream_cam_y"], recs[back]["stream_cam_nt"]) == (32, 0)
+    assert recs[back]["fl_mode"] == FM_TITLE and recs[back]["fl_t"] == 0 and (recs[back]["stream_cam_y"], recs[back]["stream_cam_nt"]) == (48, 0)
     assert [recs[i]["fl_t"] for i in range(back, idx[-1] + 1)] == list(range(0, idx[-1] + 1 - back))
     assert recs[idx[-1]]["mu_seq"] == recs[k["title"][-1]]["mu_seq"] and recs[idx[-1]]["ppu_deferred"] == recs[idx[0]]["ppu_deferred"]
     assert max(recs[i]["ppu_last_bytes"] for i in idx) <= 32

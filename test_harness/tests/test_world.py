@@ -30,7 +30,7 @@ sys.path.insert(0, str(HARNESS_DIR / "tests"))
 emulator = pytest.mark.emulator
 
 NON, HORIZONTAL, VERTICAL = 0, 1, 2
-EDGES = {HORIZONTAL: (128, 128, 128), VERTICAL: (104, 104, 104)}    # the Camera keeps the Player on the centre: screen x 128 (R2.13) and line 104 of the 208 line Playfield (R2.14), task 13A.1; no dead zone
+EDGES = {HORIZONTAL: (128, 128, 128), VERTICAL: (96, 96, 96)}    # the Camera keeps the Player on the centre: screen x 128 (R2.13) and line 96 of the 192 line Playfield (R2.14), task 13A.1; no dead zone
 MAP_BASE = 0xC000           # the Room map of a synthetic Room: any bytes of the fixed bank (Streaming reads them, nothing checks the picture)
 MAX_STEP = 16
 SEED = 91
@@ -205,7 +205,10 @@ def second(tmp_path_factory):
     root = tmp_path_factory.mktemp("world_second")
     game = root / "second_game"
     shutil.copytree(TEMPLATE, game)
-    make_template.write_maps(game, 100, 120)
+    make_template.write_maps(game, 100, 120)      # the generator still writes 13-row Rooms: trim them as the project was (task 30.7), then put back the config the trim moved
+    import trim_room_row
+    assert trim_room_row.trim_project(game) == []
+    shutil.copy(TEMPLATE / "config" / "starting_state.yaml", game / "config" / "starting_state.yaml")
     return Built(game, root)
 
 
@@ -240,7 +243,7 @@ def entry_for(kind, old, new, cam_max):
     ou, nu = old >> 4, new >> 4
     if nu > ou:
         if nu < cam_max >> 4:
-            return ("col", nu + 16) if kind == HORIZONTAL else ("row", nu + 13)
+            return ("col", nu + 16) if kind == HORIZONTAL else ("row", nu + 12)
     elif nu < ou:
         return ("col", nu) if kind == HORIZONTAL else ("row", nu)
     return None
@@ -249,7 +252,7 @@ def entry_for(kind, old, new, cam_max):
 def entry_address(entry):
     what, n = entry
     if what == "col":
-        return 0x20 | ((n & 0x10) >> 2), 0x80 | ((n & 15) << 1)
+        return 0x20 | ((n & 0x10) >> 2), 0xC0 | ((n & 15) << 1)
     a = ring.slot_address(n % ring.RING_SLOTS)
     return a >> 8, a & 255
 
@@ -259,16 +262,16 @@ def staged(kind, cam):
         r = cam % ring.RING_PIXELS
         y, nt = ring.scroll_for(r)
         return 0, nt, y
-    return cam & 255, (cam >> 8) & 1, 32
+    return cam & 255, (cam >> 8) & 1, 48
 
 
 def row_inputs(r, cam_max):
     """The row builder inputs (srow_ptr, srow_ptr2 or None, srow_bottom) that Streaming needs for Room row r (R45.20)."""
     s = r % ring.RING_SLOTS
     p = ring.partner_slot(s)
-    height = (cam_max >> 4) + 13
+    height = (cam_max >> 4) + 12
     if p == ring.NO_PARTNER:
-        return MAP_BASE + 16 * r, None, 0
+        return MAP_BASE + 16 * r, None, 1 if s == 0 else 0      # slot 0 is the lower half of its attribute byte (task 30: the upper half is the HUD_Band)
     bottom = 1 if p < s else 0
     r2 = r - 1 if bottom else r + 1
     return MAP_BASE + 16 * r, (MAP_BASE + 16 * r2 if 0 <= r2 < height else None), bottom
@@ -296,7 +299,7 @@ def center_writes(kind, center):
 
 def bounds(kind, cam_max):
     """The lowest and highest Player center of a walk: a horizontal path stays inside the Room, a vertical one leaves it above and below."""
-    return (0, cam_max + 256 - 1) if kind == HORIZONTAL else (-30, cam_max + 208 + 30)
+    return (0, cam_max + 256 - 1) if kind == HORIZONTAL else (-30, cam_max + 192 + 30)
 
 
 def walk(rng, kind, cam_max, targets, start, jitter=0.15, cap=4000):
@@ -383,7 +386,7 @@ def test_the_camera_follows_the_centred_player_clamps_at_both_bounds_and_streams
 
 @emulator
 def test_the_player_stays_on_the_centre_unless_the_camera_is_clamped(built):
-    """R2.13, R2.14, R2.17 (task 13A.1): whenever the Camera is not at 0 or at its maximum, the Player's center is exactly on the screen centre (x 128, or line 104 of the 208 line
+    """R2.13, R2.14, R2.17 (task 13A.1): whenever the Camera is not at 0 or at its maximum, the Player's center is exactly on the screen centre (x 128, or line 96 of the 192 line
     Playfield) on every frame; where it is clamped the center goes on to the Room edge (R10.17) and the Camera does not move."""
     rng = random.Random(SEED + 1)
     scenarios = []
@@ -409,12 +412,12 @@ def test_the_player_stays_on_the_centre_unless_the_camera_is_clamped(built):
 def test_a_non_scrolling_room_has_a_fixed_camera_and_queues_nothing(built):
     """R10.12: the Camera of a Non_Scrolling Room does not move whatever the Player does; no column or row is queued and the staged Camera is not touched."""
     centers = [0, 50, 128, 200, 255, 100, -20, 300]
-    steps = [Step(0, room_setup(NON, 0, 0) + center_writes(HORIZONTAL, 0) + [("stream_cam_x", 0, 0, 1), ("stream_cam_nt", 0, 0, 1), ("stream_cam_y", 0, 32, 1)])]
+    steps = [Step(0, room_setup(NON, 0, 0) + center_writes(HORIZONTAL, 0) + [("stream_cam_x", 0, 0, 1), ("stream_cam_nt", 0, 0, 1), ("stream_cam_y", 0, 48, 1)])]
     steps += [Step(1, center_writes(HORIZONTAL, c)) for c in centers]
     recs, _ = play(built, steps, CAMERA_READS)
     for r in recs[1:]:
         assert (r["rl_cam"], r["rl_ring"], r["stream_queued"]) == (0, 0, 0)
-        assert (r["stream_cam_x"], r["stream_cam_nt"], r["stream_cam_y"]) == (0, 0, 32)
+        assert (r["stream_cam_x"], r["stream_cam_nt"], r["stream_cam_y"]) == (0, 0, 48)
 
 
 @emulator
@@ -476,7 +479,7 @@ def check_real(b, index, centers, load_center):
     room, recs, snaps = real_room_run(b, index, centers, load_center)
     kind = room["header"]["type"]
     head = room["header"]
-    cam_max = (head["width"] * 16 - 256) if kind == HORIZONTAL else (head["height"] * 16 - 208)
+    cam_max = (head["width"] * 16 - 256) if kind == HORIZONTAL else (head["height"] * 16 - 192)
     errors_of = horizontal_errors if kind == HORIZONTAL else vertical_errors
     assert snaps[0][0] == start_camera(load_center, kind, cam_max), (snaps[0][0], load_center)
     for cam, nt in snaps:
@@ -496,7 +499,7 @@ def check_real(b, index, centers, load_center):
 
 def sweep(kind, cam_max, extent, step=3):
     """A Player path from the start of the Room to its far end and back, at `step` pixels a frame."""
-    out, c = [], 128 if kind == HORIZONTAL else 104
+    out, c = [], 128 if kind == HORIZONTAL else 96
     far = extent - 4
     while c < far:
         c += step
@@ -522,8 +525,8 @@ def test_the_camera_streams_the_real_vertical_room_both_ways_and_the_nametables_
     room = built.rooms[1]
     assert room["header"]["type"] == VERTICAL
     extent = room["header"]["height"] * 16
-    recs = check_real(built, 1, sweep(VERTICAL, extent - 208, extent), 104)
-    assert max(r["rl_cam"] for r in recs[2:]) == extent - 208 and recs[-1]["rl_cam"] == 0
+    recs = check_real(built, 1, sweep(VERTICAL, extent - 192, extent), 96)
+    assert max(r["rl_cam"] for r in recs[2:]) == extent - 192 and recs[-1]["rl_cam"] == 0
 
 
 @emulator
@@ -540,11 +543,11 @@ def test_a_direct_load_in_the_middle_of_a_room_draws_the_screen_around_the_playe
 @emulator
 def test_a_bigger_game_project_streams_a_wide_room_and_a_tall_room_whose_ring_wraps(second):
     heads = [r["header"] for r in second.rooms]
-    assert [(h["type"], h["width"], h["height"]) for h in heads] == [(1, 100, 13), (2, 16, 120), (0, 16, 13)]
+    assert [(h["type"], h["width"], h["height"]) for h in heads] == [(1, 100, 12), (2, 16, 120), (0, 16, 12)]
     extent = heads[0]["width"] * 16
     check_real(second, 0, sweep(HORIZONTAL, extent - 256, extent, 7), 128, )
     extent = heads[1]["height"] * 16
-    check_real(second, 1, sweep(VERTICAL, extent - 208, extent, 7), 104)
+    check_real(second, 1, sweep(VERTICAL, extent - 192, extent, 7), 96)
 
 
 # ------------------------------------------------------------------------------------------------ the Doorway and Door triggers
@@ -805,11 +808,11 @@ def with_doors(root):
     import json
     game = root / "doors_game"
     shutil.copytree(TEMPLATE, game)
-    for name, x, entry in (("hub", 176, (640, 152)), ("start", 640, (176, 152))):
+    for name, x, entry in (("hub", 176, (640, 136)), ("start", 640, (176, 136))):
         path = game / "maps" / f"{name}.json"
         doc = json.loads(path.read_text())
         layer = next(l for l in doc["layers"] if l["type"] == "objectgroup")
-        layer["objects"].append({"id": 900, "name": "house", "type": "Door", "x": x, "y": 144, "width": 16, "height": 32, "rotation": 0, "visible": True,
+        layer["objects"].append({"id": 900, "name": "house", "type": "Door", "x": x, "y": 128, "width": 16, "height": 32, "rotation": 0, "visible": True,
                                  "properties": [{"name": "entry_x", "type": "int", "value": entry[0]}, {"name": "entry_y", "type": "int", "value": entry[1]}]})
         path.write_text(json.dumps(doc, indent=1) + "\n")
     conn = game / "config" / "connections.yaml"

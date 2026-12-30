@@ -215,7 +215,7 @@ def vmessage(tmp_path_factory):
     return popup_run(tmp_path_factory, "climb", (48, 380), (88, 400), (112, 608, "down"))
 @pytest.fixture(scope="module")
 def hmessage(tmp_path_factory):
-    return popup_run(tmp_path_factory, "start", (24, 168), (88, 150), (744, 144, "east"))
+    return popup_run(tmp_path_factory, "start", (24, 152), (88, 134), (744, 128, "east"))      # task 30: the Room lost its top row, every y is 16 smaller
 def message_tiles():
     text = yaml.safe_load((PROJECT / "config" / "text.yaml").read_text())
     return [text_to_tiles(line, "strings.msg.boots", "text.yaml", charmap_of({"text.yaml": text})) for line in MESSAGE_LINES]
@@ -231,10 +231,10 @@ def series(run):
 def outside_box_differences(before, during):
     import test_message_popup as tmp
     top, bottom = tmp.band_of(during.vars)
-    return [(x, y) for y in range(32, 240) if not top <= y < bottom for x in range(256)
+    return [(x, y) for y in range(48, 240) if not top <= y < bottom for x in range(256)
             if (x, y) not in before.mask and (x, y) not in during.mask and before.png[y][x] != during.png[y][x]]
 def picture_differences(a, b):
-    return [(x, y) for y in range(32, 240) for x in range(256) if (x, y) not in a.mask and (x, y) not in b.mask and a.png[y][x] != b.png[y][x]]
+    return [(x, y) for y in range(48, 240) for x in range(256) if (x, y) not in a.mask and (x, y) not in b.mask and a.png[y][x] != b.png[y][x]]
 def popup_text_cells_wrong(shot, vertical):
     """The cells of the popup box in `shot` that differ from the 3 lines of MESSAGE_LINES (through the character map), the border Tiles and Tile 0 (test_message_popup.expected_cells)."""
     import test_message_popup as tmp
@@ -258,7 +258,7 @@ def test_a_vertical_room_has_the_playfield_back_after_the_message(vmessage):
     """The Camera, the Room state and the Playfield picture are as before the popup, and no Room cell of the nametables changed."""
     before, during, after, rom = popup_shots(vmessage)
     assert camera_of(after) == camera_of(before) and after.vars["state"] == 0 and after.vars["rl_type"] == before.vars["rl_type"] and after.vars["rl_ring"] == before.vars["rl_ring"]
-    hud = set(range(0x80)) | set(range(0x3C0, 0x3C8)) | set(range(0x400, 0x480))
+    hud = set(range(0xC0)) | set(range(0x3C0, 0x3C8)) | set(range(0x400, 0x4C0))      # task 30: the HUD_Band is tile rows 0 to 5
     changed = [i for i in range(len(before.nt)) if before.nt[i] != after.nt[i] and i not in hud and before.nt[i]]
     assert not changed, [hex(i) for i in changed[:20]]
     assert picture_differences(before, after) == []
@@ -279,7 +279,7 @@ def test_a_horizontal_room_still_shows_the_popup_text_and_restores_the_room_in_t
     assert camera_of(during) == camera_of(before) == camera_of(after)
     assert outside_box_differences(before, during) == []
     assert picture_differences(before, after) == []
-    assert [i for i in range(0x80, 4096) if not 0x400 <= i < 0x480 and before.nt[i] and after.nt[i] != before.nt[i]] == []
+    assert [i for i in range(0xC0, 4096) if not 0x400 <= i < 0x4C0 and before.nt[i] and after.nt[i] != before.nt[i]] == []
     assert not any(int(f["lag"]) for f in series(hmessage))
 # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 # Task 14.1 part D: the Game_Hooks of the game ROM (games/game_hooks, `--game` with config/hooks.yaml registers them): enemy_defeated for an Enemy and for the Boss at the killing hit (combat.s, bank 0), game_start once

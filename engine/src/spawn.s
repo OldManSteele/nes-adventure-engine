@@ -12,7 +12,7 @@
 ;    in the queue). The entry wave is the call with maxsp = 255 (not a game value, R29.3: at most 4), made by the Room load while the Room is not yet visible (rload.c room_enter_enemies, repeated while
 ;    it returns more than 0): the scan and the pick accept distance 0 and maxsp does not limit the call (R29.20), only the pool (Max_Active_Enemies), the Sprite_Budget and the 8 queue slots do. A call that
 ;    spawns none or fills the pool ends the wave: every placement of the window that is still armed and within the margin is disarmed and the queue is emptied (R29.31); the re-arm is spawn_despawn's (R29.12).
-; Distance: 0 inside the view, else the gap to the nearest edge on the Scroll_Axis (R29.7), the larger gap of the two axes in a Non_Scrolling Room (view 0,0 to 255,207).
+; Distance: 0 inside the view, else the gap to the nearest edge on the Scroll_Axis (R29.7), the larger gap of the two axes in a Non_Scrolling Room (view 0,0 to 255,191).
 ; The C stack holds, from the top: spawns done (0), the blob (1..2), maxsp (3), margin (4). Zero page (the cc65 scratch): ptr1 the placements, ptr2 a placement, ptr3 and ptr4 the view's edges
 ; on the axis, regsave+0..1 a coordinate, regsave+2..3 the best distance, tmp1 the index, tmp2 the count, tmp3 the best queue slot, tmp4 the best index, sreg the margin in pixels, sreg+1 the slot.
 .export _spawn_frame, _spawn_despawn, sp_budget
@@ -132,7 +132,7 @@ sp_view:
 @v: lda _vcam_y
     sta ptr3
     clc
-    adc #207
+    adc #191
     sta ptr4
     lda _vcam_y+1
     sta ptr3+1
@@ -185,7 +185,7 @@ sp_dist:
     beq @sc
     cmp #2
     beq @sc
-    lda #0                      ; Non_Scrolling: x against 0..255, y against 0..207
+    lda #0                      ; Non_Scrolling: x against 0..255, y against 0..191
     sta ptr3
     sta ptr3+1
     sta ptr4+1
@@ -196,7 +196,7 @@ sp_dist:
     pha
     txa
     pha
-    lda #207
+    lda #191
     sta ptr4
     ldy #3
     jsr sp_axis

@@ -415,7 +415,7 @@ def room_tour_climb(height: int = TOUR_CLIMB_HEIGHT) -> dict:
             g.hline(r, 1, 8, PLANK)
         else:
             g.hline(r, 7, 14, PLANK)
-    down = {"name": "down", "x": 16 * HOLE_COL, "y": 16 * height - 16, "w": 16, "h": 16, "direction": "down", "entry": (16 * HOLE_COL, 24)}       # climb.down leads into the hub, on its ladder column below the up Doorway (as in the template)
+    down = {"name": "down", "x": 16 * HOLE_COL, "y": 16 * height - 16, "w": 16, "h": 16, "direction": "down", "entry": (16 * HOLE_COL, 8)}        # task 30: 24 before, the hub has 12 rows; climb.down leads into the hub, on its ladder column below the up Doorway (as in the template)
     up = {"name": "up", "x": 16 * HOLE_COL, "y": 0, "w": 16, "h": 16, "direction": "up", "entry": (16 * HOLE_COL, 16 * 11 - STAND)}
     return tiled_map("Vertical_Scrolling", g, (16 * HOLE_COL, 16 * (height - 2) - STAND), [down, up])
 
@@ -495,11 +495,11 @@ def tour_rooms(template: Path, height: int = TOUR_CLIMB_HEIGHT, width: int = TOU
                     p["value"] = 16 * HOLE_COL
                 if p["name"] == "entry_y":
                     p["value"] = 16 * (height - 2) - STAND
-    # Part 4: the hub's up Doorway (over the ladder column) cannot be reached on foot before ladders exist (task 18.3): plank C is 96 pixels below it. A plank D, row 3 (top 48),
+    # Part 4: the hub's up Doorway (over the ladder column) cannot be reached on foot before ladders exist (task 18.3): plank C is 96 pixels below it. A plank D, row 2 (top 32; row 3 before task 30),
     # columns 7 to 10, is one rise of 32 above plank C (column 10) and puts the head of a Full_Jump from column 7 into the Doorway. Nothing else in the hub changes.
     data = rooms["hub"]["layers"][0]["data"]
     for c in range(7, 11):
-        data[3 * 16 + c] = PLANK + 1
+        data[2 * 16 + c] = PLANK + 1
     rooms.update({"climb": room_tour_climb(height), "arrival": room_arrival(), "corridor": room_corridor(width), "vault": room_vault()})
     return rooms
 
@@ -651,6 +651,7 @@ def write_tour(out: Path, template: Path) -> None:
     (c / "text.yaml").write_text(head + TOUR_TEXT_AREAS)
     for name, doc in tour_rooms(template).items():
         (out / "maps" / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
+    trim_written(out)
 
 # --------------------------------------------------------------------------------------------- writing
 def write_graphics(out: Path) -> None:
@@ -671,6 +672,20 @@ def write_maps(out: Path, width: int = 48, height: int = 40, only: tuple[str, ..
             continue
         (out / "maps").mkdir(parents=True, exist_ok=True)
         (out / "maps" / f"{name}.json").write_text(json.dumps(doc, indent=1) + "\n")
+    trim_written(out)
+
+
+def trim_written(out: Path, keep_state: bool = True) -> None:
+    """Task 30: the maps above are drawn 13 rows tall; the 48-pixel HUD_Band leaves 12 (R10.9). Remove the top row the way build_tool/scripts/trim_room_row.py did for games/."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import trim_room_row
+    state = out / "config" / "starting_state.yaml"
+    kept = state.read_bytes() if keep_state and state.exists() else None      # copied from the committed (already trimmed) files: not trimmed twice
+    problems = trim_room_row.trim_project(out)
+    if kept is not None:
+        state.write_bytes(kept)
+    if problems:
+        raise SystemExit("trim_room_row: " + "; ".join(problems))
 
 
 def main() -> None:

@@ -11,10 +11,10 @@ import pytest
 import nesbuild.rom as romlib
 from nesbuild.build import build_project
 from nesbuild.tools import REPO_ROOT
-from test_hud_build import sha, segment_sizes
+from build_helpers import sha, segment_sizes
 PROJECT = REPO_ROOT / "games" / "mage_budget"
 MAKE = REPO_ROOT / "build_tool" / "scripts" / "make_mage_budget.py"
-MAGE_BUDGET_SHA256_PREFIX = "11e62e68"       # task 28.10 part B1: the first pin of the game ROM of games/mage_budget
+MAGE_BUDGET_SHA256_PREFIX = "0f0670b9"       # task 30 (the 48-pixel HUD_Band, 12-row Rooms) and its follow-up Engine fixes of 2026-12 (the Room load turns the NMI on at a vblank, slot 0 of the vertical ring, flow_rows in data bank 1, the shared Attribute byte of a vertical Transition_Scroll, a shorter Physics_Step): the Engine change forces a new pin; before: af93af03; 2026-12: task 30 (12-row Rooms; the generator now trims), the game-ROM Engine changes of the mage work; before: 11e62e68 task 28.10 part B1: the first pin of the game ROM of games/mage_budget
 @pytest.fixture(scope="module")
 def built(tmp_path_factory):
     root = tmp_path_factory.mktemp("mage_budget_fixture")
