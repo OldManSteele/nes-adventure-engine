@@ -1333,6 +1333,7 @@ Rules of this milestone:
     - Verify: Every budget of 28.10 holds in the worst case of the game; balancing recordings still complete; the report gives the Mesen command.
     - Carried from 29.3 (the studies): code bank 7 of the mage `--game` ROM stands at 97.6 percent (33 bytes under the 98 percent limit) and the fixed `$C000` bank has 298 bytes free; re-measure and move code out of bank 7 before more bank 7 code goes in
     - Found in 29.4 boss tests (2026-12): PRG bank 4 of the mage `--game` ROM (`game_a`) stands at 8,099 bytes with 93 free, over the 98 percent limit (8,028): `test_mage_build.py::test_no_prg_bank_is_more_than_98_percent_full` fails. Move code out of bank 4 before more goes in. Also open: `span` now costs about 9,440 cycles in a slot reload; re-measure the cache reload budget (Done 2026-12: `fireball_update` and `eproj_update`/`eproj_hit` moved to code bank 11 under `-D PLATFORM`; bank 4 is 6,543 bytes; the mage `--game` pin is 066ad1d1; docs/task-guides/task-29/29.5-bank4.md.)
+    - From task 33 (dais doors, D8): the release Mana (not the play-test 255 with 1 a frame back) must leave enough Mana to cast the spell of every dais; check each dais of the game
     - Docs: docs/task-guides/task-29/29.5-tuning.md, docs/engineering-notes/task-29/29.5-tuning.md, docs/maintainer-notes/task-29/29.5-plan.md
   - [ ] 29.6 Checkpoint: release gate
     - Every harness test of the game passes; the user runs the full suite and the hardware checklist and plays it through (the user's own testing)
@@ -1441,3 +1442,85 @@ Rules of this milestone:
   - [x] 31.8 Fix: item messages and Boss cards drew too slowly
     - Done (2026-12), from the user's play-test: the popup draw queued one run of at most 12 cells a frame (about 5 frames a Tile row): 26 frames for a 1-line Boss card, 40 to 53 for an 8-row item message. `popup_step` PP_OPEN (`popup.c`) now draws a whole Tile row a frame and both Attribute_Table rows in one frame, and waits while the PPU ring is not empty. Measured: Mage Boss card 26 to 6 draw frames, a 3-line item message 10; the frozen time (184) and the frame the Boss fight starts are the same. Tests changed on purpose: draw-frame limit 1,100 to 5,000 cycles (`test_popup_probe.py`, `test_message_popup.py`), recorded-frames floor 300 to 150 (`test_popup_probe.py`), bank 7 growth of the probe ROM 3,500 to 3,600 (`test_popup_build.py`). Pins moved by this Engine change, on purpose: Mage `--game` 2fc0584b, mage_budget 39eed871, popup_world 97a1e5f4, template `--game` 68ab0c0b.
     - Docs: docs/task-guides/task-31/31.8-popup-speed.md, docs/engineering-notes/task-31/31.8-popup-speed.md, docs/maintainer-notes/task-31/31.8-plan.md
+- [ ] 32. Bank clean-up of the `--game` ROM
+  - Docs: docs/task-guides/task-32/README.md (overview, updated when the last sub-task completes)
+  - Decisions: docs/spec-proposals/bank-cleanup-32.md (B1 to B8, approved by the user, 2027-01). Plan: docs/maintainer-notes/task-32/32-plan.md. Comes before more Mage content and before task 33.
+  - The user's rule: no new switches (no new `-D` flag chosen from the config). The existing flags stay in this task (B7).
+  - Only the `--game` ROM is laid out again; every other ROM keeps its bytes. The `--game` pins move in 32.3 and 32.4, on purpose, re-pinned one by one.
+  - Sub-agent rules for this group: do not run any git command (nothing starting with git); run only new and directly affected tests with `pytest -q --timeout=N`; never `scripts/ci.sh`; small parts, short reads; name the previous files to copy the doc format from (docs of task 31.8).
+  - [ ] 32.1 Measure: bank fill, module placement, the bank-to-bank call graph and the banked calls a frame
+    - A script reads the map and `.lbl` of the Mage `--game` ROM: per bank the bytes used and free, the modules and their sizes, the static banked calls between banks. A Lua run counts `call_bank` calls and their cycles a frame by caller and callee in Room start, the Boss fight and a popup.
+    - Verify: the report lists every bank, every module and the worst frame's banked-call cycles; no ROM byte changes (every pin holds).
+    - Docs: docs/task-guides/task-32/32.1-measure.md, docs/engineering-notes/task-32/32.1-measure.md, docs/maintainer-notes/task-32/32.1-plan.md
+  - [ ] 32.2 Banks 12 and 13 as code banks of the `--game` ROM
+    - `rom.py` loads banks 12 and 13 at `$8000` in a `--game` ROM, with nothing moved into them yet; the packer still places the Room data.
+    - Verify: every pin holds (the `--game` ROMs too, if the empty banks fill with the same bytes; if not, the pins that move are named and re-pinned on purpose).
+    - Docs: docs/task-guides/task-32/32.2-new-banks.md, docs/engineering-notes/task-32/32.2-new-banks.md, docs/maintainer-notes/task-32/32.2-plan.md
+  - [ ] 32.3 Move cold code into banks 12 and 13
+    - The popup and Desk code, the save code, the flow screens and the title, the message code (B4). Every code bank at 90 percent or less (B2); at least 700 bytes free in the bank chosen for the dais code of task 33.
+    - Verify: `test_mage_build.py` bank test, the popup, Desk, save, flow and title harness tests, no lag frame in `test_mage_budget.py` and `test_mage_boss_card_popup.py`; the `--game` pins re-pinned.
+    - Docs: docs/task-guides/task-32/32.3-cold-code.md, docs/engineering-notes/task-32/32.3-cold-code.md, docs/maintainer-notes/task-32/32.3-plan.md
+  - [ ] 32.4 Undo the space workarounds
+    - The code that `STUN_FIXED_EXTRA`, `LADDER_FIXED_EXTRA` and `SPLASH_FIXED_EXTRA` put in the fixed bank goes back to a code bank; the split modules are joined where the room allows (B5).
+    - Verify: the stun, ladder and splash harness tests, the fixed-bank size tests, no lag frame in the Mage runs; the `--game` pins re-pinned.
+    - Docs: docs/task-guides/task-32/32.4-workarounds.md, docs/engineering-notes/task-32/32.4-workarounds.md, docs/maintainer-notes/task-32/32.4-plan.md
+  - [ ] 32.5 Hot callers and callees in one bank (only if 32.1 measures more than about 1,000 cycles a frame in `call_bank`)
+    - The user decides after the 32.1 report (B6). If not needed, this part is closed as "not needed" with the numbers.
+    - Verify: the worst frame of the Mage runs drops by the measured amount; no lag frame.
+    - Docs: docs/task-guides/task-32/32.5-hot-pairs.md, docs/engineering-notes/task-32/32.5-hot-pairs.md, docs/maintainer-notes/task-32/32.5-plan.md
+  - [ ] 32.6 Group check
+    - Every pin that must not move holds; the `--game` pins moved on purpose; every bank at 90 percent or less; the RAM floors hold; no lag frame; the full-suite command for the user.
+    - Docs: docs/task-guides/task-32/32.6-group-check.md, docs/engineering-notes/task-32/32.6-group-check.md, docs/maintainer-notes/task-32/32.6-plan.md
+- [ ] 33. Dais doors: a spell cast on a dais unlocks a door for good
+  - Docs: docs/task-guides/task-33/README.md (overview, updated when the last sub-task completes)
+  - Proposal: docs/spec-proposals/dais-doors.md (D1 to D8 and the spec text of R66), approved by the user (2027-01); 33.1 applies the spec text. Plan: docs/maintainer-notes/task-33/33-plan.md. Starts after task 32.
+  - No switch (D7): the dais code is in every `--game` ROM; with no dais in the config its table is empty. Every `--game` pin moves once, on purpose; other ROMs keep their bytes.
+  - Sub-agent rules for this group: do not run any git command (nothing starting with git); run only new and directly affected tests with `pytest -q --timeout=N`; never `scripts/ci.sh`; small parts, short reads; name the previous files to copy the doc format from (docs of task 31.8 and 31.1).
+  - [ ] 33.1 Spec text and the plan
+    - The approved spec text of docs/spec-proposals/dais-doors.md is applied (done by the orchestrator); the plan lists the reads, the code bank for the dais code (from 32.3), the RAM, code and cycle cost and every file to change.
+    - Docs: docs/task-guides/task-33/33.1-spec-text.md, docs/engineering-notes/task-33/33.1-spec-text.md, docs/maintainer-notes/task-33/33.1-plan.md
+    - _Requirements: R66_
+  - [ ] 33.2 Build_Tool: the dais objects, the Config_Errors and the table
+    - Dais objects in the Tiled_Map (`opens`, `by`, `lit_to`); the gate that a dais opens gets the dais's flag (Ability id 16 + k, shared with the weak walls); the event `dais_unlock`; the Config_Errors of R66.5.
+    - Verify: host tests, one per Config_Error with the exact text and a passing fixture at each limit (16 flags in all, the window edge); two builds byte-identical.
+    - Docs: docs/task-guides/task-33/33.2-build-tool.md, docs/engineering-notes/task-33/33.2-build-tool.md, docs/maintainer-notes/task-33/33.2-plan.md
+    - _Requirements: R66.1, R66.5, R46_
+  - [ ] 33.3 Engine: the trigger, the flag, the redraw and the Room load
+    - On the frame the Weapon named in `by` fires, with the Player grounded and the center of the Player_Hitbox in the dais: set the flag, open the gate, change the dais to `lit_to`, play `dais_unlock`; a Room load with the flag set loads the gate open. Always in the `--game` ROM.
+    - Verify: harness tests: the unlock on the dais, no unlock off it, in the air or with another Weapon, the door open after a Room change, a save and a Continue; the locked door plays the blocked sound before the unlock; no lag frame.
+    - Docs: docs/task-guides/task-33/33.3-engine.md, docs/engineering-notes/task-33/33.3-engine.md, docs/maintainer-notes/task-33/33.3-plan.md
+    - _Requirements: R66.2, R66.3, R66.4, R66.6_
+  - [ ] 33.4 The Mage: a dais and its door
+    - A dais Metatile and its `lit_to`, a door in a Mage Room that only a dais opens, the `dais_unlock` sound; screenshots; the Mesen command and the controls in the report.
+    - Verify: a recorded walk to the dais, the cast, the door open, through the door; the pins of the Mage ROMs re-pinned.
+    - Docs: docs/task-guides/task-33/33.4-mage-dais.md, docs/engineering-notes/task-33/33.4-mage-dais.md, docs/maintainer-notes/task-33/33.4-plan.md
+  - [ ] 33.5 Group check
+    - Every pin that must not move holds; every budget holds; no lag frame; the full-suite command for the user.
+    - Docs: docs/task-guides/task-33/33.5-group-check.md, docs/engineering-notes/task-33/33.5-group-check.md, docs/maintainer-notes/task-33/33.5-plan.md
+- [ ] 34. Crumbling floors: a platform that cracks and falls away under the Player
+  - Docs: docs/task-guides/task-34/README.md (overview, updated when the last sub-task completes)
+  - Proposal: docs/spec-proposals/crumbling-floors.md (C1 to C7 and the spec text of R67), approved by the user (2027-01); 34.1 applies the spec text. Plan: docs/maintainer-notes/task-34/34-plan.md. Starts after task 33.
+  - No switch (C7): the crumbling code is in every `--game` ROM; with no crumbling Metatile in the config it does nothing. Every `--game` pin moves once, on purpose; other ROMs keep their bytes.
+  - Open risk for 34.1: the Mage `--game` ROM is at its RAM floor (12 bytes); the crumble slots (about 12 bytes) and the per-Room gone bits need an overlay or task 28.3 (work RAM in the battery RAM). Decided with the user in 34.1.
+  - Sub-agent rules for this group: do not run any git command (nothing starting with git); run only new and directly affected tests with `pytest -q --timeout=N`; never `scripts/ci.sh`; small parts, short reads; name the previous files to copy the doc format from (docs of task 33).
+  - [ ] 34.1 Spec text and the plan
+    - The approved spec text of docs/spec-proposals/crumbling-floors.md is applied (done by the orchestrator); the plan lists the reads, the RAM source, the per-Room limit of crumbling Metatiles, the code bank, the cycle cost and every file to change.
+    - Docs: docs/task-guides/task-34/34.1-spec-text.md, docs/engineering-notes/task-34/34.1-spec-text.md, docs/maintainer-notes/task-34/34.1-plan.md
+    - _Requirements: R67_
+  - [ ] 34.2 Build_Tool: the `crumble` entry, the Config_Errors and the tables
+    - `crumble: {stages, frames, gone}` on a Metatile; the per-Room limit; the events `crumble` and `crumble_fall`; the Config_Errors of R67.6.
+    - Verify: host tests, one per Config_Error with the exact text and a passing fixture at each limit (1 and 3 stages, frames 8 and 255, the per-Room limit); two builds byte-identical.
+    - Docs: docs/task-guides/task-34/34.2-build-tool.md, docs/engineering-notes/task-34/34.2-build-tool.md, docs/maintainer-notes/task-34/34.2-plan.md
+    - _Requirements: R67.1, R67.6, R46_
+  - [ ] 34.3 Engine: the crumble
+    - The start test (the Player grounded on a whole crumbling Metatile), the stages, the fall to `gone` in the collision and the Nametable together, at most 4 at once, the gone state kept while streaming, whole again on Room entry. Always in the `--game` ROM.
+    - Verify: harness tests: the stages at the right frames, the fall drops a Player still on it, a Player who stepped off does not fall, an Enemy does not start it, a 5th touch waits, a Vertical Room streams it back as gone, a Room entry makes it whole; no lag frame.
+    - Docs: docs/task-guides/task-34/34.3-engine.md, docs/engineering-notes/task-34/34.3-engine.md, docs/maintainer-notes/task-34/34.3-plan.md
+    - _Requirements: R67.2 to R67.5, R67.7_
+  - [ ] 34.4 The Mage: a crumbling platform
+    - Crumbling Metatile art with 2 crack stages, a crumbling platform over a pit in a Mage Room, the sounds; screenshots; the Mesen command and the controls in the report.
+    - Verify: a recorded walk across the platform, the fall of a slow Player and the crossing of a quick one; the Mage pins re-pinned.
+    - Docs: docs/task-guides/task-34/34.4-mage-crumble.md, docs/engineering-notes/task-34/34.4-mage-crumble.md, docs/maintainer-notes/task-34/34.4-plan.md
+  - [ ] 34.5 Group check
+    - Every pin that must not move holds; every budget holds; no lag frame; the full-suite command for the user.
+    - Docs: docs/task-guides/task-34/34.5-group-check.md, docs/engineering-notes/task-34/34.5-group-check.md, docs/maintainer-notes/task-34/34.5-plan.md
