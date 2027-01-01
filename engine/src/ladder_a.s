@@ -18,9 +18,6 @@
 ld_vy = _ph_vy                                      ; the climb velocity of this step is the Player's own (no RAM of its own: the game ROM keeps 16 bytes free)
 ld_y  = ph_ec                                       ; the y pixel of the last ld_type lookup (col_find clobbers ptr1); physics.s scans nothing before the ladder step
 .import col_find, _mt_props, _phys_cfg_climb
-.ifdef LEVITATE
-.import _ph_lev_t
-.endif
 .importzp ptr1, ptr2, tmp1
 
 PAD_DOWN  = $04
@@ -148,10 +145,12 @@ ld_grab:
     sta _ph_coyote
     sta _ph_buffer
 .ifdef LEVITATE
-    sta _ph_lev_t
-.endif
+    lda _ph_flags                                   ; task 31.3: a ladder grab ends the hover (the charge is kept: R57.4)
+    and #<~(PH_STANDING | $10)
+.else
     lda _ph_flags
     and #<~PH_STANDING
+.endif
     sta _ph_flags
     lda _ph_xmax
     sta _ph_xleft

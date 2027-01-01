@@ -137,11 +137,9 @@ def test_the_room_picture_after_the_card_equals_the_picture_before(run):
     bad = [(x, y) for y in range(48, 240) for x in range(256) if (x, y) not in before.mask and (x, y) not in after.mask and before.png[y][x] != after.png[y][x]]
     assert not bad, (len(bad), bad[:8])
     changed = [o for o in range(0xC0, 4096) if not (0x400 <= o < 0x4C0) and before.nt[o] and after.nt[o] != before.nt[o]]
-    v = during.vars
-    box33 = set(tmp.expected_cells(v, card_lines())) - set(tmp.expected_cells({**v, "vert": 1}, card_lines()))     # decision 9 of 15A.2: the 33rd box cell and the 9th Attribute_Table byte of each band, past the right edge
-    box33 |= {o + 0x800 for o in box33}
-    assert len(box33) >= 8 and box33 >= set(changed), [hex(o) for o in changed if o not in box33]
-    assert set(changed) == box33 - {o for o in box33 if before.nt[o] == after.nt[o] or not before.nt[o]}
+    # Decision 9 of 15A.2 left the 33rd box cell and the 9th Attribute_Table byte of each band past the right edge of a one-screen Room, in the other nametable; a later Horizontal Room showed them in
+    # palette 3 during its black load (task 29.3, the mage studies). Since 2026-12 a Non_Scrolling Room's band is 32 cells and 8 bytes, so nothing outside the screen changes.
+    assert changed == [], [hex(o) for o in changed]
 @emulator
 def test_the_arrival_frame_and_every_card_frame_finish_inside_one_frame_with_no_lag(run):
     result, _ = run

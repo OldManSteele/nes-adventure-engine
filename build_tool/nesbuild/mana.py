@@ -6,7 +6,7 @@ A Special_Item (a spell) spends from the pool with `pool: mana` and `cost` (1 to
 (Item_Ammo start) holds the cost, so the row size and every other ROM stay as they are (weapons.py). The Main_Weapon spends nothing. The Item effects `mana` (refill by `amount`, capped at the maximum) and
 `raise_max_mana` (raise the maximum by `amount`) are item_table effects 7 and 8 (items.py).
 HUD: the element `mana_bar` (x, y, width, height 1, segment_size, tile: the full segment is `tile`, the empty one `tile + 1`, as the Health bar). `hud_mana_table` (5 bytes, game ROM with a `mana`
-entry only): 0 x, 1 y, 2 width (0: no mana_bar), 3 segment_size, 4 tile.
+entry only): 0 x, 1 y, 2 width (0: no mana_bar), 3 segment_size (0: a `partial_fill` bar, task 31.2), 4 tile.
 Save_Record (save.py): with Mana the record has two more bytes after the maxima of the Special_Items, the Mana value and its maximum (D1).
 Config_Errors (each names the file, the field, the expected and the found value): `pool` without a `mana` entry; `pool` without `cost` and `cost` without `pool`; `pool` with an
 `item_ammo_max` or on a utility Special_Item; a `cost` above the Mana a Player can reach (`max` plus every `raise_max_mana` amount); an Item of the effect `mana` or `raise_max_mana` without a `mana` entry; `max` plus
@@ -111,4 +111,5 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
     bar = ((models.get("hud.yaml") or {}).get("elements") or {}).get("mana_bar")
     if bar is None:
         return bytes(HUD_TABLE_BYTES)
-    return bytes((bar["x"], bar["y"], bar["width"], bar["segment_size"], bar["tile"]))
+    from .hud import is_partial
+    return bytes((bar["x"], bar["y"], bar["width"], 0 if is_partial("mana_bar", bar) else bar["segment_size"], bar["tile"]))      # task 31.2: segment_size 0 = a partial-fill bar

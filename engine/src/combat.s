@@ -1134,6 +1134,9 @@ sp_set:
 ; sp_player: R62.b, the Player against the box of the detonation (cb_x0 to cb_ys), when the projectile hurts the Player: sp_hit of splash_a.s (code bank 7: the tests and the damage, splash_damage or the Weapon's), then damage_player (ph_damage, same bank), DMG_HIT,
 ; the center of the projectile as the source.
 sp_player:
+.ifdef SPLASH_FIXED
+    jsr sp_hit                                      ; task 29.3: sp_hit is in the fixed bank (splash_a.s), no trampoline
+.else
     ldx #0                                          ; the overlap test is sp_hit of splash_a.s (code bank 7), through the bank trampoline
     ldy #7
     sty tmp4
@@ -1142,6 +1145,7 @@ sp_player:
     ldy #>sp_hit
     sty ptr4+1
     jsr _call_bank
+.endif
     lsr
     bcc @rts
     stx tmp2                                        ; the damage
@@ -1222,6 +1226,12 @@ gp_call:
     sty ptr4+1
     ldx #0
     jmp _call_bank
+.ifdef NOMELEE
+; -D NOMELEE: the --game ROM of a project with a slide and no melee Weapon (the mage): no Swing can start (weapon.s starts one only for a melee row), so the Melee_Hitbox and swing_step are left out
+; to make room in code bank 0 for the slide; swing_step is a bare rts so combat_frame keeps its order.
+_swing_step:
+    rts
+.else
 ; ---- The Melee_Hitbox of the weapon row in ptr1: cb_x0, cb_xs, cb_y0, cb_ys, or the carry set when it lies entirely before the Room. Clobbers A, Y, tmp1 to tmp4.
 ; One axis: the box is [p0, p1] with p0 = cen + off, p1 = p0 + size - 1 (the vertical axis and facing right); mirrored (facing left): p1 = cen - off - 1, p0 = p1 - (size - 1), where cen is
 ; the center of the Player_Hitbox on the axis and off the s8 offset. The values are signed 16 bit (the Room is below 4,096 pixels): p1 < 0 is a miss, p0 < 0 is clamped to 0. p1 is held
@@ -1416,6 +1426,7 @@ _swing_step:
     jsr boss_swing
 .endif
     jmp cache_free
+.endif
 .ifdef BOSS
 ; ---- The Boss_Slot as target TGT_BOSS (task 11.1 part C; R31.11, R31.12, R31.15, R33.1 to R33.4). The hitbox is the Sprite_Definition origin (boss_x, boss_y) with the hb_w x hb_h of its table row (BR_HB_W, BR_HB_H). The Boss is the
 ; last target: a pool target that overlaps is hit first. The Boss takes no cache entry (it is tested directly). Everything here links only with -D BOSS.

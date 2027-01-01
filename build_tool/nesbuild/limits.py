@@ -81,7 +81,8 @@ OPTIONAL_RAM: tuple[tuple[str, str, int, str], ...] = (
     ("env", "Environment (env.c)", 10, "task 15 measurement 8: env.o BSS 10 (env_t, env_loads, env_pal and 7 working bytes); zero page in the --flow ROM, ordinary RAM in the --game ROM"),
     ("hazard", "Hazard (hazard_a.s)", 5, "task 15 measurement 8: hazard_a.o BSS 5 (hz_n, hz_t, hz_c0, hz_row); the --game ROM"),
     ("slide", "Slide (physics.s)", 4, "task 15 measurement 8: ph_slide_ok, ph_slide_t, ph_sby, ph_sbh under SLIDE (a project with a slide Ability)"),
-    ("levitate", "Levitate (physics.s)", 3, "task 28.8: ph_lev_ok, ph_lev_t, ph_lev_used under LEVITATE (a project with a levitate Ability)"),
+    ("levitate", "Levitate (physics.s)", 2, "task 31: ph_lev_ok and the Levitate_Charge under LEVITATE (a project with a levitate Ability); the hover flag is a bit of ph_flags (task 28.8 had 3 bytes: ph_lev_ok, ph_lev_t, ph_lev_used)"),
+    ("levitate_bar", "Levitate bar (hud_a.s)", 1, "task 31: the pixel count drawn of the Levitate bar under LEVITATE_BAR (the byte that ph_lev_used freed); the Health and Mana bars keep their pixel counts in the bytes of the segmented bars (hud_nseg, hud_nfull, hud_mns, hud_mnf)"),
     ("mana", "Mana (weapon.s, hud_a.s)", 9, "task 28.6: wpn_mana, wpn_mana_max, wpn_mana_t (weapon.s) and hud_mn, hud_mm, hud_mnf, hud_mns (hud_a.s) under MANA; task 28.7: 2 more bytes of wpn_ammo (8 spells instead of 6) (the --game ROM of a project with a `mana` entry)"),
     ("jingles", "Second sound stream (sound.inc)", 17, "task 15 part B5: -D SOUND_JINGLES in the --game ROM, audio.o BSS 180 to 197: stream 1 request and priorities 3, jingle request and count 3, Area song 1, low-health loop 2 and its cache 2, idle flag 1, multiply 5"),
 )

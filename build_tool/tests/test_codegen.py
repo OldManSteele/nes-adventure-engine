@@ -94,7 +94,7 @@ def test_generated_files_are_deterministic_lf_and_free_of_host_text(fixture_game
 # ---------------------------------------------------------------------------------------------- archetype_dispatch.c
 def test_built_in_archetypes_come_from_the_schema_in_order():
     names = [a.name for a in builtin_enemy_archetypes() if not a.reserved]
-    assert names == list(load_schemas().table("enemy_archetypes", "enemies")) and len(names) == 7
+    assert names == list(load_schemas().table("enemy_archetypes", "enemies")) and len(names) == 8      # R65 (2026-12): Platform, the 8th
     assert [a.name for a in builtin_enemy_archetypes() if a.reserved] == ["Charger", "Chaser"]
     assert [i for i, a in enumerate(builtin_enemy_archetypes()) if a.reserved] == [4, 7] and builtin_enemy_archetypes()[5].name == "Dropper"
     assert builtin_enemy_archetypes()[2].update == "sine_flyer_update"
@@ -106,10 +106,10 @@ def test_each_role_has_one_switch_with_one_case_per_archetype():
     text = format_archetype_dispatch(arch)
     for role in ("init", "update", "on_hit"):
         body = text.split(f"void arch_enemy_{role}(uint8_t idx)")[1].split("\n}\n")[0]
-        assert body.count("switch (") == 1 and body.count("case ") == 8
+        assert body.count("switch (") == 1 and body.count("case ") == 9
         assert f"case ARCH_RATTLER: rattler_{role}(idx); break;" in body
     header = generate({}, {}, custom_archetypes=[custom])[HEADER_NAME]
-    assert defines(header)["ARCH_RATTLER"] == 9 and defines(header)["ARCH_ENEMY_COUNT"] == 10 and defines(header)["ARCH_ENEMY_CUSTOM_COUNT"] == 1
+    assert defines(header)["ARCH_RATTLER"] == 10 and defines(header)["ARCH_ENEMY_COUNT"] == 11 and defines(header)["ARCH_ENEMY_CUSTOM_COUNT"] == 1
 
 
 @settings(max_examples=30, deadline=None)
@@ -119,7 +119,7 @@ def test_custom_archetypes_get_the_next_indices_in_declaration_order(names):
     custom = [custom_enemy_archetype(n, f"{n}_i", f"{n}_u", f"{n}_h") for n in names]
     header = generate({}, {}, custom_archetypes=custom)[HEADER_NAME]
     d = defines(header)
-    assert [d[a.const] for a in custom] == list(range(9, 9 + len(custom)))
+    assert [d[a.const] for a in custom] == list(range(10, 10 + len(custom)))      # after the 10 built-in ids (Platform, R65, is the 10th)
 
 
 # ---------------------------------------------------------------------------------------------- hooks.yaml and hook_table.c

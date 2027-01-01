@@ -38,7 +38,8 @@ root:
         health_bar:
           use: element
           fields:
-            segment_size: {type: int, required: true, min: 1, max: 255}
+            segment_size: {type: int, min: 1, max: 255}       # required unless partial_fill is true (hud.py)
+            partial_fill: {type: bool}        # task 31: a fine-grained bar, 8 pixels of fill a Tile (needs `tile`, the first of 9 Tiles)
         weapon_meter:
           use: element
           fields:
@@ -51,7 +52,8 @@ root:
         mana_bar:
           use: element
           fields:
-            segment_size: {type: int, required: true, min: 1, max: 255}
+            segment_size: {type: int, min: 1, max: 255}       # required unless partial_fill is true (hud.py)
+            partial_fill: {type: bool}        # task 31: a fine-grained bar, 8 pixels of fill a Tile (`tile` is the first of 9 Tiles)
             tile: {type: int, required: true, min: 0, max: 127}
         weapon_icon:
           use: element
@@ -70,6 +72,11 @@ root:
         boss_label:
           use: element
           fields:
+            tile: {type: int, required: true, min: 0, max: 127}
+        levitate_bar:
+          use: element
+          fields:
+            partial_fill: {type: bool}          # task 31: always a fine-grained bar
             tile: {type: int, required: true, min: 0, max: 127}
     weapon_icons:
       type: list

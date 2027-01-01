@@ -77,7 +77,7 @@ def test_a_cast_with_no_mana_plays_the_no_ammo_sound(run, steps):
     assert int(run.info["sel_nomana"]) == 2
     assert steps["no_mana"] == ["player_no_mana"]
 def test_the_hover_plays_the_levitate_sound(run, steps):
-    assert int(run.info["hover_used"]) == 1
+    assert 0 < int(run.info["hover_charge"]) < 120         # task 31.3: the hover drained part of the charge
     assert steps["levitate"] == ["player_levitate"]
 @pytest.fixture(scope="module")
 def cave(tmp_path_factory):

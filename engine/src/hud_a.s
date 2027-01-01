@@ -70,6 +70,16 @@
 .endif
 .endif
 .import _hud_table, _ph_health, _ppu_buf
+.ifdef HUD_FILL
+.export _hud_budget                                     ; task 31.4: hud_fill_a.s (code bank 11) spends the frame's HUD budget
+.export _hud_nseg, _hud_nfull                             ; task 31.4: a partial Health bar keeps its pixel counts (wanted, drawn) in the bytes of the segmented bar, which it does not use
+.ifdef MANA
+.export _hud_mns, _hud_mnf                              ; the same for a partial Mana bar
+.endif
+.ifdef LEVITATE_BAR
+.export _hud_lev_px
+.endif
+.endif
 .ifndef ARENA
 .import _hud_wicons                                     ; task 13A.12: the first Tile of the 2 x 2 weapon icon of each weapon_table row, then of each temp_weapon_table row
 .endif
@@ -104,6 +114,7 @@ HUD_D_METER  = $08
 HUD_D_ICONS  = $10
 HUD_D_BOSS   = $20
 HUD_D_MANA   = $40                                      ; task 28.6: the Mana bar (MANA only)
+HUD_D_LEV    = $80                                      ; task 31.4: the Levitate bar waits for the budget or the ring (set and cleared by hud_fill_a.s; LEVITATE_BAR only)
 T_FLAGS    = 0
 T_LBL_X    = 1                                          ; the PLAYER label: x, y, length (letters), first Tile at T_LBL_TILE
 T_LBL_Y    = 2
@@ -192,6 +203,9 @@ _hud_mn:        .res 1                                  ; task 28.6: the Mana an
 _hud_mm:        .res 1
 _hud_mnf:       .res 1                                  ; the full segments and the segments (full + empty) that the Mana bar shows
 _hud_mns:       .res 1
+.endif
+.ifdef LEVITATE_BAR
+_hud_lev_px:    .res 1                                  ; task 31.4: the lit pixels of the Levitate bar as drawn (the byte that ph_lev_used freed)
 .endif
 _hud_nseg:      .res 1                                  ; segments that the bar shows (ceil(max / segment_size), at most the bar width), for hud_mx
 _hud_nsegt:     .res 1                                  ; the same for the maximum Health being drawn (it becomes hud_nseg when the entry is queued)
@@ -355,11 +369,20 @@ _hud_queue:
     rts
 ; hud_ceil: A = v -> A = ceil(v / segment_size), 0 for 0 (subtraction only; the carry stays set while the loop goes on). Clobbers Y.
 _hud_ceil:
+.ifdef HUD_FILL                                         ; task 31.4: the segment size is loaded first so that hud_mceil shares the loop (bank 8 has no room for a copy)
+    ldx _hud_table + T_BAR_SEG
+hud_ceil_x:
+    stx tmp4
+    ldy #0
+    cmp #0
+    beq @z
+.else
     ldy #0
     cmp #0
     beq @z
     ldx _hud_table + T_BAR_SEG
     stx tmp4                                            ; (the segment size in the zero page: 3 cycles a pass instead of 4; X is not kept)
+.endif
     sec
 @l: iny
     sbc tmp4
@@ -494,6 +517,10 @@ hud_bar_ring:
 ; frame at a time); it is made when the value or the maximum differs from what is shown (hud_mn, hud_mm). hud_mana_table (mana.py): 0 x, 1 y, 2 width (0: no mana_bar), 3 segment_size, 4 tile.
 ; hud_mceil: A = v -> A = ceil(v / segment_size), 0 for 0 (subtraction only, as hud_ceil). Clobbers X, Y and tmp4.
 hud_mceil:
+.ifdef HUD_FILL
+    ldx _hud_mana_table + 3
+    jmp hud_ceil_x
+.else
     ldy #0
     cmp #0
     beq @z
@@ -506,6 +533,7 @@ hud_mceil:
     bcs @l
 @z: tya
     rts
+.endif
 ; hud_mana_prep: tmp3 = full segments, tmp4 = empty ones, ptr2 = Tiles without a segment, for the Mana and the maximum now.
 hud_mana_prep:
     lda _wpn_mana_max
@@ -651,7 +679,11 @@ hud_mana_ring:
 ; hud_mana_all: the bar straight to the PPU (Room load, rendering off); marks it as drawn.
 hud_mana_all:
     lda _hud_mana_table + 2
-    beq @r
+    beq hud_mana_sync
+.ifdef HUD_FILL
+    ldx _hud_mana_table + 3
+    beq hud_mana_sync                                   ; task 31.4: a partial_fill bar (hud_fill_all draws it)
+.endif
     jsr hud_mana_prep
     lda #HUD_NT_HI
     sta PPU_ADDR
@@ -663,7 +695,8 @@ hud_mana_all:
     clc
     adc tmp4
     sta _hud_mns
-@r: lda _wpn_mana
+hud_mana_sync:
+    lda _wpn_mana
     sta _hud_mn
     lda _wpn_mana_max
     sta _hud_mm
@@ -1660,7 +1693,11 @@ _hud_update:
     lda _hud_mk
     ora _hud_mv
     bne hud_hook_flash
+.ifdef HUD_FILL
+    jmp hud_fill_tail                                   ; task 31.4: the Levitate bar looks at the charge in a steady frame too
+.else
     jmp _hud_update_done
+.endif
 .endif
 ; the Weapon_Meter flash (part E; HUD_D_FLASH) comes first. See the top of the file. A running flash costs the countdown of its phase on every frame and the event (a colour written, or the end) at the end of
 ; each phase; an event that queues the palette entry ends the frame (one element that queues data a frame).
@@ -1714,6 +1751,10 @@ hud_hook_health:
     lda _hud_table + T_FLAGS
     and #FL_BAR
     beq @health_off                                     ; no Health bar in hud.yaml: nothing to draw
+.ifdef HUD_FILL
+    lda _hud_table + T_BAR_SEG
+    beq @health_off                                     ; task 31.4: segment_size 0 = a partial_fill bar: hud_fill_a.s draws it
+.endif
     lda _hud_table + T_BAR_W
     clc
     adc #HUD_ENTRY_OVERHEAD                             ; the dearest case, the whole bar
@@ -1978,6 +2019,10 @@ hud_hook_mana:
     beq @mana_done
     lda _hud_mana_table + 2
     beq @mana_off
+.ifdef HUD_FILL
+    ldx _hud_mana_table + 3
+    beq @mana_clean                                     ; task 31.4: segment_size 0 = a partial_fill bar: hud_fill_a.s draws it (and keeps the values that it shows)
+.endif
     clc
     adc #HUD_ENTRY_OVERHEAD
     sta _hud_cost
@@ -1992,15 +2037,23 @@ hud_hook_mana:
     sta _hud_budget
     jmp @mana_clean
 @mana_off:
+.ifdef HUD_FILL
+    jsr hud_mana_sync                                   ; (the same four instructions as the end of hud_mana_all: bank 8 has no bytes to spare)
+.else
     lda _wpn_mana                                       ; nothing to draw: the values count as shown, so the frame stays a steady one
     sta _hud_mn
     lda _wpn_mana_max
     sta _hud_mm
+.endif
 @mana_clean:
     lda _hud_dirty
     and #<~HUD_D_MANA
     sta _hud_dirty
 @mana_done:
+.endif
+.ifdef HUD_FILL
+hud_fill_tail:
+    jsr _hud_fill_frame                                 ; task 31.4: the partial-fill bars (code bank 11), when no other element queued data in this frame
 .endif
 _hud_update_done:
     lda #HUD_FRAME_UNITS
@@ -2224,6 +2277,10 @@ _hud_draw_all:
     lda _hud_table + T_FLAGS
     and #FL_BAR
     beq @meter
+.ifdef HUD_FILL
+    lda _hud_table + T_BAR_SEG
+    beq @meter                                          ; task 31.4: a partial_fill bar is drawn by hud_fill_all below
+.endif
     jsr hud_bar_prep
     lda #HUD_NT_HI
     sta PPU_ADDR
@@ -2272,6 +2329,9 @@ _hud_draw_all:
 .ifdef MANA
     jsr hud_mana_all                                    ; task 28.6: the Mana bar
 .endif
+.ifdef HUD_FILL
+    jsr _hud_fill_all                                   ; task 31.4: the partial_fill bars and the Levitate bar (code bank 11)
+.endif
 .ifdef BOSS
     lda #0
     sta _hud_bon                                        ; the Room load redrew the band: no Boss bar shows (hud_boss_mark draws it again for a live Boss)
@@ -2292,6 +2352,29 @@ _hud_draw_all:
 @clean:
     sta _hud_dirty
     rts
+.ifdef HUD_FILL
+; task 31.4: the calls into code bank 11 (hud_fill_a.s): two stubs in the fixed bank that map bank 11, call and map the previous bank back (the bank trampoline's job, without its 100 cycles of argument shuffling).
+.import hud_fill_frame, hud_fill_all, mmc3_set_r6
+.pushseg
+.segment "LOWCODE"
+_hud_fill_frame:
+    lda _bank_r6
+    pha
+    lda #11
+    jsr mmc3_set_r6
+    jsr hud_fill_frame
+    pla
+    jmp mmc3_set_r6
+_hud_fill_all:
+    lda _bank_r6
+    pha
+    lda #11
+    jsr mmc3_set_r6
+    jsr hud_fill_all
+    pla
+    jmp mmc3_set_r6
+.popseg
+.endif
 ; Stand-ins that weapon.s imports and the --hud ROM has no code for (the arena has proj.s; the HUD demo shoots no projectiles): no live Player projectile, no full pool.
 .ifndef COMBAT
 _proj_active:

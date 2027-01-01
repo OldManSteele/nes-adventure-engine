@@ -34,7 +34,7 @@ def test_without_the_two_fields_no_splash_code_is_linked(tmp_path, built):
     proj = tmp_path / "mage"
     shutil.copytree(PROJECT, proj)
     f = proj / "config" / "projectiles.yaml"
-    new, n = re.subn(r"(sprite: fireball_shot\n    )detonation: \{[^}]*\}", r"\1detonation: {fuse: 120, radius: 1}", f.read_text(), count=1)
+    new, n = re.subn(r"(sprite: lava_shot\n    )detonation: \{[^}]*\}", r"\1detonation: {fuse: 120, radius: 1}", f.read_text(), count=1)
     assert n == 1
     f.write_text(new)
     code, err = run(proj, tmp_path / "out")

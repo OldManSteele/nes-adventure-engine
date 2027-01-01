@@ -304,7 +304,7 @@ static void show(unsigned char text, unsigned int frames)
             queue_row((unsigned char)(s_vrow + k));     /* the Room's rows in the slots of the lines: the Tiles and the Attribute_Table row of each, as a Direct_Load queues them */
             wait_frame();
         }
-        palette_entry(area_table + (unsigned int)rl_area * AREA_RECORD);
+        palette_entry(area_table + (unsigned int)RL_PAL_SET * AREA_RECORD);
         wait_frame();
     }
 #endif
@@ -317,7 +317,7 @@ static void show(unsigned char text, unsigned int frames)
             queue_column((unsigned char)(u0 + i));      /* the Room's columns that the Camera shows, as a Direct_Load queues them: every cell and Attribute_Table byte the text touched */
             wait_frame();
         }
-        palette_entry(area_table + (unsigned int)rl_area * AREA_RECORD);
+        palette_entry(area_table + (unsigned int)RL_PAL_SET * AREA_RECORD);
         wait_frame();
     }
     (void)request_state(ph_resume);                     /* R22.10: back to the state the Player left; the Physics_Steps resume with the next frame of the loop */

@@ -37,10 +37,10 @@ tables:
     levitate:
       description: >
         The hover (R57.1 to R57.7, task 28.8, design 5.23). A Player that holds the Ability, is airborne, has spent every extra jump and makes a new jump press that stays held hovers
-        (the vertical speed is held at 0, the horizontal control is normal) for at most `frames` frames; the hover ends on release, at 0, on landing, a hit or a Room_Transition and starts
-        once per airtime. No Mana. At most one Ability has this effect.
+        (the vertical speed is held at 0, the horizontal control is normal). `frames` (optional, default 120 = 2 seconds at 60 Hz) is the size of the Levitate_Charge: it drains 1 a
+        frame while hovering and refills 1 a frame on the ground (R57, task 31). No Mana. At most one Ability has this effect.
       fields:
-        frames: {type: int, required: true, min: 1, max: 255}
+        frames: {type: int, min: 1, max: 255, default: 120}
 root:
   type: mapping
   fields:

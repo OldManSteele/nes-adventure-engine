@@ -33,7 +33,7 @@ FLOW_MENU_NAME = "flow_menu.s"
 SPRITE_BUDGET_NAMES = tuple(f"SPRITE_BUDGET_{n.upper()}" for n in SPRITE_BUDGET_FIELDS)     # in the order of R30.6
 BOSS_ROTATION_EXEMPT = "CFG_BOSS_ROTATION_EXEMPTION"      # the constant physics_constants() already writes for the physics.yaml field (R30.15)
 INCLUDE_CONSTS = ("START_MAIN_WEAPON", *SPRITE_BUDGET_NAMES, "SPRITE_BUDGET_TOTAL", BOSS_ROTATION_EXEMPT, "MANA_MAX", "MANA_START", "MANA_REGEN", "PROJ_VIEW_FREE",
-                  "STUDY_COUNT", "STUDY_FLAG_BASE", "STUDY_TEXT_SAVE", "STUDY_TEXT_TELEPORT", "STUDY_TEXT_FIRST")
+                  "STUDY_COUNT", "STUDY_FLAG_BASE", "STUDY_TEXT_SAVE", "STUDY_TEXT_TELEPORT", "STUDY_TEXT_FIRST", "BOSS_DEF_COUNT", "LEVITATE_FRAMES", "LEVITATE_BAR_PX")      # BOSS_DEF_COUNT: task 29.4, boss_a.s builds boss_touch only in a game with a Boss
 INCLUDE_NAME = "config_generated.inc"      # the constants of the assembler sources (task 10.7 part B2: START_MAIN_WEAPON for weapon.s under -D ARENA)
 AREA_NAME_CHARS = frozenset(DEFAULT_CHARMAP)      # the characters of the default character map, the HUD font (charmap.py); a game's charmap.yaml replaces it
 AREA_NAME_MAX = 28                                                         # fade.h: the Area_Intro shows at most 28 characters, inside the Title_Safe_Area (R45.25)

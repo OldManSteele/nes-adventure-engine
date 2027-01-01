@@ -20,7 +20,7 @@ from .physics import check_physics
 from .schema import Collected, SchemaSet, Validator, load_schemas
 from .tiledload import TiledRoom
 from .bosses import check_boss_phases
-from .enemies import check_enemy_archetypes
+from .enemies import check_enemy_archetypes, check_platforms
 from .weapons import check_weapons
 from .hud import check_hud
 from .charmap import check_charmap
@@ -81,6 +81,7 @@ def validate_config(config: dict[str, LDict], rooms: dict[str, TiledRoom], error
         _check_player_hitbox(models, stems, errors)
         check_weapons(models, errors)
         check_enemy_archetypes(models, errors)
+        check_platforms(models, errors)            # R65.6: a Platform deals no contact damage and moves
         check_boss_phases(models, errors)
         check_physics(models, stems, errors)
         check_hud(models, errors)

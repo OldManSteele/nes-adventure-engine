@@ -830,6 +830,8 @@ def build_rooms(models: dict[str, LDict], stems: dict[str, str], rooms: dict[str
     from .bosses import boss_names, check_boss_placements
     if enemy_placements:
         check_boss_placements(models, rooms, errors)        # task 11.1 part A: only the combat build checks or emits Boss placements; the other ROMs stay byte-identical
+    from .room_palettes import check_room_palettes
+    check_room_palettes(models, rooms, checks.modes, errors)        # task 29.3: the `palette` property of each Room and room_palettes of areas.yaml (R10.32)
     if not checks.ok or errors.errors:
         return None
     enemy_index = {n: i for i, n in enumerate(enemy_names(models))} if has_enemies else None

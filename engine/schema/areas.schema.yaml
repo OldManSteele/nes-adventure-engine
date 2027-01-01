@@ -6,11 +6,13 @@ description: >
   Rooms that belong to it, and optionally the name of an Environment (R10.26, task 13A.10) and a `tile_animation` (`frames`: 1 to 7 PNG files of 128 x 64 pixels, the frames after Tiles 128 to 255 of the tileset; `frame_time`: 1 to 255 frames, R10.27, task 13A.13). The file may also hold `environments`
   (a `drain` or a `dark` Environment, each protected by a key item) and `dark_palettes` (the dimmed palette sets of the `dark` Environments, laid out as an Area's palettes).
   A Room of a Tiled_Map may override the Area's Environment with the map property `environment` (an Environment name, or `none`).
+  `room_palettes` (task 29.3, R10.32): named palette sets that a Room uses instead of its Area's with the map property `palette`; `sprite_palettes` is optional (omitted: those of the Room's Area).
 kinds:
   area: Area
   area_room: Room that belongs to one Area
   environment: Environment
   dark_palette: Dark_Palette
+  room_palette: Room palette set
 defs:
   palette:
     type: list
@@ -85,5 +87,22 @@ root:
           sprite_palettes:
             type: list
             required: true
+            size: 4
+            items: {use: palette}
+    room_palettes:
+      type: list
+      label: name
+      items:
+        type: mapping
+        fields:
+          name: {type: str, required: true, nonempty: true, define: room_palette}
+          backdrop: {type: int, required: true, min: 0, max: 63}
+          background_palettes:
+            type: list
+            required: true
+            size: 3
+            items: {use: palette}
+          sprite_palettes:
+            type: list
             size: 4
             items: {use: palette}

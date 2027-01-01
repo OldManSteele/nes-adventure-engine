@@ -131,6 +131,11 @@ def fireball_in_use(ctx: "BuildContext") -> bool:
     """Task 29.2 (R61): -D FIREBALL (the Fireball archetype of enemy_a.s, the hidden flag of combat.s and oam_build.s) only for a ROM with the Enemy code (the game ROM) of a project in which some Enemy uses the Fireball archetype; every other ROM keeps its bytes."""
     from .enemies import fireball_in_use as used
     return bool(ctx.game and used(ctx.models))
+def platform_in_use(ctx: "BuildContext") -> bool:
+    """R65 (moving platforms): -D PLATFORM (platform_a.s, the Platform update, and freeze_a.s in code bank 11 as the solid-from-above box of the Player's collision) only in the --game ROM of a project
+    in which some Enemy uses the Platform archetype; every other ROM keeps its bytes."""
+    from .enemies import platform_in_use as used
+    return bool(ctx.game and used(ctx.models))
 def splash_in_use(ctx: "BuildContext") -> bool:
     """Task 30 part B1 (R62): -D SPLASH only in the --game ROM of a project in which some projectile detonation sets `splash_damage` or `hurts_player`; every other ROM keeps its bytes."""
     from .sprites import splash_in_use as used
@@ -157,10 +162,39 @@ def freeze_in_use(ctx: "BuildContext") -> bool:
     from .enemies import freeze_in_use as used
     return bool(ctx.game and used(ctx.models))
 def game_sounds_in_use(ctx: "BuildContext") -> bool:
-    """Task 29.2 sounds (R46.13): -D GAME_SOUNDS (the sound hooks of combat.s, weapon.s, physics.s and enemy_a.s for the events enemy_hit, enemy_death, boss_hit, boss_death, levitate, thaw and lava_fireball and the
+    """Task 29.2 sounds (R46.13): -D GAME_SOUNDS (the sound hooks of combat.s, weapon.s, physics.s and enemy_a.s for the events enemy_hit, enemy_death, boss_hit, boss_death, levitate, thaw, lava_fireball and enemy_fire and the
     per-Weapon fire and hit sounds) only in the --game ROM of a project that names one of them; every other ROM keeps its bytes."""
     from .audio_events import game_sounds_in_use as used
     return bool(ctx.game and used(ctx.models))
+def nomelee_in_use(ctx: "BuildContext") -> bool:
+    """-D NOMELEE (combat.s: no Melee_Hitbox and no swing_step, which frees code bank 0 for the slide) only in the --game ROM of a project with a slide Ability and no melee Weapon; every other ROM keeps its bytes."""
+    from .weapons import _sections
+    if not (ctx.game and slide_in_use(ctx)):
+        return False
+    mains, specials, temps = _sections(ctx.models)
+    weapons = [w for _f, w in mains + temps] + [s.get("weapon") or {} for _f, s in specials]
+    return not any(w.get("kind") == "melee" for w in weapons)
+def patrol_turn_in_use(ctx: "BuildContext") -> bool:
+    """Task 31.7: -D PATROL_TURN (enemy_a.s patrol_wall: a walking Enemy that turns at a wall moves by 2 * offset_x + width so that its mirrored hitbox is flush with the wall) only in the --game ROM of a
+    project in which some Patrol or Shooter Enemy has a Sprite whose hitbox is not symmetric about x (2 * offset_x + width not 0); every other ROM keeps its bytes."""
+    if not ctx.game:
+        return False
+    boxes = {s.get("name"): s.get("hitbox") or {} for s in (ctx.models.get("sprites.yaml") or {}).get("sprites") or []}
+    for e in (ctx.models.get("enemies.yaml") or {}).get("enemies") or []:
+        h = boxes.get(e.get("sprite")) or {}
+        if e.get("archetype") in ("Patrol", "Shooter") and h and 2 * int(h.get("offset_x", 0)) + int(h.get("width", 0)) != 0:
+            return True
+    return False
+def cast_pose_in_use(ctx: "BuildContext") -> bool:
+    """-D CAST_POSE (oam_build.s: the Player plays its attack Animation for 8 frames after a ranged Weapon fires) only in the --game ROM of a project whose Player Sprite_Definition (game.yaml player_sprite)
+    defines an Animation named `attack`; every other ROM keeps its bytes."""
+    if not ctx.game:
+        return False
+    player = (ctx.models.get("game.yaml") or {}).get("player_sprite")
+    for s in (ctx.models.get("sprites.yaml") or {}).get("sprites") or []:
+        if s.get("name") == player:
+            return any(a.get("name") == "attack" for a in s.get("animations") or [])
+    return False
 def levitate_in_use(ctx: "BuildContext") -> bool:
     """Task 28.8: -D LEVITATE (the hover of physics.s and its users) only for a project with an Ability whose effect is `levitate`; every other ROM keeps its bytes."""
     from .levitate import levitate_ability
@@ -175,10 +209,22 @@ def hud_bg_in_use(ctx: "BuildContext") -> bool:
 def hud_spells_in_use(ctx: "BuildContext") -> bool:
     """-D HUD_SPELLS (hud_a.s: the spell bar): a --hud ROM whose weapon_icon has `pulse_frames`; every other ROM keeps its bytes."""
     return bool(ctx.hud and "pulse_frames" in (((ctx.models.get("hud.yaml") or {}).get("elements") or {}).get("weapon_icon") or {}))
+def hud_fill_in_use(ctx: "BuildContext") -> bool:
+    """Task 31.2: -D HUD_FILL (the fine-grained fill of hud_a.s and hud_fill_a.s in code bank 11) in the --game ROM (bank 11 and the bank trampoline are the game ROM's) whose hud.yaml has a `partial_fill` bar or a `levitate_bar`; every other ROM keeps its bytes."""
+    from .hud import partial_in_use
+    return bool(ctx.game and partial_in_use(ctx.models))
+def levitate_bar_in_use(ctx: "BuildContext") -> bool:
+    """Task 31.2: -D LEVITATE_BAR (the Levitate bar of hud_a.s and its `hud_lev_table`) in the --game ROM of a project with a `levitate_bar` element and a levitate Ability; every other ROM keeps its bytes."""
+    from .hud import levitate_bar
+    return bool(ctx.game and levitate_bar(ctx.models) is not None and levitate_in_use(ctx))
 def behind_in_use(ctx: "BuildContext") -> bool:
     """-D BEHIND (oam_build.s: the Player's Sprites behind the background over a `behind` Metatile) only for a project with such a Metatile; every other ROM keeps its bytes."""
     from .metatiles import behind_in_use as used
     return used(ctx.models)
+def room_palettes_in_use(ctx: "BuildContext") -> bool:
+    """Task 29.3 (R10.32): -D ROOM_PALETTES and the room palette tables in every ROM of a project with `room_palettes` in areas.yaml; every other ROM keeps its bytes."""
+    from .room_palettes import in_use
+    return in_use(ctx.models)
 def env_in_use(ctx: "BuildContext") -> bool:
     """Task 13A.10: -D ENV (env.c, code bank 7: the Environments of areas.yaml, R10.26) only in the --flow ROM of a project that defines at least one Environment; every other ROM keeps its bytes.
     Task 14.1: the --game ROM (which is also a flow ROM) is named here as well; flow_frame calls env_frame once a pass in the PLAY phase."""
@@ -305,7 +351,13 @@ def stage_pipeline(ctx: BuildContext) -> None:
     ctx.warnings.extend(errors.warnings[seen:])
     if errors.errors or flags is None:
         raise ConfigErrors("pipeline", errors.errors)
+    if room_palettes_in_use(ctx):       # task 29.3 (R10.32): the room palette sets after the Areas' records in area_table, and the record of each Room
+        from .room_palettes import TABLE, tables as room_palette_tables
+        extra, per_room = room_palette_tables(ctx.models, ctx.rooms)
+        areas = areas + extra
     tables = tables_from_pipeline(data, areas, area_chr, animation) + (sprites.tables() if sprites is not None else [])
+    if room_palettes_in_use(ctx):
+        tables.append(Table(TABLE, per_room, "fixed", "config/areas.yaml"))
     if ctx.game:        # task 14.1: the palette (0 to 3) of every Metatile as a ROM table in the fixed bank, for stream.s (viewer_mt.s mt_pal); the other ROMs keep the RAM copy that rload.c fills (mt_pal_ram)
         props = data.metatile_table[1024:1280]
         tables.append(Table("mt_pal_table", bytes((p >> 3) & 3 for p in props).ljust(256, b"\0"), "fixed", "config/metatiles.yaml"))
@@ -353,6 +405,9 @@ def stage_pipeline(ctx: BuildContext) -> None:
     if mana_in_use(ctx):        # task 28.6: the HUD's mana_bar element (5 bytes), in the --game ROM of a project with a `mana` entry only
         from .mana import hud_table as mana_hud_table
         tables.append(Table("hud_mana_table", mana_hud_table(ctx.models), "fixed", "config/hud.yaml"))
+    if levitate_bar_in_use(ctx):    # task 31.2: the HUD's levitate_bar element (4 bytes), in the --game ROM with -D LEVITATE_BAR only
+        from .hud import levitate_bar_table
+        tables.append(Table("hud_lev_table", levitate_bar_table(ctx.models), "fixed", "config/hud.yaml"))
     if ctx.game:        # task 14.1: the combat, hud and boss branches above each add the weapon, item and Boss tables; the game ROM has all three, so the first of each name is kept (no other ROM reaches this: they fail on a duplicate)
         seen_names: set[str] = set()
         tables = [t for t in tables if not (t.name in seen_names or seen_names.add(t.name))]
@@ -363,7 +418,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
             tables.append(Table("ability_table", b"\0", "data", "config/abilities.yaml"))
     result = plan = None
     for banks in romlib.VIEWER_PRG_BANKS:
-        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.boss_sprites, ctx.message, ctx.hooks, ctx.game, stun_in_use(ctx), ladder_in_use(ctx), game_sounds_in_use(ctx)), ErrorList()
+        plan, pack_errors = romlib.viewer_plan(banks, ctx.playtest, ctx.world, ctx.tour, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.boss_sprites, ctx.message, ctx.hooks, ctx.game, stun_in_use(ctx), ladder_in_use(ctx), game_sounds_in_use(ctx), splash_in_use(ctx) and studies_in_use(ctx) and not platform_in_use(ctx), platform=platform_in_use(ctx), hud_fill=hud_fill_in_use(ctx)), ErrorList()
         result = pack(tables, plan, pack_errors)
         if result is not None:
             break
@@ -381,7 +436,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
         raise ConfigErrors("pipeline", load_errors.errors)
     rep = compute_report(ctx.models, ctx.rooms, measurements=measured, flags=flags, pack=result, plan=dataclasses.replace(plan, chr_bytes=rp.chr_units * 0x2000),
                          sprites=sprites, fade_doorways=data.fade_doorways(),
-                         linked=[n for n, on in (("env", env_in_use(ctx)), ("hazard", ctx.game), ("slide", slide_in_use(ctx)), ("levitate", levitate_in_use(ctx)), ("mana", mana_in_use(ctx)), ("jingles", ctx.game)) if on])      # task 15 part B4: the RAM that this ROM links (part B5: the second sound stream of the game ROM)
+                         linked=[n for n, on in (("env", env_in_use(ctx)), ("hazard", ctx.game), ("slide", slide_in_use(ctx)), ("levitate", levitate_in_use(ctx)), ("mana", mana_in_use(ctx)), ("levitate_bar", levitate_bar_in_use(ctx)), ("jingles", ctx.game)) if on])      # task 15 part B4: the RAM that this ROM links (part B5: the second sound stream of the game ROM)
     ctx.warnings.extend(rep.errors.warnings)
     if rep.errors.errors:
         raise ConfigErrors("pipeline", rep.errors.errors)
@@ -423,7 +478,7 @@ def stage_pipeline(ctx: BuildContext) -> None:
     (out / "tables.map").write_text(format_map(result, flags))
     (out / "tables.lbl").write_text(symbols)
     (out / "game_data.s").write_text(romlib.game_data_source(result, plan))
-    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world or ctx.arena or ctx.hud or ctx.boss, code_bank7=ctx.flow, extra_code_banks=romlib.GAME_CODE_BANKS if ctx.game else ()))   # task 11.2 part B: boss_a.s is in code bank 6
+    (out / "link.cfg").write_text(romlib.link_config(rp, result, ctx.combat_world or ctx.arena or ctx.hud or ctx.boss, code_bank7=ctx.flow, extra_code_banks=romlib.game_code_banks(platform_in_use(ctx), hud_fill_in_use(ctx)) if ctx.game else ()))   # task 11.2 part B: boss_a.s is in code bank 6
     ctx.tables, ctx.pack, ctx.rom_plan = tables, result, rp
     ctx.limit_lines = format_limits(rep)
     ctx.limit_report = rep
@@ -458,7 +513,7 @@ def stage_compile(ctx: BuildContext) -> None:
         (ctx.out_dir / "generated" / "arena_blast.h").write_text(weapons.blast_header(ctx.models))           # engine fix list item 13: the explosion drawing       # part D2: the 4 letter names of the HUD weapon field
         (ctx.out_dir / "generated" / "pickup_table.h").write_text(pickups.pickup_header(pickups.read_pickups(ctx.project / pickups.FILE_NAME, ctx.room_order, ctx.models)))
         (ctx.out_dir / "data" / "pickup_letters.bin").write_bytes(pickups.letter_chr((ctx.out_dir / "data" / "hud_chr.bin").read_bytes()))     # engine fix list item 5: the letter Tiles (chr.s)
-    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), behind=behind_in_use(ctx), hud_bg=hud_bg_in_use(ctx), hud_spells=hud_spells_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup, saves=saves_in_use(ctx), studies=studies_in_use(ctx), fireball=fireball_in_use(ctx), freeze=freeze_in_use(ctx), splash=splash_in_use(ctx), weak=weak_in_use(ctx), stun=stun_in_use(ctx), ladder=ladder_in_use(ctx), game_sounds=game_sounds_in_use(ctx))
+    ctx.objects = romlib.compile_all(ctx.out_dir, ctx.rom_plan, ctx.out_dir / "generated", ctx.out_dir / "data", ctx.playtest_room if ctx.playtest else None, ctx.world, ctx.tour, audio_dir, ctx.combat, ctx.combat_world, ctx.arena, ctx.hud, ctx.boss, ctx.boss and "items.yaml" in ctx.models, gates_in_use(ctx), checkpoints_in_use(ctx), ctx.flow, ctx.sprites, ctx.boss_sprites, ctx.sound, ctx.flow_sound, ctx.message, romlib.HOOK_BANK if ctx.hooks else None, sorted((ctx.project / "hooks").glob("*.c")) if ctx.hooks else (), slide=slide_in_use(ctx), levitate=levitate_in_use(ctx), mana=mana_in_use(ctx), env=env_in_use(ctx), drift=drift_in_use(ctx), behind=behind_in_use(ctx), hud_bg=hud_bg_in_use(ctx), hud_spells=hud_spells_in_use(ctx), hud_fill=hud_fill_in_use(ctx), levitate_bar=levitate_bar_in_use(ctx), game=ctx.game, popup=popup_in_use(ctx), popup_probe=ctx.popup, saves=saves_in_use(ctx), studies=studies_in_use(ctx), fireball=fireball_in_use(ctx), freeze=freeze_in_use(ctx), platform=platform_in_use(ctx), splash=splash_in_use(ctx), weak=weak_in_use(ctx), stun=stun_in_use(ctx), ladder=ladder_in_use(ctx), game_sounds=game_sounds_in_use(ctx), room_palettes=room_palettes_in_use(ctx), cast_pose=cast_pose_in_use(ctx), nomelee=nomelee_in_use(ctx), patrol_turn=patrol_turn_in_use(ctx))
 
 
 def stage_link(ctx: BuildContext) -> None:

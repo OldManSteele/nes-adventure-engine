@@ -1,5 +1,5 @@
 ; game_sound.s (task 29.2 sounds, R46.13): the sound hooks of the game ROM that combat.s, weapon.s and physics.s call, in the $C000 code area (the $E000 bank of a game ROM has no room for them).
-; Assembled only with -D GAME_SOUNDS (a --game ROM whose audio.yaml names one of the events enemy_hit, enemy_death, boss_hit, boss_death, levitate, thaw, lava_fireball or whose Weapons have a
+; Assembled only with -D GAME_SOUNDS (a --game ROM whose audio.yaml names one of the events enemy_hit, enemy_death, boss_hit, boss_death, levitate, thaw, lava_fireball, enemy_fire or whose Weapons have a
 ; `fire_sound` or `hit_sound`), so every other ROM keeps its bytes. Each routine is a jsr or jmp from code that needs no register afterwards (A, X, Y are clobbered). weapon_sound_table (generated, fixed bank)
 ; has 2 bytes for every Weapon id: the event row of its fire sound (the event weapon_fire when it has none) and of its hit sound ($FF: none). The jmp ones end like the code they replace: the result
 ; A = HIT_* and rts to the caller of apply_core or apply_boss. _sound_event (sound.inc) only writes request bytes and ignores an event row without a sound.

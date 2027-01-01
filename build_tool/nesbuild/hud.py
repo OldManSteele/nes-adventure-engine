@@ -16,6 +16,11 @@ Tiles of a picture (decision 13): the HUD PNG is 16 Tiles wide, so a 2 x 2 weapo
 Tiles uses `tile + 16 * row + column`. A 2-high icon needs `tile + 16` at most 127. Tiles 126 and 127 are refused for every element, icon, label and weapon icon (decision 14:
 the stripes replace them at link time); font Tiles stay allowed. `decorative` on an icon (decision 15) only silences the R45.24 warning; it is not in the ROM table.
 Mana bar (task 28.6, R56.7): the `mana_bar` element (x, y, width, `segment_size`, `tile`) is drawn as the Health bar from the Mana value and its maximum; its 5 byte table is mana.py `hud_table`.
+Partial fill (task 31.2, docs/spec-proposals/levitate-bar.md): `partial_fill: true` on `health_bar` or `mana_bar` (and always on `levitate_bar`: x, y, width, height 1, tile) makes the bar `width` Tiles of 8 pixels
+(1 to 31 Tiles, so at most 248 pixels), drawn from the first of 9 Tiles at `tile` (`tile + n` is the Tile with n pixels lit, 0 to 8). `segment_size` is then not needed (the old ceil(max / segment_size) width rule is not used);
+the `health_bar` needs `tile`. A bar without `partial_fill` is as before. Table bytes: the `segment_size` byte of the `hud` table (byte 7) and of the `hud_mana_table` (byte 3) is 0 for a partial bar (a real segment_size is 1 to 255),
+so no byte is added and a project without the new keys keeps its bytes. The `levitate_bar` has its own 4 byte `hud_lev_table` (`levitate_bar_table`, the --game ROM with -D LEVITATE_BAR only): 0 x, 1 y, 2 width, 3 tile.
+A `levitate_bar` needs a levitate Ability, is 1 Tile high, and overlaps no other element or icon.
 Health bar Tiles (task 13.1 part C2, decision 16): one Tile a segment, `segment_size` Health a segment. The full segment is the element's `tile`, the empty segment is `tile + 1` (the next Tile
 of the HUD bank; the art is the user's), and a bar position past `ceil(max_health / segment_size)` is the space Tile 0. A segment that holds any Health counts as full: the full segments are
 `ceil(health / segment_size)` (health 1 to segment_size = 1 segment, 0 = none). Weapon_Meter `tile` is the first of 10 (the digits 0 to 9; the infinity Tile is gone, a meter that has
@@ -54,6 +59,9 @@ PNG_COLUMNS = 16                        # Tiles in a row of the HUD PNG (decisio
 POPUP_TILES = tuple(range(120, 126))         # task 15A.2: the Message_Popup frame Tiles (popup_frame.py), drawn by the Build_Tool; with the stripes 126 and 127 the 8 Tiles 120 to 127 are reserved in every game
 RESERVED_TILES = (126, 127)             # replaced by the stripes at link time (decision 14)
 NO_TILE = 0xFF
+PARTIAL_TILES = 9                       # task 31.2: a partial-fill bar owns 9 Tiles (0 to 8 pixels lit)
+PARTIAL_MAX_WIDTH = 31                  # 31 Tiles = 248 pixels, the most that one byte of pixel count holds
+LEV_TABLE_BYTES = 4
 FILE = "config/hud.yaml"
 HEADER_BYTES, ICON_BYTES = 24, 7
 METER_WIDTH = 2                         # 13A.12: two digits, 0 to 99
@@ -90,12 +98,21 @@ def _key_abilities(models: Mapping[str, Any]) -> set[str]:
     return {a["name"] for a in ((models.get("abilities.yaml") or {}).get("abilities") or []) if a.get("effect") == "key"}
 
 
+def is_partial(name: str, rec: Any) -> bool:
+    """Task 31.2: a bar with fine-grained fill: `partial_fill: true` on the health_bar or mana_bar, always the levitate_bar."""
+    return name == "levitate_bar" or (name in ("health_bar", "mana_bar") and rec.get("partial_fill") is True)
+def partial_in_use(models: Mapping[str, Any]) -> bool:
+    """Task 31.2: some bar of hud.yaml is a partial-fill bar (-D HUD_FILL)."""
+    return any(is_partial(n, r) for n, r in ((models.get("hud.yaml") or {}).get("elements") or {}).items())
+def levitate_bar(models: Mapping[str, Any]) -> Any:
+    """The `levitate_bar` element of hud.yaml, or None."""
+    return ((models.get("hud.yaml") or {}).get("elements") or {}).get("levitate_bar")
 def used_tiles(hud: Mapping[str, Any]) -> list[tuple[str, int, int, str]]:
     """Every Tile range that the file names: (path, first Tile, Tile count, what it is). Used by the 128-Tile check."""
     out = []
     for name, rec in (hud.get("elements") or {}).items():
         if "tile" in rec:
-            count = rec["width"] if name in LABELS else METER_DIGITS if name == "weapon_meter" else 2 if name in ("health_bar", "boss_health_bar", "mana_bar") else 1
+            count = PARTIAL_TILES if is_partial(name, rec) else rec["width"] if name in LABELS else METER_DIGITS if name == "weapon_meter" else 2 if name in ("health_bar", "boss_health_bar", "mana_bar") else 1
             out.append((f"elements.{name}.tile", rec["tile"], count, f"the element {name}"))
     for icon in hud.get("icons") or []:
         w, h = icon.get("width", 1), icon.get("height", 1)
@@ -125,6 +142,7 @@ def check_hud(models: Mapping[str, Any], errors: ErrorList) -> None:
     _check_icons(models, hud, items, outside, errors)
     _check_bar(models, hud, errors)
     _check_mana_bar(models, hud, errors)
+    _check_partial(models, hud, errors)
     _check_meter(hud, errors)
     _check_weapon_icons(models, hud, errors)
     _check_meter_values(models, hud, errors)
@@ -198,7 +216,7 @@ def check_tiles(hud: Mapping[str, Any], errors: ErrorList, bank: int, reported: 
 def _check_bar(models: Mapping[str, Any], hud: Mapping[str, Any], errors: ErrorList) -> None:
     bar = (hud.get("elements") or {}).get("health_bar")
     health = (models.get("starting_state.yaml") or {}).get("max_health")
-    if bar is None or not isinstance(health, int):
+    if bar is None or not isinstance(health, int) or is_partial("health_bar", bar) or "segment_size" not in bar:
         return
     segments = -(-health // bar["segment_size"])
     if segments > bar["width"]:
@@ -213,12 +231,44 @@ def _check_mana_bar(models: Mapping[str, Any], hud: Mapping[str, Any], errors: E
     bar = (hud.get("elements") or {}).get("mana_bar")
     from .mana import reachable_max
     top = reachable_max(models)
-    if bar is None or top is None:
+    if bar is None or top is None or is_partial("mana_bar", bar) or "segment_size" not in bar:
         return
     segments = -(-top // bar["segment_size"])
     if segments > bar["width"]:
         errors.add_text(FILE, _line(bar, "width"), "elements.mana_bar.width",
                         f"a width of at least {segments} Tiles (the highest Mana {top} divided by segment_size {bar['segment_size']}, rounded up, one Tile for each segment)", f"width {bar['width']}")
+def _check_partial(models: Mapping[str, Any], hud: Mapping[str, Any], errors: ErrorList) -> None:
+    """Task 31.2: `segment_size` is required unless `partial_fill` is true; a partial-fill bar is 1 to 31 Tiles wide; the health_bar needs `tile`; the `levitate_bar` needs a levitate Ability, is 1 Tile high
+    and overlaps no other element or icon."""
+    els = hud.get("elements") or {}
+    for name in ("health_bar", "mana_bar"):
+        bar = els.get(name)
+        if bar is not None and bar.get("partial_fill") is not True and "segment_size" not in bar:
+            errors.add_text(FILE, _line(bar), f"elements.{name}.segment_size", "an integer from 1 to 255 (the Health or Mana for each segment), or `partial_fill: true`", "neither segment_size nor partial_fill")
+    for name, bar in els.items():
+        if not is_partial(name, bar):
+            continue
+        if not 1 <= bar["width"] <= PARTIAL_MAX_WIDTH:
+            errors.add_text(FILE, _line(bar, "width"), f"elements.{name}.width", f"a width of 1 to {PARTIAL_MAX_WIDTH} Tiles (a partial-fill bar has 8 pixels of fill a Tile, at most {PARTIAL_MAX_WIDTH * 8})", f"width {bar['width']}")
+        if "tile" not in bar:
+            errors.add_text(FILE, _line(bar), f"elements.{name}.tile", f"the first of {PARTIAL_TILES} Tiles of the HUD bank (the bar with 0 to 8 pixels lit)", "no tile")
+    lev = els.get("levitate_bar")
+    if lev is None:
+        return
+    from .levitate import levitate_ability
+    if levitate_ability(models) is None:
+        errors.add_text(FILE, _line(lev), "elements.levitate_bar", "an Ability with the effect levitate in config/abilities.yaml (the element levitate_bar draws its charge)", "levitate_bar and no levitate Ability")
+    if lev["height"] != 1:
+        errors.add_text(FILE, _line(lev, "height"), "elements.levitate_bar.height", "1 (the Levitate bar is one Tile high)", f"height {lev['height']}")
+    if lev["x"] + lev["width"] > BAND_W or lev["y"] + lev["height"] > BAND_H:
+        return                                      # reported as outside the HUD_Band
+    for okind, opath, orec, ow, oh, oname in _items(hud):
+        if okind == "icon" or oname == "levitate_bar" or orec["x"] + ow > BAND_W or orec["y"] + oh > BAND_H:
+            continue
+        if _overlap(lev, lev["width"], lev["height"], orec, ow, oh):
+            other = f"the icon of the Ability {oname}" if okind == "icon" else f"the HUD element {oname}"
+            errors.add_text(FILE, _line(lev), "elements.levitate_bar", "an area that no other icon and no element covers",
+                            f"the Levitate bar ({_extent(lev, lev['width'], lev['height'])}) overlaps {other} ({_extent(orec, ow, oh)})")
 def _check_meter(hud: Mapping[str, Any], errors: ErrorList) -> None:
     meter = (hud.get("elements") or {}).get("weapon_meter")
     if meter is not None and meter["width"] != METER_WIDTH:
@@ -324,7 +374,7 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
         t[17] = label["tile"]
     if bar is not None:
         t[0] |= 2
-        t[4:8] = bytes((bar["x"], bar["y"], bar["width"], bar["segment_size"]))
+        t[4:8] = bytes((bar["x"], bar["y"], bar["width"], 0 if is_partial("health_bar", bar) else bar["segment_size"]))   # task 31.2: 0 = a partial-fill bar
         t[8] = bar.get("tile", NO_TILE)
     if meter is not None:
         t[0] |= 4
@@ -341,6 +391,10 @@ def hud_table(models: Mapping[str, Any]) -> bytes:
     for icon in icons:
         t += bytes((ids[icon["ability"]], icon["x"], icon["y"], icon.get("width", 1), icon.get("height", 1), icon["tile"], NO_TILE))
     return bytes(t)
+def levitate_bar_table(models: Mapping[str, Any]) -> bytes:
+    """The ROM `hud_lev_table` (task 31.2, 4 bytes, the --game ROM with -D LEVITATE_BAR only): the `levitate_bar` element's x, y, width and tile (the first of 9 Tiles)."""
+    bar = levitate_bar(models)
+    return bytes(LEV_TABLE_BYTES) if bar is None else bytes((bar["x"], bar["y"], bar["width"], bar["tile"]))
 def weapon_icon_table(models: Mapping[str, Any]) -> bytes:
     """The ROM `hud_wicons` table (layout in the module text): the first Tile of the 2 x 2 weapon icon for each `weapon_table` row, then for each `temp_weapon_table` row;
     0xFF for a weapon with no `weapon_icons` row."""

@@ -80,7 +80,8 @@ def band_of(v):
 def expected_cells(v, lines):
     """{offset in the nametable dump: Tile or Attribute_Table byte} of the box with variables `v` (popup.c: the border in screen columns 2 and 29, the text in 3 to 28, Tile 0 outside the border)."""
     h, top, off, vert = v["h"], v["top"], v["off"], v["vert"]
-    ncell = 32 if vert else 33
+    wide = not vert and v.get("rl_type", 1) == 1      # 2026-12 (task 29.3): 33 cells and 9 Attribute_Table bytes only in a Horizontal Room (rl_type 1); a Non_Scrolling Room gets 32 and 8
+    ncell = 33 if wide else 32
     ntbit = v["cam_nt"] & 1
     cells = {}
     def row_base(t):
@@ -101,7 +102,7 @@ def expected_cells(v, lines):
     for a in range(h // 4):
         t = top + 4 * a
         base = ((ntbit << 10) + 0x3C0 + (((6 + t) >> 2) << 3)) if t < 24 else (0x800 + 0x3C0 + (((t - 24) >> 2) << 3))
-        for g in range(8 if vert else 9):
+        for g in range(9 if wide else 8):
             gi = (off >> 2) + g
             cells[(base ^ (((gi >> 3) & 1) << 10)) + (gi & 7)] = 0xFF
     return cells
@@ -180,4 +181,4 @@ def test_the_player_is_frozen_for_the_display_the_state_comes_back_and_no_frame_
         k, mx, total, n = (int(x) for x in item.split(":"))
         cost[k] = (mx, total, n)
     draw = [v[0] for k, v in cost.items() if 100 <= k < 200]
-    assert draw and max(draw) <= 1100, draw                                                            # a draw frame: one run of at most 12 cells (the 1,023 cycles of 15A.1 and the setup of the row)
+    assert draw and max(draw) <= 5000, draw                                                            # a draw frame: one whole Tile row, 5 to 8 runs of at most 12 cells (task 31.8; measured 4,418 at most; before: one run, 1,100)

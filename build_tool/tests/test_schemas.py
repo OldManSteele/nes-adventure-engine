@@ -324,7 +324,7 @@ case("item-name-duplicate-two-files", [],
      add={"items.more.yaml": "items:\n  - name: heart\n    effect: extra_life\n    sprite: coin\n"})
 
 # ---- enemies.yaml
-_ARCHETYPES = "Patrol, Shooter, Sine_Flyer, Hopper, Dropper, Turret, Fireball"
+_ARCHETYPES = "Patrol, Shooter, Sine_Flyer, Hopper, Dropper, Turret, Fireball, Platform"      # R65 (2026-12): Platform
 case("enemy-archetype-unknown", [("enemies.yaml", "archetype: Patrol", "archetype: Walker")],
      ("enemies.yaml", "archetype: Walker", "enemies[rattlesnake].archetype", f"one of {_ARCHETYPES}, or a Custom_Enemy_Archetype registered in archetypes.yaml", '"Walker"'))
 case("enemy-health-zero", [("enemies.yaml", "health: 3", "health: 0")], ("enemies.yaml", "health: 0", "enemies[rattlesnake].health", "an integer from 1 to 255", "0"))
@@ -470,12 +470,14 @@ case("connection-doorway-listed-twice-in-two-files", [],
 case("connection-field-missing", [("connections.yaml", "    to_doorway: west\n", "")], ("connections.yaml", "- room: start", "connections[0].to_doorway", "a non-empty string", "missing"))
 
 # ---- hud.yaml
-ELEMENT_NAMES = "health_bar, weapon_meter, boss_health_bar, mana_bar, weapon_icon, player_label, boss_label"
+ELEMENT_NAMES = "health_bar, weapon_meter, boss_health_bar, mana_bar, weapon_icon, player_label, boss_label, levitate_bar"
 case("hud-x-high", [("hud.yaml", "x: 6, y: 2, width: 6", "x: 32, y: 2, width: 6")], ("hud.yaml", "player_label", "elements.player_label.x", "an integer from 0 to 31", "32"))
 case("hud-y-high", [("hud.yaml", "x: 6, y: 2, width: 6", "x: 6, y: 6, width: 6")], ("hud.yaml", "player_label", "elements.player_label.y", "an integer from 0 to 5", "6"))
 case("hud-width-high", [("hud.yaml", "width: 10, height: 1, segment_size", "width: 33, height: 1, segment_size")],
      ("hud.yaml", "health_bar", "elements.health_bar.width", "an integer from 1 to 32", "33"))
-case("hud-segment-size-missing", [("hud.yaml", ", segment_size: 5", "")], ("hud.yaml", "health_bar", "elements.health_bar.segment_size", "an integer from 1 to 255", "missing"))
+case("hud-segment-size-missing", [("hud.yaml", ", segment_size: 5", "")], ("hud.yaml", "health_bar", "elements.health_bar.segment_size", "an integer from 1 to 255 (the Health or Mana for each segment), or `partial_fill: true`", "neither segment_size nor partial_fill"))
+case("hud-segment-size-high", [("hud.yaml", "segment_size: 5", "segment_size: 256")], ("hud.yaml", "segment_size: 256", "elements.health_bar.segment_size", "an integer from 1 to 255", "256"))
+case("hud-partial-fill-not-a-bool", [("hud.yaml", "segment_size: 5", "partial_fill: 1")], ("hud.yaml", "partial_fill: 1", "elements.health_bar.partial_fill", "true or false", "1"))
 case("hud-flash-interval-high", [("hud.yaml", "flash_interval_frames: 4", "flash_interval_frames: 16")],
      ("hud.yaml", "flash_interval_frames: 16", "elements.weapon_meter.flash_interval_frames", "an integer from 1 to 15", "16"))
 case("hud-flash-frames-zero", [("hud.yaml", "flash_frames: 30", "flash_frames: 0")], ("hud.yaml", "flash_frames: 0", "elements.weapon_meter.flash_frames", "an integer from 1 to 255", "0"))
@@ -532,7 +534,7 @@ case("audio-track-name-twice", [("audio.yaml", "  - {name: item_jingle, file: au
 case("audio-event-sound-unknown", [("audio.yaml", "weapon_fire: shot", "weapon_fire: bang")],
      ("audio.yaml", "weapon_fire", "events.weapon_fire", "the name of a sound effect defined in audio.yaml", '"bang"'))
 case("audio-event-unknown", [("audio.yaml", "  weapon_fire: shot\n", "  jump: shot\n")],
-     ("audio.yaml", "jump:", "events.jump", "a field that this record declares (weapon_fire, melee_swing, item_collect, extra_life, damage, death, ability_acquired, boss_defeat, insufficient_ammo, grapple, grapple_miss, blocked, enemy_hit, enemy_death, boss_hit, boss_death, levitate, thaw, lava_fireball)", 'the key "jump"'))
+     ("audio.yaml", "jump:", "events.jump", "a field that this record declares (weapon_fire, melee_swing, item_collect, extra_life, damage, death, ability_acquired, boss_defeat, insufficient_ammo, grapple, grapple_miss, blocked, enemy_hit, enemy_death, boss_hit, boss_death, levitate, thaw, lava_fireball, enemy_fire)", 'the key "jump"'))
 case("audio-low-health-threshold-high", [("audio.yaml", "threshold_percent: 25", "threshold_percent: 100")],
      ("audio.yaml", "threshold_percent", "low_health.threshold_percent", "an integer from 1 to 99", "100"))
 case("audio-file-missing", [("audio.yaml", "- {name: title_theme, file: audio/title.txt}", "- {name: title_theme}")],

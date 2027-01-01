@@ -77,6 +77,7 @@ A reusable NES Adventure Engine in C (cc65, MMC3), a host-side Build_Tool that c
 | 62 | Splash damage and the Player | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
 | 63 | Weak walls | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
 | 64 | Stun spells | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
+| 65 | Moving platforms | [requirements/09-mage-game-features.md](requirements/09-mage-game-features.md) |
 
 ## Related documents
 

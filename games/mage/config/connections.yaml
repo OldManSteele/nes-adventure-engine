@@ -7,7 +7,20 @@ connections:
   - {room: hub, doorway: west, to_room: hall, to_doorway: east}
   - {room: hub, doorway: up, to_room: climb, to_doorway: down}
   - {room: climb, doorway: down, to_room: hub, to_doorway: up}
+# Task 29.4: the cave's east Doorway leads to the boss room (a Boss Room seals its exits while the Boss lives); its east Doorway leads to the tome room, the end of the fire area for now.
+  - {room: cave, doorway: east, to_room: boss_fire, to_doorway: west}
+  - {room: boss_fire, doorway: west, to_room: cave, to_doorway: east}
+  - {room: boss_fire, doorway: east, to_room: tome_room, to_doorway: west}
+  - {room: tome_room, doorway: west, to_room: boss_fire, to_doorway: east}
+# R65 (2026-12): the tome room's east Doorway leads to Room lava_lifts, the moving platforms
+  - {room: tome_room, doorway: east, to_room: lava_lifts, to_doorway: west}
+  - {room: lava_lifts, doorway: west, to_room: tome_room, to_doorway: east}
 # The fire area (2026-12): the Door at the hall's arch leads to Room cave and back (a Fade_Transition with the Area_Intro).
 doors:
   - {room: hall, door: fire_door, to_room: cave, to_door: hall_door}
   - {room: cave, door: hall_door, to_room: hall, to_door: fire_door}
+# The studies (task 29.3): a Door in the hub (the arch at the left) and a Door in the cave (left of the pit, before the goblin) lead to a study each, and back.
+  - {room: hub, door: study_door, to_room: study_castle, to_door: hub_door}
+  - {room: study_castle, door: hub_door, to_room: hub, to_door: study_door}
+  - {room: cave, door: study_door, to_room: study_fire, to_door: cave_door}
+  - {room: study_fire, door: cave_door, to_room: cave, to_door: study_door}

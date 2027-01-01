@@ -12,8 +12,8 @@ from .audio import AudioError, _split, sounds_of, tracks_of, _config_records
 from .diagnostics import ErrorList
 EVENTS = ("weapon_fire", "melee_swing", "item_collect", "extra_life", "damage", "death", "ability_acquired", "boss_defeat",
           "insufficient_ammo", "grapple", "grapple_miss", "blocked",
-          "enemy_hit", "enemy_death", "boss_hit", "boss_death", "levitate", "thaw", "lava_fireball")        # the event index is the place in this list
-BASE_EVENTS = 12                      # the events of task 13.4 (R46.1): every ROM has their rows. The seven after them (task 29.2 sounds, R46.13) have a row only in a project that names one of them or gives a Weapon a sound (game_sounds_in_use), so every other ROM keeps its bytes
+          "enemy_hit", "enemy_death", "boss_hit", "boss_death", "levitate", "thaw", "lava_fireball", "enemy_fire")        # the event index is the place in this list
+BASE_EVENTS = 12                      # the events of task 13.4 (R46.1): every ROM has their rows. The eight after them (task 29.2 sounds, R46.13; enemy_fire added 2026-12 at the end, so no index moves) have a row only in a project that names one of them or gives a Weapon a sound (game_sounds_in_use), so every other ROM keeps its bytes
 GAME_SOUND_EVENTS = EVENTS[BASE_EVENTS:]
 NONE = 0xFF
 STREAM0, STREAM1 = 0, 15              # audio.h AUDIO_SFX_STREAM0 / AUDIO_SFX_STREAM1
@@ -55,7 +55,7 @@ def weapon_sound_names(models: Mapping[str, Any]) -> list[tuple[str | None, str 
     ws = [w for _f, w in mains] + [s.get("weapon") or {} for _f, s in specials] + [w for _f, w in temps]
     return [(w.get("fire_sound"), w.get("hit_sound")) for w in ws]
 def game_sounds_in_use(models: Mapping[str, Any]) -> bool:
-    """R46.13: -D GAME_SOUNDS (the hooks of combat.s, weapon.s, physics.s and enemy_a.s) only when the project names one of the seven new events or gives a Weapon a `fire_sound` or `hit_sound`; every other ROM keeps its bytes."""
+    """R46.13: -D GAME_SOUNDS (the hooks of combat.s, weapon.s, physics.s and enemy_a.s) only when the project names one of the eight new events or gives a Weapon a `fire_sound` or `hit_sound`; every other ROM keeps its bytes."""
     ev = _audio(models).get("events") or {}
     return any(e in ev for e in GAME_SOUND_EVENTS) or any(f or h for f, h in weapon_sound_names(models))
 def event_tables(models: Mapping[str, Any]) -> dict:

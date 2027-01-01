@@ -95,7 +95,7 @@ local function run()
   put(100); settle(10)
   press(A, 6); wait(8)
   pad_now = A; wait(20); pad_now = 0
-  info('hover_used', rd8('ph_lev_used')); wait(10); mark('levitate')
+  info('hover_charge', rd8('ph_lev_charge')); wait(10); mark('levitate')
   info('sfx', table.concat(calls, ';'))
   finish()
 end

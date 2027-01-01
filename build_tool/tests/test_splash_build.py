@@ -26,7 +26,7 @@ def set_projectiles(proj, detonation):
     f = proj / "config" / "projectiles.yaml"
     text = f.read_text()
     import re
-    new, n = re.subn(r"(sprite: fireball_shot\n    )detonation: \{[^}]*\}", lambda m: m.group(1) + "detonation: " + detonation, text, count=1)
+    new, n = re.subn(r"(sprite: lava_shot\n    )detonation: \{[^}]*\}", lambda m: m.group(1) + "detonation: " + detonation, text, count=1)
     assert n == 1
     f.write_text(new)
 B = 1   # the rows are in the order of the sorted names: arcane_missile, fireball, frost_bolt, lightning

@@ -156,6 +156,9 @@ extern const unsigned char projectile_table[];                   /* fixed bank (
 /* A hit of the Enemy projectile in slot s on the Player (called by eproj_update, eproj.s, when the Player can be hurt): damage_player with the damage of the Enemy_Weapon, whose projectile
  * index is the slot's kind - 1, and the center x of the projectile as the Hit_Source. The slot carries no owner byte (no RAM for it, ram-budget.md), so the damage is the one of the first
  * Enemy whose weapon fires that projectile. */
+#ifdef PLATFORM
+#pragma code-name(push, "BANK11")     /* with -D PLATFORM eproj_update (eproj.s) is in code bank 11, and so is its only caller eproj_hit */
+#endif
 void __fastcall__ eproj_hit(unsigned char s)
 {
     unsigned char k = proj_kind[s] - 1, n = enemy_param_table[0], d;
@@ -167,6 +170,9 @@ void __fastcall__ eproj_hit(unsigned char s)
         }
     }
 }
+#ifdef PLATFORM
+#pragma code-name(pop)
+#endif
 /* R27.9: the Enemy_Random state of a Room load, ((Random_Seed + Room index * 257) mod 65535) + 1 (never 0). Part E of task 10.4 calls it from room_load. */
 void enemy_random_room(unsigned int seed, unsigned char room)
 {

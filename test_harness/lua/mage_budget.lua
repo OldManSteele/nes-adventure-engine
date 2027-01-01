@@ -8,7 +8,7 @@
 -- changes between 50 and 60 (a mana_crystal), which redraws the whole mana_bar.
 -- Extra info keys: n (route frames), lag (frames with lag_flag set, the first frame of the boot included), lagf (the first 8 as frame:room), units_max (generic PPU buffer units at an NMI), units_stream (the same
 -- while stream_pending is set), units_n (NMIs with a Streaming entry), hud_max / hud_max_pass (worst hud_update call), whole (the passes that queued the whole mana_bar entry:
--- count, min and max hud_update cycles, the frame cycles of the dearest and its spare, lag count), hud_nowhole (worst hud_update call that did not queue it), phys_hover (worst physics_step with ph_lev_t not 0), phys_other.
+-- count, min and max hud_update cycles, the frame cycles of the dearest and its spare, lag count), hud_nowhole (worst hud_update call that did not queue it), phys_hover (worst physics_step with the hover flag set), phys_other.
 local START, UP, DOWN, LEFT, RIGHT, A, B, SELECT = 0x10, 0x08, 0x04, 0x02, 0x01, 0x80, 0x40, 0x20
 local pad_now = 0
 emu.addEventCallback(function()
@@ -84,7 +84,7 @@ emu.addMemoryCallback(function()
     if tot > 29780 then w_lag = w_lag + 1 end
   elseif hc > hud_nowhole then hud_nowhole = hc end
   local ps = pcost['physics_step'] and pcost['physics_step'].sum or 0
-  if rd8('ph_lev_t') ~= 0 then
+  if (rd8('ph_flags') // 16) % 2 == 1 then
     if ps > phys_hover then phys_hover = ps end
   elseif ps > phys_other then phys_other = ps end
 end, emu.callbackType.exec, sym('frame_end'))

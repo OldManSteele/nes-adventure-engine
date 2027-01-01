@@ -382,7 +382,7 @@ def test_an_element_that_is_an_error_is_not_also_a_warning(tmp_path):
 
 
 # ---- task 13A.11: the HUD_Message_Line is removed; a hud.yaml with it is a Config_Error naming the file and the key
-ELEMENTS = "health_bar, weapon_meter, boss_health_bar, mana_bar, weapon_icon, player_label, boss_label"
+ELEMENTS = "health_bar, weapon_meter, boss_health_bar, mana_bar, weapon_icon, player_label, boss_label, levitate_bar"
 @pytest.mark.parametrize("value", ["{}", "{x: 2, y: 3, width: 28, message_frames: 120}", "{width: 8}"])
 def test_a_message_line_element_in_hud_yaml_is_a_config_error_naming_the_file_and_the_key(tmp_path, value):
     ctx, errors, t = load(tmp_path, [("hud.yaml", "  boss_health_bar:", "  message_line: " + value + "\n  boss_health_bar:")])
@@ -480,3 +480,82 @@ def test_a_bank_of_more_than_128_tiles_is_a_config_error_and_the_count_is_over_1
     ctx, errors, t = load(tmp_path, [("hud.yaml", LASSO, "{weapon: lasso, tile: 112}")])
     assert len(errors) == 1 and "the bank needs 130 Tiles" in errors[0]          # no report is written for a project that does not load; bank_tiles is what the report line shows
     assert hud_module.bank_tiles({"weapon_icons": [{"weapon": "lasso", "tile": 112}]}) == 130
+# ---- task 31.2: partial_fill and the levitate_bar (docs/spec-proposals/levitate-bar.md)
+LEV_ABILITY = ("abilities.yaml", None, "  - {name: Levitate, id: 5, effect: levitate, message: msg.lasso}\n")
+LEV_BAR = "  levitate_bar: {x: 3, y: 4, width: 8, height: 1, tile: 70}\n"
+HEALTH = "health_bar: {x: 12, y: 2, width: 10, height: 1, segment_size: 5}"
+MANA = ("game.yaml", None, "mana: {max: 50}\n")
+def lev_edits(bar=LEV_BAR, ability=True):
+    return ([LEV_ABILITY] if ability else []) + [("hud.yaml", "  boss_label:", bar + "  boss_label:")]
+def test_a_partial_health_bar_needs_no_segment_size_and_no_width_rule(tmp_path):
+    _ctx, errors, _ = load(tmp_path, [("hud.yaml", HEALTH, "health_bar: {x: 12, y: 2, width: 4, height: 1, partial_fill: true, tile: 70}")])      # max_health 50 over 4 Tiles: the old rule would refuse it
+    assert errors == []
+def test_a_partial_health_bar_with_a_segment_size_is_accepted_and_partial_false_needs_it(tmp_path):
+    _ctx, errors, _ = load(tmp_path, [("hud.yaml", HEALTH, "health_bar: {x: 12, y: 2, width: 10, height: 1, segment_size: 5, partial_fill: true, tile: 70}")])
+    assert errors == []
+    ctx, errors, t = load(tmp_path / "b", [("hud.yaml", HEALTH, "health_bar: {x: 12, y: 2, width: 10, height: 1, partial_fill: false}")])
+    assert errors == [hud_error(t, "health_bar", "elements.health_bar.segment_size", "an integer from 1 to 255 (the Health or Mana for each segment), or `partial_fill: true`", "neither segment_size nor partial_fill")]
+def test_a_health_bar_without_partial_fill_keeps_the_width_rule(tmp_path):
+    ctx, errors, t = load(tmp_path, [("hud.yaml", "width: 10, height: 1, segment_size: 5", "width: 9, height: 1, segment_size: 5")])
+    assert len(errors) == 1 and "a width of at least 10 Tiles" in errors[0]
+def test_a_partial_health_bar_needs_a_tile_and_owns_nine(tmp_path):
+    ctx, errors, t = load(tmp_path, [("hud.yaml", HEALTH, "health_bar: {x: 12, y: 2, width: 10, height: 1, partial_fill: true}")])
+    assert errors == [hud_error(t, "health_bar", "elements.health_bar.tile", "the first of 9 Tiles of the HUD bank (the bar with 0 to 8 pixels lit)", "no tile")]
+    _ctx, errors, _ = load(tmp_path / "b", [("hud.yaml", HEALTH, "health_bar: {x: 12, y: 2, width: 10, height: 1, partial_fill: true, tile: 111}")])        # 111 to 119
+    assert errors == []
+    ctx, errors, t = load(tmp_path / "c", [("hud.yaml", HEALTH, "health_bar: {x: 12, y: 2, width: 10, height: 1, partial_fill: true, tile: 112}")])      # 112 to 120
+    assert errors == [hud_error(t, "tile: 112", "elements.health_bar.tile", POPUP, "Tile 120 for the element health_bar")]
+@pytest.mark.parametrize("width, ok", [(1, True), (31, True), (32, False)])
+def test_a_partial_bar_is_1_to_31_tiles_wide(tmp_path, width, ok):
+    ctx, errors, t = load(tmp_path, [("hud.yaml", HEALTH, f"health_bar: {{x: 0, y: 2, width: {width}, height: 1, partial_fill: true, tile: 70}}"),
+                                     ("hud.yaml", "  player_label: {x: 6, y: 2, width: 6, height: 1, tile: 48}\n", ""), ("hud.yaml", "  boss_label: {x: 6, y: 3, width: 4, height: 1, tile: 56}\n", ""),
+                                     ("hud.yaml", "  boss_health_bar: {x: 12, y: 3, width: 10, height: 1}\n", "")])
+    assert [e for e in errors if "width" in e] == ([] if ok else [hud_error(t, "health_bar", "elements.health_bar.width", "a width of 1 to 31 Tiles (a partial-fill bar has 8 pixels of fill a Tile, at most 248)", f"width {width}")])
+def test_a_partial_mana_bar_needs_no_segment_size(tmp_path):
+    bar = "  mana_bar: {x: 3, y: 4, width: 4, height: 1, partial_fill: true, tile: 70}\n"
+    _ctx, errors, _ = load(tmp_path, [MANA, ("hud.yaml", "  boss_label:", bar + "  boss_label:")])
+    assert errors == []
+    ctx, errors, t = load(tmp_path / "b", [MANA, ("hud.yaml", "  boss_label:", "  mana_bar: {x: 3, y: 4, width: 4, height: 1, tile: 70}\n  boss_label:")])
+    assert errors == [hud_error(t, "mana_bar", "elements.mana_bar.segment_size", "an integer from 1 to 255 (the Health or Mana for each segment), or `partial_fill: true`", "neither segment_size nor partial_fill")]
+def test_the_levitate_bar_is_accepted_with_a_levitate_ability(tmp_path):
+    _ctx, errors, _ = load(tmp_path, lev_edits())
+    assert errors == []
+    _ctx, errors, _ = load(tmp_path / "b", lev_edits("  levitate_bar: {x: 3, y: 4, width: 8, height: 1, tile: 70, partial_fill: true}\n"))
+    assert errors == []
+def test_the_levitate_bar_without_a_levitate_ability_is_an_error(tmp_path):
+    ctx, errors, t = load(tmp_path, lev_edits(ability=False))
+    assert errors == [hud_error(t, "levitate_bar", "elements.levitate_bar", "an Ability with the effect levitate in config/abilities.yaml (the element levitate_bar draws its charge)", "levitate_bar and no levitate Ability")]
+def test_the_levitate_bar_needs_a_tile_and_height_1(tmp_path):
+    ctx, errors, t = load(tmp_path, lev_edits("  levitate_bar: {x: 3, y: 4, width: 8, height: 1}\n"))
+    assert errors == [hud_error(t, "levitate_bar", "elements.levitate_bar.tile", "an integer from 0 to 127", "missing")]
+    ctx, errors, t = load(tmp_path / "b", lev_edits("  levitate_bar: {x: 3, y: 4, width: 8, height: 2, tile: 70}\n"))
+    assert errors == [hud_error(t, "levitate_bar", "elements.levitate_bar.height", "1 (the Levitate bar is one Tile high)", "height 2")]
+def test_the_levitate_bar_owns_nine_tiles(tmp_path):
+    ctx, errors, t = load(tmp_path, lev_edits("  levitate_bar: {x: 3, y: 4, width: 8, height: 1, tile: 112}\n"))
+    assert errors == [hud_error(t, "tile: 112", "elements.levitate_bar.tile", POPUP, "Tile 120 for the element levitate_bar")]
+def test_the_levitate_bar_must_lie_in_the_band(tmp_path):
+    ctx, errors, t = load(tmp_path, lev_edits("  levitate_bar: {x: 28, y: 4, width: 8, height: 1, tile: 70}\n"))
+    assert errors == [hud_error(t, "levitate_bar", "elements.levitate_bar", BAND, "the HUD element levitate_bar at x 28, y 4, width 8, height 1: x + width = 36, y + height = 5")]
+def test_the_levitate_bar_over_an_element_or_an_icon_is_an_error_naming_it(tmp_path):
+    ctx, errors, t = load(tmp_path, lev_edits("  levitate_bar: {x: 8, y: 3, width: 8, height: 1, tile: 70}\n"))
+    want = {hud_error(t, "levitate_bar", "elements.levitate_bar", "an area that no other icon and no element covers", f"the Levitate bar (columns 8 to 15, rows 3 to 3) overlaps the HUD element {name} ({cols}, rows 3 to 3)")
+            for name, cols in (("boss_label", "columns 6 to 9"), ("boss_health_bar", "columns 12 to 21"))}
+    assert set(errors) == want and len(errors) == 2
+    ctx, errors, t = load(tmp_path / "b", lev_edits("  levitate_bar: {x: 20, y: 2, width: 6, height: 1, tile: 70}\n"))
+    assert len(errors) == 2 and any("the Levitate bar (columns 20 to 25, rows 2 to 2) overlaps the HUD element health_bar" in e for e in errors) and any("icons[Double_Jump]" in e and "overlaps the HUD element levitate_bar" in e for e in errors), errors
+def test_the_levitate_bar_outside_the_safe_area_is_a_warning(tmp_path):
+    ctx, errors, _ = load(tmp_path, lev_edits("  levitate_bar: {x: 3, y: 1, width: 8, height: 1, tile: 70}\n"))
+    assert errors == [] and any("levitate_bar" in str(w) and "HUD_Safe_Area" in str(w) for w in ctx.warnings), ctx.warnings
+def test_the_table_bytes_of_partial_bars(tmp_path):
+    ctx, errors, _ = load(tmp_path, [MANA, LEV_ABILITY, ("hud.yaml", HEALTH, "health_bar: {x: 12, y: 2, width: 10, height: 1, partial_fill: true, tile: 70}"),
+                                     ("hud.yaml", "  boss_label:", "  mana_bar: {x: 3, y: 4, width: 6, height: 1, partial_fill: true, tile: 80}\n" + "  levitate_bar: {x: 10, y: 4, width: 8, height: 1, tile: 90}\n  boss_label:")])
+    assert errors == []
+    from nesbuild import mana as mana_module
+    assert list(hud_table(ctx.models)[4:9]) == [12, 2, 10, 0, 70]          # segment_size byte 0 = partial
+    assert mana_module.hud_table(ctx.models) == bytes((3, 4, 6, 0, 80))
+    assert hud_module.levitate_bar_table(ctx.models) == bytes((10, 4, 8, 90))
+    assert hud_module.partial_in_use(ctx.models)
+def test_a_hud_without_the_new_keys_has_the_same_table_and_no_partial_fill(tmp_path):
+    ctx, errors, _ = load(tmp_path)
+    assert errors == [] and not hud_module.partial_in_use(ctx.models) and hud_module.levitate_bar(ctx.models) is None
+    assert hud_table(ctx.models)[7] == 5 and hud_module.levitate_bar_table(ctx.models) == bytes(4)

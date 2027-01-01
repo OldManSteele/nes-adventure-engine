@@ -153,7 +153,7 @@ static void pal_entry(unsigned int addr, const unsigned char *src, unsigned char
 
 static void write_palettes(unsigned char lvl)
 {
-    const unsigned char *a = area_table + (unsigned int)rl_area * AREA_RECORD;
+    const unsigned char *a = area_table + (unsigned int)RL_PAL_SET * AREA_RECORD;
     pal_entry(PAL_BG, a, 12, lvl);
     pal_entry(PAL_SPR, a + 12, 12, lvl);
     pal_entry(PAL_SPR_3, a + 25, 3, lvl);

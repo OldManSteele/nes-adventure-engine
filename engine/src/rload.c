@@ -181,7 +181,7 @@ static void open_room(unsigned char index)
 /* The Area palettes (background 0 to 2, the HUD's palette 3, the four Sprite palettes), written with rendering off. */
 static void write_palettes(void)
 {
-    const unsigned char *a = area_table + (unsigned int)rl_area * AREA_RECORD;
+    const unsigned char *a = area_table + (unsigned int)RL_PAL_SET * AREA_RECORD;
     unsigned char i;
     hud_palette[0] = a[0];
     (void)PPU_STATUS;

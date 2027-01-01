@@ -126,6 +126,9 @@ static unsigned char choice(void)
         if (fl_sel == 0) {                              /* CONTINUE: the starting lives, full Health, no Temporary_Weapon; the Ready_Screen follows */
             lives = START_LIVES;
             ph_health = player_health_max;
+#ifdef LEVITATE
+            ph_lev_full();                      /* task 31.3 (R57.9): a full Levitate_Charge */
+#endif
             wpn_death();
             fl_mode = FM_READY;
             fl_t = 0;
@@ -182,6 +185,9 @@ void flow_new_game(void)
     ability_mask[0] = (unsigned char)START_ABILITIES;                   /* the Abilities of the Starting_State (R51.21) */
     ability_mask[1] = (unsigned char)(START_ABILITIES >> 8);
     ph_health = player_health_max;
+#ifdef LEVITATE
+    ph_lev_full();                      /* task 31.3 (R57.9): a full Levitate_Charge */
+#endif
     fl_phase = FL_PLAY;
     fl_mode = FM_READY;
     fl_t = 0;
@@ -288,6 +294,9 @@ unsigned char flow_frame(unsigned char pad)
         }
         if (!fade_step()) {
             ph_health = player_health_max;
+#ifdef LEVITATE
+            ph_lev_full();                      /* task 31.3 (R57.9): a full Levitate_Charge */
+#endif
             wpn_death();
             fl_phase = FL_PLAY;
 #ifdef WIN_FLAG

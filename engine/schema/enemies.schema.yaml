@@ -64,6 +64,16 @@ tables:
         rise_height: {type: int, min: 8, max: 240, default: 64}
         wait: {type: int, min: 1, max: 30, default: 3}
         gravity: {type: int, min: 1, max: 16, default: 4}
+    # Moving platforms (R65, 2026-12): a 1-way surface drawn by Sprites that moves `distance` pixels in `direction` at the Enemy's `speed` (1/16 px/frame), stops for `pause` frames, moves
+    # back the same way to its placement, stops again, and loops. It takes no damage and no Hit_Reaction, deals no contact damage, and carries the Player who stands on it.
+    Platform:
+      movement: {default: flying, allowed: [flying]}
+      hit_reaction_default: none
+      weapon: not_ranged
+      fields:
+        direction: {type: str, choices: [right, left, down, up], default: right}
+        distance: {type: int, min: 8, max: 240, default: 64}
+        pause: {type: int, min: 0, max: 255, default: 30}
 defs:
   enemy_weapon:
     type: mapping

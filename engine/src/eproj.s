@@ -129,7 +129,11 @@ bys = regsave + 3
     jmp @nohit
 :
 .endmacro
+.ifdef PLATFORM
+.segment "BANK11"                                   ; with -D PLATFORM code bank 4 is full: eproj_update and eproj_hit (enemy.c) run in code bank 11; enemy_frame calls it through _call_bank
+.else
 .segment "BANK4"
+.endif
 ; ---- void eproj_update(void): one frame of the Enemy projectiles (the order is at the top of the file). Clobbers everything.
 _eproj_update:
     lda _proj_kind + 4                              ; no live slot (the usual frame): 4 reads and out

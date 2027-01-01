@@ -108,13 +108,14 @@ def test_the_list_holds_only_the_visited_studies_in_the_order_of_studies_and_wra
     assert main_run["cycle"] == "6,8,6,8,6,8"         # a, then Right: c, Right: a (wrap), Left: c (wrap), Down: a, Up: c   (c was visited first, the order is that of `studies`)
 # ------------------------------------------------------------------------------------------------ R59.4: the teleport
 @pytest.mark.parametrize("key,area_changes", (("tele1", False), ("tele2", True), ("tele3", True)))
-def test_a_teleport_is_a_fade_without_the_area_intro_and_asks_for_music_only_on_an_area_change(main_run, key, area_changes):
+def test_a_teleport_is_a_fade_with_the_area_intro_and_the_music_only_on_an_area_change(main_run, key, area_changes):
+    """R59.4 (amended in task 29.3): the destination Area's Area_Intro and music when the Area changes, a plain fade otherwise."""
     mu, sv, frames, phases, flags, tf, busy = ints(main_run[key])
-    assert phases == FADE_MASK and not phases & (1 << FP_INTRO)                     # fade out, load, fade in; no Area_Intro
-    assert flags & (FD_INTRO | FD_CHECK) == 0 and flags == (FD_MUSIC if area_changes else 0)
-    assert mu == (2 if area_changes else 0)                                          # MU_STOP and MU_AREA
+    assert phases == (FADE_MASK | (1 << FP_INTRO) if area_changes else FADE_MASK)  # fade out, (the Area_Intro), load, fade in
+    assert flags & FD_CHECK == 0 and flags == ((FD_MUSIC | FD_INTRO) if area_changes else 0)
+    assert mu == (3 if area_changes else 0)                                          # MU_STOP, MU_JINGLE (the Area_Intro) and MU_AREA
     assert sv == 0 and tf == 2                                                       # no save request; the fade ran under transition_frame (TF_M_FADE)
-    assert 60 <= frames <= 80
+    assert (240 <= frames <= 260) if area_changes else (60 <= frames <= 80), frames     # measured 250 (the Area_Intro adds 180) and 70
 def test_a_teleport_lands_on_the_desk_of_the_chosen_study(main_run):
     assert main_run["tele1_target"] == "6"
     assert main_run["after_tele1"].split("|")[2] == "0,128,136"                     # a to a: the same Study still fades

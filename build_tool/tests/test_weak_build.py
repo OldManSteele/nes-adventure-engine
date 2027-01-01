@@ -17,7 +17,7 @@ from nesbuild.tools import REPO_ROOT
 from nesbuild.weak import (weapon_ids, MAX_WEAK, check_weak_regions, emit_weak_tables, group_cells, weak_count, weak_gates, weak_regions)
 from test_enemies import _models
 GAME = REPO_ROOT / "games" / "mage"
-N = 34        # the Metatile_Table of games/mage has 34 entries (0 to 33): the Metatiles these tests append are N and N + 1
+N = 54        # the Metatile_Table of games/mage has 54 entries (0 to 53; 34 to 53 are the study Metatiles of task 29.3): the Metatiles these tests append are N and N + 1
 CRACKED = "  - {name: cracked, tiles: [10, 11, 11, 10], palette: 1, collision: solid, weak: {broken_to: sky, by: arcane_missile}}\n"
 CRACKED2 = "  - {name: cracked2, tiles: [10, 11, 11, 10], palette: 2, collision: solid, weak: {broken_to: wall, by: short_blade}}\n"
 GID = {"cracked": N + 1, "cracked2": N + 2}       # the cell value in Tiled is the Metatile index plus 1 (cracked is entry N)

@@ -195,28 +195,28 @@ def test_a_new_event_gives_every_event_a_row_and_the_weapon_sounds_follow_them(t
     m = models(dst)
     assert ae.game_sounds_in_use(m)
     t = ae.event_tables(m)
-    assert len(ae.EVENTS) == 19 and ae.EVENTS[12:] == ("enemy_hit", "enemy_death", "boss_hit", "boss_death", "levitate", "thaw", "lava_fireball")
-    assert len(t["effect"]) == 19 and t["weapon_rows"] == [(0, ae.NONE)] * len(t["weapon_rows"])          # no Weapon has a sound yet: no extra rows
+    assert len(ae.EVENTS) == 20 and ae.EVENTS[12:] == ("enemy_hit", "enemy_death", "boss_hit", "boss_death", "levitate", "thaw", "lava_fireball", "enemy_fire")
+    assert len(t["effect"]) == 20 and t["weapon_rows"] == [(0, ae.NONE)] * len(t["weapon_rows"])          # no Weapon has a sound yet: no extra rows
     assert t["effect"][ae.EVENTS.index("enemy_hit")] == 0 and t["effect"][ae.EVENTS.index("boss_death")] == 2 and t["effect"][ae.EVENTS.index("enemy_death")] == ae.NONE
     assert t["priority"][ae.EVENTS.index("enemy_hit")] == 2 and t["priority"][ae.EVENTS.index("boss_death")] == 3
     h, inc = ae.audio_events_files(dst, m)
     for line in ("#define AEV_ENEMY_HIT 12", "#define AEV_ENEMY_DEATH 13", "#define AEV_BOSS_HIT 14", "#define AEV_BOSS_DEATH 15", "#define AEV_LEVITATE 16", "#define AEV_THAW 17",
-                 "#define AEV_LAVA_FIREBALL 18", "#define AEV_COUNT 19"):
+                 "#define AEV_LAVA_FIREBALL 18", "#define AEV_ENEMY_FIRE 19", "#define AEV_COUNT 20"):
         assert line in h, line
-    assert "AEV_LAVA_FIREBALL = 18" in ae.event_ids_inc()
+    assert "AEV_LAVA_FIREBALL = 18" in ae.event_ids_inc() and "AEV_ENEMY_FIRE = 19" in ae.event_ids_inc()
 def test_each_weapon_sound_is_one_more_event_row_and_the_table_has_two_bytes_a_weapon_id(tmp_path):
     dst = with_weapon_sounds(tmp_path, GAME_YAML)
     m = models(dst)
     t = ae.event_tables(m)
-    # sounds in file order: shot 0, click 1, bump 2. One row for each distinct Weapon sound after the 19 named rows, in the order of the sounds.
-    assert t["effect"][19:] == [0, 1, 2] and t["priority"][19:] == [2, 4, 3] and len(t["stream"]) == 22
+    # sounds in file order: shot 0, click 1, bump 2. One row for each distinct Weapon sound after the 20 named rows, in the order of the sounds.
+    assert t["effect"][20:] == [0, 1, 2] and t["priority"][20:] == [2, 4, 3] and len(t["stream"]) == 23
     rows = t["weapon_rows"]
-    assert rows[0] == (19, 20)                                                                                   # pistol (Weapon id 0): fire shot, hit click
+    assert rows[0] == (20, 21)                                                                                   # pistol (Weapon id 0): fire shot, hit click
     assert rows[1] == (0, ae.NONE)                                                                               # short_blade: no sound of its own (the fire byte is the row of the event weapon_fire)
     from nesbuild.weapons import _sections
     mains, specials, temps = _sections(m)
     at = len(mains) + len(specials) + [w["name"] for _f, w in temps].index("timed_burst")                       # the Weapon id of the Temporary_Weapon: after the weapon_table rows, in name order
-    assert rows[at] == (0, 21) and rows.count((0, 21)) == 1 and len(rows) == len(mains) + len(specials) + len(temps)
+    assert rows[at] == (0, 22) and rows.count((0, 22)) == 1 and len(rows) == len(mains) + len(specials) + len(temps)
     assert ae.emit_weapon_sound_table(m) == b"".join(bytes(r) for r in rows)
     assert len(ae.emit_weapon_sound_table(m)) == 2 * len(rows)
 def test_a_weapon_sound_alone_turns_the_game_sounds_on(tmp_path):
@@ -228,3 +228,30 @@ def test_an_unknown_weapon_sound_is_a_config_error(tmp_path):
     with pytest.raises(Exception) as e:
         stage_load(BuildContext(project=dst, out_dir=dst / "out"))
     assert "nothing" in str(e.value)
+
+def test_enemy_fire_is_the_last_event_and_no_index_moves(tmp_path):
+    """2026-12 (R46.13): `enemy_fire` is accepted, has index 19 (the last), the 19 before it keep their places, and it alone turns the game sounds on."""
+    assert ae.EVENTS[-1] == "enemy_fire" and ae.EVENTS.index("enemy_fire") == 19 and len(ae.EVENTS) == 20
+    assert ae.EVENTS[:19] == ("weapon_fire", "melee_swing", "item_collect", "extra_life", "damage", "death", "ability_acquired", "boss_defeat", "insufficient_ammo", "grapple",
+                              "grapple_miss", "blocked", "enemy_hit", "enemy_death", "boss_hit", "boss_death", "levitate", "thaw", "lava_fireball")
+    dst = project(tmp_path, YAML.replace("  blocked: bump\n", "  blocked: bump\n  enemy_fire: shot\n"))
+    m = models(dst)
+    assert m["audio.yaml"]["events"]["enemy_fire"] == "shot" and ae.game_sounds_in_use(m)
+    t = ae.event_tables(m)
+    assert t["effect"][19] == 0 and t["priority"][19] == 2 and t["effect"][12:19] == [ae.NONE] * 7
+    h, _inc = ae.audio_events_files(dst, m)
+    assert "#define AEV_ENEMY_FIRE 19" in h and "#define AEV_LAVA_FIREBALL 18" in h
+def test_a_project_without_enemy_fire_or_any_new_event_builds_no_hook(tmp_path):
+    """Without the event, and without any of the eight, game_sounds_in_use is False: no -D GAME_SOUNDS, no game_sound.s, no new table row (the ROM bytes are the pin, test_*_build.py)."""
+    m = models(project(tmp_path, YAML))
+    assert not ae.game_sounds_in_use(m) and len(ae.event_tables(m)["effect"]) == 12
+def test_an_unknown_sound_for_enemy_fire_is_a_config_error_naming_file_and_field(tmp_path):
+    dst = project(tmp_path, YAML.replace("  blocked: bump\n", "  blocked: bump\n  enemy_fire: nothing\n"))
+    with pytest.raises(Exception) as e:
+        stage_load(BuildContext(project=dst, out_dir=dst / "out"))
+    assert "audio.yaml" in str(e.value) and "enemy_fire" in str(e.value) and "nothing" in str(e.value)
+def test_an_empty_sound_name_for_enemy_fire_is_a_config_error(tmp_path):
+    dst = project(tmp_path, YAML.replace("  blocked: bump\n", "  blocked: bump\n  enemy_fire: ''\n"))
+    with pytest.raises(Exception) as e:
+        stage_load(BuildContext(project=dst, out_dir=dst / "out"))
+    assert "enemy_fire" in str(e.value)

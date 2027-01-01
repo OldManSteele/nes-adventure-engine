@@ -25,7 +25,9 @@ def project(tmp_path):
     return proj
 OTHERS = ["{name: walker, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: warrior_gnome}",
           "{name: book, archetype: Sine_Flyer, health: 1, contact_damage: 1, speed: 10, sprite: magic_book, params: {amplitude: 16, period: 96}}",
-          "{name: goblin, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: goblin}"]
+          "{name: goblin, archetype: Patrol, health: 2, contact_damage: 1, speed: 12, sprite: goblin}",
+          "{name: wooden_lift_across, archetype: Platform, params: {direction: right, distance: 128, pause: 45}, speed: 16, health: 1, contact_damage: 0, sprite: gantry_lift}",      # R65: the lifts of Room lava_lifts
+          "{name: wooden_lift_up, archetype: Platform, params: {direction: down, distance: 80, pause: 60}, speed: 12, health: 1, contact_damage: 0, sprite: gantry_lift}"]
 def set_enemy(proj, params="{rise_height: 48, wait: 2, gravity: 4}", archetype="Fireball"):
     text = "enemies:\n" + "".join(f"  - {e}\n" for e in OTHERS)         # the mage's other Enemies (its maps place them), then the fireball last (a test appends lines to it)
     text += "  - name: fireball\n    archetype: %s\n" % archetype

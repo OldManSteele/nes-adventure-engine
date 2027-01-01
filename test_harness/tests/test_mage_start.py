@@ -1,6 +1,6 @@
 """The mage starts with every spell and Levitate (play-testing, 2026-12): `nesbuild build games/mage --game`; lua/mage_start.lua. Built from games/mage itself, not a copy.
 The Ability_Mask holds Frost (3), Fire (4), Levitate (5) and Lightning (6) from the first frame; SELECT cycles the arcane missile, the frost bolt, the fireball, the lightning strike and back; the second press of A in the air, held,
-hovers for exactly the 90 frames of the Ability with ph_y unchanged. The mage game has no extra jump.
+hovers for exactly the 120 frames of the Ability with ph_y unchanged. The mage game has no extra jump.
 Long tests: none (about 40 seconds: one build, one run)."""
 from __future__ import annotations
 from pathlib import Path
@@ -10,7 +10,7 @@ from nesbuild.build import build_project
 HARNESS_DIR = Path(__file__).resolve().parents[1]
 PROJECT = HARNESS_DIR.parent / "games" / "mage"
 pytestmark = pytest.mark.emulator
-FROST_ID, FIRE_ID, LEVITATE_ID, LIGHTNING_ID, FRAMES = 3, 4, 5, 6, 90
+FROST_ID, FIRE_ID, LEVITATE_ID, LIGHTNING_ID, FRAMES = 3, 4, 5, 6, 120
 @pytest.fixture(scope="module")
 def info(tmp_path_factory):
     root = tmp_path_factory.mktemp("mage_start")
@@ -25,6 +25,9 @@ def test_the_mage_starts_with_frost_fire_lightning_and_levitate(info):
         assert info["mask"] & (1 << ability), info
 def test_select_cycles_the_four_spells(info):
     assert (info["sel0"], info["sel1"], info["sel2"], info["sel3"], info["sel4"]) == (0, 1, 2, 3, 0), info
-def test_the_hover_runs_90_frames_with_the_height_unchanged(info):
+def test_a_respawn_gives_a_full_charge(info):
+    assert info["respawned"] == 1 and info["charge_respawn"] == FRAMES, info                  # task 31.3 (R57.9): the charge was set to 5 before the death
+def test_the_hover_runs_120_frames_with_the_height_unchanged(info):
+    assert info["charge_new_game"] == FRAMES, info                       # task 31.3 (R57.9): a new game starts with a full charge
     assert info["hover_max_t"] == FRAMES - 1 and info["hover_frames"] >= FRAMES - 1, info
     assert info["hover_y_start"] == info["hover_y_end"] and info["hover_y_start"] < info["ground_y"], info

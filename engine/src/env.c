@@ -121,7 +121,7 @@ void env_frame(void)
         env_t = 0;
     }
     dark = (unsigned char)(on && env_kind[e] == ENV_DARK);
-    if (env_pal != dark && write_set(dark ? env_dark_pal + (unsigned int)env_dark[e] * AREA_RECORD : area_table + (unsigned int)rl_area * AREA_RECORD)) {
+    if (env_pal != dark && write_set(dark ? env_dark_pal + (unsigned int)env_dark[e] * AREA_RECORD : area_table + (unsigned int)RL_PAL_SET * AREA_RECORD)) {
         env_pal = dark;
     }
 }

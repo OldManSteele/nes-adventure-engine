@@ -20,6 +20,12 @@ extern unsigned char rl_type;       /* Room_Type code */
 extern unsigned char anim_timer;    /* task 13A.13, -D PLAYTEST or FLOW: passes left to the next Tile_Animation frame (rload.c) */
 void anim_tick(void);               /* -D PLAYTEST or FLOW: once per main-loop pass, before wait_frame: steps the Area's Tile_Animation (area_r1) unless paused */
 extern unsigned char rl_area;       /* Area index of the Room_Header */
+#ifdef ROOM_PALETTES
+extern const unsigned char room_palette_table[];    /* task 29.3 (R10.32): one byte per Room (Room index order, fixed bank): the area_table record of its palettes (its Area's, or a `room_palettes` set); no RAM */
+#define RL_PAL_SET room_palette_table[rl_index]
+#else
+#define RL_PAL_SET rl_area          /* the record of the Room's Area: every ROM without `room_palettes` keeps its bytes */
+#endif
 extern unsigned int  rl_w, rl_h;    /* Room size in Metatiles */
 extern unsigned int  rl_cam;        /* Camera: pixels from the start of the Room along the Scroll_Axis */
 extern unsigned int  rl_cam_max;    /* the largest Camera position (0 in a Non_Scrolling Room) */

@@ -16,3 +16,19 @@ enemies:
     health: 1
     contact_damage: 2
     sprite: fire_spirit
+# Moving platforms (R65, 2026-12): wooden lifts in Room lava_lifts of the Fire area. A Platform is drawn by its Sprite, is solid from above only, carries the mage who stands on it, takes no damage
+# (a spell that hits it is stopped) and deals none. `speed` is in 1/16 pixel a frame (16 = 1 pixel), `distance` in pixels, `pause` in frames at each end (60 = 1 second).
+  - name: wooden_lift_across    # over the pit: 128 pixels right and back, 1 pixel a frame, 45 frames at each end
+    archetype: Platform
+    params: {direction: right, distance: 128, pause: 45}
+    speed: 16
+    health: 1
+    contact_damage: 0
+    sprite: gantry_lift
+  - name: wooden_lift_up        # to the high ledge: placed at the top, level with the ledge; 80 pixels down and back up, 3/4 pixel a frame, 60 frames at each end
+    archetype: Platform
+    params: {direction: down, distance: 80, pause: 60}
+    speed: 12
+    health: 1
+    contact_damage: 0
+    sprite: gantry_lift

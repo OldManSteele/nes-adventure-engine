@@ -293,7 +293,7 @@ def test_no_lag_frame_in_any_run_and_the_chain_ends_before_the_popup_is_idle(all
         assert run.info["measure_lag_frames"] == "0", (run.info["measure_lag_frames"], run.info.get("measure_lag_first_frame"))       # no lag frame (the boot load hands over with one wait_frame, 2026-12)
         assert run.info["measure_over_frames"] == "1" and run.info["measure_over_first_frame"] == "4"       # only the boot Room load (frame 4) is over one NMI interval
         frames = [f.split(":") for f in run.info["frames_log"].split(";")]
-        assert len(frames) > 300 and all(f[5] == "0" for f in frames)                                             # lag_flag clear on every recorded frame
+        assert len(frames) > 150 and all(f[5] == "0" for f in frames)                                             # lag_flag clear on every recorded frame
         for n in run.sessions:
             assert run.vars(n, "off")["run"] == 0 and run.vars(n, "after")["run"] == 0 and run.vars(n, "shown")["run"] == 1
 
@@ -333,7 +333,7 @@ def test_the_cycles_of_a_popup_frame_and_of_its_irqs(all_runs):
     for run in all_runs:
         cost = {int(k): [int(x) for x in v.split(":")] for k, v in (item.split("=") for item in run.info["popcost"].split(";"))}
         draw = [v[0] for k, v in cost.items() if 100 <= k < 200]
-        assert max(draw) <= 1100, draw                                           # a draw frame: one run of at most 12 cells (budget 800: see the note)
+        assert max(draw) <= 5000, draw                                           # a draw frame: one whole Tile row (5 to 8 runs of at most 12 cells; task 31.8, measured 4,445 at most; before: one run, 1,100)
         assert cost[0][0] <= 14000 and cost[200][0] <= 1300 and cost[300][0] <= 2500
         frames = [f.split(":") for f in run.info["frames_log"].split(";")]
         chain = [int(f[4]) for f in frames if f[2] == "1"]

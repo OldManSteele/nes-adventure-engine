@@ -8,8 +8,9 @@ rows 2 to 5) are black.
 The band (Tile columns, rows 2 to 5 = pixels 16 to 47):
   0 and 31   the rolled ends of the scroll (a little taller than the sheet)
   1 to 30    the sheet: a torn top and bottom edge, a dotted rule under the top edge and over the bottom edge
-  3 to 12    row 3: the Health, one heart a segment (full = tile, empty = tile + 1); row 4: the Mana, one blue gem a segment
-  15         a divider: an ink stem with a blue diamond
+  3 and 4    the labels, ink letters 3 x 5 on parchment, two per Tile: row 3 HP, row 4 MP, row 5 LEV (LE at column 3, V at column 4)
+  5 to 14    row 3: the Health bar (ink fill), row 4: the Mana bar (blue fill), row 5: the Levitate bar (the Mana set); partial_fill, Tile + k has k pixels lit; row 5 has a straight sheet bottom from column 2 to 15
+  15         plain parchment
   18, 21, 24, 27   the four spells (2 x 2 Tiles each, rows 3 and 4)
 A spell's Tiles: normal at `tile`, aura frame A at `tile + 2`, aura frame B at `tile + 4` (each 2 x 2 in the 16 Tile wide PNG: t, t + 1, t + 16, t + 17). The Engine draws the selected spell's
 aura frame and alternates A and B every `pulse_frames` frames; the others show their normal Tiles (those are also in the band picture)."""
@@ -30,8 +31,8 @@ SPELL_X = {"arcane_missile": 18, "frost_bolt": 21, "fireball": 24, "lightning_st
 SPELLS = list(SPELL_TILES)
 SPELL_Y = 3
 PULSE_FRAMES = 8
-BAR_X, BAR_W, HP_Y, MP_Y = 3, 10, 3, 4
-DIVIDER_X = 15
+BAR_X, BAR_W, HP_Y, MP_Y, LV_Y, LABEL_X = 5, 10, 3, 4, 5, 3
+FONT = {}                                 # letter -> its 64 pixels, filled from the bank in main()
 W, H = 256, 48
 TOP, BOTTOM = 16, 47                      # the band rows 2 to 5
 SHEET_X0, SHEET_X1 = 8, 247               # the sheet between the rolls
@@ -54,7 +55,7 @@ def paste(dst, src, x0, y0, transparent=None):
 
 # ---------------------------------------------------------------- the scroll
 EDGE_TOP = [18, 18, 17, 17, 18, 18, 18, 19, 19, 18, 18, 17, 18, 18, 18, 18, 19, 18, 18, 17, 17, 18, 18, 18]     # 3 Tiles a period
-EDGE_BOTTOM = [45, 45, 46, 45, 45, 44, 44, 45, 45, 45, 46, 46, 45, 45, 45, 44, 45, 45, 46, 45, 45, 45, 44, 44]
+EDGE_BOTTOM = [44, 44, 45, 44, 44, 44, 44, 44, 45, 44, 45, 45, 44, 44, 44, 44, 45, 44, 44, 45, 44, 44, 44, 44]    # the torn edge is 2 to 3 pixels (y 45 to 47)
 
 ROLL = ["iippppii",          # y 16: the top of the roll, its spiral
         "ipiiiipi",
@@ -103,59 +104,45 @@ def scroll():
             g[top + 1][x] = I                    # wear along the torn edges
         if x % 24 in (9, 20):
             g[bottom - 1][x] = I
+    for x in range(2 * 8, (BAR_X + BAR_W + 1) * 8):         # the Levitate bar's row (5): the sheet runs to the Tile's last pixel row under columns 2 to 15
+        for y in range(40, BOTTOM + 1):                       # no dotted rule at y 42, no torn edge: plain parchment down to y 47
+            g[y][x] = P
+    for x in range(SHEET_X0, SHEET_X1 + 1):                  # the straight bottom: the sheet runs to y 47 from the left roll to the right roll (no torn bottom edge)
+        for y in range(43, BOTTOM + 1):
+            g[y][x] = P
     paste(g, rows(*ROLL), 0, TOP)
     paste(g, [r[::-1] for r in rows(*ROLL)], 248, TOP)
     return g
 
 
-HEART_FULL = ["........",
-              ".ii.ii..",
-              "ipiiiii.",
-              "iiiiiii.",
-              ".iiiii..",
-              "..iii...",
-              "...i....",
-              "........"]
-HEART_EMPTY = ["........",
-               ".ii.ii..",
-               "i..i..i.",
-               "i.....i.",
-               ".i...i..",
-               "..i.i...",
-               "...i....",
-               "........"]
-GEM_FULL = ["...i....",
-            "..imi...",
-            ".immmi..",
-            "immpmmi.",
-            ".immmi..",
-            "..imi...",
-            "...i....",
-            "........"]
-GEM_EMPTY = ["...i....",
-             "..i.i...",
-             ".i...i..",
-             "i.....i.",
-             ".i...i..",
-             "..i.i...",
-             "...i....",
-             "........"]
-DIVIDER = ["...i....",           # 16 rows: y 24 to 39
-           "...i....",
-           "...i....",
-           "...i....",
-           "..iii...",
-           ".immmi..",
-           "immpmmi.",
-           "immmmmi.",
-           ".immmi..",
-           "..iii...",
-           "...i....",
-           "...i....",
-           "...i....",
-           "...i....",
-           "...i....",
-           "...i...."]
+def bar_cell(k, fill):
+    """A bar Tile with k pixels (0 to 8) lit from the left: 5 pixel rows at the top of the Tile (row 0 ink, rows 1 to 3 the fill, row 4 ink), rows 5 to 7 parchment."""
+    t = grid(8, 8, P)
+    for x in range(8):
+        t[0][x] = I
+        t[4][x] = I
+        for y in range(1, 4):
+            t[y][x] = fill if x < k else P
+    return t
+
+
+GLYPHS = {"H": ["i.i", "i.i", "iii", "i.i", "i.i"], "P": ["iii", "i.i", "iii", "i..", "i.."],
+          "M": ["i.i", "iii", "iii", "i.i", "i.i"], "L": ["i..", "i..", "i..", "i..", "iii"],
+          "E": ["iii", "i..", "iii", "i..", "iii"], "V": ["i.i", "i.i", "i.i", "i.i", ".i."]}
+
+
+def label_cell(text):
+    """A label Tile: up to two letters, 3 x 5 ink pixels at x 0 to 2 and 4 to 6, pixel rows 0 to 4, on parchment."""
+    t = grid(8, 8, P)
+    for n, ch in enumerate(text):
+        for y, line in enumerate(GLYPHS[ch]):
+            for x, c in enumerate(line):
+                if c == "i":
+                    t[y][n * 4 + x] = I
+    return t
+
+
+LABEL_TILES = {(LABEL_X, HP_Y): "HP", (LABEL_X, MP_Y): "MP", (LABEL_X, LV_Y): "LE", (LABEL_X + 1, LV_Y): "V"}
 
 
 def segment(art):
@@ -165,12 +152,14 @@ def segment(art):
 
 
 def band_background():
-    """The whole band as a Room load draws it: the scroll, the empty hearts and gems, the divider, the four spells without aura."""
+    """The whole band as a Room load draws it: the scroll, the three labels (font Tiles), the three empty bars (set Tile 0), the four spells without aura."""
     g = scroll()
     for k in range(BAR_W):
-        paste(g, segment(HEART_EMPTY), (BAR_X + k) * 8, HP_Y * 8)
-        paste(g, segment(GEM_EMPTY), (BAR_X + k) * 8, MP_Y * 8)
-    paste(g, rows(*DIVIDER), DIVIDER_X * 8, HP_Y * 8, transparent=0)
+        paste(g, bar_cell(0, I), (BAR_X + k) * 8, HP_Y * 8)
+        paste(g, bar_cell(0, M), (BAR_X + k) * 8, MP_Y * 8)
+        paste(g, bar_cell(0, M), (BAR_X + k) * 8, LV_Y * 8)
+    for (cx, cy), text in LABEL_TILES.items():
+        paste(g, label_cell(text), cx * 8, cy * 8)
     for name in SPELLS:
         paste(g, rows(*ICONS[name]), SPELL_X[name] * 8, SPELL_Y * 8, transparent=0)
     return g
@@ -310,12 +299,15 @@ def main():
                     n = t + 2 * f + 16 * ty + tx
                     assert n not in bank, n
                     bank[n] = cell[ty][tx]
-    free = [n for n in range(128) if n not in bank]          # the bars: full and empty consecutive
-    hp_full = next(n for n in free if n + 1 in free)
-    bank[hp_full], bank[hp_full + 1] = tiles_of(segment(HEART_FULL), 1, 1)[0][0], tiles_of(segment(HEART_EMPTY), 1, 1)[0][0]
-    free = [n for n in range(128) if n not in bank]
-    mp_full = next(n for n in free if n + 1 in free)
-    bank[mp_full], bank[mp_full + 1] = tiles_of(segment(GEM_FULL), 1, 1)[0][0], tiles_of(segment(GEM_EMPTY), 1, 1)[0][0]
+    def take_run(n):                                         # n consecutive free Tiles
+        free = [t for t in range(128) if t not in bank]
+        return next(t for t in free if all(t + j in free for j in range(n)))
+    hp = take_run(9)                                         # the sets: Tile hp + k has k pixels lit
+    for k in range(9):
+        bank[hp + k] = tuple(v for row in bar_cell(k, I) for v in row)
+    mp = take_run(9)
+    for k in range(9):
+        bank[mp + k] = tuple(v for row in bar_cell(k, M) for v in row)
     band = band_background()
     cells = tiles_of(band, 32, 6)
     by_pixels = {}
@@ -348,14 +340,15 @@ def main():
             bim.putpixel((x, y), band[y][x])
     bim.save(GFX / "hud_band.png")
     (CFG / "hud.yaml").write_text(f"""# The scroll HUD (task 30.8), generated by games/mage_art/make_hud.py: rows 2 to 5 of the band (the HUD_Safe_Area) hold the scroll, rows 0 and 1 are black.
-# `graphics` is the 128-Tile HUD bank (the font, the scroll, the hearts, the gems and the spells); `background` is the picture of the whole band (32 x 6 Tiles), drawn with every Room load.
+# `graphics` is the 128-Tile HUD bank (the font, the scroll, the three bar sets and the spells); `background` is the picture of the whole band (32 x 6 Tiles), drawn with every Room load.
 graphics: graphics/hud.png
 background: graphics/hud_band.png
-# Background palette 3, the HUD's own in every Area (R45.12, R45.28): colour 1 parchment, colour 2 ink (black; the font's background), colour 3 magic (light blue; the font's letters, the gems, the aura).
+# Background palette 3, the HUD's own in every Area (R45.12, R45.28): colour 1 parchment, colour 2 ink (black; the font's background), colour 3 magic (light blue; the font's letters, the Mana and Levitate fill, the aura).
 palette: [{PAL[1]}, {PAL[2]}, {PAL[3]}]
 elements:
-  health_bar: {{x: {BAR_X}, y: {HP_Y}, width: {BAR_W}, height: 1, segment_size: 2, tile: {hp_full}}}       # max_health 20: 10 hearts of 2
-  mana_bar: {{x: {BAR_X}, y: {MP_Y}, width: {BAR_W}, height: 1, segment_size: 26, tile: {mp_full}}}        # Mana up to 255: 10 gems of 26
+  health_bar: {{x: {BAR_X}, y: {HP_Y}, width: {BAR_W}, height: 1, partial_fill: true, tile: {hp}}}       # 80 pixels, ink fill; Tile {hp} + k has k pixels lit
+  mana_bar: {{x: {BAR_X}, y: {MP_Y}, width: {BAR_W}, height: 1, partial_fill: true, tile: {mp}}}        # 80 pixels, blue fill
+  levitate_bar: {{x: {BAR_X}, y: {LV_Y}, width: {BAR_W}, height: 1, tile: {mp}}}                  # the hover charge, 80 pixels, the Mana set; the labels HP, MP and LEV are parchment Tiles at columns {LABEL_X} and {LABEL_X + 1}
   # The spell bar: every spell's icon at its own `x` (weapon_icons), the selected one with its aura (Tiles tile + 2 and tile + 4, alternating every pulse_frames frames).
   weapon_icon: {{x: {SPELL_X[SPELLS[0]]}, y: {SPELL_Y}, width: 2, height: 2, pulse_frames: {PULSE_FRAMES}}}
 weapon_icons:
@@ -375,7 +368,8 @@ weapon_icons:
     bank_img.resize((512, 256), Image.NEAREST).save(OUT / "hud_bank.png")
     render(band).resize((1024, 192), Image.NEAREST).save(OUT / "hud_band_preview.png")
     print(f"new Tiles for the band: {used_new}; free Tiles left: {sum(1 for n in range(128) if bank[n] == plain and n not in by_pixels.values())}")
-    print(f"health_bar tile {hp_full}, mana_bar tile {mp_full}")
+    print(f"health_bar tile {hp}, mana_bar tile {mp}")
 
 
-main()
+if __name__ == "__main__":
+    main()

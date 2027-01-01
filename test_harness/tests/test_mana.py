@@ -132,6 +132,9 @@ def test_a_levitate_hover_leaves_the_mana_byte_unchanged(spells):
 
 
 # ------------------------------------------------------------------------------------------------ R56.2, R56.8: the save and CONTINUE
+def test_continue_gives_a_full_levitate_charge(spells):
+    """Task 31.3 (R57.9): the charge was 3 when the game was saved and the console reset; after CONTINUE it is the 30 frames of the Ability (at most 20 steps of refill could not reach it)."""
+    assert int(spells["cont_charge"]) == 30
 def test_the_save_record_holds_the_mana_and_its_maximum_and_no_selected_spell(spells, spells_build):
     c = constants(spells_build)
     rec = bytes.fromhex(spells["slot"])

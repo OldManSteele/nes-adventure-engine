@@ -26,6 +26,7 @@
 #define PH_STANDING     0x01    /* the Player stands on a solid or platform Metatile (ground support) */
 #define PH_FACING_LEFT  0x02
 #define PH_ATTACKING    0x04    /* the attacking qualifier (R22.5); set by the attack code of task 10, not by the Physics_Step */
+#define PH_HOVER        0x10    /* task 31.3 (R57): the Player hovers now (under LEVITATE) */
 #define PH_INVINCIBLE   0x08    /* invincibility frames are running (R19.2, ph_inv above 0); set by damage_player, cleared by the Physics_Step when ph_inv reaches 0 */
 
 /* Bits of ph_ev, the events of the last step (task 8.3). */
@@ -101,8 +102,10 @@ extern unsigned char ph_sbh;        /* the standing ph_hbh while the hitbox is l
 #endif
 #ifdef LEVITATE
 extern unsigned char ph_lev_ok;     /* task 28.8: non-zero while the Player holds the levitate Ability (game.c each frame; the tour and playtest loops set it from START_ABILITIES) */
-extern unsigned char ph_lev_t;      /* hover steps left; non-zero = hovering */
-extern unsigned char ph_lev_used;   /* non-zero from the start of a hover to the next landing */
+extern unsigned char ph_lev_charge; /* task 31.3 (R57): the Levitate_Charge in frames, 0 to LEVITATE_FRAMES; the Player hovers while PH_HOVER is set in ph_flags */
+#pragma wrapped-call(push, call_bank, 0)
+void ph_lev_full(void);             /* the charge is full (a new game, a Continue, a respawn: R57.9) */
+#pragma wrapped-call(pop)
 #define PH_LEVITATE_FROM_START ((unsigned char)((START_ABILITIES >> LEVITATE_ABILITY) & 1))     /* the levitate Ability in the Starting_State (config_generated.h) */
 #endif
 extern unsigned int ph_xvel;    /* the Fixed_Point_8_8 jump velocity (upward, positive) of those jumps; 0 = the Initial_Jump_Velocity (R18.2) */

@@ -15,7 +15,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 4. WHEN a spell is fired with a Mana value below its `cost`, THE Engine SHALL fire no projectile, SHALL give the Ammo_Warning, and SHALL equip the Main_Weapon (as Requirement 23, criterion 13).
 5. WHERE `regen_frames` is above 0, THE Engine SHALL add 1 Mana every `regen_frames` frames WHILE the Mana is below its maximum and the Player is in gameplay (not in a Room_Transition, a Message_Screen, a pause or a menu).
 6. THE Engine SHALL raise the Mana maximum with a raise-maximum Item of the effect `raise_max_mana` (Requirement 39, criterion 9) and SHALL refill Mana with an Item effect `mana` (an amount, capped at the maximum).
-7. THE HUD SHALL draw the Mana as a bar of the HUD element `mana_bar` (position, width, segment size, Tile), redrawn only when the value changes, within the same HUD row budget as the Health bar.
+7. THE HUD SHALL draw the Mana as a bar of the HUD element `mana_bar` (position, width, segment size, Tile; with `partial_fill: true` the fill rule of Requirement 45, criterion 3), redrawn only when the value changes, within the same HUD row budget as the Health bar.
 8. AFTER CONTINUE, THE Engine SHALL equip the Main_Weapon; THE Save_Record SHALL hold no selected spell.
 9. FOR ALL sequences of fires, pickups and refills, THE Mana value SHALL stay between 0 and its maximum (invariant property).
 
@@ -27,13 +27,16 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 
 #### Acceptance Criteria
 
-1. THE Game_Config SHALL accept an Ability effect `levitate` with `frames` (1 to 255); an Ability of that effect SHALL be held in the Ability_Mask like any other.
-2. WHILE the Player is airborne, holds the Ability, has spent every extra jump (Requirement 18, criterion 1), and makes a new jump press that stays held, THE Engine SHALL start the hover.
-3. WHILE the hover runs, THE Engine SHALL hold the vertical speed at 0, SHALL apply the normal horizontal control, and SHALL count down `frames`.
-4. WHEN the jump button is released, or the count reaches 0, or the Player lands, is hit or enters a Room_Transition, THE Engine SHALL end the hover and resume gravity; THE hover SHALL start at most once per airtime.
+1. THE Game_Config SHALL accept an Ability effect `levitate` with an optional `frames` (1 to 255, default 120), the size of the Levitate_Charge; an Ability of that effect SHALL be held in the Ability_Mask like any other.
+2. WHILE the Player is airborne, holds the Ability, has spent every extra jump (Requirement 18, criterion 1), has a Levitate_Charge above 0, and makes a new jump press that stays held, THE Engine SHALL start the hover.
+3. WHILE the hover runs, THE Engine SHALL hold the vertical speed at 0, SHALL apply the normal horizontal control, and SHALL drain the Levitate_Charge by 1 per frame.
+4. WHEN the jump button is released, or the Levitate_Charge reaches 0, or the Player lands, is hit or enters a Room_Transition, THE Engine SHALL end the hover and resume gravity and SHALL keep the Levitate_Charge; THE hover MAY start again in the same airtime WHILE the Levitate_Charge is above 0.
 5. THE hover SHALL spend no Mana.
 6. WHILE no Ability has the effect `levitate`, THE Build_Tool SHALL build no hover code, and the Physics_Report SHALL print the hover duration WHEN one exists.
-7. FOR ALL input sequences, THE hover SHALL last no more than `frames` frames in one airtime (invariant property).
+7. FOR ALL input sequences, THE frames of hover since the last frame on ground SHALL NOT exceed `frames`, and THE Levitate_Charge SHALL stay between 0 and `frames` (invariant properties).
+8. WHILE the Player stands on ground, THE Engine SHALL refill the Levitate_Charge by 1 per frame up to `frames`; THE Engine SHALL NOT refill it in the air, on a ladder or while the hover runs.
+9. A new game, a Continue and a respawn SHALL start with a full Levitate_Charge.
+10. WHEN the HUD has the element `levitate_bar`, THE HUD SHALL draw the Levitate_Charge as a bar with the fill rule of Requirement 45, criterion 3 (`partial_fill`), redrawn only when the value changes.
 
 ---
 
@@ -63,7 +66,7 @@ Part of the NES Adventure Engine requirements. Terms are defined in [00-introduc
 1. THE Game_Config SHALL accept a placement `desk` in a Room and a list `studies` in the game file of at most 16 Rooms with a name each; THE Build_Tool SHALL emit a Config_Error naming the Room WHEN a study Room has no desk or a desk is not in a listed study, and WHEN `saves` is false while a desk exists.
 2. WHEN the Player stands at a Desk and presses Up, THE Engine SHALL open the Teleport_Menu with SAVE and TELEPORT; THE Player and the Enemies SHALL wait while it shows.
 3. WHEN SAVE is chosen, THE Engine SHALL set the Saved flag of that Study, refill Health and Mana, set the Respawn_Location to the Desk, and write a Save_Record (Requirement 52, criterion 5).
-4. THE Teleport_Menu SHALL list under TELEPORT the Studies whose Saved flag is set, in the order of `studies`; WHEN one is chosen, THE Engine SHALL move the Player to that Study's Desk by a Fade_Transition, with no Area_Intro.
+4. THE Teleport_Menu SHALL list under TELEPORT the Studies whose Saved flag is set, in the order of `studies`; WHEN one is chosen, THE Engine SHALL move the Player to that Study's Desk by a Fade_Transition that shows the Area_Intro of the destination Area when the Area changes, and no Area_Intro otherwise. (Amended by the user in task 29.3, 2026-12: was "with no Area_Intro".)
 5. A Desk SHALL be the only place that writes a Save_Record in a game that sets its Save_Points through Desks alone (a game may still set the other Save_Points of Requirement 52, criterion 12).
 6. FOR ALL sequences of Desk uses, a Study SHALL appear in the TELEPORT list exactly when its Saved flag is set, and the Saved flags SHALL equal their values after a Save_Record is written and read (round trip, as Requirement 52, criterion 9).
 
@@ -121,3 +124,17 @@ Approved by the user 2026-12 (docs/spec-proposals/mage-spell-4-lightning.md; the
 5. WHERE the damage of the Weapon is above 0, THE Engine SHALL also deal it by the armor rules of Requirement 26; WHERE it is 0, THE Engine SHALL deal none and SHALL play no deflect sound. The stun SHALL not depend on the armor test.
 6. THE Engine SHALL not damage or stun the Player with a Weapon with `stuns` (the detonation of Requirement 62 applies only when the projectile sets `hurts_player`).
 7. WHERE no Weapon has `stuns`, THE Build_Tool SHALL build the ROM without the stun code (`-D STUN` off), so that every other ROM keeps its bytes.
+
+### Requirement 65: Moving platforms
+**User Story:** As a game designer, I want platforms that float up and down or left and right, stop for a moment at each end and come back, with a speed and a stop time I choose, so that the player can ride them over pits and up to ledges.
+Approved by the user 2026-12 ("any questions, go with your recommendations"; docs/spec-proposals/moving-platforms.md).
+#### Acceptance Criteria
+1. THE Game_Config SHALL accept an Enemy of the Enemy_Archetype Platform (Movement_Class flying only, no Enemy_Weapon) with the parameters `direction` (right, left, down or up; default right), `distance` (8 to 240 pixels; default 64) and `pause` (0 to 255 frames; default 30), and SHALL use the Enemy's `speed` (1/16 pixel per frame) as the speed of the Platform.
+2. A Platform SHALL start at its Enemy_Placement, move `distance` pixels in `direction` at its speed, ending exactly at the distance (the last step is cut short), stop for `pause` frames, move back the same distance to its placement, stop for `pause` frames again, and repeat; a `pause` of 0 SHALL skip the stops.
+3. FOR ALL Platforms, the position SHALL stay between the placement and the placement plus the distance, and SHALL change by at most the speed rounded up to a whole pixel in one frame (invariant property).
+4. WHILE the Player is GROUNDED with the pixel row under the Player_Hitbox on the top row of a Platform's hitbox and the two overlap on x, THE Engine SHALL move the Player by the same whole pixels as the Platform in that frame: on y always, on x unless the column the Player_Hitbox would move into is a solid Metatile at its top, middle or bottom row.
+5. THE Engine SHALL treat a Platform as solid from above only, as a `platform` Metatile (Requirement 17, criterion 12): a falling Player lands on its top, including a top that rose by up to 5 pixels since the last Physics_Step, and a Player moving up or sideways passes through it.
+6. A Platform SHALL take no damage and no Hit_Reaction (the Invulnerable_Flag is set and a hitting projectile is destroyed), SHALL not be frozen or stunned, and SHALL deal no contact damage; THE Build_Tool SHALL emit a Config_Error naming the file and the field WHEN a Platform sets a contact damage above 0 or a speed of 0.
+7. THE Build_Tool SHALL emit a Config_Error naming the Tiled_Map file and the placement WHEN the rectangle that a Platform's hitbox sweeps over its path leaves the Room or covers a solid Metatile.
+8. WHERE no Enemy uses the Platform Archetype, THE Build_Tool SHALL build the ROM without the Platform code (`-D PLATFORM` off), so that every other ROM keeps its bytes.
+

@@ -1,4 +1,4 @@
-; Frozen Enemies as solid boxes of the Player's collision (task 29.2 part C; R60.4; design 5.26). Code bank 7; linked only into a --game ROM built with -D FREEZE, so every other ROM keeps its bytes.
+; Frozen Enemies as solid boxes of the Player's collision (task 29.2 part C; R60.4; design 5.26), and with -D PLATFORM the Platforms as boxes solid from above (R65; design 5.28). Code bank 7 (bank 11 with -D PLATFORM); linked only into a --game ROM built with -D FREEZE, so every other ROM keeps its bytes.
 ;   frz_phys    A = mode, X = the pixel low of the moving axis before the move. Out: A = 1 when a frozen Enemy's box stopped the Player (the position is then flush against it), else 0.
 ; Called by physics.s (ph_frz_call, through the bank trampoline) after the Metatile test of each axis found nothing, and only when some Enemy is frozen. Modes:
 ;   0  the Player moved on x (the horizontal phase): the pixels from the old leading edge (exclusive) to the new one, over the rows of the hitbox, are the swept box.
@@ -16,6 +16,12 @@
 .import _ph_x, _ph_hbx, _ph_hby, ph_ec, ph_hbr1, ph_hbb1
 .import _enemy_def, _enemy_state, _enemy_flags, _enemy_xl, _enemy_xyhi, _enemy_yl, _enemy_pool_size, _enemy_row_lo, _enemy_row_hi
 .importzp ptr1, ptr2, ptr3, tmp1, tmp2, tmp3, tmp4, sreg
+.ifdef PLATFORM
+.importzp regsave                                   ; R65: regsave = the mode of this call, regsave+1 = $80 when the box fz_next found is a Platform
+ER_ARCH = 23                                        ; enemy.h: the Archetype index of the enemy_table row
+ARX_PLATFORM = 10
+PLAT_TOL = 5                                        ; pixels: a Platform top that rose into the Player since the last step (at most 4 at speed 64) still lands him
+.endif
 ER_W  = 4                                           ; enemy.h: the enemy_table row
 ER_H  = 5
 ER_OX = 6
@@ -25,7 +31,11 @@ fz_a0: .res 4                                       ; the swept box of the Playe
 fz_a1: .res 4                                       ; its last pixel
 fz_b0: .res 4                                       ; the box of the frozen Enemy: first pixel
 fz_b1: .res 4                                       ; its last pixel
+.ifdef PLATFORM
+.segment "BANK11"                                   ; R65: code bank 11 with platform_a.s (code bank 7 is full)
+.else
 .segment "BANK7"
+.endif
 ; One axis of the Player's hitbox into fz_a0 / fz_a1: position pixel (X = 0 or 3 into _ph_x) + the first and the last offset.
 .macro RECT pp, hfirst, hlast, a0, a1
     lda _ph_x+1+pp
@@ -44,6 +54,9 @@ fz_b1: .res 4                                       ; its last pixel
     sta a1+1
 .endmacro
 frz_phys:
+.ifdef PLATFORM
+    sta regsave                                     ; R65: the mode, for fz_plat
+.endif
     pha
     stx tmp1                                        ; the pixel before the move
     RECT 0, _ph_hbx, ph_hbr1, fz_a0, fz_a1
@@ -128,6 +141,14 @@ frz_phys:
     lda fz_a1,y                                     ; depth = the new last pixel - the first pixel of the box
     sec
     sbc fz_b0,y
+.ifdef PLATFORM
+    bit regsave+1                                   ; R65: a Platform lands the Player when its top is up to PLAT_TOL pixels above the swept pixels (it rose since the last step)
+    bpl :+
+    sec
+    sbc #PLAT_TOL
+    bcc @hit_pos
+:
+.endif
     cmp tmp1
     beq @hit_pos
     bcs @skip
@@ -186,13 +207,25 @@ frz_phys:
 fz_next:
     cpx _enemy_pool_size
     bcs @none
+.ifdef PLATFORM
+    lda #0
+    sta regsave+1
+    lda _enemy_flags,x
+    bmi @frozen
+    jsr fz_plat                                     ; R65: an active Platform, in a landing (mode 1 down) or standing (mode 2) test only: it is solid from above only
+    bcs @box
+    bcc @next
+@frozen:
+.else
     lda _enemy_flags,x
     bpl @next
+.endif
     lda _enemy_state,x                              ; active, stunned or knocked_back: the state bits 7 to 5 are 2 to 4 exactly when state - $40 is below $60
     sec
     sbc #$40
     cmp #$60
     bcs @next
+@box:
     jsr fz_bx
     ldy #0
     jsr fz_ov
@@ -208,6 +241,38 @@ fz_next:
     clc
 @out:
     rts
+.ifdef PLATFORM
+; fz_plat (R65): C set when the entry X is an active Platform and this call tests a landing (mode 1, moving down: tmp4 = 0) or the support of a standing Player (mode 2); regsave+1 = $80 then.
+fz_plat:
+    lda _enemy_state,x
+    and #$E0
+    cmp #$40                                        ; active (a Platform has no other live state)
+    bne @no
+    ldy _enemy_def,x
+    lda _enemy_row_lo,y
+    sta ptr3
+    lda _enemy_row_hi,y
+    sta ptr3+1
+    ldy #ER_ARCH
+    lda (ptr3),y
+    cmp #ARX_PLATFORM
+    bne @no
+    lda regsave
+    cmp #2
+    beq @yes
+    cmp #1
+    bne @no
+    lda tmp4
+    bne @no
+@yes:
+    lda #$80
+    sta regsave+1
+    sec
+    rts
+@no:
+    clc
+    rts
+.endif
 ; fz_ov: C set when the swept box and the box of the Enemy overlap on the axis Y (0 x, 2 y): box last >= sweep first and sweep last >= box first (16 bit signed).
 fz_ov:
     lda fz_b1,y

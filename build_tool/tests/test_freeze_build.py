@@ -86,8 +86,8 @@ def test_a_ranged_row_has_the_freezes_flag_in_byte_8_and_a_melee_row_keeps_its_w
 def test_the_freeze_table_has_two_bytes_an_enemy(project):
     models = _models(project)
     table = emit_enemy_freeze_table(models)
-    # book, fireball, goblin and walker (sorted names, 2026-12): 600 frames = $0258, freezable, palette 3 ($80 | $40 | 3 << 4 | 2)
-    assert table == bytes([0x58, 0xF2] * 4), table.hex()
+    # book, fireball, goblin and walker (sorted names, 2026-12): 600 frames = $0258, freezable, palette 3 ($80 | $40 | 3 << 4 | 2); then the two lifts of R65 (not freezable: 0, 0)
+    assert table == bytes([0x58, 0xF2] * 4 + [0, 0] * 2), table.hex()
 def test_the_freeze_table_covers_every_second_count_and_palette():
     for seconds in (1, 10, 60):
         for palette in (None, 0, 1, 2, 3):

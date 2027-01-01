@@ -205,7 +205,8 @@ extern unsigned char pr_fill, pr_tl, pr_c0, pr_k0, pr_k1;  /*   its fill Tile, a
 extern const unsigned char *pr_text;                   /*   and the Tiles of the line */
 extern unsigned char pr_kind;                           /* the row kind: 0 a text, blank or fill row, 1 the top row, 2 the bottom row; popup_a.s holds the tables of the cells 0 to 2 and 29 on (the border and the Tile 0 cells outside it) */
 void pp_cells(void);                               /* popup_a.s: queues the cells [pr_k0, pr_k1) of the row (the arguments are globals: cc65 pushes every argument, and a C version of this loop cost 2,000 cycles a frame) */
-/* The draw: one run of at most 12 cells of one Tile row a frame (pp_cells), so that a frame costs 366 to 1,023 cycles (mean 694; budget 800, see the note of task 15A.1), then the Attribute_Table rows, one a frame. */
+/* The draw: draw_row queues one run of at most 12 cells of one Tile row (pp_cells). The open (popup_step PP_OPEN) queues a whole Tile row a frame (PP_OPEN calls draw_row until the row is done: about 5 to 8 runs, 62 to 80 flush units of the budget of 80; an NMI that cannot write it all finishes it in the next frame),
+ * then both Attribute_Table rows in one frame (task 31 speed-up; before it: one run a frame, 42 to 53 frames for an 8-row band). The Teleport_Menu redraw (desk_text) still calls draw_row, one run a frame. */
 extern unsigned char pp_r, pp_new, pp_a;            /* the draw cursor: the band row, 1 when the next call starts a row, and the Attribute_Table row */
 extern const unsigned char *line_text[3];           /* the Tiles of each line; the byte before them is the length (message_text.s) */
 static const unsigned char line_at_row[24] = {     /* the line of text that band row r holds (0xFF none), by the line count: rows 1; 2 and 4; 1, 3 and 5; in ROM (the slice game ROM had 17 bytes of RAM free; a loop cost 300 cycles in a draw frame) */
@@ -265,7 +266,8 @@ static unsigned char open_popup(unsigned char id)
     pp_h = (pp_lines == 1) ? 4 : 8;
     pp_vert = (unsigned char)(rl_type == RL_VERTICAL);
     pp_off = pp_vert ? 0 : (unsigned char)(stream_cam_x >> 3);
-    pp_ncells = pp_vert ? 32 : 33;
+    pp_ncells = (rl_type == RL_HORIZONTAL) ? 33 : 32;     /* 2026-12 (task 29.3): 33 cells (a fine-scrolled Camera shows part of a 33rd column) only in a Horizontal Room; a Non_Scrolling Room shows exactly 32, and a 33rd cell and a 9th
+                                                         * Attribute_Table byte went into the other nametable, which the restore (16 columns) never wrote back: a later Horizontal Room showed them in palette 3 during its black load */
     pp_ntbit = stream_cam_nt;
     if (!place()) {
         return 0;
@@ -277,9 +279,9 @@ static unsigned char open_popup(unsigned char id)
     pr_base = row_addr(pp_top);
     pp_g0 = (unsigned char)(pp_off >> 2);
     pp_groups1 = (unsigned char)(8 - pp_g0);
-    pp_groups2 = (unsigned char)((pp_vert ? 8 : 9) - pp_groups1);
+    pp_groups2 = (unsigned char)((unsigned char)(pp_ncells - 24) - pp_groups1);     /* 9 Attribute_Table bytes for 33 cells, 8 for 32 */
     if ((signed char)pp_groups2 < 0) {
-        pp_groups1 = (unsigned char)(pp_vert ? 8 : 9);
+        pp_groups1 = (unsigned char)(pp_ncells - 24);
         pp_groups2 = 0;
     }
     pp_abase = (pp_top < PAGE_A_ROWS) ? (unsigned int)(0x23C0 + ((unsigned int)(pp_ntbit & 1) << 10) + (((unsigned int)(6 + pp_top) >> 2) << 3))
@@ -334,11 +336,20 @@ void popup_step(unsigned char pressed)   /* not static: the harness measures it 
         break;
 #endif
     case PP_OPEN:
+        if (ppu_head != ppu_tail) {
+            break;                                      /* the NMI has not written everything of the last frame (a HUD entry took part of its budget): wait, so that no run finds the ring full and every row fits it */
+        }
         if (pp_r < pp_h) {
-            draw_row();
+            unsigned char r = pp_r;                     /* one whole Tile row in one frame: draw_row until it moves to the next row. It is 5 to 8 runs of at most 12 cells, about 62 to 80 flush units of the budget of 80 and at most about 60 ring bytes of 127;
+                                                         * the ring is empty (above), so every run fits; a row of more than 80 units is finished by the next NMI and the check above waits for it */
+            do {
+                draw_row();
+            } while (pp_r == r);
         } else if (pp_a < (unsigned char)(pp_h >> 2)) {
-            draw_attr();
-            ++pp_a;
+            do {
+                draw_attr();                            /* both Attribute_Table rows of an 8-row band in one frame: 2 entries each, 42 flush units in all */
+                ++pp_a;
+            } while (pp_a < (unsigned char)(pp_h >> 2));
         } else {
             shown(1);                                   /* the last entry reached the PPU in the NMI that began this frame: the band shows from this frame on */
             pp_state = PP_HOLD;

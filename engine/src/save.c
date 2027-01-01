@@ -184,6 +184,9 @@ unsigned char save_load(void)
 #endif
     player_health_max = r[SAVE_OFF_MAX_HEALTH];
     ph_health = player_health_max;
+#ifdef LEVITATE
+    ph_lev_full();                      /* task 31.3 (R57.9): a full Levitate_Charge */
+#endif
     lives = START_LIVES;
     rs_room = r[SAVE_OFF_RS_ROOM];
     rs_x = (unsigned int)r[SAVE_OFF_RS_X] | ((unsigned int)r[SAVE_OFF_RS_X + 1] << 8);

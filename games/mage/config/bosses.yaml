@@ -1,0 +1,24 @@
+# The first Boss of the mage game (task 29.4): the pyromancer, the fire area's master, in Room boss_fire (Defeated_Flag index 0). A Phase_Runner: it paces the arena, faster as it is hurt.
+# Entering Room boss_fire seals both Doorways and starts the Boss; the defeat opens them (R32.2, R32.3). The way on is the east Doorway to Room tome_room, whose pedestal holds the fire_tome.
+# Ranged attack (2026-12): phase 0 (Health 20 to 13) has none; phase 1 (12 to 7) shoots a pyro_bolt (2 damage, 10 percent of the mage's Health) every 90 frames and phase 2 (6 and below) every 50, horizontally in the direction it walks, when the mage is ahead within 12 Metatiles (a Shooter block with patrol: true, so the Boss keeps pacing; without it the block turns the Boss to the mage and it walks at him).
+# Health 20: the arcane missile does 1, the frost bolt 2, the fireball 3. The schema requires a reward (R43): an extra life (the heart); the tome on the pedestal is the real prize. No save on defeat (the Desks are the only saves, R59.5).
+bosses:
+  - name: pyromancer
+    archetype: Phase_Runner
+    params:
+      phases:
+        - health_threshold: 20
+          speed: 14
+        - health_threshold: 12
+          speed: 22
+          attack: {archetype: Shooter, params: {range: 12, fire_interval: 90, patrol: true}, weapon: {kind: ranged, damage: 2, projectile: pyro_bolt}}
+        - health_threshold: 6
+          speed: 32
+          attack: {archetype: Shooter, params: {range: 12, fire_interval: 50, patrol: true}, weapon: {kind: ranged, damage: 2, projectile: pyro_bolt}}
+    health: 20
+    contact_damage: 2
+    sprite: fire_warlock
+    music: theme
+    title_card: msg.pyromancer
+    title_card_frames: 90
+    reward: {item: heart}

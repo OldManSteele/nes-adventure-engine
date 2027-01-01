@@ -8,7 +8,11 @@
 .importzp ptr1, ptr2, tmp1, tmp2, tmp3, tmp4, pj_i, pj_ptr
 R_MOTION = 8
 R_TURN   = 13
+.ifdef SPLASH_FIXED
+.segment "CODE"          ; task 29.3: with -D STUDIES code bank 7 is full, so sp_hit is in the fixed bank and sp_player calls it directly (every weapon table it reads is in the fixed bank too)
+.else
 .segment "BANK7"
+.endif
 .macro SPAX ppos, poff, psz, org, asz
     clc
     lda ppos+1

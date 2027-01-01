@@ -209,8 +209,7 @@ static void reset_player(void)
     ph_xvel = 0;
 #ifdef LEVITATE
     ph_lev_ok = PH_LEVITATE_FROM_START;             /* task 28.8: the levitate Ability of the Starting_State */
-    ph_lev_t = 0;
-    ph_lev_used = 0;
+    ph_lev_full();                          /* task 31.3 (R57.9): a full Levitate_Charge */
 #endif
 #ifdef SLIDE
     ph_slide_ok = PH_SLIDE_FROM_START;              /* task 13A.9: the slide Ability of the Starting_State (no Ability is gained in these ROMs) */

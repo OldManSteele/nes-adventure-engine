@@ -10,13 +10,15 @@ projectiles:
     lift: 28
     gravity: 2
     lifetime: 120
-    sprite: fireball_shot
+    sprite: lava_shot
     detonation: {fuse: 120, radius: 1, splash_damage: 2, hurts_player: true}
+# The pyromancer's fire bolt, named pyro_bolt so that it sorts after lightning: the Build_Tool numbers the projectiles alphabetically, and a name before `fireball` would move the kinds of the spells (Engine constants BLAST_KIND and the others). (Enemy projectile of the Boss attack, config/bosses.yaml): 36/16 = 2.25 pixels a frame, 120 frames of lifetime (270 pixels: the arena and more). It reuses the Sprite_Definition fire_spirit (16 x 16, OAM cache slot 1, which no spell and no Room of the boss uses): lava_shot (the fireball spell's sprite, slot 0) shares the cache slot with the arcane and frost shots, and a frame with a frost bolt and a fire bolt in flight lagged. No new Sprite_Definition.
+  - {name: pyro_bolt, motion: straight, speed: 36, lifetime: 120, sprite: fire_spirit}
 # The lightning strike (spell 4, docs/spec-proposals/mage-spell-4-lightning.md): a burst. It starts at the center of the mage, does not move, and detonates one frame later (fuse 1) in a square of
 # radius 3 Metatiles (96 pixels across, 48 each way). The Weapon deals no damage and stuns every Enemy in the square. Placeholder sprite until the user gives the look.
   - name: lightning
     motion: burst
     speed: 1
     lifetime: 2
-    sprite: spark
+    sprite: arcane                # 2026-12 (R65): was spark (removed for the OAM cache slots)
     detonation: {fuse: 1, radius: 3}

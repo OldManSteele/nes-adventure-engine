@@ -1,4 +1,4 @@
-# Two Areas (2026-12): the Castle with four Rooms and the Fire area with Room cave. The Room index follows the order of the `rooms` lists: start is Room 0, climb is Room 1, hub is Room 2, hall is Room 3 (2026-12: between start and hub, the room_shade_a look).
+# Two Areas (2026-12): the Castle (start, climb, hub, hall and the castle study) and the Fire area (cave and the fire study). The two studies (task 29.3) have a Desk each and the palette set study_wood (room_palettes below, the map property `palette`). The Room index follows the order of the `rooms` lists: start is Room 0, climb is Room 1, hub is Room 2, hall is Room 3 (2026-12: between start and hub, the room_shade_a look).
 # NES colours are numbers 0 to 63. Background palette 3 belongs to the HUD, so only palettes 0 to 2 are listed.
 areas:
   - name: Castle
@@ -12,13 +12,13 @@ areas:
       - [12, 28, 60]              # palette 1: the dark back wall and the columns
       - [12, 39, 56]              # palette 2: the accent: the back wall's brick face (adornments sit on flat brick that matches the wall), orange, pale yellow (torches, banners, wood)
     sprite_palettes:
-      - [18, 54, 48]              # palette 0: the mage: blue robe, skin (0x36 light pink, the user's choice for now, 2026-12; was 55, 0x37 peach), white; the arcane missile is drawn in skin and white
+      - [2, 34, 54]               # palette 0: the mage (16 x 32): dark blue 0x02, light blue 0x22, skin 0x36 light pink (was 18, 54, 48: blue, skin, white; the arcane missile moved to palette 3)
       - [22, 55, 48]              # palette 1: the gnome warrior: red hat and tunic, peach face and hands, white beard and sword (2026-12)
       - [22, 39, 56]              # palette 2: fire: red, orange, yellow
       - [17, 33, 48]              # palette 3: ice and magic: blue, light blue, white (the frozen fireball)
     music: theme
-    save_on_enter: true
-    rooms: [start, climb, hub, hall]
+    save_on_enter: false          # 2026-12 (task 29.3): the Desks of the two studies are the only Save_Points
+    rooms: [start, climb, hub, hall, study_castle]   # study_castle (task 29.3) is last of the Castle, so the cave is Room 5 and study_fire Room 6
   - name: Fire                    # the fire area (2026-12): the goblin and the lava fireball; the castle's tiles in hot colours
     tileset: graphics/tiles.png
     backdrop: 15                  # black
@@ -30,10 +30,19 @@ areas:
       - [6, 22, 38]               # palette 1: the dark red back wall and the columns
       - [6, 39, 56]               # palette 2: the accent: the back wall's face (6), orange, pale yellow (torches, banners, wood)
     sprite_palettes:
-      - [18, 54, 48]              # palette 0: the mage (as in the castle)
+      - [2, 34, 54]               # palette 0: the mage (as in the castle)
       - [42, 23, 56]              # palette 1: the goblin: green, brown, pale
       - [22, 39, 56]              # palette 2: fire: red, orange, yellow
       - [17, 33, 48]              # palette 3: ice and magic: blue, light blue, white (the frozen fireball)
     music: theme
-    save_on_enter: true
-    rooms: [cave]
+    save_on_enter: false          # 2026-12 (task 29.3): the Desks of the two studies are the only Save_Points
+    rooms: [cave, study_fire, boss_fire, tome_room, lava_lifts]   # task 29.4: the boss room and the pedestal room follow the study, so the Room indices of the cave (5) and study_fire (6) stay; lava_lifts (Room 9, R65) the moving platforms
+# Task 29.3 (R10.32): the palette set of the two study rooms, a wooden library (the Castle and Fire palettes have no brown). A Room uses it with the Tiled map property `palette: study_wood`; it has no
+# sprite_palettes, so each study keeps the Sprite_Palettes of its own Area. A Room with a palette set is entered only through a Door (a Transition_Scroll does not write the palettes).
+room_palettes:
+  - name: study_wood
+    backdrop: 15                  # black (the dark of the shelves and under them)
+    background_palettes:
+      - [7, 23, 39]               # palette 0: wood: dark brown, brown, amber (floor, walls, beam, desk, door)
+      - [23, 22, 26]              # palette 1: shelves and clutter: brown, red, green
+      - [23, 33, 40]              # palette 2: shelves and clutter: brown, blue, yellow

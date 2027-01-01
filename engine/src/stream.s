@@ -579,8 +579,13 @@ gt_ahi:     .res 1
 ; Task 15 part B1: only the cells inside the rectangle of an open gate are patched (the builders have already put the map's twin Metatiles into _stream_buf). The first entry that holds a cell decides
 ; (cell_mt), so the result is the same as building every cell through cell_mt. Scratch: gt_d0 the entry offset, gt_c0/gt_c1 the first and last+1 row (column) or column (row) of the rectangle,
 ; gt_r0 the Attribute byte index, gt_r1 the Room row of a row build.
+.ifdef STUDIES
+GATE_PATCH_BANK = 6                             ; task 29.4 (the first mage Boss): the Boss's Defeated_Flag and the Collected_Flag of the tome (save.c, code bank 7) filled bank 7 past 98 percent (99.5); the body (378 bytes) is in code bank 6 in a game with Studies
+.else
+GATE_PATCH_BANK = 7
+.endif
 gate_patch:
-    lda #7                                      ; the game ROM: the body is in code bank 7 (the $E000 bank has no room for it); a banked call that returns to the builder's caller
+    lda #GATE_PATCH_BANK                        ; the game ROM: the body is in code bank 7 (the $E000 bank has no room for it); a banked call that returns to the builder's caller
     sta tmp4
     lda #<gate_patch_b
     sta ptr4
@@ -588,7 +593,11 @@ gate_patch:
     sta ptr4+1
     ldx #0
     jmp _call_bank
+.ifdef STUDIES
+.segment "BANK6"
+.else
 .segment "BANK7"
+.endif
 gate_patch_b:
     lda _gate_room
     cmp _rl_index

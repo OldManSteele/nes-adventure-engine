@@ -11,3 +11,5 @@ strings:
   msg.fireball: FIREBALL
   msg.levitate: HOVER
   msg.lightning: BOLT
+  msg.slide: SLIDE
+  msg.pyromancer: THE PYROMANCER

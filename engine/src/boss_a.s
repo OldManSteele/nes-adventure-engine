@@ -8,6 +8,8 @@
 ;                                  in the leading column of the hitbox) or onto a cell with no support (not solid and not a platform) under the leading foot is not taken and the
 ;                                  direction flips. A cell outside the Room is empty (props_at), so the Room's sides turn the Boss as well.
 ; The boss_reserve bytes are the BRS_* of boss.h; boss_spawn (boss_init) fills the phase pointer, the count, the hitbox and the speed of phase 0.
+;   unsigned int boss_touch(void)  task 29.4 (R33.1): when the Boss's hitbox (boss_x, boss_y, BRS_W x BRS_H) overlaps the Player_Hitbox by at least one pixel and the Player can be hurt (ph_inv 0, not dead):
+;                                  the center x of the box, and the contact damage of the table row (BR_CONTACT) in boss_reserve[BRS_TOUCH]; else 0. boss_frame calls damage_player (code bank 0, not mapped here) with them. The overlap test is done on differences mod 65536.
 ;   void boss_active(void)         one active frame (boss_frame): boss_phase_update, then the phase's building-block attack (boss_block, combat ROMs only), then boss_walk at a phase speed above 0.
 ; The building-block attack (task 11.2 part C; R33.8, R33.11): the Enemy Archetype update of enemy_a.s (enemy_arch_update, code bank 4, through call_bank) runs on the scratch entry
 ; ENEMY_COUNT of the pool arrays (enemy.h ENEMY_SLOTS; enemy_pool_size is that index), with the Boss standing in: each active frame boss_block copies the Boss's x, y, Lifecycle_State, Health
@@ -20,8 +22,15 @@
 ; (enemy_spawn adds 7 per pool index; the scratch entry has none) and no facing (the Boss's direction is copied in each frame). Only Shooter blocks have rows (BLOCK_ARCHETYPES).
 .ifdef BOSS
 .export _boss_phase_update, _boss_walk, _boss_knock, _boss_active
+.ifdef GAME
+.include "config_generated.inc"     ; BOSS_DEF_COUNT (task 29.4: boss_touch only in a game ROM with a Boss, so the others keep their bytes)
+.if BOSS_DEF_COUNT > 0
+.export _boss_touch
+.endif
+.endif
 .import _boss_reserve, _boss_health, _boss_x, _boss_y, _props_at, pushax
-.importzp ptr1
+.importzp ptr1, tmp1, tmp2, tmp3
+.import _ph_x, _ph_y, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh, _ph_inv, _ph_state, _boss_def, _boss_table, _boss_state
 .ifdef COMBAT
 .import _boss_state, _boss_def, _boss_table, _boss_block_table, _enemy_param_table, _enemy_pool_size, _enemy_arch_update, _call_bank
 .import _enemy_def, _enemy_state, _enemy_timer, _enemy_xf, _enemy_xl, _enemy_xyhi, _enemy_yf, _enemy_yl, _enemy_vyl, _enemy_vyh, _enemy_health, _enemy_flags
@@ -361,4 +370,127 @@ lead_type:
     jsr _props_at
     and #COL_TYPE_MASK
     rts
+; ---- boss_touch (task 29.4): see the header. Out: A = the contact damage, or 0.
+.ifdef GAME                             ; the game ROM of a project with a Boss only (game.c calls it in code bank 7: banks 4 and 6 are full); no other ROM changes
+.if BOSS_DEF_COUNT > 0
+PH_ST_DEAD  = 6
+BR_CONTACT  = 1
+BRS_TOUCH   = 50
+.segment "BANK7"
+_boss_touch:
+    lda _boss_state                     ; active, stunned or knocked_back (Lifecycle_State 2 to 4) only
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    cmp #2
+    bcs :+
+    jmp @no
+:   cmp #5
+    bcc :+
+    jmp @no
+:
+    lda _ph_inv
+    beq :+
+    jmp @no
+:
+    lda _ph_state
+    cmp #PH_ST_DEAD
+    bne :+
+    jmp @no
+:
+    lda _boss_def                       ; the table row: 1 + def * 16 (at most 16 Bosses), the contact damage at BR_CONTACT
+    asl a
+    asl a
+    asl a
+    asl a
+    clc
+    adc #(1 + BR_CONTACT)
+    tay
+    lda _boss_table,y
+    bne :+
+    jmp @no
+:
+    pha
+    lda _boss_x
+    sta ptr1
+    lda _boss_x+1
+    sta ptr1+1
+    lda _ph_x+1
+    clc
+    adc _ph_hbx
+    sta tmp1
+    lda _ph_x+2
+    adc #0
+    sta tmp2
+    lda _ph_hbw
+    sta tmp3
+    ldx _boss_reserve+BRS_W
+    jsr bt_axis
+    bcc @miss
+    lda _boss_y
+    sta ptr1
+    lda _boss_y+1
+    sta ptr1+1
+    lda _ph_y+1
+    clc
+    adc _ph_hby
+    sta tmp1
+    lda _ph_y+2
+    adc #0
+    sta tmp2
+    lda _ph_hbh
+    sta tmp3
+    ldx _boss_reserve+BRS_H
+    jsr bt_axis
+    bcc @miss
+    pla
+    sta _boss_reserve+BRS_TOUCH
+    lda _boss_reserve+BRS_W             ; the center x of the Boss's box, the source of the Knockback
+    lsr a
+    clc
+    adc _boss_x
+    tay
+    lda _boss_x+1
+    adc #0
+    tax
+    tya
+    rts
+@miss:
+    pla
+@no:
+    lda #0
+    tax
+    rts
+; Overlap of two intervals on one axis. ptr1 = the Boss's start, tmp1/tmp2 = the Player's start, tmp3 = the Player's size, X = the Boss's size. Out: carry set when they overlap.
+bt_axis:
+    lda ptr1
+    sec
+    sbc tmp1
+    tay
+    lda ptr1+1
+    sbc tmp2
+    bne @second
+    cpy tmp3                            ; Boss start - Player start below the Player's size
+    bcc @yes
+@second:
+    lda tmp1
+    sec
+    sbc ptr1
+    tay
+    lda tmp2
+    sbc ptr1+1
+    bne @none
+    stx tmp3
+    cpy tmp3                            ; Player start - Boss start below the Boss's size
+    bcc @yes
+@none:
+    clc
+    rts
+@yes:
+    sec
+    rts
+.endif                                  ; BOSS_DEF_COUNT
+.endif                                  ; GAME
 .endif

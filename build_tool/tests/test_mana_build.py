@@ -190,7 +190,7 @@ def test_a_mana_bar_must_hold_one_tile_for_each_segment_of_the_highest_mana(proj
 
 def test_the_mana_bar_needs_its_tile_and_segment_size(project, tmp_path):
     edit(project, "hud.yaml", ", segment_size: 6, tile: 60}", ", tile: 60}")
-    assert errors(project, tmp_path)[0].endswith("elements.mana_bar.segment_size: expected an integer from 1 to 255, found missing")
+    assert errors(project, tmp_path)[0].endswith("elements.mana_bar.segment_size: expected an integer from 1 to 255 (the Health or Mana for each segment), or `partial_fill: true`, found neither segment_size nor partial_fill")   # task 31.2
 
 
 # ------------------------------------------------------------------------------------------------ the built fixture

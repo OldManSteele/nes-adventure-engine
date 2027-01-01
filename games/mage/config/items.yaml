@@ -6,12 +6,12 @@ items:
   - name: frost_tome            # task 29.2: gives the frost bolt (placed in Room start, x 96, for play-testing)
     effect: grant_ability
     ability: Frost
-    sprite: spark
+    sprite: arcane                # 2026-12 (R65): the placeholder (was spark, removed for the OAM cache slots)
   - name: fire_tome             # spell 3: gives the fireball (placed in Room start, x 128, for play-testing)
     effect: grant_ability
     ability: Fire
-    sprite: spark
+    sprite: arcane                # 2026-12 (R65): the placeholder (was spark, removed for the OAM cache slots)
   - name: lightning_tome        # spell 4: gives the lightning strike (placed in Room start, x 160, for play-testing)
     effect: grant_ability
     ability: Lightning
-    sprite: spark
+    sprite: arcane                # 2026-12 (R65): the placeholder (was spark, removed for the OAM cache slots)

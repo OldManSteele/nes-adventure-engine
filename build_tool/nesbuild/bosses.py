@@ -17,6 +17,7 @@ the difference of the `boss` and `map` offsets (the header has no count for it).
 reward Item id u8, reward Collected_Flag u8, Reward_Position x u16, y u16 (0xFFFF: none, the defeat position); see `items.py`. The first 6 bytes are unchanged, so `boss_room_load` reads both."""
 from __future__ import annotations
 import struct
+from collections import defaultdict
 from typing import Any, Mapping
 from .diagnostics import ErrorList
 from .enemies import REACTION, archetype_slots, knockback_frames, _param, _projectile_index
@@ -187,7 +188,7 @@ def check_boss_phases(models: Mapping[str, Any], errors: ErrorList) -> None:
                     errors.add_text(f"config/{file}", line, f"{at}.health_threshold",
                                     f"a threshold below the {phases[i - 1]['health_threshold']} of the phase before (strictly descending, R34.2)", str(t))
                 if ph.get("attack"):
-                    pool += len(_block_params(models, ph["attack"], _projectile_index(models)))
+                    pool += len(_block_params(models, ph["attack"], defaultdict(int, _projectile_index(models))))      # only the length: a Config_Error in config/projectiles.yaml leaves the index short, and that error is the one to show (a KeyError hid it)
                     if ph["attack"].get("archetype") in BLOCK_ARCHETYPES:
                         blocks += 1
                         if enemies + blocks == MAX_BLOCK_DEFS + 1:      # task 11.2 part C: each block row takes an Enemy definition number (emit_boss_blocks)

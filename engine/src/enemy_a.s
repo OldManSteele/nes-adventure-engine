@@ -27,6 +27,9 @@
 .import _enemy_state, _enemy_timer, _enemy_count, _enemy_contact, _enemy_set_state, pusha, popa
 .import _enemy_def, _enemy_xf, _enemy_xl, _enemy_yl, _enemy_yf, _enemy_vyl, _enemy_vyh, _enemy_xyhi, _enemy_flags, _enemy_hit, _enemy_row_lo, _enemy_row_hi
 .import _enemy_atimer, _enemy_astate, _enemy_param_table, _sine_table, _eproj_update
+.ifdef PLATFORM
+.import platform_update, _call_bank      ; R65 (platform_a.s, code bank 11)
+.endif
 .ifdef FREEZE
 .import _enemy_frz_lo, _enemy_frz_hi
 .endif
@@ -241,6 +244,7 @@ ARX_PATROL     = 1
 ARX_SHOOTER    = 2
 ARX_SINE_FLYER = 3
 ARX_FIREBALL   = 9
+ARX_PLATFORM   = 10              ; R65: the moving platform
 ; PRPTR: ptr3 = enemy_param_table + 1 + def * 8 (the 8 byte row of the Enemy's definition: 0 range in Tiles, 1 fire interval, 2 flags (bit 0 patrol); 16 bit, def may be any byte). In: X = i. Clobbers A, Y.
 .macro PRPTR
     ldy _enemy_def,x
@@ -275,7 +279,29 @@ _enemy_arch_update:
 .ifdef FIREBALL
     cmp #ARX_FIREBALL
     bne :+
+.ifdef PLATFORM
+    lda #11                     ; with platforms bank 4 is full: fireball_update is in code bank 11 (below), called as platform_update is
+    sta tmp4
+    lda #<fireball_update
+    sta ptr4
+    lda #>fireball_update
+    sta ptr4+1
+    jmp _call_bank
+.else
     jmp fireball_update
+.endif
+:
+.endif
+.ifdef PLATFORM
+    cmp #ARX_PLATFORM
+    bne :+
+    lda #11                     ; R65: platform_update (platform_a.s, code bank 11), X = i
+    sta tmp4
+    lda #<platform_update
+    sta ptr4
+    lda #>platform_update
+    sta ptr4+1
+    jmp _call_bank
 :
 .endif
     cmp #ARX_SINE_FLYER
@@ -307,7 +333,14 @@ patrol_update:                  ; X = i (A is not read)
     beq @out
     tya
     and #2
+.ifdef PATROL_TURN
+    bne @edge
+    jsr patrol_wall
+    jmp @flip
+@edge:
+.else
     beq @flip
+.endif
     lda ptr1                    ; an edge: the step is taken back
     sta _enemy_xl,x
     lda tmp4
@@ -501,6 +534,9 @@ es_slot:
     jsr ep_check                ; R27.2 (task 13.3 part F1): the same rule in the arena, with the Sprite count of the last kind looked up kept (ep_check, below)
     bcs es_none                 ; no shot (tried again next frame)
 .endif
+.ifdef GAME_SOUNDS
+    SOUND_EVENT AEV_ENEMY_FIRE  ; 2026-12 (R46.13): a shot is made (the Sprite budget passed): the event enemy_fire (keeps A, X, Y; no zero page)
+.endif
     jsr x0calc                  ; ptr2 = the first pixel x of the hitbox
     jsr ky0                     ; sreg = the first pixel y
     ldy #ER_W
@@ -642,7 +678,17 @@ _enemy_frame:
 ef_loop:
     cpx _enemy_count
     bcc :+
+.ifdef PLATFORM
+    lda #11                     ; with platforms eproj_update is in code bank 11 (eproj.s), called as platform_update is
+    sta tmp4
+    lda #<_eproj_update
+    sta ptr4
+    lda #>_eproj_update
+    sta ptr4+1
+    jmp _call_bank
+.else
     jmp _eproj_update           ; task 10.3 part E: the Enemy projectiles, once a frame (eproj.s, the same bank)
+.endif
 :   txa
     pha
 .ifdef FREEZE
@@ -1620,6 +1666,55 @@ ed_go:
     ldx tmp2
     rts
 .endif
+.ifdef PATROL_TURN
+; A wall (-D PATROL_TURN, the game ROM of a project with an asymmetric Patrol hitbox, 2026-12, task 31.7): mvx stopped the box flush with the wall in the old facing. The hitbox is mirrored with the facing (x0 = x + ox facing right, x - ox - w facing left), so a box
+; that is not symmetric about x (2 * ox + w not 0, the gnome: 2) would overhang the wall by d = 2 * ox + w pixels after the turn: the next step found the wall again (a flip every frame) and the vertical
+; physics stood the Enemy on top of the wall Tile, 16 pixels higher each time. So x moves by d (facing right before: x + d, facing left before: x - d) and the new box is flush with the same wall.
+patrol_wall:                    ; X = i, ptr4 = the row; clobbers A, Y, tmp1, tmp3
+    ldy #ER_OX
+    lda (ptr4),y
+    asl
+    ldy #ER_W
+    clc
+    adc (ptr4),y                ; d, signed
+    beq @done                   ; a symmetric box: nothing to do
+    sta tmp1
+    lda _enemy_flags,x
+    and #EF_LEFT
+    beq :+
+    lda #0                      ; facing left before the turn: x - d
+    sec
+    sbc tmp1
+    sta tmp1
+:   ldy #0
+    lda tmp1
+    bpl :+
+    dey
+:   sty tmp3                    ; the sign of the delta
+    clc
+    lda _enemy_xl,x
+    adc tmp1
+    sta _enemy_xl,x
+    lda _enemy_xyhi,x
+    and #$0F
+    adc tmp3
+    bmi @wneg
+    sta tmp3
+    lda _enemy_xyhi,x
+    and #$F0
+    ora tmp3
+    sta _enemy_xyhi,x
+    jmp @done
+@wneg:                          ; below x 0: 0
+    lda #0
+    sta _enemy_xl,x
+    lda _enemy_xyhi,x
+    and #$F0
+    sta _enemy_xyhi,x
+    jmp @done
+@done:
+    rts
+.endif
 ; ---- enemy_walk (R25.2 to R25.4): the step of mvx at the row's ER_SPEED toward EF_LEFT, then the edge test of a grounded Enemy: the cell of the pixel row under the box at its leading column
 ;   (the first pixel facing left, the last facing right; the box is mirrored, kx0) must be a solid Metatile, else bit 1 of the result. A cell outside the Room is not solid.
 _enemy_walk:
@@ -2341,6 +2436,9 @@ _enemy_spawn:
     tay
 .endmacro
 .export fireball_update           ; a symbol of the .lbl file: the build tests look for it (it exists only with -D FIREBALL)
+.ifdef PLATFORM
+.segment "BANK11"               ; with -D PLATFORM code bank 4 is over its limit: fireball_update runs in code bank 11 (enemy_arch_update calls it through _call_bank, as platform_update)
+.endif
 fireball_update:
     ASTY
     lda _enemy_astate+4,y
@@ -2469,4 +2567,7 @@ fb_fly:
     sta _enemy_astate+2,y
 fb_ret:
     rts
+.ifdef PLATFORM
+.segment "BANK4"
+.endif
 .endif

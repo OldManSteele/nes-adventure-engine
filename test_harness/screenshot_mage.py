@@ -33,6 +33,16 @@ STEPS = {
     "kill": [("wait", 0, 30), ("hold", 0x01, 1), ("wait", 0, 5), ("hold", 64, 2), ("wait", 0, 40), ("hold", 64, 2)] + [x for k in range(40) for x in (("wait", 0, 2), ("shot", f"kill_{k:02d}", 0))],
     "door": [("wait", 0, 20), ("setx", 236, 0), ("wait", 0, 20), ("hold", 0x08, 2), ("wait", 0, 30), ("shot", "door_fade", 0), ("wait", 0, 200), ("shot", "door_cave", 0),
              ("hold", 0x08, 2), ("wait", 0, 230), ("shot", "door_back", 0)],
+    "study_castle": [("wait", 0, 30), ("shot", "study_castle", 0)],      # task 29.3: the two study rooms; "study_door" goes in from the hub and out again (the Area_Intro shows in the shot at 60 frames)
+    "cave_door": [("wait", 0, 30), ("shot", "cave_door", 0), ("hold", 0x08, 2), ("wait", 0, 40), ("shot", "cave_door_intro", 0)],
+    "study_fire": [("wait", 0, 30), ("shot", "study_fire", 0)],
+    "study_door": [("wait", 0, 20), ("shot", "hub_door", 0), ("hold", 0x08, 2), ("wait", 0, 40), ("shot", "study_intro", 0), ("wait", 0, 200), ("shot", "study_in", 0),
+                   ("hold", 0x08, 2), ("wait", 0, 240), ("shot", "study_back", 0)],
+    "boss": [("wait", 0, 20), ("shot", "boss_card", 0), ("wait", 0, 25), ("shot", "boss_card_2", 0), ("wait", 0, 55), ("shot", "boss_fight_0", 0), ("wait", 0, 40), ("shot", "boss_fight_1", 0), ("hold", 0x01, 60), ("shot", "boss_fight_2", 0)],      # task 29.4: the boss room (the title card, then the fight)
+    "bars": [("wait", 0, 30), ("shot", "bars_start", 0), ("hold", 64, 2), ("wait", 0, 2), ("shot", "bars_cast", 0), ("wait", 0, 60),
+             ("hold", 0x80, 3), ("wait", 0, 6), ("hold", 0x80, 40), ("shot", "bars_hover_40", 0), ("hold", 0x80, 50), ("shot", "bars_hover_90", 0),
+             ("wait", 0, 30), ("shot", "bars_fall", 0), ("wait", 0, 40), ("shot", "bars_refill_40", 0), ("wait", 0, 100), ("shot", "bars_refilled", 0)],      # task 31.5: the three bars
+    "tome": [("wait", 0, 30), ("shot", "tome_room", 0)],
     "tour": [("wait", 0, 20), ("shot", "start_0", 0),
              ("hold", 0x01, 120), ("shot", "start_1", 0),
              ("hold", 0x01, 120), ("shot", "start_2", 0),
@@ -90,7 +100,7 @@ end)
 """
 
 
-START_ROOM = {"hall": "hall", "hub": "hub", "climb": "climb", "ladder": "hub", "cave": ("cave", 380), "door": "hall", "castle": ("start", 560), "kill": ("start", 560)}
+START_ROOM = {"boss": "boss_fire", "tome": "tome_room", "hall": "hall", "hub": "hub", "climb": "climb", "ladder": "hub", "cave": ("cave", 380), "door": "hall", "castle": ("start", 560), "kill": ("start", 560), "study_castle": "study_castle", "study_fire": "study_fire", "study_door": ("hub", 24), "cave_door": ("cave", 168)}
 
 
 def project_copy(tmp: Path, room) -> Path:

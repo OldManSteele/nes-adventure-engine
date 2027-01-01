@@ -100,9 +100,9 @@ local function spells()
   pad_now = A
   for _ = 1, 28 do
     tick()
-    local t = rd8('ph_lev_t')
-    if t > 0 then hover_steps = hover_steps + 1 end
-    if t > hover_max then hover_max = t end
+    local t = rd8('ph_lev_charge')
+    if (rd8('ph_flags') // 16) % 2 == 1 then hover_steps = hover_steps + 1 end
+    if (rd8('ph_flags') // 16) % 2 == 1 and t > hover_max then hover_max = t end
     if mana() ~= base then changes = changes + 1 end
   end
   pad_now = 0
@@ -114,10 +114,11 @@ local function spells()
   fire('f5')                                            -- 60 - 12 = 48 (frost_nova is position 2)
   select_next('sel_c')
   rec('pre_sel2', rd8('wpn_sel')); rec('pre_mana', mana()); rec('pre_max', rd8('wpn_mana_max'))
-  wr8('sv_req', 1); wait(6)
+  wr8('ph_lev_charge', 3); wr8('sv_req', 1); wait(6)
   rec('slot', hex(0x6000, SLOT_SIZE))
   pad_now = 0; REST = 1; emu.reset()
   title_start(); settle(20)
+  rec('cont_charge', rd8('ph_lev_charge'))                -- task 31.3 (R57.9): CONTINUE gives a full charge (30 frames here; the charge was poked to 3 before the reset)
   rec('cont_mana', mana()); rec('cont_max', rd8('wpn_mana_max')); rec('cont_sel', rd8('wpn_sel')); rec('cont_bar', bar()); rec('cont_main', rd8('wpn_main'))
   wait(3); rec('cont_bar2', bar())
 end

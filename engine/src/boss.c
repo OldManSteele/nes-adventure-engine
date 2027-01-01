@@ -81,6 +81,11 @@ void boss_phase_update(void);
 void boss_active(void);             /* boss_phase_update, the block attack (task 11.2 part C), boss_walk */
 void boss_knock(void);
 #pragma wrapped-call(pop)
+#if defined(GAME) && BOSS_DEF_COUNT > 0
+#pragma wrapped-call(push, call_bank, 7)
+void game_boss_contact(void);       /* task 29.4 (R33.1): game.c, code bank 7: the Boss's contact damage (the game ROM of a project with a Boss only) */
+#pragma wrapped-call(pop)
+#endif
 static void boss_init(void)
 {
     const unsigned char *r = boss_table + 1 + (unsigned int)boss_def * BR_SIZE;
@@ -155,6 +160,12 @@ void boss_frame(void)
     if (lc == LC_ACTIVE && boss_reserve[BRS_COUNT]) {     /* active at the start of the frame: the frame that ends the title card or a Hit_Reaction runs no update */
         boss_active();
     }
+#if defined(GAME) && BOSS_DEF_COUNT > 0
+    if (boss_state >= (LC_ACTIVE << LC_SHIFT) && boss_state < (LC_DYING << LC_SHIFT)) {
+        game_boss_contact();                            /* task 29.4: the contact damage of a Boss that is active, stunned or knocked_back (none during a Room_Transition or a pause: the return
+                                                         * above); the test keeps the two banked calls (about 200 cycles) out of every frame of a Room with no live Boss */
+    }
+#endif
 }
 void boss_on_hit(void)
 {

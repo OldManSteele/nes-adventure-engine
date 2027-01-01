@@ -22,6 +22,9 @@
 #include "combat.h"
 #include "weapon.h"
 #include "boss.h"
+#if defined(BOSS) && BOSS_DEF_COUNT > 0
+unsigned int boss_touch(void);      /* boss_a.s, code bank 7 in the game ROM: 0, or the center x of the Boss when its box touches the Player (the damage is in boss_reserve[BRS_TOUCH]) */
+#endif
 #include "item.h"
 #include "hooks.h"
 #include "hud.h"
@@ -179,6 +182,20 @@ void env_hazard_frame(void);            /* hazard_a.s with -D ENV: env_frame and
 #pragma wrapped-call(push, call_bank, 8)
 void game_blast_frame(void);     /* explode.c (task 15 part B2; code bank 8 since 2026-12, bank 7 was 98 percent full): explode_frame on a shot, while a projectile is followed and during an explosion; oam_build draws it */
 #pragma wrapped-call(pop)
+#if defined(BOSS) && BOSS_DEF_COUNT > 0
+/* Task 29.4 (R33.1): the Boss's contact damage, as enemy_contact does for an Enemy; boss_frame (boss.c) calls it at the end of each gameplay frame: when boss_touch (boss_a.s, this bank) finds the Boss's box over the Player_Hitbox and the Player can be hurt,
+ * damage_player with the Boss's contact damage, the source at the center x of the Boss's box. Only a game ROM with a Boss has it, so the other ROMs keep their bytes. */
+#pragma code-name(push, "BANK7")
+void game_boss_contact(void);
+void game_boss_contact(void)
+{
+    unsigned int bx = boss_touch();
+    if (bx) {
+        (void)damage_player(boss_reserve[BRS_TOUCH], PH_DMG_HIT, (int)bx);
+    }
+}
+#pragma code-name(pop)
+#endif
 /* The once-only start of game_run, in code bank 7 (code bank 8 is full): the Player_Hitbox, the OAM carry of a Transition_Scroll and the explosion record. */
 #pragma code-name(push, "BANK7")
 #pragma rodata-name(push, "BANK7")
@@ -330,7 +347,7 @@ unsigned char desk_use(void)           /* not static: the harness measures it (t
         fd_ex = study_x[sel];
         fd_ey = study_y[sel];
         fd_area = room_peek_area(fd_dest);
-        fd_flags = (unsigned char)(fd_area != rl_area ? FD_MUSIC : 0);
+        fd_flags = (unsigned char)(fd_area != rl_area ? (FD_MUSIC | FD_INTRO) : 0);     /* R59.4 (amended in task 29.3): the destination Area's Area_Intro when the Area changes */
         if (request_state(PH_ST_IN_TRANSITION)) {
             tf_flags = 0;
             tf_mode = TF_M_FADE;
@@ -375,6 +392,9 @@ static void game_play(unsigned char pad, unsigned char pressed)
     }
 #ifdef LEVITATE
     ph_lev_ok = ability_has(LEVITATE_ABILITY);  /* task 28.8: the Ability_Mask decides each frame whether the hover is available */
+#endif
+#ifdef SLIDE
+    ph_slide_ok = ability_has(SLIDE_ABILITY);   /* the slide in the --game ROM (the mage): the Ability_Mask decides each frame whether a slide may start, as the hover above */
 #endif
     physics_step(pad);
     camera_update();

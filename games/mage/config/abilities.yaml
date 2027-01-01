@@ -2,5 +2,6 @@
 abilities:
   - {name: Frost, id: 3, effect: weapon_unlock, message: msg.frost_bolt}     # spell 2, the frost bolt
   - {name: Fire, id: 4, effect: weapon_unlock, message: msg.fireball}      # spell 3, the fireball
-  - {name: Levitate, id: 5, effect: levitate, params: {frames: 90}, message: msg.levitate}   # the hover of task 28.8: 90 frames (1.5 seconds), the second press in the air, held, no Mana
+  - {name: Levitate, id: 5, effect: levitate, message: msg.levitate}   # the hover of task 28.8, the charge of task 31: 120 frames by default (2 seconds), refilled on the ground; the second press in the air, held, no Mana
   - {name: Lightning, id: 6, effect: weapon_unlock, message: msg.lightning}   # spell 4, the lightning strike
+  - {name: Slide, id: 1, effect: slide, params: {duration: 16, speed: 2.5}, message: msg.slide}   # the slide (task 13A.9): Down, a direction and B while standing; 16 frames at 2.5 pixels a frame (40 pixels), a hitbox 12 pixels tall; the mage has it from the start (starting_state.yaml)

@@ -62,7 +62,7 @@
 .endif
 .import col_find, _mt_props
 .ifdef LEVITATE
-.export _ph_lev_ok, _ph_lev_t, _ph_lev_used, ph_lev_hover      ; ph_lev_hover is a harness hook: the first instruction of a hovering step
+.export _ph_lev_ok, _ph_lev_charge, _ph_lev_full, ph_lev_hover      ; ph_lev_hover is a harness hook: the first instruction of a hovering step
 .import _phys_cfg_lev_frames
 .ifdef GAME_SOUNDS
 .import gs_levitate                                 ; task 29.2 sounds: sound.inc (fixed bank)
@@ -81,9 +81,16 @@
 .export ph_ec, ph_hbr1, ph_hbb1                      ; task 29.2 part C: freeze_a.s (code bank 7) reads them; ph_hbr1 and ph_hbb1 (and _ph_hbx, _ph_hby) must stay in this order; ladder_a.s too
 .import _call_bank
 .endif
-.ifdef FREEZE
+; R65 (moving platforms): the solid-box hooks of the Player's collision (frz_any, ph_frz_call and the checks of each axis) serve the frozen Enemies (-D FREEZE) and the Platforms (-D PLATFORM)
+.if .defined(FREEZE) .or .defined(PLATFORM)
+SOLIDBOX = 1
+.endif
+.ifdef SOLIDBOX
 .import _enemy_pool_size, _enemy_flags
 .import frz_phys                                    ; freeze_a.s: the frozen Enemies as solid boxes of the Player's collision (R60.4)
+.ifdef PLATFORM
+.export ph_frz                                      ; R65: platform_a.s sets bit 6 (a Platform moved)
+.endif
 .endif
 .ifdef LADDER
 .export ph_pad                                      ; task 18.3: ladder_a.s (code bank 6) reads the buttons of the step
@@ -109,6 +116,7 @@ PH_STANDING    = $01                                ; Player_State_Flags (_ph_fl
 PH_FACING_LEFT = $02
 PH_INVINCIBLE  = $08                                ; invincibility frames run (ph_inv above 0, R19.2); bit 2 is PH_ATTACKING (task 10)
 PH_ATTACKING   = $04                                ; set by weapon.s during an attack (task 13A.9 reads it: no slide starts during an attack)
+PH_HOVER       = $10                                ; task 31.3 (R57): the Player hovers now (a bit of _ph_flags; under LEVITATE only)
 ; The Player_State set (R22.2, design 5.4). The value is the State_Byte. A new state is added at the end: give it the next number, raise ST_COUNT, add a
 ; row to ph_trans, a bit in the rows that may enter it, an entry to ph_mask, and a case to the switches of the step if it needs one (task 10.6: GRAPPLING = 9, added).
 ST_GROUNDED      = 0
@@ -155,7 +163,7 @@ CFG_GDEC = 12
 CFG_AACC = 14
 
 .segment "BSS"
-.ifdef FREEZE
+.ifdef SOLIDBOX
 ph_frz:     .res 1                                  ; task 29.2 part C: $80 when some Enemy is frozen in this step (frz_any), else 0: the quick test of every frozen-box check
 .endif
 _ph_x:      .res 3                                  ; fraction, pixel low, pixel high
@@ -196,8 +204,7 @@ _ph_sbh:      .res 1                                ; the standing hbh while the
 .endif
 .ifdef LEVITATE
 _ph_lev_ok:   .res 1                                ; task 28.8: non-zero while the Player holds the levitate Ability (game.c each frame; the tour and playtest loops from the Starting_State)
-_ph_lev_t:    .res 1                                ; hover steps left; non-zero = hovering (the start step counts as the first of LEVITATE_FRAMES)
-_ph_lev_used: .res 1                                ; non-zero from the start of a hover to the next landing: one hover in an airtime (R57.4)
+_ph_lev_charge: .res 1                              ; task 31.3 (R57): the Levitate_Charge in frames, 0 to LEVITATE_FRAMES; the hover flag is PH_HOVER in _ph_flags
 .endif
 .ifdef DRIFT
 _ph_adv:      .res 2                                ; task 13B.6: the drift velocity of the Metatile the Player last stood on (Fixed_Point_8_8)
@@ -258,8 +265,9 @@ _physics_step:
     bne @play
 @held:
 .ifdef LEVITATE
-    lda #0                                          ; task 28.8: a Room_Transition (or death, or a freeze) ends the hover (R57.4)
-    sta _ph_lev_t
+    lda _ph_flags                                   ; task 28.8: a Room_Transition (or death, or a freeze) ends the hover and keeps the charge (R57.4)
+    and #<~PH_HOVER
+    sta _ph_flags
 .endif
     inx
 @play:
@@ -316,7 +324,7 @@ _physics_step:
     jmp @drop
 @no_ladder:
 .endif
-.ifdef FREEZE
+.ifdef SOLIDBOX
     jsr frz_any                                     ; task 29.2 part C: is any Enemy frozen (a frozen Enemy is solid for the Player, R60.4)
     sta ph_frz
 .endif
@@ -756,7 +764,7 @@ ph_horizontal:
 ph_move_x:
     ldx #0
     jsr ph_clamp16                                  ; at most 16 pixels a step (R17.6)
-.ifdef FREEZE
+.ifdef SOLIDBOX
     lda _ph_x+1                                     ; the x pixel before the move, for the frozen boxes (tmp4 is not touched by the scan)
     sta tmp4
 .endif
@@ -777,7 +785,7 @@ ph_move_x:
     jsr ph_scan_col
     lda tmp3
     and #1
-.ifdef FREEZE
+.ifdef SOLIDBOX
     beq @frz
 .else
     beq @done
@@ -798,7 +806,7 @@ ph_move_x:
     jsr ph_scan_col
     lda tmp3
     and #1
-.ifdef FREEZE
+.ifdef SOLIDBOX
     beq @frz
 .else
     beq @done
@@ -815,7 +823,7 @@ ph_move_x:
     sta _ph_vx+1
 @done:
     rts
-.ifdef FREEZE
+.ifdef SOLIDBOX
 @frz:
     lda ph_frz                                      ; no solid Metatile: a frozen Enemy may stop the move (the position is then flush: stop)
     beq @done
@@ -962,9 +970,16 @@ ph_vertical:
     jmp @airborne
 .ifdef LEVITATE
 @standing:
-    lda #0                                          ; task 28.8: standing ends the hover and gives the next airtime its hover back
-    sta _ph_lev_t
-    sta _ph_lev_used
+    lda _ph_flags                                   ; task 31.3: standing ends the hover (the charge is kept) and, in the state GROUNDED only, refills it by 1 per step (R57.8)
+    and #<~PH_HOVER
+    sta _ph_flags
+    lda _ph_state
+    bne @no_fill
+    lda _ph_lev_charge
+    cmp _phys_cfg_lev_frames
+    bcs @no_fill
+    inc _ph_lev_charge
+@no_fill:
 .else
 @standing:
 .endif
@@ -974,7 +989,7 @@ ph_vertical:
     sta ph_ec
     sty ph_ec+1
     jsr ph_scan_row
-.ifdef FREEZE
+.ifdef SOLIDBOX
     lda ph_frz                                      ; a frozen Enemy whose top is the row below supports like a solid Metatile (bit 0 of tmp3)
     beq @no_frz_s
     lda tmp3
@@ -1107,7 +1122,7 @@ ph_vertical:
     lda tmp3
     and #1
     bne @land
-.ifdef FREEZE
+.ifdef SOLIDBOX
     lda ph_frz                                      ; a frozen Enemy below: the bottom is flush on its top (a landing)
     beq @no_frz_d
     ldx tmp4
@@ -1167,7 +1182,7 @@ ph_vertical:
     jsr ph_scan_row
     lda tmp3
     and #1
-.ifdef FREEZE
+.ifdef SOLIDBOX
     beq @frz_up
 .else
     beq @vdone
@@ -1183,7 +1198,7 @@ ph_vertical:
     sta _ph_vy
     sta _ph_vy+1
     rts
-.ifdef FREEZE
+.ifdef SOLIDBOX
 @frz_up:
     lda ph_frz                                      ; no solid Metatile: a frozen Enemy above may stop the rise (the top is then flush under it)
     beq @vdone
@@ -1236,52 +1251,62 @@ ph_start_extra:
     rts
 
 .ifdef LEVITATE
-; The hover (task 28.8, R57.2 to R57.4, D6, D7). Called in an airborne step with no Coyote_Time, before the extra jump. Returns carry set when the Player hovers in this step (vy and the
-; vertical move are done: the caller returns). It starts on a new press of this step, with the Ability, every extra jump spent (ph_xleft = 0, D7) and no hover yet in this airtime; the press is
-; used up. The hover runs while the jump button is held, the state is GROUNDED or AIRBORNE and steps are left: the start step is the first, so it lasts LEVITATE_FRAMES steps at most.
+; The hover (task 28.8, task 31.3, R57.2 to R57.6). Called in an airborne step with no Coyote_Time, before the extra jump. Returns carry set when the Player hovers in this step (vy and the
+; vertical move are done: the caller returns). It starts on a new press of this step, with the Ability, every extra jump spent (ph_xleft = 0) and the charge above 0; the press is used up.
+; The hover runs while the jump button is held, the state is GROUNDED or AIRBORNE and the charge is above 0: it drains 1 per hovering step. Ending keeps the charge; with the charge 0 the
+; step goes on at once (gravity). It may start again in the same airtime.
 ph_lev_step:
-    lda _ph_lev_t
+    lda _ph_flags
+    and #PH_HOVER
     bne ph_lev_run
     lda _ph_lev_ok
     beq ph_lev_no
-    lda _ph_lev_used
-    bne ph_lev_no
+    lda _ph_lev_charge
+    beq ph_lev_no
     lda _ph_xleft
     bne ph_lev_no
     lda _ph_ev
     and #EV_PRESS
     beq ph_lev_no
     lda _ph_state
-    cmp #(ST_AIRBORNE + 1)
-    bcs ph_lev_no
+    cmp #ST_AIRBORNE                                ; a hover starts in the air only (R57.2), never in the state GROUNDED
+    bne ph_lev_no
     lda _ph_ev                                      ; the press is used up (no Jump_Buffer for the landing)
     and #<~EV_PRESS
     sta _ph_ev
-    inc _ph_lev_used
-    lda _phys_cfg_lev_frames
-    sta _ph_lev_t
+    lda _ph_flags
+    ora #PH_HOVER
+    sta _ph_flags
 .ifdef GAME_SOUNDS
     jsr gs_levitate                                 ; task 29.2 sounds (R46.13): the event levitate at the start of a hover (ph_lev_step is followed by loads only: no register is needed)
 .endif
 ph_lev_run:
     lda _ph_state
     cmp #(ST_AIRBORNE + 1)
-    bcs ph_lev_end                                        ; a hit (knockback) or any other state ends it
+    bcs ph_lev_end                                  ; a hit (knockback) or any other state ends it
     lda ph_pad
     and #PAD_A
-    beq ph_lev_end                                        ; released
+    beq ph_lev_end                                  ; released
+    lda _ph_lev_charge
+    beq ph_lev_end                                  ; empty: the Player falls in this step
 ph_lev_hover:
-    dec _ph_lev_t
+    dec _ph_lev_charge
     lda #0
     sta _ph_vy
     sta _ph_vy+1
     sec
     rts
 ph_lev_end:
-    lda #0
-    sta _ph_lev_t
+    lda _ph_flags
+    and #<~PH_HOVER
+    sta _ph_flags
 ph_lev_no:
     clc
+    rts
+; void ph_lev_full(void): the Levitate_Charge is full (a new game, a Continue, a respawn: R57.9).
+_ph_lev_full:
+    lda _phys_cfg_lev_frames
+    sta _ph_lev_charge
     rts
 .endif
 ; vx moves toward the target in ph_ec by the step phys_cfg[Y] without passing it (design 5.15 `approach`). Clobbers tmp2, tmp3.
@@ -1508,7 +1533,7 @@ ph_room_clamp:
     rts
 
 
-.ifdef FREEZE
+.ifdef SOLIDBOX
 .pushseg
 .segment "LOWCODE"                                  ; task 18.3: moved to the fixed $E000 bank (code bank 0 is full); they only use _call_bank and the pool bytes
 ; ---- Frozen Enemies are solid for the Player (task 29.2 part C; R60.4; design 5.26). The work is frz_phys of freeze_a.s (code bank 7), through the bank trampoline; the checks below call it
@@ -1522,6 +1547,12 @@ frz_any:
     ora _enemy_flags,x
     bpl :-                                          ; (bit 7 of enemy_flags is EF_FROZEN only: a set bit ends the loop)
 :   and #$80
+.ifdef PLATFORM
+    bit ph_frz                                      ; R65: bit 6 of ph_frz is set by platform_update (platform_a.s) when a Platform moved in the last gameplay frame; this step's value replaces it
+    bvc :+
+    lda #$80
+:
+.endif
     rts
 ; ph_frz_call: A = mode (0 a move on x, 1 a move on y, 2 the row below the hitbox is ph_ec), X = the pixel low of that axis before the move. Out: A = 0 nothing, 1 a frozen box stopped the move and
 ; the position is flush against it (Z is set for 0). tmp3 and tmp4 are kept (the trampoline uses tmp1 to tmp4 and ptr4).
@@ -1532,7 +1563,11 @@ ph_frz_call:
     lda tmp4
     pha
     tya
+.ifdef PLATFORM
+    ldy #11                                         ; R65: freeze_a.s is in code bank 11 with platform_a.s
+.else
     ldy #7
+.endif
     sty tmp4
     ldy #<frz_phys
     sty ptr4

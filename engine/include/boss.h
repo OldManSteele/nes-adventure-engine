@@ -46,6 +46,7 @@
 #define BRS_KBDIR   14      /* the Knockback direction set by apply_boss_t (combat.s): 0 right, 1 left */
 #define BRS_BDEF    15      /* task 11.2 part C: the Enemy definition number of the phase's block row (boss_block_table), 0xFF none; set by block_init (boss_a.s) */
 #define BRS_BINIT   16      /* 1 once block_init ran for this Boss; the block's Archetype_State is the 8 enemy_astate bytes of the scratch entry ENEMY_COUNT (enemy.h ENEMY_SLOTS) */
+#define BRS_TOUCH   50      /* task 29.4: the contact damage that boss_touch (boss_a.s) found; the last byte of the reserve */
 #define BRS_USED    17      /* boss_reserve bytes 0 to 16 are the Phase_Runner's; 17 to 50 are free */
 /* Task 13.3 part E2 (R30.20): where the OAM builder (oam_build.s, -D BOSS_SPRITES) reads the Boss_Parts of a Segmented Boss. The Segmented Archetype has no runtime yet; the code that gives it one writes these bytes
  * (and keeps BRS_USED above them). BRS_PARTN: parts after the first (0 to 5, 0 = one part, the Boss's own origin boss_x, boss_y). BRS_PARTS: the origin of part 1 to 5, 4 bytes each, x u16 then y u16, Room pixels. */

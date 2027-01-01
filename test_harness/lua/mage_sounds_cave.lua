@@ -1,4 +1,4 @@
--- Task 29.2 sounds: the lava fireball of Room cave launches with its sound (test_mage_sounds.py). The mage starts in the cave, is put at x 380 next to the pit (the Fireball enters play as the Camera follows) and waits; every
+-- Task 29.2 sounds: the lava fireball of Room cave launches with its sound (test_mage_sounds.py). The mage starts in the cave, is put at x 300 and walks to x 380 next to the pit (the Fireball enters play as the Camera follows) and waits; every
 -- call of famistudio_sfx_play is recorded as `sfx` = "index@frame;...".
 local START, RIGHT = 0x10, 0x01
 local pad_now = 0
@@ -21,8 +21,13 @@ local function run()
   t = 0
   while not (ready() and t > 5) do tick(); t = t + 1 end
   wait(10)
-  wr8(sym('ph_x') + 1, 380 & 255); wr8(sym('ph_x') + 2, 380 >> 8)                  -- left of the lava pit (x 416 to 479): the Fireball enters play as the Camera follows
-  wait(60)
+  wr8(sym('ph_x') + 1, 300 & 255); wr8(sym('ph_x') + 2, 300 >> 8)                  -- 2026-12: put at x 300 and walked to x 380 (left of the lava pit, x 416 to 479), so the Camera moves at walking
+  wait(30)                                                                         -- speed and the spawn scan sees the Fireball enter the Spawn_Margin (a jump of the Camera can pass the margin between two scans)
+  pad_now = RIGHT
+  local w = 0
+  while (rd8(sym('ph_x') + 1) + 256 * rd8(sym('ph_x') + 2)) < 380 and w < 200 do tick(); w = w + 1 end
+  pad_now = 0
+  wait(30)
   info('stand_x', px())
   local fb = 0
   for _ = 1, 400 do

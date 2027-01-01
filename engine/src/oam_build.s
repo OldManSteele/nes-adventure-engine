@@ -87,6 +87,9 @@ NOTEST = 1                      ; task 13.3 part E2: the boss sprite ROM draws t
 .import _ph_gp_index, _ph_hbx, _ph_hby, _ph_hbw, _ph_hbh
 .endif
 .import _ph_x, _ph_y, _ph_flags, _ph_state, _rl_cam, _rl_type, _tx_px, _tx_py, _tf_mode
+.ifdef LADDER
+.import _tx_flags, _tx_s, _tr_from
+.endif
 .import _ph_vx, _ph_vy, _ph_land, _ph_inv, _playtest_frames
 .ifdef BOSS_SPRITES
 .import _boss_state, _boss_def, _boss_x, _boss_y, _boss_reserve, _boss_sprite_table
@@ -121,6 +124,10 @@ ANIM_JUMP = 2
 ANIM_FALL = 3
 ANIM_LAND = 4
 ANIM_ATTACK = 9
+.ifdef CAST_POSE
+CAST_FRAMES = 8                 ; the cast pose: the attack Animation for this many frames after a ranged Weapon fires (the fire timer, weapon.s wpn_since_shot, restarts at 0 on a shot)
+.import _wpn_since_shot
+.endif
 PLAYFIELD_TOP   = 48            ; task 30: the HUD_Band is 48 lines
 PLAYFIELD_ROWS  = 192           ; 240 - 48: a Sprite row at Y >= 192 is below the picture
 OAM_ENTRIES     = 64
@@ -890,6 +897,40 @@ player:
     sbc _rl_cam + 1
     sta e_yh
 @pos:
+.ifdef LADDER
+PH_ST_CLIMBING  = 3
+ANIM_CLIMB      = 5
+    lda _tf_mode                        ; a Transition_Scroll that a climbing Player left: the climb Animation goes on (as in Mega Man), mirrored every 8 pixels the Player moves in the world
+    cmp #TF_M_SCROLL
+    bne @noclimb
+    lda _tr_from
+    cmp #PH_ST_CLIMBING
+    bne @noclimb
+    lda _tx_flags
+    and #$04                            ; bit 2 of the Transition_Direction: up or down (2, 3); left and right keep the facing the climb had
+    beq @climbanim
+    lda _tx_flags
+    and #$02                            ; down: the window and the screen position move the same way, up: the window moves against it
+    beq @climbup
+    clc
+    lda _tx_py
+    adc _tx_s
+    jmp @climbbit
+@climbup:
+    sec
+    lda _tx_py
+    sbc _tx_s
+@climbbit:
+    ldx #0
+    and #8
+    beq :+
+    ldx #$40
+:   stx e_flip
+@climbanim:
+    lda #ANIM_CLIMB
+    jmp @forced
+@noclimb:
+.endif
     ldx _ph_state
     cpx #PSTATE_N
     bcc :+
@@ -902,7 +943,16 @@ player:
     beq :+
     lda #ANIM_ATTACK
     bne @forced
-:   cpx #PH_ST_AIRBORNE
+:
+.ifdef CAST_POSE
+    lda _wpn_since_shot                 ; a ranged Weapon fired in the last CAST_FRAMES frames (255 = none): the cast pose, grounded or airborne
+    cmp #CAST_FRAMES
+    bcs :+
+    lda #ANIM_ATTACK
+    bne @forced
+:
+.endif
+    cpx #PH_ST_AIRBORNE
     beq @air
     lda _ph_land                        ; grounded: the landing frames (R16.9), else walking when the velocity is not 0
     beq :+
@@ -1569,8 +1619,7 @@ load_def:
     ; the safe zone: the Tile offsets are origin-relative, the first Tile at (d0x, d0y), the offsets grow by 8 per Tile, so x is in d0x to d1x = d0x + (Tiles across - 1) * 8 and y in d0y to d1y.
     ; A Sprite of an entity at (x, y) is inside when x + dx is 0 to 255 (mirrored: x - dx - 8) and y + dy is 0 to 191: for the whole frame when both ends are.
 .ifdef ARENA
-    ldy #1                              ; the arena (part F1): d0 and d1 are the smallest and largest x offset of every Sprite of every frame, so the zone holds for any frame layout
-    jsr span
+    jsr span                            ; the arena (part F1): d0 and d1 are the smallest and largest x offset of every Sprite of every frame, so the zone holds for any frame layout (and the same for y, see @y)
 .else
     ldy #11
     lda (ptr1),y
@@ -1604,8 +1653,12 @@ load_def:
     sta sl + F_MXB,x
 @y:
 .ifdef ARENA
-    ldy #2                              ; the same for y
-    jsr span
+    lda sl + F_YA,x                     ; the same for y: span left the extremes here, biased
+    eor #$80
+    sta w_d0
+    lda sl + F_YB,x
+    eor #$80
+    sta w_d1
 .else
     ldy #12
     lda (ptr1),y
@@ -1635,42 +1688,44 @@ load_def:
     rts
 
 .ifdef ARENA
-; Y = 1 (x) or 2 (y), X = the slot (kept): w_d0 and w_d1 = the smallest and largest of that signed offset over every Sprite of every frame of the definition (from F_F0L/H). Uses ptr2, w_t, w_u, w_e.
+; X = the slot (kept): w_d0 and w_d1 = the smallest and largest signed x offset, and sl + F_YA,x and sl + F_YB,x = the smallest and largest signed y offset xor $80, over every Sprite of every frame
+; of the definition (from F_F0L/H), in one walk of the Sprite list. The running extremes are kept xor $80 (biased: the signed order is then the unsigned order, so one cmp is the signed compare); the x pair is
+; unbiased at the end, the y pair by load_def at @y (F_YA and F_YB are its outputs, written after). Uses ptr2, Y, w_u, w_e.
 span:
-    sty w_t
     lda sl + F_F0L,x
     sta ptr2
     lda sl + F_F0H,x
     sta ptr2 + 1
-    lda #$7F
+    lda #$FF                            ; $7F and $80 biased: the old start values
     sta w_d0
-    lda #$80
+    sta sl + F_YA,x
+    lda #0
     sta w_d1
+    sta sl + F_YB,x
     lda sl + F_FRM,x
     sta w_e
 @f: lda sl + F_CNT,x
     sta w_u
     beq @nf
-@s: ldy w_t
-    lda (ptr2),y
-    sec
-    sbc w_d0
-    bvc :+
+@s: ldy #1
+    lda (ptr2),y                        ; x
     eor #$80
-:   bpl @nmin                           ; not below the smallest
-    lda (ptr2),y
+    cmp w_d0
+    bcs :+                              ; not below the smallest
     sta w_d0
-@nmin:
-    lda (ptr2),y
-    sec
-    sbc w_d1
-    bvc :+
-    eor #$80
-:   bmi @nmax                           ; not above the largest
-    lda (ptr2),y
+:   cmp w_d1
+    bcc :+                              ; not above the largest
     sta w_d1
-@nmax:
-    lda ptr2
+:   iny
+    lda (ptr2),y                        ; y
+    eor #$80
+    cmp sl + F_YA,x
+    bcs :+
+    sta sl + F_YA,x
+:   cmp sl + F_YB,x
+    bcc :+
+    sta sl + F_YB,x
+:   lda ptr2
     clc
     adc #3
     sta ptr2
@@ -1681,6 +1736,12 @@ span:
 @nf:
     dec w_e
     bne @f
+    lda w_d0
+    eor #$80
+    sta w_d0
+    lda w_d1
+    eor #$80
+    sta w_d1
     rts
 .endif
 ; A = a signed byte: A = 0 when it is not negative, else its negation.

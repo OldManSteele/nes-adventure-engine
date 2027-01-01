@@ -27,6 +27,10 @@ VIEWER_PRG_BANKS = (16, 32)                 # the sizes the pipeline tries, in o
 VIEWER_RESERVED_BANKS = tuple(range(8))     # banks 0 to 7: the spike windows, the music bank and the signature banks
 GAME_CODE_BANKS = (8, 9)                    # task 14.1: the game ROM (`--game`) has two more $8000 code banks: 8 (game.c, the HUD code of hud_a.s) and 9 (the OAM builder); its tables start at bank 10
 GAME_RESERVED_BANKS = tuple(range(10))
+PLATFORM_CODE_BANK = 11                     # R65 (moving platforms): a third $8000 code bank of the game ROM, only in a project with a Platform Enemy: platform_a.s and freeze_a.s (code bank 7 was full)
+def game_code_banks(platform: bool = False, hud_fill: bool = False) -> tuple[int, ...]:
+    """Task 31.2: code bank 11 is loaded for a Platform Enemy (R65) or a project with a partial-fill bar (-D HUD_FILL: hud_fill_a.s, task 31.4)."""
+    return (*GAME_CODE_BANKS, PLATFORM_CODE_BANK) if platform or hud_fill else GAME_CODE_BANKS
 VIEWER_FIXED_CODE_BYTES = SPIKE_FIXED_CODE_BYTES   # the part of the $C000 bank that the linker keeps for code and constants (DR5; ld65 fails if the Engine needs more)
 VIEWER_CHR_BASE = 0x2000                    # the Engine's own CHR (engine/src/chr.s), before the packer's tables
 VIEWER_C_SOURCES = ["banksig", "phys_cfg", "ppu_queue", "oam", "rload", "lookup_probe", "viewer"]     # banksig first: signatures start each window
@@ -96,6 +100,7 @@ BOSS_WORLD_GATES_FIXED_EXTRA = 560        # task 11.4 part D: `--combat-world --
 STUN_FIXED_EXTRA = 192                       # task 29.2 spell 4 (R64): the --game ROM with -D STUN: stun_side, stun_try and stun_boss of combat.s are in the CODE segment (code bank 0 is 98 percent full), and ex_r2 (12 bytes, the strike ring, RODATA); 160 measured before ex_r2 (4 too few after it); set after a link measures it; only a ROM with a stun Weapon moves its fixed tables
 LADDER_FIXED_EXTRA = 104                     # 2026-12: the --game ROM with -D LADDER: ph_ladder and ph_ladder_top of physics.s are in the CODE segment (code bank 0 is 98 percent full and the $E000 bank of the dust_and_iron game ROM overflowed by 64 bytes with them); 102 measured; only a ROM with a ladder Metatile moves its fixed tables
 GAME_FIXED_DELTA = -960                        # task 14.1: the game ROM's fixed code against the --flow ROM's (game.c replaces world_probe.c, viewer.c and lookup_probe.c; set after a link measures it)
+SPLASH_FIXED_EXTRA = 228                      # task 29.3 (the studies): the --game ROM with both -D STUDIES and -D SPLASH: sp_hit (splash_a.s) is in the CODE segment instead of code bank 7, which the Desk's code (popup.c, save.c, message_text.c: +490 bytes) filled past 98 percent; 228 = splash_a.o size, re-set after a link measures it; every other ROM keeps sp_hit in bank 7
 GAME_SOUNDS_FIXED_EXTRA = 82                     # task 29.2 sounds (R46.13): the --game ROM with -D GAME_SOUNDS: game_sound.s (gs_wfire, gs_det, gs_dmg and the others, in the CODE segment because the $E000 bank of dust_and_iron has no room); 82 measured (game_sound.o CODE), re-set after a link measures it
 FLOW_FIXED_EXTRA = 92                      # task 12.4 part A: a --flow ROM: the banked-call stubs of flow.h (flow_*, called from the probe and fade.c) and the probe operations 30 to 32; re-set after a link measures it
 BOSS_SPRITES_FIXED_DELTA = -48            # task 13.3 part E2: the boss sprite ROM (`--boss-sprites`, the --hud --boss-probe code base plus the builder): the reserved code area is 48 bytes smaller than the --hud --boss-probe ROM's, which had that much slack; the extra fixed tables (boss_sprite_table, sprite_budget_table) and the builder's fixed code (oam_flicker_reset) take it; re-set after a link measures it
@@ -103,7 +108,7 @@ MESSAGE_FIXED_DELTA = -64                  # task 13.5 part D: the message ROM (
 HOOKS_FIXED_DELTA = 0                      # task 13.6: the --hooks ROM (`--hooks`, the --hud --boss-probe code base): the fixed bank has no extra code (the call stubs are in the banks of the call sites); re-set after a link measures it
 CHECKPOINTS_NO_FLOW_EXTRA = 3        # task 13.8 part C: set_area_banks in rload.c: a checkpoint ROM that is not a --flow ROM (checkpoint_world --combat-world --boss-probe) was over by 3 bytes; the --flow ROM's fixed tables have no room for them (and its code fits)
 CHECKPOINTS_FIXED_EXTRA = 12         # task 12.2: a world ROM with -D CHECKPOINTS (a Checkpoint in a Room): the banked-call stub of checkpoint_load (fade.c, code bank 2) in open_room (rload.c); 12 measured with --boss-probe (8 too few); re-set after a link measures it
-def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, boss_sprites: bool = False, message: bool = False, hooks: bool = False, game: bool = False, stun: bool = False, ladder: bool = False, game_sounds: bool = False) -> Plan:
+def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tour: bool = False, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, boss_sprites: bool = False, message: bool = False, hooks: bool = False, game: bool = False, stun: bool = False, ladder: bool = False, game_sounds: bool = False, splash_fixed: bool = False, platform: bool = False, hud_fill: bool = False) -> Plan:
     fixed = WORLD_COMBAT_FIXED_CODE_BYTES + BOSS_WORLD_FIXED_EXTRA if boss and combat_world else BOSS_FIXED_CODE_BYTES if boss and not hud else HUD_FIXED_CODE_BYTES if hud else ARENA_FIXED_CODE_BYTES if arena else WORLD_COMBAT_FIXED_CODE_BYTES if combat_world else COMBAT_FIXED_CODE_BYTES if combat else TOUR_FIXED_CODE_BYTES if tour else PLAYTEST_FIXED_CODE_BYTES if playtest else WORLD_FIXED_CODE_BYTES if world else VIEWER_FIXED_CODE_BYTES
     if boss and items and not combat_world and not hud:
         fixed += BOSS_ITEMS_FIXED_EXTRA
@@ -131,7 +136,10 @@ def viewer_plan(prg_banks: int, playtest: bool = False, world: bool = False, tou
         fixed += LADDER_FIXED_EXTRA
     if game_sounds:
         fixed += GAME_SOUNDS_FIXED_EXTRA
-    return Plan(prg_banks=prg_banks, reserved_banks=GAME_RESERVED_BANKS if game else VIEWER_RESERVED_BANKS, fixed_code_bytes=fixed, chr_base=VIEWER_CHR_BASE)
+    if splash_fixed:
+        fixed += SPLASH_FIXED_EXTRA
+    reserved = (*GAME_RESERVED_BANKS, PLATFORM_CODE_BANK) if game and (platform or hud_fill) else GAME_RESERVED_BANKS if game else VIEWER_RESERVED_BANKS     # R65: bank 11 holds code, no tables
+    return Plan(prg_banks=prg_banks, reserved_banks=reserved, fixed_code_bytes=fixed, chr_base=VIEWER_CHR_BASE)
 
 
 def rom_plan(plan: Plan, result: PackResult) -> RomPlan:
@@ -281,7 +289,7 @@ def link_config(rp: RomPlan, result: PackResult, code_bank6: bool = False, code_
 
 # ------------------------------------------------------------------------------------------------ compile and link
 
-def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, levitate: bool = False, mana: bool = False, env: bool = False, drift: bool = False, behind: bool = False, hud_bg: bool = False, hud_spells: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False, saves: bool = True, studies: bool = False, fireball: bool = False, freeze: bool = False, splash: bool = False, weak: bool = False, stun: bool = False, ladder: bool = False, game_sounds: bool = False) -> list[Path]:
+def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path, playtest_room: int | None = None, world: bool = False, tour: bool = False, audio_dir: Path | None = None, combat: bool = False, combat_world: bool = False, arena: bool = False, hud: bool = False, boss: bool = False, items: bool = False, gates: bool = False, checkpoints: bool = False, flow: bool = False, sprites: bool = False, boss_sprites: bool = False, sound: bool = False, flow_sound: bool = False, message: bool = False, hook_bank: int | None = None, hook_sources: Sequence[Path] = (), slide: bool = False, levitate: bool = False, mana: bool = False, env: bool = False, drift: bool = False, behind: bool = False, hud_bg: bool = False, hud_spells: bool = False, game: bool = False, popup: bool = False, popup_probe: bool = False, saves: bool = True, studies: bool = False, fireball: bool = False, freeze: bool = False, platform: bool = False, splash: bool = False, weak: bool = False, stun: bool = False, ladder: bool = False, game_sounds: bool = False, room_palettes: bool = False, cast_pose: bool = False, nomelee: bool = False, hud_fill: bool = False, levitate_bar: bool = False, patrol_turn: bool = False) -> list[Path]:
     """Compile and assemble the Engine sources of the view-only build, the generated C and game_data.s. Returns the object files to
     link, in link order. A compiler warning is an error (the same options as the spike build). With `playtest_room` (the Room index that the playable
     demo loads) the build is the PLAYTEST ROM of task 8.7: `-D PLAYTEST -D PLAYTEST_ROOM=n`, `playtest.c` instead of `viewer.c`, no probes. With `world` the build is the
@@ -323,7 +331,9 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
     asm_late = [*asm_late, "popup_a"] if popup else asm_late            # task 15A.1: pp_seg (one PPU ring entry in assembler for the popup draw frames; code bank 7, with popup.c)
     asm_late = [*asm_late, "hazard_a"] if game else asm_late            # task 18.2: hazard_frame (hazard contact and the Bottomless_Pit; code bank 7, with hazard.c)
     asm_late = [*asm_late, "ladder_a"] if ladder else asm_late          # task 18.3: ld_step (the grab and the climb of a ladder; code bank 6), only with -D LADDER
-    asm_late = [*asm_late, "freeze_a"] if freeze else asm_late          # task 29.2 part C: frz_phys (the frozen Enemies as solid boxes of the Player's collision; code bank 7), only with -D FREEZE
+    asm_late = [*asm_late, "freeze_a"] if freeze or platform else asm_late
+    asm_late = [*asm_late, "platform_a"] if platform else asm_late      # R65: platform_update (the moving platforms; code bank 11 with freeze_a.s), only with -D PLATFORM          # task 29.2 part C: frz_phys (the frozen Enemies as solid boxes of the Player's collision; code bank 7), only with -D FREEZE
+    asm_late = [*asm_late, "hud_fill_a"] if hud_fill and game else asm_late    # task 31.4: the partial_fill bars and the Levitate bar (code bank 11, with -D HUD_FILL; hud_a.s calls it)
     asm_late = [*asm_late, "splash_a"] if splash and game else asm_late  # task 30 part B2: sp_hit (the Player's overlap test of a splash detonation; code bank 7), only with -D SPLASH
     asm_late = [*asm_late, "weak_a"] if weak and game else asm_late     # task 29 part C3 (R63): weak_hit (the weak walls that a detonation breaks; code bank 8), only with -D WEAK
     asm_late = [*asm_late, "game_sound"] if game_sounds else asm_late     # task 29.2 sounds (R46.13): gs_* (the sound hooks of combat.s, weapon.s, physics.s; the $C000 code area), only with -D GAME_SOUNDS
@@ -379,6 +389,8 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "SLIDE"]     # task 13A.9: the SLIDING state and its constants (physics.h, phys_cfg.c, playtest.c, tour.c); only a project with an Ability whose effect is `slide`
     if mana:
         cc_flags += ["-D", "MANA"]      # task 28.6: the Mana pool (item.c, save.c, game.c); only the --game ROM of a project with a `mana` entry in game.yaml
+    if room_palettes:
+        cc_flags += ["-D", "ROOM_PALETTES"]  # task 29.3 (R10.32): rl_pal (rload.c) and its readers (fade.c, message.c, env.c); only a project with `room_palettes` in areas.yaml
     if studies:
         cc_flags += ["-D", "STUDIES"]   # task 28.9: the Desk and the Teleport_Menu (studies_generated.h, the Study texts of the Message_Popup); only the --game ROM of a project with `studies` in game.yaml
     if fireball:
@@ -389,12 +401,18 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         cc_flags += ["-D", "SPLASH"]    # task 30 part B1 (R62): splash damage; only the --game ROM of a project whose detonation sets splash_damage or hurts_player
     if weak:
         cc_flags += ["-D", "WEAK"]      # task 29 part C2 (R63): weak walls; only the --game ROM of a project with at least one weak region (item.c, weapon.s, save.c, combat.s, weak_a.s)
+    if hud_fill:
+        cc_flags += ["-D", "HUD_FILL"]  # task 31.2: the C code of partial-fill bars (task 31.4)
+    if levitate_bar:
+        cc_flags += ["-D", "LEVITATE_BAR"]      # task 31.2
     if hud_bg:
         cc_flags += ["-D", "HUD_BG"]    # the parchment HUD (2026-12): rload.c draws the band from the hud_bg table
     if game_sounds:
         cc_flags += ["-D", "GAME_SOUNDS"]       # task 29.2 sounds (R46.13): the sound hooks of the C code (none yet); only the --game ROM of a project that names a new event or a Weapon sound
     if ladder:
         cc_flags += ["-D", "LADDER"]    # task 18.3: phys_cfg.c (the climb speeds in code bank 6); only the --game ROM of a project with a ladder Metatile
+    if platform:
+        cc_flags += ["-D", "PLATFORM"]  # R65: the moving platforms (no C code reads it yet; the flag keeps the C and the assembler builds alike)
     if freeze:
         cc_flags += ["-D", "FREEZE"]    # task 29.2 part B: freezing (enemy.c); only the --game ROM of a project with a freezing Weapon or an Enemy with a `freeze` entry
     if levitate:
@@ -465,18 +483,32 @@ def compile_all(out_dir: Path, rp: RomPlan, generated_dir: Path, data_dir: Path,
         defines += ["-D", "STUN"]               # task 29.2 spell 4 (R64): combat.s (the stun of a Weapon with `stuns`, in the CODE segment) and proj.s (the burst start point); only the --game ROM of a project with a stun Weapon
     if splash:
         defines += ["-D", "SPLASH"]             # task 30 part B1 (R62): the Engine does nothing with it yet
+        if studies and not platform:    # R65: with -D PLATFORM freeze_a.s leaves code bank 7 for bank 11, so sp_hit fits in bank 7 again and the fixed bank keeps the 228 bytes for the tables
+            defines += ["-D", "SPLASH_FIXED"]   # task 29.3: splash_a.s (sp_hit) in the CODE segment and combat.s (sp_player) calls it directly; see SPLASH_FIXED_EXTRA
     if weak:
         defines += ["-D", "WEAK"]               # task 29 part C2/C3 (R63): weapon.s (the Ability_Mask bytes), combat.s (the detonation calls weak_hit), weak_a.s
     if game_sounds:
         defines += ["-D", "GAME_SOUNDS"]        # task 29.2 sounds (R46.13): combat.s (enemy and Boss hits, the Weapon hit sounds), weapon.s (the fire sound), physics.s (levitate), enemy_a.s (thaw, the lava fireball)
+    if nomelee:
+        defines += ["-D", "NOMELEE"]            # combat.s: no Melee_Hitbox and no swing_step (the --game ROM of a project with a slide and no melee Weapon)
+    if patrol_turn:
+        defines += ["-D", "PATROL_TURN"]        # enemy_a.s patrol_wall (task 31.7): the turn at a wall keeps the mirrored hitbox flush with the wall (the --game ROM of a project with an asymmetric Patrol hitbox)
+    if cast_pose:
+        defines += ["-D", "CAST_POSE"]          # oam_build.s: the attack Animation for 8 frames after a ranged Weapon fires (the --game ROM of a project whose Player sprite defines `attack`)
     if ladder:
         defines += ["-D", "LADDER"]             # task 18.3: physics.s (the Ladder_Top, the call of ld_step), ladder_a.s
+    if platform:
+        defines += ["-D", "PLATFORM"]           # R65: enemy_a.s (the dispatch to platform_update), physics.s (the solid-box hooks), freeze_a.s and platform_a.s in code bank 11
     if freeze:
         defines += ["-D", "FREEZE"]             # task 29.2 part B: enemy_a.s (the frozen tick), combat.s (the freezing hit), oam_build.s (the frozen palette)
     if levitate:
         defines += ["-D", "LEVITATE"]           # task 28.8: physics.s (the hover)
     if hud_bg:
         defines += ["-D", "HUD_BG"]             # the parchment HUD (2026-12): the hud_bg table exists (rload.c draws the band from it, hud_a.s restores from it)
+    if hud_fill:
+        defines += ["-D", "HUD_FILL"]           # task 31.2: hud_a.s draws partial-fill bars (fill code in code bank 11, hud_fill_a.s, task 31.4)
+    if levitate_bar:
+        defines += ["-D", "LEVITATE_BAR"]       # task 31.2: hud_a.s draws the Levitate bar from hud_lev_table
     if hud_spells:
         defines += ["-D", "HUD_SPELLS"]         # the spell bar (2026-12): hud_a.s draws every weapon's icon and the equipped one's pulsing aura
     if behind:

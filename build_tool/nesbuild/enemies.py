@@ -73,7 +73,7 @@ def emit_enemy_table(models: Mapping[str, Any]) -> bytes:
         row += _fixed_bytes(e.get("speed", 16) * 16)
         row += bytes([box.width, box.height, _s8(box.offset_x), _s8(box.offset_y)])
         row += _fixed_bytes(gravity) + _fixed_bytes(terminal)
-        row += bytes([MOVEMENT[movement], int(e.get("solid_collision", not flying)), e.get("armor", 0), int(e.get("invulnerable", False) or e["archetype"] == "Fireball"), REACTION[reaction],
+        row += bytes([MOVEMENT[movement], int(e.get("solid_collision", not flying)), e.get("armor", 0), int(e.get("invulnerable", False) or e["archetype"] in ("Fireball", "Platform")), REACTION[reaction],
                       knockback_frames(distance, kspeed) if reaction in ("knockback", "both") and distance else 0])
         row += _fixed_bytes(kspeed * 16)
         row += bytes([e.get("stun_frames", 30) if reaction in ("stun", "both") else 0,
@@ -133,6 +133,7 @@ SINE_LEN = 64
 SINE_TOLERANCE = 1.0
 FLAG_PATROL = 1
 ARCH_FIREBALL = 9        # the Archetype index byte of the Fireball (the slot after the 8 of the removed and the earlier ones, plus 1)
+ARCH_PLATFORM = 10       # R65: the moving platform, the slot after the Fireball
 PARAM_SPRITES = 7        # byte offset of the Sprite count in a parameter row
 """`enemy_param_table`: u8 count N, then N rows of 8 bytes in the order of `enemy_table` (the same Enemy index). The row is a union by Archetype:
     0 Shooter range in Tiles | Sine_Flyer amplitude in pixels, 1 Shooter fire interval in frames | Sine_Flyer period in frames,
@@ -184,6 +185,9 @@ def emit_enemy_param_table(models: Mapping[str, Any]) -> bytes:
             velocity = fireball_velocity(e, arch)[0]
             row[0], row[1], row[2] = velocity & 0xFF, velocity >> 8, _param(e, arch, "gravity")
             row[5], row[6] = (_param(e, arch, "wait") * FRAMES_PER_SECOND) & 0xFF, (_param(e, arch, "wait") * FRAMES_PER_SECOND) >> 8
+        elif e["archetype"] == "Platform":
+            flags, distance = platform_flags(e, arch), _param(e, arch, "distance") * 256
+            row[0], row[1], row[2], row[5] = flags, distance & 0xFF, distance >> 8, _param(e, arch, "pause")
         weapon = e.get("weapon")
         row[3] = NONE
         if weapon and weapon.get("kind") == "ranged":
@@ -227,6 +231,59 @@ def check_enemy_archetypes(models: Mapping[str, Any], errors: ErrorList) -> None
                 errors.add_text(f"config/{file}", line, f"enemies[{e['name']}].params.amplitude",
                                 f"an amplitude and period whose sine table is within {SINE_TOLERANCE:g} pixel of the ideal sine (R25.11)",
                                 f"amplitude {amplitude} with period {period} is {err:.2f} pixels off")
+# ------------------------------------------------------------------------------------------------ Moving platforms (R65; design 5.28)
+"""Platform row of `enemy_param_table`: 0 flags (bit 0 the axis: 1 vertical; bit 1 the first move is toward smaller x or y: left or up), 1-2 the distance in 1/256 pixel (u16 little endian,
+distance * 256), 5 the pause in frames; bytes 3, 4 are the Enemy_Weapon bytes (none) and 7 the Sprite count as for every Archetype. The speed is the `speed` of the Enemy (enemy_table bytes 2-3, 8.8).
+The step per frame (platform_a.s `platform_update`): the Platform moves by the speed until the distance is reached exactly (the last step is cut short), stops for the pause, moves back by the same
+distance and stops again; a pause of 0 skips the stop."""
+PLATFORM_VERTICAL, PLATFORM_BACK = 1, 2
+def platform_flags(e: Mapping[str, Any], arch: dict) -> int:
+    d = _param(e, arch, "direction")
+    return (PLATFORM_VERTICAL if d in ("up", "down") else 0) | (PLATFORM_BACK if d in ("left", "up") else 0)
+def platform_in_use(models: Mapping[str, Any]) -> bool:
+    return any(e.get("archetype") == "Platform" for _f, data in _files(models, "enemies") for e in data.get("enemies", ()))
+def check_platforms(models: Mapping[str, Any], errors: ErrorList) -> None:
+    """R65.6: a Platform deals no contact damage and moves (speed 1 to 64)."""
+    for file, data in _files(models, "enemies"):
+        for e in data.get("enemies", ()):
+            if e.get("archetype") != "Platform":
+                continue
+            lines = getattr(e, "key_lines", {})
+            if e.get("contact_damage", 0):
+                errors.add_text(f"config/{file}", lines.get("contact_damage", getattr(e, "line", 1)), f"enemies[{e['name']}].contact_damage", "0 for a Platform (R65.6: a moving platform deals no contact damage)", str(e["contact_damage"]))
+            if e.get("speed", 16) == 0:
+                errors.add_text(f"config/{file}", lines.get("speed", getattr(e, "line", 1)), f"enemies[{e['name']}].speed", "1 to 64 for a Platform (R65.6: a moving platform moves)", "0")
+def platform_path(e: Mapping[str, Any], box: Any, x: int, y: int) -> tuple[int, int, int, int]:
+    """The rectangle (x0, y0, x1, y1, last pixels included) that the hitbox of a Platform placed at (x, y) sweeps over its whole path."""
+    arch = load_schemas().table("enemy_archetypes", "enemies")["Platform"]
+    d, dist = _param(e, arch, "direction"), _param(e, arch, "distance")
+    x0, y0 = x + box.offset_x, y + box.offset_y
+    x1, y1 = x0 + box.width - 1, y0 + box.height - 1
+    dx = {"right": dist, "left": -dist}.get(d, 0)
+    dy = {"down": dist, "up": -dist}.get(d, 0)
+    return min(x0, x0 + dx), min(y0, y0 + dy), max(x1, x1 + dx), max(y1, y1 + dy)
+def check_platform_paths(models: Mapping[str, Any], rooms: Mapping[str, Any], errors: ErrorList) -> None:
+    """R65.7: the path of every Platform placement stays inside its Room and crosses no solid Metatile (a moving platform passes over the map, so a solid cell on the path would carry a rider
+    into a wall); a Config_Error names the Tiled_Map file, the placement and the first solid cell."""
+    enemies = _by_name(models, "enemies", "enemies")
+    plats = {n for n, e in enemies.items() if e.get("archetype") == "Platform"}
+    if not plats:
+        return
+    sprites = {d.name: d for d in read_sprite_defs(models)}
+    table = (models.get("metatiles.yaml") or {}).get("metatiles") or []
+    solid = {i for i, m in enumerate(table) if isinstance(m, Mapping) and m.get("collision") == "solid"}
+    for room in rooms.values():
+        for p in room.placements:
+            if p.kind != "Enemy" or p.name not in plats:
+                continue
+            e = enemies[p.name]
+            x0, y0, x1, y1 = platform_path(e, sprites[e["sprite"]].hitbox, p.x, p.y)
+            if x0 < 0 or y0 < 0 or x1 >= room.width * 16 or y1 >= room.height * 16:
+                errors.add_text(room.file, p.line, f"placements[{p.name}]", "a Platform path inside the Room (R65.7)", f"the path x {x0} to {x1}, y {y0} to {y1}")
+                continue
+            hit = next(((c, r) for r in range(y0 // 16, y1 // 16 + 1) for c in range(x0 // 16, x1 // 16 + 1) if room.metatiles[r * room.width + c] in solid), None)
+            if hit:
+                errors.add_text(room.file, p.line, f"placements[{p.name}]", "a Platform path that crosses no solid Metatile (R65.7)", f"the solid Metatile at column {hit[0]}, row {hit[1]}")
 @dataclass(frozen=True)
 class DecodedParams:
     range_tiles: int = 0
@@ -241,6 +298,9 @@ class DecodedParams:
     velocity: int = 0           # Fireball: the raw upward velocity
     gravity: int = 0            # Fireball: 1/16 px/frame squared
     wait: int = 0               # Fireball: frames
+    platform_flags: int = 0     # Platform: bit 0 vertical, bit 1 first move left or up
+    distance: int = 0           # Platform: 1/256 pixel
+    pause: int = 0              # Platform: frames
 def decode_enemy_param_table(blob: bytes, archetypes: list[int]) -> list[DecodedParams]:
     """`archetypes` are the Archetype index bytes of the enemy_table rows (row byte 23): 2 Shooter and 3 Sine_Flyer, the Schema table order plus 1."""
     if len(blob) != 1 + blob[0] * PARAM_ROW or blob[0] != len(archetypes):
@@ -250,6 +310,9 @@ def decode_enemy_param_table(blob: bytes, archetypes: list[int]) -> list[Decoded
         r = blob[1 + i * PARAM_ROW: 1 + (i + 1) * PARAM_ROW]
         if arch == ARCH_FIREBALL:
             out.append(DecodedParams(velocity=r[0] | r[1] << 8, gravity=r[2], wait=r[5] | r[6] << 8, weapon=r[3], weapon_damage=r[4], sprites=r[PARAM_SPRITES]))
+            continue
+        if arch == ARCH_PLATFORM:
+            out.append(DecodedParams(platform_flags=r[0], distance=r[1] | r[2] << 8, pause=r[5], weapon=r[3], weapon_damage=r[4], sprites=r[PARAM_SPRITES]))
             continue
         common = dict(patrol=r[2] & FLAG_PATROL, weapon=r[3], weapon_damage=r[4], sprites=r[PARAM_SPRITES])
         if arch == 2:
@@ -276,6 +339,7 @@ def check_enemy_placements(models: Mapping[str, Any], rooms: Mapping[str, Any], 
         if len(enemy) > MAX_PLACEMENTS_PER_ROOM:
             errors.add_text(room.file, enemy[MAX_PLACEMENTS_PER_ROOM].line, f"room {room.name} placements",
                             f"at most {MAX_PLACEMENTS_PER_ROOM} Enemy placements in a Room (R29.27)", f"{len(enemy)} Enemy placements")
+    check_platform_paths(models, rooms, errors)
 def sorted_enemy_placements(room: Any) -> list[Any]:
     """The Enemy placements of a TiledRoom in blob order: by x in a Horizontal_Scrolling Room, by y in a Vertical_Scrolling Room, else Tiled order; ties keep Tiled order (R29.21)."""
     enemy = [p for p in room.placements if p.kind == "Enemy"]
