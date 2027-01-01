@@ -18,8 +18,8 @@ def report(name, f):
     print(f"\n[{name}] " + ", ".join(f"{k}={v}" for k, v in f.items() if not k.startswith("r_") and k not in ("worst", "trace")), file=out, flush=True)
     print(f"[{name}] worst frame: {f['worst']}", file=out, flush=True)
     print(f"[{name}] routines (worst call, mean, calls, worst pass sum): " + "; ".join(f"{k[2:]}={v}" for k, v in f.items() if k.startswith("r_") and v[2] > 0), file=out, flush=True)
-def run_mode(mode):
-    info = tool.run(mode)
+def run_mode(mode, rounds=3):
+    info = tool.run(mode, rounds=rounds)
     assert info["_exit"] == 0 and not info["_failed"], (info["_failed"], info["_output"])
     f = tool.figures(info)
     report(mode, f)
@@ -35,7 +35,7 @@ def cellar():
     return run_mode("cellar")
 @pytest.fixture(scope="module")
 def desk():
-    return run_mode("desk")
+    return run_mode("desk", rounds=4)            # task 31.8: the popup opens faster (26 to 6 draw frames for 1 line), so 3 rounds gave 2,754 loaded frames; 4 rounds keep the floor of 3,000
 def boot_lag_only(f):
     """No lag frame at all, the boot included (2026-12: the boot load hands over with one wait_frame; before, the first frame of the boot lagged), and no pass over budget."""
     return f["lag"] == 0 and f["over"] == 0
